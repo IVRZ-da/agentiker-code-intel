@@ -9,9 +9,22 @@ Verwendung in Tool-Handlern:
     def my_tool(args, **kwargs) -> str:
         return fmt_ok({"result": "data"})
         return fmt_err("Something went wrong")
+
+Ausgabe-Modus (neu, 0.6.42)
+---------------------------
+Jede ``fmt_*``-Funktion liefert standardmäßig ein Rich-Panel (Menschen).
+Ein Agent braucht Daten, kein Panel: die Namespace-Dispatcher setzen pro
+Aufruf einen ContextVar-Modus (``format="json"`` oder rückwärtskompatibel
+``_raw=True``). Im JSON-Modus geben **alle** Formatierer ``json.dumps``
+zurück — kein ANSI, keine Box, kein Padding.
+
+Das ist der Grund, warum ``_raw`` früher wirkungslos war: der Schalter
+existierte nur in ``fmt_result`` einiger weniger Tools. Mit dem ContextVar
+gilt er für jeden Handler, der über ``_fmt`` formatiert.
 """
 
 import json
+from contextvars import ContextVar
 from typing import Any, Optional
 
 from rich import box as rich_box
@@ -24,6 +37,48 @@ from rich.tree import Tree
 
 # ─── Globale Console (erkennt Terminal-Breite automatisch) ──────
 _console = Console()
+
+# ─── Ausgabe-Modus: "panel" (Menschen) oder "json" (Agenten) ────
+_OUTPUT_MODE: ContextVar[str] = ContextVar("code_intel_output_mode", default="panel")
+_JSON_VALUES = {"json", "data", "machine", "raw", "structured"}
+_PANEL_VALUES = {"panel", "rich", "text", "human", "pretty"}
+
+
+def normalize_mode(value: Any) -> str:
+    """Übersetzt Nutzer-Eingaben in ``"json"`` oder ``"panel"``."""
+    if value is None:
+        return "json"
+    text = str(value).strip().lower()
+    if not text:
+        return "json"
+    if text in _JSON_VALUES or text in {"true", "1", "yes", "on"}:
+        return "json"
+    if text in _PANEL_VALUES or text in {"false", "0", "no", "off"}:
+        return "panel"
+    return "json"
+
+
+def set_output_mode(mode: str):
+    """Setzt den Modus für den aktuellen Aufruf und gibt das Reset-Token zurück."""
+    return _OUTPUT_MODE.set(normalize_mode(mode))
+
+
+def reset_output_mode(token) -> None:
+    """Stellt den vorherigen Modus wieder her (immer im ``finally``)."""
+    try:
+        _OUTPUT_MODE.reset(token)
+    except (ValueError, RuntimeError):  # pragma: no cover — fremder Context
+        pass
+
+
+def output_mode() -> str:
+    return _OUTPUT_MODE.get()
+
+
+def json_mode() -> bool:
+    """True, wenn maschinenlesbar (JSON) formatiert werden soll."""
+    return _OUTPUT_MODE.get() == "json"
+
 
 # ─── Theme-Farben ─────────────────────────────────────────────────
 STYLE_TITLE     = "bold cyan"
@@ -51,7 +106,9 @@ def _capture(renderable) -> str:
 # ═══════════════════════════════════════════════════════════════════
 
 def fmt_ok(data: dict, title: str = "✅ Success") -> str:
-    """Format success response as green ROUNDED Panel."""
+    """Format success response as green ROUNDED Panel (JSON im Agenten-Modus)."""
+    if json_mode():
+        return fmt_json(data)
     return _capture(Panel(
         _dict_to_table(data, title=""),
         title=title,
@@ -61,7 +118,9 @@ def fmt_ok(data: dict, title: str = "✅ Success") -> str:
 
 
 def fmt_err(msg: str, title: str = "❌ Error") -> str:
-    """Format error response as red ROUNDED Panel."""
+    """Format error response as red ROUNDED Panel (JSON im Agenten-Modus)."""
+    if json_mode():
+        return fmt_json({"status": "error", "error": msg, "message": msg})
     return _capture(Panel(
         msg,
         title=title,
@@ -71,7 +130,9 @@ def fmt_err(msg: str, title: str = "❌ Error") -> str:
 
 
 def fmt_warn(msg: str, title: str = "⚠️ Warning") -> str:
-    """Format warning response as yellow ROUNDED Panel."""
+    """Format warning response as yellow ROUNDED Panel (JSON im Agenten-Modus)."""
+    if json_mode():
+        return fmt_json({"status": "warning", "message": msg})
     return _capture(Panel(
         msg,
         title=title,
@@ -81,7 +142,9 @@ def fmt_warn(msg: str, title: str = "⚠️ Warning") -> str:
 
 
 def fmt_info(msg: str, title: str = "📝 Info") -> str:
-    """Format info response as blue ROUNDED Panel."""
+    """Format info response as blue ROUNDED Panel (JSON im Agenten-Modus)."""
+    if json_mode():
+        return fmt_json({"status": "info", "message": msg})
     return _capture(Panel(
         msg,
         title=title,
@@ -95,7 +158,7 @@ def fmt_info(msg: str, title: str = "📝 Info") -> str:
 # ═══════════════════════════════════════════════════════════════════
 
 def fmt_compact(data: dict, msg: str = "", title: str = "") -> str:
-    """Format a dict as plain JSON with syntax highlighting (kein Panel-Overhead).
+    """Format a dict as plain JSON — ohne Panel, ohne Syntax-Highlighting.
 
     Gegenüber fmt_ok() spart fmt_compact() ~200 Zeichen Token-Overhead pro Call,
     weil es kein rich.Panel mit Rahmen- und ANSI-Styling erzeugt.
@@ -103,10 +166,7 @@ def fmt_compact(data: dict, msg: str = "", title: str = "") -> str:
     output = dict(data)
     if msg:
         output["message"] = msg
-    return fmt_code(
-        json.dumps(output, indent=2, ensure_ascii=False),
-        lang="json", line_numbers=False,
-    )
+    return fmt_json(output)
 
 
 # ═══════════════════════════════════════════════════════════════════
@@ -117,7 +177,9 @@ def fmt_table(rows: list[dict],
               columns: Optional[list[str]] = None,
               title: str = "",
               header_style: str = STYLE_TITLE) -> str:
-    """Format a list of dicts as a rich Table."""
+    """Format a list of dicts as a rich Table (JSON-Liste im Agenten-Modus)."""
+    if json_mode():
+        return fmt_json(rows)
     if not rows:
         return _capture(Panel("[dim]Keine Daten[/dim]", border_style=STYLE_DIM))
 
@@ -137,7 +199,9 @@ def fmt_table(rows: list[dict],
 def fmt_table_simple(rows: list,
                      columns: list[str],
                      title: str = "") -> str:
-    """Kompakte Tabelle ohne Rahmen (SIMPLE box)."""
+    """Kompakte Tabelle ohne Rahmen (SIMPLE box); JSON im Agenten-Modus."""
+    if json_mode():
+        return fmt_json(rows)
     table = Table(title=title or None, box=rich_box.SIMPLE,
                   header_style=STYLE_TITLE)
     for col in columns:
@@ -154,7 +218,9 @@ def fmt_table_simple(rows: list,
 def fmt_tree(label: str, symbols: list[dict],
              kind_style: str = "cyan",
              name_style: str = "bold") -> str:
-    """Format a symbol tree as rich Tree."""
+    """Format a symbol tree as rich Tree (JSON im Agenten-Modus)."""
+    if json_mode():
+        return fmt_json({"label": label, "symbols": symbols})
     tree = Tree(label, guide_style=STYLE_DIM)
     for sym in symbols:
         _add_symbol_node(tree, sym, kind_style, name_style)
@@ -188,7 +254,9 @@ def _add_symbol_node(parent, sym: dict,
 def fmt_code(code: str, lang: str = "python",
              line_numbers: bool = True,
              theme: str = "monokai") -> str:
-    """Format code with Syntax highlighting."""
+    """Format code with Syntax highlighting (roher Text im Agenten-Modus)."""
+    if json_mode():
+        return code
     return _capture(Syntax(
         code, lang, theme=theme, line_numbers=line_numbers,
     ))
@@ -199,7 +267,9 @@ def fmt_code(code: str, lang: str = "python",
 # ═══════════════════════════════════════════════════════════════════
 
 def fmt_markdown(md: str) -> str:
-    """Render Markdown string via rich."""
+    """Render Markdown string via rich (roher Text im Agenten-Modus)."""
+    if json_mode():
+        return md
     try:
         return _capture(Markdown(md))
     except Exception:
@@ -240,8 +310,12 @@ def fmt_result(data: dict, title: str = "✅ Success", raw: bool = False) -> str
     Interne Aufrufer (``hooks``, ``test_coverage``, ``impact``) brauchen Daten,
     keine Panels. Statt in jedem Tool ein eigenes ``if _raw`` zu bauen, laeuft
     das hier zusammen — und kann nicht wieder auseinanderlaufen.
+    ``raw=False`` erzwingt das Panel nur, wenn nicht schon der Agenten-Modus
+    aktiv ist.
     """
-    return fmt_json(data) if raw else fmt_ok(data, title=title)
+    if raw or json_mode():
+        return fmt_json(data)
+    return fmt_ok(data, title=title)
 
 
 def _strip_ansi(text: str) -> str:

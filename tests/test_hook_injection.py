@@ -62,3 +62,44 @@ def test_non_code_message_is_ignored(fake_fetch):
 def test_dict_user_message(fake_fetch):
     out = hooks.on_pre_llm_call(user_message={"content": "patch in lsp/server.py"})
     assert out and "lsp/server.py" in out
+
+
+# ─── Intent-Kurzhinweis (0.6.42) ────────────────────────────────────────────
+
+def test_intent_hint_for_code_question_without_path(fake_fetch):
+    out = hooks.on_pre_llm_call(user_message="wo ist die funktion resolve_tool_call?")
+    assert out and "code_search op=overview" in out
+    assert fake_fetch == []  # kein Dateipfad -> kein Symbol-Fetch
+
+
+def test_intent_hint_for_py_extension(fake_fetch):
+    out = hooks.on_pre_llm_call(user_message="wird tools/symbols.py irgendwo benutzt?")
+    # Dateipfad vorhanden -> Kontext statt Hinweis (der Hint waere redundant)
+    assert out and "tools/symbols.py" in out
+    assert "code_search op=overview" not in out
+
+
+def test_no_intent_hint_for_smalltalk(fake_fetch):
+    assert hooks.on_pre_llm_call(user_message="danke, passt so") is None
+
+
+def test_no_intent_hint_for_subagents(fake_fetch):
+    out = hooks.on_pre_llm_call(
+        user_message="wo ist die funktion x?", parent_session_id="sess-1"
+    )
+    # Subagenten bekommen die (laengere) Subagent-Steering, aber nicht den
+    # Kurzhinweis des Haupt-Agenten.
+    assert out and "## Code Intelligence" in out
+    assert hooks._CODE_INTENT_HINT not in out
+
+
+def test_intent_hint_is_short(fake_fetch):
+    out = hooks.on_pre_llm_call(user_message="wie ist die struktur diesen codebasis?")
+    assert out and len(out) < 800
+
+
+def test_code_keywords_cover_german(fake_fetch):
+    assert hooks._has_code_keywords("wo ist die Funktion?")
+    assert hooks._has_code_keywords("diese Datei prüfen")
+    assert hooks._has_code_keywords("bitte umbenennen")
+    assert not hooks._has_code_keywords("wie ist das Wetter?")

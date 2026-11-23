@@ -8,7 +8,7 @@ Native module (not a re-export facade).
 from pathlib import Path
 from typing import List, Optional
 
-from .._fmt import fmt_err, fmt_ok
+from .._fmt import fmt_err, fmt_json, fmt_ok, json_mode
 from .._logging import setup_logger as _setup_code_intel_logger
 from .base import (
     _EXT_TO_LANG,
@@ -279,6 +279,16 @@ def code_overview_tool(
         return fmt_err(f"Cannot read file: {e}")
 
     symbols = _build_overview_tree(source, lang_key, depth=depth)
+    if json_mode():
+        # Der Baum ist eine Anzeigeform; Agenten brauchen die Symbole selbst.
+        return fmt_json({
+            "status": "ok",
+            "path": str(target),
+            "language": lang_key,
+            "total_lines": total_lines,
+            "depth": depth,
+            "symbols": symbols,
+        })
     return _format_overview_tree(str(target), symbols, lang_key, total_lines, depth=depth)
 
 

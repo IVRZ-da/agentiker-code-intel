@@ -148,6 +148,13 @@ steps:
 # 5. git tag -a vX.Y.Z -m "..."  6. git push && git push --tags
 ```
 
+**🔴 Commit-Message mit Werkzeugnamen in eine Datei schreiben.** Enthaelt die Message
+Woerter wie `shutdown`, blockt Hermes' Kommando-Filter den ganzen Aufruf — auch wenn
+das Wort nur in einem Heredoc steht (`git commit -F - <<'MSG'` → „BLOCKED (hardline):
+system shutdown/reboot"). Message per `write_file` nach `/tmp/msg.txt`, dann
+`git commit -F /tmp/msg.txt`. Gleiche Falle bei `kill`/`reboot` in Changelog-Texten,
+die per Einzeiler in eine Datei geschrieben werden sollen.
+
 ## Pattern 8: Fork Rename (Branding)
 
 | Ändern | Nicht ändern (zu invasiv) |
@@ -244,6 +251,19 @@ open('file.py', 'w').write(content)
 ```
 
 **🔴 @dataclass Orphaned:** Neue Funktion zwischen `@dataclass` und `class LSPBridge:` → 280+ Failures. Fix: `@dataclass` zur Class zurückverschieben.
+
+**🔴 `code_edit op=replace_body` verschiebt die Einrückung.** Bei Methoden landete der
+eingesetzte Block schon mit 8 statt 4 Spaces (`def` rutschte eine Ebene tiefer),
+Ergebnis `IndentationError: expected an indented block`. Nach **jedem**
+`replace_body`
+
+```bash
+/usr/bin/python3 -m compileall -q <datei>   # sofort, nicht erst im pytest-Lauf
+grep -n "^    def <name>\|^        def <name>" <datei>   # erwartete Ebene prüfen
+```
+
+Ein `patch` mit `old_string` auf den `def`-Block ist danach der kleinste Fix
+(eine Zeile um 4 Spaces nach links), kein Neuschreiben der Methode.
 
 ## Pattern 22: Feature Audit and Prioritization
 
@@ -613,6 +633,7 @@ URI-Corruption (`s4ore` statt `store`) zeigen.
 | `references/post-restructure-test-regression-2026-06-20.md` | 3 Typen von Test-Regression nach Subpackage-Split |
 | `references/subpackage-split-mock-3-tier.md` | 3-Tier Mock-System: Facade/Submodul/Tools-Modul + Bulk-Replace-Fallstricke + Test-Isolation |
 | `references/bughunt-2026-06-24-skill-triage.md` | Bug-Hunt 2026-06-24: performance, silent catch, typing fixes |
+| `references/lsp-bridge-wire-contract.md` | Dispatch-Tabelle (Request vs. Response), Server-Request-Antworten, Write-Queue, Reap, Fake-LSP-Testgerüst |
 
 ## v0.6.5–0.6.10 — Complexity Refactoring + Coverage + Test-Split (2026-06-25)
 
@@ -788,3 +809,114 @@ gewinnt). Effekt: ~4.500 Tok, −67 %.
 
 → Diagnose-Snippet, betroffene Handler und die Gegenstelle in Scout:
 [references/handler-raw-contract.md](references/handler-raw-contract.md)
+
+## ast-grep: API- und CLI-Vertrag (gepinnt 0.51.1)
+
+Wer `migration.py`, `batch.py` oder `ast_edit_tools/*` anfasst, pruefe diese sechs Punkte
+zuerst — jeder davon hat schon einmal stillen Erfolg gemeldet oder den Tool-Call gecrasht.
+
+1. **`SgRoot(...).root().find_all(pattern=...)`** — das Muster MUSS Keyword sein.
+   `find_all("$A")` wirft `TypeError: argument 'config': 'str' object is not an instance
+   of 'dict'` (Signatur: `find_all(config=None, **rule)`). Deshalb vor jedem Fix gegen die
+   installierte Version pruefen, nicht gegen die Doku im Netz.
+2. **`match.replace(text)` aendert nichts.** Es liefert ein `Edit`-Objekt; erst
+   `root.commit_edits(edits)` gibt den neuen Quelltext zurueck. Den Rueckgabewert zu
+   verwerfen und `write_text(source)` zu schreiben ist ein No-op, der `applied: true` meldet.
+   Immer `new_source` gegen `source` vergleichen und bei Gleichheit “keine Aenderung”
+   berichten statt zu schreiben.
+3. **`replace()` expandiert KEINE Metavariablen.** `$X` landet woertlich in der Datei.
+   Expansion selbst bauen: `$X`/`$$X` → `m.get_match("X").text()`; `$$$X` (mehrere Knoten)
+   ablehnen und die Regel als Fehler melden — nicht versuchen, es irgendwie einzusetzen.
+4. **CLI heisst `run`, nicht `scan`.** `ast-grep run --pattern P --globs G --lang L
+   --json=compact` fuer den Scan, `--rewrite R --update-all` fuer den Apply. `--globs` ist
+   Plural. `--json` und `--update-all` im selben Aufruf liefern keine brauchbare Trefferliste
+   — zwei Laeufe, ein Scan und ein Apply.
+5. **Exit-Codes:** `0` = Treffer/Aenderung, `1` = keine Treffer (kein Fehler), `>=2` = Fehler.
+   `1` als Fehler zu behandeln blockiert jedes legitime “nichts zu tun”; `>=2` als Erfolg zu
+   behandeln schreibt nichts und meldet Glueck.
+6. **`shutil.which("sg")` findet auf Debian das util-linux-`sg`** (setgid-Wrapper), und das
+   antwortet auf `--version` mit rc=0. Nur auf `which` zu vertrauen waehlt ein Binary, das
+   kein ast-grep ist. Kandidaten `ast-grep` dann `sg` durchprobieren und den `--version`-Banner
+   auf `ast-grep` pruefen.
+
+## LSP-Bridge: Wire-Vertrag (ab 0.6.40) — vor jedem Eingriff in `lsp/bridge/server.py`
+
+Vier Fehler, die alle still waren: keine Exception, kein Logeintrag, nur ein
+haengender oder stummer Tool-Call. Details und Test-Geruest:
+[references/lsp-bridge-wire-contract.md](references/lsp-bridge-wire-contract.md).
+
+1. **Dispatch nach `method`, nicht nach `id`.** `"id" in msg` heisst nicht
+   „Antwort": pyright fragt `workspace/configuration` mit id=1, waehrend unser
+   `initialize` id=1 belegt. Wer per id unterscheidet, konsumiert die Server-Anfrage
+   als Antwort (`result=None`) und laesst den Server warten.
+2. **Server-Anfragen muessen beantwortet werden** (`workspace/configuration` →
+   `[None] * len(items)`, `applyEdit` → `{"applied": False}`, unbekannt → `null`).
+3. **Nie `stdin.write` unter `_lock`.** Write-Queue (maxsize 64) + daemon-Thread;
+   `put(timeout)` → `RuntimeError` statt Blockade. Vor dem Einreihen
+   `_process`/`stdin` pruefen, sonst wird ein toter Prozess zum 15-s-Timeout.
+4. **Reader-Ende ⇒ Prozess beenden** (`_reap_process`: terminate, 3 s, kill).
+   Und im Stop-Pfad `_alive` erst **nach** dem `exit`-Handshake loeschen — sonst
+   kostet jeder Stopp den vollen Handshake-Timeout.
+
+Fuer Tests einen echten Fake-Server starten (`tests/fixtures/fake_lsp.py` mit
+`quiet`/`badheader`/`wellbehaved`), nicht `_write_message` mocken: nur so sind
+Blockade, Reader-Tod und id-Kollision nachweisbar.
+
+## Grenzen des Plugins (ab 0.6.37) — vor neuem Schreib-, Git- oder Pfad-Code lesen
+
+Diese sechs Regeln sind Review-Auflagen. Wer sie verletzt, bekommt sie im naechsten
+Katalog-Review zurueck, unabhaengig davon, ob die Tests gruen sind.
+
+- **Kein Core-Rebind.** `_inject_toolsets()` und `_inject_steering_hints()` sind entfernt:
+  kein Append in `toolsets.TOOLSETS`, kein Patch der `description` von `search_files`,
+  `read_file` oder `patch`. Steering laeuft ueber
+  `ctx.register_system_prompt_section("code-intel", …)` — `hermes plugins validate`
+  meldet sonst „private core imports". Ein ACP-/API-Server-Profil, das die Tools will,
+  listet das Toolset explizit in seiner Config.
+- **Jeder Schreibpfad geht durch `_write_guard.py`** (`guard_write`,
+  `guard_write_in_root` → `agent.file_safety.is_write_denied`). Neuer Handler mit
+  `write_text`/`open(...,"w")`/`shutil`: Import plus Guard vor dem Schreiben.
+  `code_batch_refactor` prueft zusaetzlich, dass jeder Treffer im uebergebenen Baum liegt
+  (`_ast_grep_scan` vor dem Apply) — ein Apply ohne Vorschau schreibt sonst ueberallhin.
+- **Jede git-Referenz durch `_refs.py`** (`validate_git_ref`, `check_git_refs`) und
+  `--end-of-options` vor dem `{base}..{head}`-Argument; ein Ref, der mit `-` beginnt,
+  ist sonst eine Option.
+- **Pfade nur ueber `_paths.py`** (`plugin_data_dir`, `cache_dir` →
+  `<hermes-home>/plugin-data/agentiker-code-intel`). Kein `~/.hermes/...` mehr im Code;
+  das Usage-Log bleibt bewusst global (gemeinsame Auswertung).
+- **Token-Gate vor dem Commit:**
+  `env -u PYTHONPATH ~/.hermes/hermes-agent/venv/bin/python3 scripts/assert_audit.py
+  --max-eager 4900 --max-tool-tokens code_edit=1000`. Jeder Zusatz in den
+  `namespaces.py`-Beschreibungen zaehlt voll mit; die Steering gehoert in die
+  System-Prompt-Sektion, nicht in Tool-Texte.
+
+  **Symptom, wenn es reisst:** der Commit bricht ab mit `code_edit: 1,007 > 1,000`
+  und `eager-Summe: 4,971 > 4,900`. Ein einzelner Satz in einer
+  Dispatcher-Beschreibung kostet ~45 Tokens — drei freundliche Zusaetze sprengen
+  das Gate sofort. **Nicht das Budget erhoehen**, sondern die Zusaetze
+  zuruecknehmen: die Steering-Sektion traegt den Hinweis bereits. Vor dem Commit
+  isoliert messen (`scripts/assert_audit.py … | tail -6`), damit nicht der ganze
+  Hook (15 s) fuer eine Zahl laufen muss.
+- **LSP-Fremdprozesse sehen nur eine Allowlist** (`_LSP_ENV_ALLOWLIST` in
+  `lsp/bridge/server.py`, kein `PYTHONPATH`), Auto-Install ist opt-in
+  (`CODE_INTEL_LSP_AUTO_INSTALL=1`) mit gepinnten Versionen und **ohne** Root-Kommando
+  (kein apt/sudo-Pfad — das Plugin soll `security scan: safe` melden, nicht `caution`).
+
+**Testlauf:** `/home/jo/.hermes/hermes-agent/venv/bin/python3 -m pytest tests -q
+-p no:cacheprovider --no-cov` mit `PYTHONPATH=/home/jo/.hermes/plugins`, volle Suite
+~90 s, Pre-Commit-Hook ~15 s. **Das `PYTHONPATH` ist Pflicht, nicht Deko:** ohne es erbt
+pytest das der Shell, und wenn das auf das venv einer anderen Python-Version zeigt,
+melden die AST-Tests `ModuleNotFoundError: No module named 'ast_grep_py.ast_grep_py'` /
+`tree_sitter._binding` — das sieht wie der Dep-Bruch aus Pattern 39 aus, ist aber reine
+Env-Vererbung. Fuer Einzelproben `env -u PYTHONPATH` benutzen. Nach jeder Schema-Aenderung in `namespaces.py` auch
+`tests/test_regression_panel_json.py` mitlaufen lassen — es sucht seine Fixture-Zeile
+dynamisch, ein Zeilenpin dort bricht bei jeder Verschiebung.
+
+**🔴 Schema-Gates sind hart, knapp und siebenfach gewichtet.** Der Pre-Commit-Hook
+ruft `scripts/tool_schema_audit.py` (Zeichen: `code_edit` 4200, `code_search` 3600)
+und `scripts/assert_audit.py` (eager 4900 Tokens). Stand 0.6.43: **4.890 von 4.900
+Tokens** — zehn Tokens Luft. Jede neue Property im Dispatcher-Schema kostet siebenmal
+(einmal pro Tool), also vorher rechnen. Genau daran scheiterte der Ausgabe-Modus:
+`format`/`_raw` als Schema-Properties waren 363 Tokens zu viel. Beide sind deshalb
+**nicht** im Schema, werden aber vom Handler weiter akzeptiert (`format="json"|"panel"`,
+`_raw=true`). Wer sie zurück ins Schema holt, muss zuerst 363 Tokens einsparen.

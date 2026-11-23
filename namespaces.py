@@ -25,6 +25,7 @@ import logging
 import os
 from typing import Any, Callable
 
+from ._fmt import json_mode, reset_output_mode, set_output_mode
 from .tools import op_meta
 
 logger = logging.getLogger(__name__)
@@ -258,10 +259,66 @@ def _group_help(group: str, ops: list[str]) -> str:
     return "\n".join(lines)
 
 
+def _compact_result(result: Any) -> Any:
+    """Entfernt Panel-Duplikate aus einem JSON-Ergebnis (Agenten-Pfad).
+
+    Mehrere Tools liefern neben den Daten ein fertig formatiertes
+    ``formatted``-Feld — derselbe Inhalt nochmal als Textblock. Für Menschen
+    ist das praktisch, für einen Agenten sind es bezahlte Doppel-Tokens.
+    Nur der Dispatcher räumt das weg; die Einzeltools und ihre Tests bleiben
+    unverändert.
+
+    Ab 6000 Zeichen wird kompakt serialisiert (ohne ``indent``): bei großen
+    Ergebnissen ist der Einzug reiner Whitespace-Overhead.
+    """
+    if not isinstance(result, str):
+        return result
+    text = result.strip()
+    if not text or text[0] not in "{[":
+        return result
+    try:
+        data = json.loads(text)
+    except (json.JSONDecodeError, TypeError):
+        return result
+    if isinstance(data, dict) and "formatted" in data:
+        data.pop("formatted", None)
+    compact = json.dumps(data, ensure_ascii=False)
+    if len(compact) > 6000:
+        return compact
+    return json.dumps(data, indent=2, ensure_ascii=False)
+
+
 def _make_handler(group: str, ops: list[str], catalog: dict[str, dict[str, Any]]) -> Callable[..., str]:
+    def _op_owns_format(op_name: str) -> bool:
+        """True, wenn das Ziel-Op selbst einen Parameter ``format`` deklariert.
+
+        ``code_dependency_graph`` deklariert ``format`` mit enum
+        ``mermaid|tree``. Das Steuerfeld darf diesen Namen dann nicht
+        abfangen, sonst fällt die Op still auf ihr Default-Format zurück.
+        """
+        params = ((catalog.get(f"code_{op_name}") or {}).get("schema") or {}).get("parameters") or {}
+        return "format" in (params.get("properties") or {})
+
     def _handler(args: dict | None = None, **kwargs: Any) -> str:
         payload = dict(args or {})
         payload.update(kwargs)
+        # Ausgabe-Modus: ``format="json"`` (Default, Agenten) oder ``"panel"``
+        # (Menschen). ``_raw`` bleibt als Alias gueltig — Scout sendet es
+        # unveraendert weiter, seit die Einzeltools gefaltet wurden.
+        # Kollidiert der Name mit einem Op-Parameter, gewinnt das Op: dann wird
+        # ``format`` nicht gepoppt und der Ausgabemodus bleibt beim Default.
+        raw_flag = payload.pop("_raw", None)
+        op_name = str(payload.get("op", "") or "").strip()
+        mode_flag = None
+        if op_name in ("", "help") or not _op_owns_format(op_name):
+            mode_flag = payload.pop("format", None)
+        token = set_output_mode(mode_flag if mode_flag not in (None, "") else raw_flag)
+        try:
+            return _run(payload)
+        finally:
+            reset_output_mode(token)
+
+    def _run(payload: dict) -> str:
         op = str(payload.pop("op", "") or "").strip()
 
         if op == "help":
@@ -297,7 +354,8 @@ def _make_handler(group: str, ops: list[str], catalog: dict[str, dict[str, Any]]
 
         clean = {k: v for k, v in payload.items() if v is not None and k != "op"}
         try:
-            return tool["handler"](clean)
+            result = tool["handler"](clean)
+            return _compact_result(result) if json_mode() else result
         except Exception as exc:  # a broken op must not kill the whole tool
             logger.warning("code_intel namespaces: op %s failed: %s", op, exc)
             return _error(f"{group}: op '{op}' failed: {exc}")
@@ -326,13 +384,30 @@ def build_tool_specs(catalog: dict[str, dict[str, Any]]) -> list[dict[str, Any]]
             }
         }
         properties.update(_param_meta(catalog, ops))
+        # Ausgabe-Modus: der Handler akzeptiert ``format="json"|"panel"`` und
+        # ``_raw`` (Alias) — im **Schema** stehen sie bewusst nicht.
+        # Grund: die Schemata kosten in jedem Turn mit, und beide Gates sind
+        # hart (code_edit 4200 / code_search 3600 Zeichen, eager 4900 Tokens).
+        # Zwei Properties pro Tool kosteten 363 Tokens bei 10 Tokens Luft.
+        # Die Dokumentation für Agenten steht in skills/SKILL.md.
+        #
+        # `format` bleibt ausserdem ein Op-Parameter, wo die Op ihn selbst
+        # deklariert (dependency_graph: mermaid|tree) — deshalb hier nichts
+        # überschreiben.
+
+        description = (
+            cfg["description"]
+            + f" Ops: {', '.join(ops)}."
+            + " op=help query=<op> shows required fields and an example."
+        )
+        # Kein Hinweistext fuer Gruppen mit op-eigenem `format`: das Op-Schema
+        # zeigt den Parameter selbst, und jedes Zeichen zaehlt gegen das
+        # 4900-Token-Gate (HEAD lag bei 4890 von 4900).
 
         specs.append(
             {
                 "name": group,
-                "description": cfg["description"]
-                + f" Ops: {', '.join(ops)}."
-                + " op=help query=<op> shows required fields and an example.",
+                "description": description,
                 "schema": {
                     "name": group,
                     "description": cfg["description"],

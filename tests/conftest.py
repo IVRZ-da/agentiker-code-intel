@@ -81,6 +81,50 @@ _fmt_mod._strip_ansi = lambda text, **kw: text
 _fmt_mod.STYLE_TITLE = "bold cyan"
 _fmt_mod.STYLE_OK = "green"
 
+# Ausgabe-Modus (Spiegel von _fmt): Default ist "panel" wie im echten Modul.
+#
+# Der Modus liegt in einem ContextVar mit Token-Reset — genau wie im Original
+# (_fmt.py). Ein globales Modulattribut leakte hier früher in alle Folgetests:
+# reset_output_mode war ein No-Op, deshalb blieb "json" nach dem ersten
+# Dispatcher-Aufruf prozessweit stehen (reihenfolgeabhängige Failures).
+#
+# Achtung: fmt_ok/_fmt_* im Mock liefern trotzdem JSON — der Mock ersetzt das
+# Rich-Rendering komplett. Nur Tools, die `json_mode()` selbst abfragen (z.B.
+# overview), verhalten sich hier wie im Panel-Modus.
+from contextvars import ContextVar as _ContextVar
+
+_OUTPUT_MODE: _ContextVar = _ContextVar("code_intel_mock_output_mode", default="panel")
+_PANEL_VALUES = ("panel", "rich", "text", "human", "pretty", "false", "0", "no", "off")
+
+
+def _normalize_mode(value=None):
+    """Wie _fmt.normalize_mode: ohne Angabe gilt JSON (Agenten-Default)."""
+    if value is None:
+        return "json"
+    return "panel" if str(value).strip().lower() in _PANEL_VALUES else "json"
+
+
+def _set_output_mode(mode=None):
+    """Setzt den Modus und gibt das Token zum Zurücksetzen zurück (wie das Original)."""
+    return _OUTPUT_MODE.set(_normalize_mode(mode))
+
+
+def _reset_output_mode(token=None):
+    """Stellt den vorherigen Modus wieder her — kein No-Op mehr."""
+    if token is None:
+        return
+    try:
+        _OUTPUT_MODE.reset(token)
+    except (ValueError, RuntimeError):  # fremder Context — wie im Original
+        pass
+
+
+setattr(_fmt_mod, "set_output_mode", _set_output_mode)
+setattr(_fmt_mod, "reset_output_mode", _reset_output_mode)
+setattr(_fmt_mod, "output_mode", lambda: _OUTPUT_MODE.get())
+setattr(_fmt_mod, "json_mode", lambda: _OUTPUT_MODE.get() == "json")
+setattr(_fmt_mod, "normalize_mode", _normalize_mode)
+
 sys.modules["code_intel._fmt"] = _fmt_mod
 sys.modules["_fmt"] = _fmt_mod  # backward compat for direct imports
 

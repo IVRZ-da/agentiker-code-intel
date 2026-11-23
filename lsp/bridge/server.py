@@ -369,6 +369,11 @@ class LSPBridge:
     _init_lock: threading.RLock = field(default_factory=threading.RLock, init=False, repr=False)
     _diagnostics_cache: OrderedDict = field(default_factory=lambda: OrderedDict(), init=False, repr=False)
     _open_documents: set = field(default_factory=set, init=False, repr=False)  # Track open docs to avoid duplicate didOpen
+    # Dokument-Sync: Version und Stempel pro URI. Ohne diese beiden sahen die
+    # Language-Server nach einer Bearbeitung weiter den Dateistand des ersten
+    # didOpen (falsche Zeilennummern, veraltete Diagnostics).
+    _document_versions: Dict[str, int] = field(default_factory=dict, init=False, repr=False)
+    _document_stamps: Dict[str, Any] = field(default_factory=dict, init=False, repr=False)
     _closing_uris: Dict[str, float] = field(default_factory=dict, init=False, repr=False)  # URI→timestamp — TTL-based guard vs open_document race
     _reconcile_close_uris: OrderedDict[str, float] = field(default_factory=OrderedDict, init=False, repr=False)
     # Circuit breaker — prevents repeated attempts after N failures
@@ -750,6 +755,8 @@ class LSPBridge:
                 self._pending.clear()
                 self._responses.clear()
                 self._open_documents.clear()
+                self._document_versions.clear()
+                self._document_stamps.clear()
                 self._process = None
             if self._stderr_file is not None:
                 try:
@@ -1140,36 +1147,67 @@ class LSPBridge:
                     self._closing_uris.pop(uri, None)
                     break
             time.sleep(0.01)
-        with self._lock:
-            if uri in self._open_documents:
-                return  # Already open — skip duplicate didOpen
-            # Pre-register BEFORE reading file & sending to prevent concurrent
-            # threads from racing through and sending duplicate didOpen.
-            self._open_documents.add(uri)
-            # Track URI for suppression of expected server-side errors.
-            # The actual didClose before didOpen is disabled because it
-            # triggers tsserver heap corruption under load (not opened errors
-            # accumulate in the server's internal document registry and
-            # cause URI corruption like s4ore instead of store).
-            if uri not in self._reconcile_close_uris:
-                self._reconcile_close_uris[uri] = time.monotonic()
-                # LRU bound: cap at 1000 to prevent unbounded growth
-                while len(self._reconcile_close_uris) > 1000:
-                    self._reconcile_close_uris.popitem(last=False)
+
+        # Inhalt und Stempel VOR dem Lock ermitteln: Datei-I/O gehört nicht unter
+        # den Lock, und der Stempel entscheidet, ob didOpen, didChange oder gar
+        # nichts nötig ist.
         if content is None:
             try:
+                stat = os.stat(file_path)
+                stamp: Any = (stat.st_mtime_ns, stat.st_size)
                 content = Path(file_path).read_text("utf-8", errors="replace")
             except OSError:
                 logger.warning("open_document: failed to read %s", file_path)
                 with self._lock:
                     self._open_documents.discard(uri)
+                    self._document_versions.pop(uri, None)
+                    self._document_stamps.pop(uri, None)
                 return
+        else:
+            # Aufrufer liefert den Text (z.B. nach einem Edit) — dann zählt der
+            # Inhalt, nicht die Datei auf der Platte.
+            stamp = ("text", hashlib.sha1(content.encode("utf-8", "replace")).hexdigest())
+
+        with self._lock:
+            is_open = uri in self._open_documents
+            if is_open and self._document_stamps.get(uri) == stamp:
+                return  # unverändert — weder didOpen noch didChange nötig
+            if is_open:
+                # Der Server hält noch den alten Text: didChange statt didOpen.
+                version = self._document_versions.get(uri, 1) + 1
+                self._document_versions[uri] = version
+                self._document_stamps[uri] = stamp
+            else:
+                version = 1
+                # Pre-register BEFORE sending to prevent concurrent threads from
+                # racing through and sending duplicate didOpen.
+                self._open_documents.add(uri)
+                self._document_versions[uri] = version
+                self._document_stamps[uri] = stamp
+                # Track URI for suppression of expected server-side errors.
+                # The actual didClose before didOpen is disabled because it
+                # triggers tsserver heap corruption under load (not opened errors
+                # accumulate in the server's internal document registry and
+                # cause URI corruption like s4ore instead of store).
+                if uri not in self._reconcile_close_uris:
+                    self._reconcile_close_uris[uri] = time.monotonic()
+                    # LRU bound: cap at 1000 to prevent unbounded growth
+                    while len(self._reconcile_close_uris) > 1000:
+                        self._reconcile_close_uris.popitem(last=False)
+
+        if is_open:
+            logger.debug("LSP didChange: %s (v%d, %d chars)", file_path, version, len(content))
+            self._send_notification("textDocument/didChange", {
+                "textDocument": {"uri": uri, "version": version},
+                "contentChanges": [{"text": content}],
+            })
+            return
         logger.debug("LSP didOpen: %s (%d chars)", file_path, len(content))
         self._send_notification("textDocument/didOpen", {
             "textDocument": {
                 "uri": uri,
                 "languageId": self.language_id,
-                "version": 1,
+                "version": version,
                 "text": content,
             }
         })
@@ -1187,6 +1225,8 @@ class LSPBridge:
             if uri not in self._open_documents:
                 return
             self._open_documents.discard(uri)
+            self._document_versions.pop(uri, None)
+            self._document_stamps.pop(uri, None)
             self._closing_uris[uri] = time.monotonic()
         self._send_notification("textDocument/didClose", {
             "textDocument": {"uri": uri},

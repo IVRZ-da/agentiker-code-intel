@@ -89,11 +89,11 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 <!-- README_AUTO -->
 
-[![Version](https://img.shields.io/badge/version-0.6.41-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-2508%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
+[![Version](https://img.shields.io/badge/version-0.6.43-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-3573%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
 
-**Version:** 0.6.41
+**Version:** 0.6.43
 
-**Tests:** 2508 tests
+**Tests:** 3573 tests
 
 **Tools (70):**
 
@@ -184,26 +184,26 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 ### Recent Changelog
 
-## [0.6.41] — 2026-11-23
+## [0.6.43] — 2026-11-23
 
-### 🩹 Bughunt Runde 5, Welle 3 — Verträge, Backups und Caches
+Bughunt Runde 6, Welle 1 — die zwei P1-Befunde.
 
-Zehn Befunde aus dem Hunt, alle reproduziert: drei Datenverlust-Pfade über
-`*.bak`-Symlinks, drei Stellen mit falschem Host-Vertrag, vier Cache- und
-Anzeigefehler. Bericht: `references/bughunt-runde5-2026-11-22.md`.
+### 🔴 Der Language-Server sah nie `didChange`
 
-- **`.bak`-Sicherungen überschrieben fremde Dateien** (F13): alle vier
-  AST-Edit-Ops schrieben die Sicherung mit `write_bytes` — ohne `guard_write`,
-  ohne Symlink-Prüfung. Ein vorhandenes `mod.py.bak`-Symlink wurde zum
-  Schreibziel. Neu `tools/ast_edit_tools/_backup.py` mit `create_backup()`,
-  `restore_from_backup()`, `drop_backup()`; alle sechs Aufrufstellen laufen
-  darüber. Zusätzlich schrieben die Rollback-Zweige die Originalbytes erneut
-  ins Backup statt in die beschädigte Datei — behoben.
-- **LSP-TextEdits rechneten in Python-Offsets** (F14): LSP-Positionen sind
-  UTF-16-Code-Units in `\n`-Zeilen. Ein Emoji vor der Spalte verschob den Edit
-  um eins (`status: ok`, falsche Stelle); `splitlines()` trennte zusätzlich an
-  `\x0b`/`\x0c`/`\u2028`/`\x85` und verschob alle Zeilennummern nach einem
-  Formfeed. Neu `_utf16_col_to_index()` + `_line_starts()`; Offsets werden
+`open_document` sendete genau einmal `textDocument/didOpen` mit dem damaligen
+Dateiinhalt und kehrte bei jedem weiteren Aufruf sofort zurück.
+`textDocument/didChange` existierte **nirgends** im Produktionscode, und
+`close_document()` hatte keinen Aufrufer.
+
+Folge: Nach jeder Bearbeitung lieferten `code_definition`, `code_references`,
+`code_highlight` und `code_diagnostics` Ergebnisse auf dem Dateistand des ersten
+Aufrufs — falsche Zeilennummern, Referenzen auf gelöschten Code, „0 locations"
+nach einem Rename, veraltete Diagnostics. Plausibel aussehend und still falsch.
+
+- **`_document_versions` / `_document_stamps`** pro URI. `open_document` liest
+  Inhalt und Stempel (`mtime_ns`, `size`) **vor** dem Lock und entscheidet dann:
+  unverändert → nichts, offen + geändert → `didChange` mit `version += 1`,
+  sonst `didOpen` mit `version: 1`.
 
 <!-- END README_AUTO -->
 

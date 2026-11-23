@@ -437,14 +437,19 @@ def _register_steering_section(ctx) -> None:  # noqa: F821
     """
     text = (
         "## Code intelligence (agentiker-code-intel)\n"
-        "For questions about the code in this workspace, prefer the code_* "
-        "dispatchers over raw file reads: `code_search` (op=symbols|search|overview) "
-        "to understand a file or find a symbol, `code_lsp` "
-        "(op=definition|references|diagnostics) to navigate and to verify an edit, "
-        "`code_graph` (op=impact|callers) before changing a symbol, `code_edit` "
-        "(op=refactor|rename, dry_run=true first) for structural rewrites. Each "
-        "dispatcher takes an `op` argument; use it instead of read_file/"
-        "search_files/patch for structural work."
+        "For any question about the code in this workspace, reach for the code_* "
+        "dispatchers before read_file/search_files/terminal grep. All seven are in the "
+        "tool set; each takes `op`, and output is compact JSON (pass `format=\"panel\"` "
+        "for the human view).\n"
+        "- Understand a file: `code_search op=overview` (~300 chars) or `op=capsule` "
+        "(signature + top references) — not read_file.\n"
+        "- Find/navigate: `code_search op=search|symbols`, `code_lsp "
+        "op=definition|references|hover` — AST/LSP, no false positives from comments.\n"
+        "- Before changing a symbol: `code_graph op=impact|callers|callees`.\n"
+        "- After an edit: `code_lsp op=diagnostics` (sec) instead of waiting for tsc/build.\n"
+        "- Structural rewrites: `code_edit op=rename|refactor|replace_body`, dry_run=true "
+        "first.\n"
+        "read_file remains correct for exact line ranges and non-code files.\n"
     )
     try:
         ctx.register_system_prompt_section(_STEERING_SECTION_ID, text)

@@ -13,7 +13,6 @@ from __future__ import annotations
 
 import json
 import pathlib
-import re
 import sys
 
 import pytest
@@ -77,16 +76,24 @@ def test_shares_the_log_with_scout(logfile):
     assert usage.log_path() == logfile
 
 
-# ─── 2. Steering-Text (deferred Dispatcher brauchen den Aufrufpfad) ────────
+# ─── 2. Steering-Text (eager Dispatcher: kein tool_call-Umweg mehr) ────────
 
-def test_steering_namespaced_carries_parsable_tool_call():
+def test_steering_has_no_deferral_detour():
+    """Seit ``tools.tool_search: off`` sind alle sieben Dispatcher eager.
+
+    Der alte Text schickte das Modell ueber ``tool_call([...])`` — in dieser
+    Konfiguration existiert das Tool nicht. Ein Hinweis darauf ist ein Fehler,
+    kein Feature.
+    """
     text = (PLUGIN_ROOT / "hooks.py").read_text(encoding="utf-8")
-    block = re.search(r"tool_call\((\{.*?\})\)", text, re.DOTALL)
-    assert block, "kein tool_call-Muster im Steering-Text"
-    payload = json.loads(block.group(1))
-    call = payload["calls"][0]
-    assert call["name"].startswith("code_")
-    assert "op" in call["arguments"]
+    assert "tool_call(" not in text
+    assert "deferred" not in text.lower()
+
+
+def test_steering_states_json_default():
+    text = (PLUGIN_ROOT / "hooks.py").read_text(encoding="utf-8")
+    assert "Output is JSON" in text
+    assert "panel" in text  # format="panel" als Ausweg fuer Menschen
 
 
 def test_steering_mentions_all_seven_dispatchers():

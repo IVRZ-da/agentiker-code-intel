@@ -14,12 +14,35 @@ _pre_llm_call_cache: dict = {}  # abs_path -> (text, timestamp)
 _PRE_LLM_CALL_CACHE_MAX = 50
 _PRE_LLM_CALL_CACHE_TTL = 120  # seconds
 
-# Code keywords for quick-check filtering
+# Code keywords for quick-check filtering (DE + EN — die Sessions laufen deutsch)
 _code_keywords = (
     'def ', 'class ', 'function ', 'import ', 'const ',
     '.py', '.ts', '.tsx', '.js', '.rs', '.go', '.java',
     ' file', ' code', ' fix', ' refactor', ' test',
+    'funktion', 'klasse', 'methode', 'modul', 'datei', 'symbol', 'schnittstelle',
+    'referenz', 'aufrufer', 'abhängig', 'abhaengig', 'refactor', 'umbenenn',
+    'bug', 'fehler', 'stacktrace', 'implementier', 'unit test', 'diagnose',
 )
+
+# Strenger als _code_keywords: loest den Kurzhinweis im Haupt-Agenten aus.
+# Bewusst konservativ — der Text landet in JEDEM passenden Turn im Prompt.
+_CODE_INTENT_RE = re.compile(
+    r"(?i)(code[ _-]?intel|codebasis|codebase|quellcode"
+    r"|\bdatei\b|\bfunktion\b|\bklasse\b|\bmethode\b|\bsymbol\b"
+    r"|refactor|umbenenn|rename|callers?|callees?|referenzen"
+    r"|dead ?code|ungenutzt|testabdeckung|coverage"
+    r"|\.(py|ts|tsx|js|jsx|go|rs|java|rb|php|sql)\b)"
+)
+
+_CODE_INTENT_HINT = (
+    "code_intel (geladen, JSON): `code_search op=overview` sagt in ~300 Zeichen, "
+    "was in einer Datei steckt — vor jedem read_file einer ganzen Datei. "
+    "`op=capsule` gibt Signatur + Top-Referenzen, `code_lsp op=references` ersetzt grep, "
+    "`code_graph op=impact` zeigt den Blast-Radius vor Aenderungen, "
+    "`code_lsp op=diagnostics` prueft direkt nach dem Edit. "
+    "read_file nur fuer exakte Zeilenbereiche und Nicht-Code-Dateien."
+)
+
 
 _logger = logging.getLogger("agentiker_code_intel")
 
@@ -137,28 +160,34 @@ def _process_file_ref(fref: str) -> Optional[str]:
     return context
 
 
+def _last_user_text(kwargs: dict) -> Optional[str]:
+    """Letzte Nutzernachricht aus den verschiedenen Hook-Payload-Formen.
+
+    Der Host ruft ``pre_llm_call`` mit ``user_message`` und
+    ``conversation_history`` auf (hermes_cli/hooks.py::_DEFAULT_PAYLOADS);
+    ``messages`` gibt es nur bei aelteren Aufrufern.
+    """
+    last_msg: Optional[str] = None
+    messages = kwargs.get("messages")
+    if messages:
+        last_msg = _extract_last_user_message(messages)
+    if not last_msg:
+        user_message = kwargs.get("user_message")
+        if isinstance(user_message, str):
+            last_msg = user_message
+        elif isinstance(user_message, dict):
+            last_msg = str(user_message.get("content") or "") or None
+    if not last_msg:
+        history = kwargs.get("conversation_history")
+        if history:
+            last_msg = _extract_last_user_message(history)
+    return last_msg
+
+
 def _pre_llm_call_inject_context(**kwargs: Any) -> Optional[str]:
     """Before the LLM prompt, inject compact context for files in the message."""
     try:
-        # Der Host ruft pre_llm_call mit ``user_message`` und
-        # ``conversation_history`` auf (hermes_cli/hooks.py::_DEFAULT_PAYLOADS);
-        # ``messages`` gibt es nur bei aelteren Aufrufern. Vorher las der Hook
-        # ausschliesslich ``messages`` und injizierte deshalb nie etwas —
-        # ohne Fehlermeldung (Bughunt-Runde 5, F17).
-        last_msg: Optional[str] = None
-        messages = kwargs.get("messages")
-        if messages:
-            last_msg = _extract_last_user_message(messages)
-        if not last_msg:
-            user_message = kwargs.get("user_message")
-            if isinstance(user_message, str):
-                last_msg = user_message
-            elif isinstance(user_message, dict):
-                last_msg = str(user_message.get("content") or "") or None
-        if not last_msg:
-            history = kwargs.get("conversation_history")
-            if history:
-                last_msg = _extract_last_user_message(history)
+        last_msg = _last_user_text(kwargs)
         if not last_msg:
             return None
 
@@ -182,21 +211,47 @@ def _pre_llm_call_inject_context(**kwargs: Any) -> Optional[str]:
         return None
 
 
+def _code_intent_hint(kwargs: dict) -> Optional[str]:
+    """Kurzhinweis fuer eine Code-Frage im Haupt-Agenten (ohne Dateipfad).
+
+    Zweck: Die Steering-Sektion steht einmal im System-Prompt und wird im
+    Turn-Rauschen uebersehen. Scout injiziert seinen Hinweis bei jedem Turn —
+    deshalb gewinnt es den Wettbewerb um Aufmerksamkeit. Dieser Hook zieht
+    nach: nur bei erkanntem Code-Intent, nur ohne Dateipfad (sonst gibt es
+    schon konkreten Symbolkontext) und nie in Subagenten (die haben ihre
+    eigene Steering).
+    """
+    if kwargs.get("parent_session_id"):
+        return None
+    msg = _last_user_text(kwargs)
+    if not msg or len(msg) > 4000:
+        return None
+    if not _CODE_INTENT_RE.search(msg):
+        return None
+    if _find_file_references(msg):
+        return None
+    return _CODE_INTENT_HINT
+
+
 def on_pre_llm_call(**kwargs: Any) -> Optional[str]:
     """Public wrapper for the pre_llm_call hook.
 
-    Two jobs, one hook:
+    Three jobs, one hook:
 
-    * file context injection (unchanged), and
     * subagent steering — replaces the former patch of
       ``tools.delegate_tool._build_child_system_prompt``. A subagent turn is
       recognised by ``parent_session_id``; the text names the tool surface that
-      the current mode actually publishes (7 dispatchers vs. 70 legacy tools).
+      the current mode actually publishes (7 dispatchers vs. 70 legacy tools),
+    * a short intent hint for code questions in the parent session, and
+    * file context injection (unchanged).
     """
     parts: list[str] = []
     steering = _child_steering_text(kwargs)
     if steering:
         parts.append(steering)
+    hint = _code_intent_hint(kwargs)
+    if hint:
+        parts.append(hint)
     context = _pre_llm_call_inject_context(**kwargs)
     if context:
         parts.append(context)
@@ -207,17 +262,19 @@ def on_pre_llm_call(**kwargs: Any) -> Optional[str]:
 
 _STEERING_NAMESPACED = (
     "## Code Intelligence (code_intel) — use before read_file/grep/patch\n"
-    "Seven dispatchers with an `op` argument; AST/LSP-based, no false positives.\n"
-    "`code_search` is in the tool set; the other six are deferred — reach them in ONE\n"
-    'step: tool_call({"calls":[{"name":"code_lsp","arguments":{"op":"references","path":"x.py","line":42}}]})\n'
-    "Batch several calls in a single `tool_call`.\n"
-    "- `code_search op=symbols|search|capsule|overview|todo_finder` — find and understand code\n"
-    "- `code_lsp op=definition|references|hover|diagnostics|document_symbols` — navigate; run "
-    "`op=diagnostics` after editing\n"
-    "- `code_graph op=impact|callers|callees|dependency_graph` — blast radius before refactoring\n"
-    "- `code_edit op=rename|refactor|replace_body|insert_before|insert_after` — semantic edits, "
-    "dry-run by default\n"
-    "- `code_review`, `code_git`, `code_meta` — review, history and workspace metadata\n"
+    "Seven dispatchers, all in the tool set, each with an `op` argument (AST/LSP-based, "
+    "no false positives). Output is JSON unless `format=\"panel\"`.\n"
+    "- `code_search op=overview` — 'what is in this file' for ~300 chars instead of a "
+    "full read_file; `op=symbols|search|capsule|todo_finder|explain` for the rest\n"
+    "- `code_lsp op=definition|references|hover|diagnostics` — navigation; run "
+    "`op=diagnostics` after every edit instead of waiting for tsc/build\n"
+    "- `code_graph op=impact|callers|callees|dependency_graph` — blast radius before "
+    "changing a symbol\n"
+    "- `code_edit op=rename|refactor|replace_body|insert_before|insert_after` — semantic "
+    "edits, dry_run=true first\n"
+    "- `code_review`, `code_git`, `code_meta` — review, history, workspace metadata\n"
+    "read_file stays correct for exact line ranges and non-code files; use code_* for "
+    "anything structural.\n"
 )
 
 _STEERING_LEGACY = (

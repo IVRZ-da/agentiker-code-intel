@@ -1,5 +1,127 @@
 # Changelog
 
+## [0.6.43] — 2026-11-23
+
+Bughunt Runde 6, Welle 1 — die zwei P1-Befunde.
+
+### 🔴 Der Language-Server sah nie `didChange`
+
+`open_document` sendete genau einmal `textDocument/didOpen` mit dem damaligen
+Dateiinhalt und kehrte bei jedem weiteren Aufruf sofort zurück.
+`textDocument/didChange` existierte **nirgends** im Produktionscode, und
+`close_document()` hatte keinen Aufrufer.
+
+Folge: Nach jeder Bearbeitung lieferten `code_definition`, `code_references`,
+`code_highlight` und `code_diagnostics` Ergebnisse auf dem Dateistand des ersten
+Aufrufs — falsche Zeilennummern, Referenzen auf gelöschten Code, „0 locations"
+nach einem Rename, veraltete Diagnostics. Plausibel aussehend und still falsch.
+
+- **`_document_versions` / `_document_stamps`** pro URI. `open_document` liest
+  Inhalt und Stempel (`mtime_ns`, `size`) **vor** dem Lock und entscheidet dann:
+  unverändert → nichts, offen + geändert → `didChange` mit `version += 1`,
+  sonst `didOpen` mit `version: 1`.
+- Wird der Text vom Aufrufer übergeben, zählt dessen SHA-1 statt der Datei.
+- `close_document` und `shutdown` räumen Version und Stempel mit auf, damit ein
+  erneutes Öffnen wieder bei `version: 1` beginnt.
+- Datei-I/O liegt nicht mehr unter `_lock`.
+
+10 neue Tests in `tests/test_lsp_document_sync.py`; ohne den Fix sind 7 davon rot.
+
+### 🔴 Der Dispatcher verschluckte den Op-Parameter `format`
+
+Der Ausgabe-Modus aus 0.6.42 poppte `format` und `_raw` aus **jedem** Payload.
+`dependency_graph` deklariert aber selbst einen Parameter `format`
+(`mermaid|tree`) und liest `args.get("format", "mermaid")`. Ergebnis: die
+Tree-Ausgabe war zu 100 % unerreichbar, der Aufruf fiel still auf Mermaid
+zurück. Zusätzlich überschrieb das Dispatcher-Schema die Op-Property mit
+`enum [json, panel]` — ein schema-validierender Client durfte `tree` gar nicht
+mehr senden, während `op=help` es weiter als Parameter nannte.
+
+- `_make_handler` prüft jetzt pro Op, ob deren Schema `format` deklariert; nur
+  wenn nicht, wird der Name als Steuerfeld behandelt.
+- `build_tool_specs` setzt `format` nur, wenn kein Op der Gruppe den Namen
+  belegt, und formuliert die Beschreibung entsprechend.
+
+4 neue Tests in `tests/test_output_mode.py` (2 für den Handler, 2 für das
+Schema); ohne den Fix sind alle vier rot.
+
+### 📉 Schema-Budget: Steuerfelder bleiben aus dem Schema
+
+Der Pre-Commit-Hook blockierte den Commit zu Recht: `format` und `_raw` als
+Schema-Properties kosteten 363 Tokens, das Gate lag bei 4.890 von 4.900.
+
+- Beide werden weiter vom Handler akzeptiert (`format="json"|"panel"`,
+  `_raw=true`), stehen aber nicht mehr im Schema; die Dokumentation für
+  Agenten steht in `skills/SKILL.md`.
+- Die doppelte Beschreibung in der Tool-Beschreibung entfiel ebenfalls.
+- Ergebnis: 4.890 Tokens (HEAD-Niveau), `code_edit` 3.956 / `code_search`
+  3.347 Zeichen — beide Gates grün.
+
+### 🧪 Test-Infrastruktur: Modus-Leak beseitigt
+
+Der `_fmt`-Mock in `tests/conftest.py` hielt den Ausgabe-Modus in einem
+globalen Modulattribut, und `reset_output_mode` war ein No-Op. Ein einziger
+Dispatcher-Aufruf setzte `json` für den Rest des Prozesses — die Suite war
+dadurch reihenfolgeabhängig (drei identische Läufe: 2 failed / 0 / 0).
+
+Der Mock spiegelt jetzt das Original: `ContextVar` plus Token-Reset.
+
+## [0.6.42] — 2026-11-23
+
+### 🔴 Ausgabe-Modus: Agenten bekommen JSON, Menschen das Panel
+
+Der Namespace-Fusion (0.6.25) ist der JSON-Pfad verloren gegangen. `_raw` war
+nur in `fmt_result` einiger weniger Tools verdrahtet; die sieben Dispatcher
+kannten das Argument nicht und reichten es nicht weiter. Folge: Scout sendete
+`_raw=True`, bekam ein Rich-Panel, `json.loads` scheiterte und
+`_summarize_symbols("panel-text")` lieferte `[]` — jede Analyse von Scout war
+leer, ohne Fehlermeldung.
+
+- **`format="json"` (Default) und `format="panel"`** werden von allen sieben
+  Dispatchern akzeptiert; `_raw=true` bleibt als Alias gültig (Scout sendet es
+  unverändert weiter). Die Felder stehen **nicht** im Schema — sie kosten sonst
+  363 Tokens und sprengen das 4.900-Token-Gate (siehe 0.6.43).
+- **ContextVar-Ausgabe-Modus in `_fmt`**: `set_output_mode()` / `json_mode()`.
+  Im JSON-Modus liefern *alle* Formatierer `json.dumps` — kein ANSI, keine
+  Box, kein Padding. Das wirkt für jeden Handler, der über `_fmt` formatiert,
+  nicht nur für die, die `fmt_result` benutzen.
+- **`_compact_result()` im Dispatcher**: entfernt das `formatted`-Feld
+  (Panel-Duplikat derselben Daten) und serialisiert Ergebnisse über 6000
+  Zeichen ohne Einzug.
+- Steuerfelder `format`/`_raw` erreichen den op-Handler nicht mehr — sie
+  hätten dort `unexpected keyword argument` ausgelöst.
+
+Messung an einer echten Datei (161 Zeilen, 7 Symbole):
+
+| Aufruf | vorher | nachher |
+|---|---|---|
+| `code_search op=symbols` | 3806 Zeichen Panel (Ø 17684 in der DB) | **1454 Zeichen JSON** |
+| `code_search op=overview` | 8108 Zeichen | **316 Zeichen** |
+
+Dazu 19 neue Tests in `tests/test_output_mode.py` (Schema, Verdrahtung,
+Panel/JSON-Semantik, `_compact_result`), conftest-Mock um den Modus ergänzt.
+
+### 🧭 Steering: konkret statt allgemein, plus dynamischer Intent-Hinweis
+
+Die System-Prompt-Sektion war vorhanden, aber wirkungslos: ein Absatz ohne
+Entscheidungsregel, und Scout injizierte in jedem Turn einen konkurrierenden
+Hinweis. Gemessen wird sie in `state.db/system_prompts` nicht — die Tabelle
+speichert nur den Basis-Prompt ohne Plugin-Sektionen (0/402), der echte Prompt
+enthält sie. Diese Fehlmessung ist im Plan festgehalten.
+
+- Sektion neu geschrieben: konkrete Ops, Kostenvergleich (`op=overview` ~300
+  Zeichen statt Datei), „nach jedem Edit `code_lsp op=diagnostics`“.
+- `_code_intent_hint()` im `pre_llm_call`-Hook: kurzer Hinweis (380 Zeichen)
+  bei erkanntem Code-Intent im Haupt-Agenten — nicht in Subagenten (die haben
+  die ausführliche Steering), nicht bei Dateipfaden (dort greift die
+  Symbol-Kontext-Injektion). Bewusst konservativ, damit der Prompt nicht
+  jeden Turn belastet.
+- `_code_keywords` um deutsche Begriffe erweitert (funktion, klasse, datei,
+  symbol, umbenennen, …) — vorher feuerte die Datei-Kontext-Injektion nur auf
+  englische Begriffe.
+- Veraltete Subagent-Steering korrigiert: behauptete, sechs Dispatcher seien
+  deferred und nur über `tool_call` erreichbar (falsch seit `tool_search: off`).
+
 ## [0.6.41] — 2026-11-23
 
 ### 🩹 Bughunt Runde 5, Welle 3 — Verträge, Backups und Caches
