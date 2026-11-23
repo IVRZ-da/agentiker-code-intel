@@ -112,52 +112,66 @@ class LSPManager:
                     logger.debug("get_bridge: existing bridge dead, removing (key=%s)", key)
                     del self._bridges[key]
 
-            # Try each server config
-            for cfg in server_configs:
-                cmd = cfg["command"]
-                if _resolve_command(cmd) is None:
-                    logger.debug("LSP server not found: %s", cmd)
-                    # Auto-Install versuchen — bei Erfolg Server starten
-                    if _auto_install_lsp(cmd, key[0]):
-                        if _resolve_command(cmd) is not None:
-                            logger.info("LSP server %s installed, creating bridge", cmd)
-                        else:
-                            logger.warning("auto_install reported success but %s still not on PATH", cmd)
-                            continue
+        # Ab hier OHNE globales Lock: Auto-Install (npm/pip, Minuten) und der
+        # Bridge-Start blockierten vorher jeden anderen Sprach-Aufruf im
+        # gesamten Prozess (Runde-6-Befund 80dabc8a).
+        for cfg in server_configs:
+            cmd = cfg["command"]
+            if _resolve_command(cmd) is None:
+                logger.debug("LSP server not found: %s", cmd)
+                # Auto-Install versuchen — bei Erfolg Server starten
+                if _auto_install_lsp(cmd, key[0]):
+                    if _resolve_command(cmd) is not None:
+                        logger.info("LSP server %s installed, creating bridge", cmd)
                     else:
-                        # Fehlschlag (kein sudo, prereqs fehlen) → naechste Config
-                        hint = _get_install_hint(cmd)
-                        if hint:
-                            logger.info("Install hint for %s: %s", cmd, hint)
+                        logger.warning("auto_install reported success but %s still not on PATH", cmd)
                         continue
+                else:
+                    # Fehlschlag (kein sudo, prereqs fehlen) → naechste Config
+                    hint = _get_install_hint(cmd)
+                    if hint:
+                        logger.info("Install hint for %s: %s", cmd, hint)
+                    continue
 
-                logger.info("get_bridge: creating new bridge (key=%s, ws_folders=%d)",
-                    key, len(ws_folders))
-                bridge = LSPBridge(
-                    command=cmd,
-                    args=cfg.get("args", []),
-                    root_uri=root,
-                    language_id=cfg.get("language_id", language_id),
-                    workspace_folders=ws_folders,
-                )
-                self._bridges[key] = bridge
+            logger.info("get_bridge: creating new bridge (key=%s, ws_folders=%d)",
+                key, len(ws_folders))
+            new_bridge = LSPBridge(
+                command=cmd,
+                args=cfg.get("args", []),
+                root_uri=root,
+                language_id=cfg.get("language_id", language_id),
+                workspace_folders=ws_folders,
+            )
+            evicted: List[Tuple[Tuple[str, str], LSPBridge]] = []
+            with self._lock:
+                # Race: ein paralleler Aufruf war schneller. Dessen Bridge
+                # gewinnt; unsere ist noch ungestartet und wird verworfen.
+                existing = self._bridges.get(key)
+                if existing is not None and existing.is_alive:
+                    self._bridges.move_to_end(key)
+                    logger.debug("get_bridge: parallel call won the race (key=%s)", key)
+                    return existing
+                self._bridges[key] = new_bridge
                 # Evict oldest if we have too many (allow more for multi-lang monorepos)
                 max_bridges = 8
                 while len(self._bridges) > max_bridges:
                     oldest_key, oldest_bridge = next(iter(self._bridges.items()))
-                    if oldest_bridge._alive:
-                        oldest_bridge.shutdown()
-                    # Kill-Fallback: wenn shutdown den Prozess nicht beendet hat
-                    if oldest_bridge._process and oldest_bridge._process.poll() is None:
-                        logger.warning("LSP bridge %s still alive after shutdown, killing", oldest_key)
-                        oldest_bridge._process.kill()
-                        try:
-                            oldest_bridge._process.wait(timeout=3)
-                        except subprocess.TimeoutExpired:
-                            logger.error("LSP zombie %s could not be killed", oldest_key)
                     del self._bridges[oldest_key]
-                    logger.info("Evicted idle LSP bridge: %s (pool full)", oldest_key)
-                return bridge
+                    evicted.append((oldest_key, oldest_bridge))
+            # Aufräumen außerhalb des Locks — shutdown() wartet bis zu 5 s.
+            for oldest_key, oldest_bridge in evicted:
+                if oldest_bridge._alive:
+                    oldest_bridge.shutdown()
+                # Kill-Fallback: wenn shutdown den Prozess nicht beendet hat
+                if oldest_bridge._process and oldest_bridge._process.poll() is None:
+                    logger.warning("LSP bridge %s still alive after shutdown, killing", oldest_key)
+                    oldest_bridge._process.kill()
+                    try:
+                        oldest_bridge._process.wait(timeout=3)
+                    except subprocess.TimeoutExpired:
+                        logger.error("LSP zombie %s could not be killed", oldest_key)
+                logger.info("Evicted idle LSP bridge: %s (pool full)", oldest_key)
+            return new_bridge
 
         return None
 
@@ -174,17 +188,28 @@ class LSPManager:
 
         Uses the LRU ordering of _bridges (oldest = front).
         Only affects bridges idle beyond their TTL.
+
+        Vorher las die Prüfung ``_last_used`` (nie geschrieben, also immer
+        ``0.0``) und fiel auf ``_start_time`` zurück, das es nicht gibt — damit
+        war ``age`` immer 0 und keine Bridge wurde je aufgeräumt (Runde-6-
+        Befund). Jetzt: monotonic-Clock, ``_last_used`` wird bei jedem Write
+        gesetzt, ``_last_activity`` als Rückfall.
         """
         import time as _time
+
         max_age = max_age or self._bridge_ttl
-        now = _time.time()
+        now = _time.monotonic()
         stale_count = 0
         with self._lock:
             keys_to_remove = []
             for key, bridge in self._bridges.items():
-                # Check if bridge has a last_used attribute; default to process age
-                age = getattr(bridge, "_last_used", 0) or (bridge._start_time if hasattr(bridge, "_start_time") else 0)
-                if age and (now - age) > max_age:
+                last_used = getattr(bridge, "_last_used", 0.0) or getattr(
+                    bridge, "_last_activity", 0.0
+                )
+                if not last_used:
+                    # Gerade erst erzeugt, noch nie benutzt — nicht aufräumen.
+                    continue
+                if (now - last_used) > max_age:
                     keys_to_remove.append(key)
             for key in keys_to_remove:
                 bridge = self._bridges.pop(key, None)

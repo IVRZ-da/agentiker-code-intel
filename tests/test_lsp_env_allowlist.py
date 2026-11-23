@@ -68,3 +68,42 @@ def test_env_is_a_copy(bridge_env):
     env = bridge_env()
     env["PATH"] = "/injected"
     assert os.environ["PATH"] != "/injected"
+
+
+# =============================================================================
+# Runde-6-Befund 8e4d0cd0: zu enge Allowlist
+# =============================================================================
+
+_NEW_ALLOWED = (
+    "XDG_CACHE_HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME",
+    "NODE_OPTIONS", "NODE_EXTRA_CA_CERTS",
+    "SSL_CERT_FILE", "HTTPS_PROXY", "NO_PROXY",
+    "npm_config_registry", "PYRIGHT_PYTHON_GLOBAL_NODE",
+)
+
+
+def test_xdg_node_and_tls_vars_reach_the_server(bridge_env, monkeypatch):
+    """Ohne XDG-Pfade finden pyright/tsserver ihre Caches nicht, ohne
+    TLS-/Proxy-Variablen scheitert das Nachladen von Schemas stumm."""
+    for key in _NEW_ALLOWED:
+        monkeypatch.setenv(key, "value")
+    env = bridge_env()
+    missing = [key for key in _NEW_ALLOWED if key not in env]
+    assert missing == []
+
+
+def test_credential_shaped_prefix_vars_stay_out(bridge_env, monkeypatch):
+    """Das npm-Präfix darf keine Tokens durchlassen — sonst wäre die neue
+    Präfix-Regel ein Leak."""
+    monkeypatch.setenv("npm_config_//registry.npmjs.org/:_authToken", "secret")
+    monkeypatch.setenv("NPM_CONFIG_PASSWORD", "secret")
+    env = bridge_env()
+    leaked = [k for k in env if "authToken" in k or "PASSWORD" in k]
+    assert leaked == []
+
+
+def test_provider_keys_survive_the_prefix_rule(bridge_env):
+    """Regression: die alten Deny-Fälle müssen weiter draußen bleiben."""
+    env = bridge_env()
+    for key in _DENIED_KEYS:
+        assert key not in env

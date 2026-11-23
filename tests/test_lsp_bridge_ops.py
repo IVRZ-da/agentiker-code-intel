@@ -155,10 +155,16 @@ class TestGetInitializationOptions:
 
 class TestEnsureInitialized:
     def test_already_initialized_returns_true(self):
-        """If _alive and _initialized, return True immediately."""
+        """If _alive and _initialized, return True immediately.
+
+        Der Heartbeat ist gestubbt: Dieser Test prüft den Return-Pfad. Seit
+        der Fehler-Semantik (0.6.44) erkennt der echte Heartbeat korrekt,
+        dass ohne Prozess nichts lebt.
+        """
         bridge = _make_bridge()
         bridge._alive = True
         bridge._initialized = True
+        bridge._send_heartbeat = lambda: True
         assert bridge.ensure_initialized() is True
 
     def test_alive_but_not_initialized_calls_shutdown_and_start(self):

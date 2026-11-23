@@ -1,5 +1,74 @@
 # Changelog
 
+## [0.6.44] — 2026-11-23
+
+Bughunt Runde 6, Welle 2 — LSP-Bridge und Verwaltung.
+
+### 🔴 `RLIMIT_CPU` schickte SIGKILL statt SIGXCPU
+
+`setrlimit(RLIMIT_CPU, (60, 60))` setzte Soft- und Hard-Limit gleich. Der
+Kernel prüft dann das Hard-Limit zuerst und tötet mit **SIGKILL** — kein
+SIGXCPU, keine Chance für den Server aufzuräumen. Gemessen: `(1,1)` → rc −9,
+`(1,5)` → rc −24. Jetzt `(120, 300)`.
+
+### 🔴 `RLIMIT_AS = 4 GB` verhinderte die JVM
+
+jdtls reserviert Heap + Metaspace + Code-Cache + Thread-Stacks; unter 4 GB
+scheiterte schon `java -version`. Zugleich verlangte
+`maxTsServerMemory=8192` 8 GiB Heap, die nie verfügbar waren. Jetzt 12 GB.
+
+### 🟡 Timeout, Prozess-Tod und JSON-RPC-Fehler waren nicht unterscheidbar
+
+Alle drei Pfade gaben `None` zurück. Ein Serverfehler (`document not open`,
+`method not found`) sah damit aus wie „nichts gefunden" und löste still den
+AST-Fallback aus. Neu: `LspRequestError` mit `LspTimeout`, `LspServerDied` und
+`LspRpcError`; `_send_request(..., strict=True)` wirft, der Default bleibt
+rückwärtskompatibel bei `None`.
+
+Damit lebt auch der tote `except`-Zweig in `_send_heartbeat` wieder: Der
+Heartbeat konnte nie fehlschlagen, ein hängender Server wurde als gesund
+gemeldet. Ein JSON-RPC-Fehler zählt jetzt als **lebendig** (der Server
+antwortet ja) — sonst hätte der erste strikte Heartbeat den Server getötet,
+weil die Query eine leere URI mitschickt.
+
+### 🟡 Alter Reader tötete den neuen Server
+
+Das `finally` des Reader-Threads setzte `_alive = False` und rief
+`_reap_process()` ohne Argument — also gegen `self._process`, der inzwischen
+zur neuen Instanz gehören konnte. Neu: Generationszähler, `_reap_process(proc)`
+räumt nur den eigenen Prozess ab.
+
+`shutdown()` hatte zudem einen frühen `return` bei `_alive == False`; ein
+leerer Prozess, der noch lief, blieb als Waise zurück. Der Guard umschließt
+jetzt nur noch den Handshake.
+
+`cleanup_stale_bridges` war ein No-op: Es las `_last_used` (nie geschrieben,
+immer `0.0`) und fiel auf `_start_time` zurück, das es nicht gibt. Jetzt wird
+`_last_used` bei jedem Write gesetzt, und die Prüfung nutzt `monotonic`.
+
+### 🟡 Auto-Install lief unter dem globalen Pool-Lock
+
+`get_bridge` hielt `self._lock` über `_auto_install_lsp` — ein `npm install -g`
+blockierte damit jeden anderen Sprach-Aufruf im gesamten Prozess. Der Lock
+umschließt jetzt nur noch Nachschlagen und Einfügen (mit Race-Check); Eviction
+räumt außerhalb auf.
+
+### 🟡 Env-Allowlist zu eng — und ein Leak im neuen Präfix
+
+XDG-Pfade, `NODE_OPTIONS`, TLS-/Proxy-Variablen fehlten; pyright und tsserver
+fanden ihre Caches nicht und scheiterten stumm beim Nachladen. Ergänzt, plus
+Präfixe für `npm_config_`/`PYRIGHT_`.
+
+Das Präfix allein wäre ein Leak gewesen: `npm_config_//registry/:_authToken`
+matcht es. Dafür gibt es jetzt einen Deny-Vorfilter
+(`TOKEN`, `PASSWORD`, `SECRET`, `_AUTH`, …), der vor der Allowlist greift.
+
+### Tests
+
+56 neue Tests in `test_lsp_limits.py`, `test_lsp_error_semantics.py`,
+`test_lsp_generation.py` sowie Ergänzungen in `test_lsp_env_allowlist.py` und
+`test_lsp_manager.py`. Rückbau-Beweis: 16 dieser Tests sind ohne die Fixes rot.
+
 ## [0.6.43] — 2026-11-23
 
 Bughunt Runde 6, Welle 1 — die zwei P1-Befunde.

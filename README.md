@@ -89,11 +89,11 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 <!-- README_AUTO -->
 
-[![Version](https://img.shields.io/badge/version-0.6.43-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-3573%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
+[![Version](https://img.shields.io/badge/version-0.6.44-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-3611%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
 
-**Version:** 0.6.43
+**Version:** 0.6.44
 
-**Tests:** 3573 tests
+**Tests:** 3611 tests
 
 **Tools (70):**
 
@@ -184,26 +184,26 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 ### Recent Changelog
 
-## [0.6.43] — 2026-11-23
+## [0.6.44] — 2026-11-23
 
-Bughunt Runde 6, Welle 1 — die zwei P1-Befunde.
+Bughunt Runde 6, Welle 2 — LSP-Bridge und Verwaltung.
 
-### 🔴 Der Language-Server sah nie `didChange`
+### 🔴 `RLIMIT_CPU` schickte SIGKILL statt SIGXCPU
 
-`open_document` sendete genau einmal `textDocument/didOpen` mit dem damaligen
-Dateiinhalt und kehrte bei jedem weiteren Aufruf sofort zurück.
-`textDocument/didChange` existierte **nirgends** im Produktionscode, und
-`close_document()` hatte keinen Aufrufer.
+`setrlimit(RLIMIT_CPU, (60, 60))` setzte Soft- und Hard-Limit gleich. Der
+Kernel prüft dann das Hard-Limit zuerst und tötet mit **SIGKILL** — kein
+SIGXCPU, keine Chance für den Server aufzuräumen. Gemessen: `(1,1)` → rc −9,
+`(1,5)` → rc −24. Jetzt `(120, 300)`.
 
-Folge: Nach jeder Bearbeitung lieferten `code_definition`, `code_references`,
-`code_highlight` und `code_diagnostics` Ergebnisse auf dem Dateistand des ersten
-Aufrufs — falsche Zeilennummern, Referenzen auf gelöschten Code, „0 locations"
-nach einem Rename, veraltete Diagnostics. Plausibel aussehend und still falsch.
+### 🔴 `RLIMIT_AS = 4 GB` verhinderte die JVM
 
-- **`_document_versions` / `_document_stamps`** pro URI. `open_document` liest
-  Inhalt und Stempel (`mtime_ns`, `size`) **vor** dem Lock und entscheidet dann:
-  unverändert → nichts, offen + geändert → `didChange` mit `version += 1`,
-  sonst `didOpen` mit `version: 1`.
+jdtls reserviert Heap + Metaspace + Code-Cache + Thread-Stacks; unter 4 GB
+scheiterte schon `java -version`. Zugleich verlangte
+`maxTsServerMemory=8192` 8 GiB Heap, die nie verfügbar waren. Jetzt 12 GB.
+
+### 🟡 Timeout, Prozess-Tod und JSON-RPC-Fehler waren nicht unterscheidbar
+
+Alle drei Pfade gaben `None` zurück. Ein Serverfehler (`document not open`,
 
 <!-- END README_AUTO -->
 

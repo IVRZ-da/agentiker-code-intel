@@ -28,8 +28,42 @@ _LSP_ENV_ALLOWLIST = frozenset({
     "GOPATH", "GOROOT", "GOBIN", "CARGO_HOME", "RUSTUP_HOME",
     "NODE_PATH", "NPM_CONFIG_PREFIX", "VIRTUAL_ENV", "CONDA_PREFIX",
     "JAVA_HOME", "SDKMAN_DIR",
+    # XDG-Pfade: pyright/tsserver/gopls legen Caches und Configs dort ab.
+    # Ohne sie schreiben sie in nicht existierende Home-Verzeichnisse oder
+    # finden ihre Konfiguration nicht (Runde-6-Befund 8e4d0cd0).
+    "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_DATA_HOME", "XDG_RUNTIME_DIR",
+    "NODE_OPTIONS", "NODE_EXTRA_CA_CERTS", "DENO_DIR",
+    # TLS/Proxy: Language-Server laden Schemas und Pakete nach. Fehlen die
+    # Zertifikats- und Proxy-Variablen, scheitert die Indexierung stumm.
+    "SSL_CERT_FILE", "SSL_CERT_DIR", "REQUESTS_CA_BUNDLE", "CURL_CA_BUNDLE",
+    "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY",
+    "http_proxy", "https_proxy", "no_proxy",
 })
-_LSP_ENV_PREFIXES = ("LC_",)
+# Präfixe statt Einzelnamen: npm/pyright setzen dutzende Varianten
+# (npm_config_registry, PYRIGHT_PYTHON_*), die sonst einzeln gepflegt werden
+# müssten.
+_LSP_ENV_PREFIXES = ("LC_", "npm_config_", "NPM_CONFIG_", "PYRIGHT_")
+
+# Selbst wenn ein Präfix passt, fliegt alles raus, was nach Credential
+# aussieht: ``npm_config_//registry/:_authToken`` matcht das Präfix und wäre
+# sonst ein Leak. Der Filter greift vor der Allowlist.
+_LSP_ENV_DENY_SUBSTRINGS = (
+    "TOKEN", "PASSWORD", "PASSWD", "SECRET", "CREDENTIAL",
+    "_AUTH", "APIKEY", "API_KEY", "PRIVATE_KEY",
+)
+
+
+def _env_allowed(key: str) -> bool:
+    """Darf diese Umgebungsvariable an einen Language-Server?
+
+    Deny gewinnt: ein passendes Präfix reicht nicht, wenn der Name nach einem
+    Zugangsdatum aussieht (Runde-6-Befund: das neue ``npm_config_``-Präfix
+    hätte ``npm_config_*_authToken`` durchgelassen).
+    """
+    upper = key.upper()
+    if any(bad in upper for bad in _LSP_ENV_DENY_SUBSTRINGS):
+        return False
+    return key in _LSP_ENV_ALLOWLIST or key.startswith(_LSP_ENV_PREFIXES)
 
 #!/usr/bin/env python3
 """
@@ -338,6 +372,69 @@ def _stderr_log_path(language_id: Optional[str], root_uri: str) -> str:
     )
 
 
+# ─── Resource-Limits für Language-Server-Kindprozesse ─────────────────
+# CPU-Zeit ist kumulativ (nicht Wall-Clock). Soft < Hard, damit bei Erreichen
+# zuerst SIGXCPU kommt (Server kann aufräumen und einen Fehler melden) statt
+# SIGKILL. Bei soft == hard tötet der Kernel sofort — verifiziert:
+# (1,1) -> rc -9 (SIGKILL), (1,5) -> rc -24 (SIGXCPU).
+LSP_RLIMIT_CPU_SOFT = 120
+LSP_RLIMIT_CPU_HARD = 300
+# Adressraum: 4 GB verhinderte den JVM-Start (jdtls reserviert Heap +
+# Metaspace + Code-Cache + Thread-Stacks; java -version scheiterte unter
+# RLIMIT_AS=4GB) und widersprach maxTsServerMemory=8192.
+LSP_RLIMIT_AS_BYTES = 12 * 1024**3
+
+
+def _apply_child_limits() -> None:
+    """Setzt die Limits im Kindprozess (nach fork, vor exec).
+
+    Modul-Ebene statt Closure, damit es prüfbar ist: ein Test startet einen
+    Subprozess mit dieser Funktion und liest ``resource.getrlimit`` zurück.
+
+    Bewusst kein ``sys``-Import hier: die Funktion läuft zwischen fork und
+    exec, wo Fremdcode riskant ist. Fehler landen auf fd 2, ohne Python-API.
+    """
+    try:
+        resource.setrlimit(
+            resource.RLIMIT_AS, (LSP_RLIMIT_AS_BYTES, LSP_RLIMIT_AS_BYTES)
+        )
+        # RLIMIT_RSS wird auf modernen Kernels nicht mehr unterstützt.
+        resource.setrlimit(
+            resource.RLIMIT_CPU, (LSP_RLIMIT_CPU_SOFT, LSP_RLIMIT_CPU_HARD)
+        )
+    except (ValueError, OSError):
+        try:
+            os.write(2, b"LSP child: resource limit failed, continuing\n")
+        except OSError:
+            pass
+
+
+# ─── Fehlerklassen: Timeout, Tod und JSON-RPC-Fehler unterscheidbar ────
+# Vorher gaben alle drei Pfade ``None`` zurück. Ein Serverfehler
+# ("document not open", "method not found") sah damit aus wie "nichts
+# gefunden" und löste still den AST-Fallback aus.
+class LspRequestError(RuntimeError):
+    """Basisklasse für fehlgeschlagene JSON-RPC-Requests."""
+
+
+class LspTimeout(LspRequestError):
+    """Der Server hat nicht innerhalb des Timeouts geantwortet."""
+
+
+class LspServerDied(LspRequestError):
+    """Der Prozess ist während des Requests gestorben (poll() != None)."""
+
+
+class LspRpcError(LspRequestError):
+    """Der Server hat mit einem JSON-RPC-``error`` geantwortet — er lebt."""
+
+    def __init__(self, code: Any, message: str, method: str) -> None:
+        self.code = code
+        self.message = message
+        self.method = method
+        super().__init__(f"{method}: JSON-RPC error {code}: {message}")
+
+
 @dataclass
 class LSPBridge:
 
@@ -353,6 +450,10 @@ class LSPBridge:
     _req_id: int = field(default=0, init=False, repr=False)
     _pending: Dict[int, threading.Event] = field(default_factory=dict, init=False, repr=False)
     _responses: Dict[int, Any] = field(default_factory=dict, init=False, repr=False)
+    # JSON-RPC-Fehlerantworten, getrennt von den Ergebnissen: sonst ist
+    # "Server sagt: document not open" nicht von "nichts gefunden" zu
+    # unterscheiden (Runde-6-Befund fdec5d73).
+    _errors: Dict[int, Any] = field(default_factory=dict, init=False, repr=False)
     _reader_thread: Optional[threading.Thread] = field(default=None, init=False, repr=False)
     # Eigener Schreib-Thread: der Write darf nie unter _lock passieren.
     _write_queue: Optional[queue.Queue] = field(default=None, init=False, repr=False)
@@ -361,6 +462,11 @@ class LSPBridge:
     _last_activity: float = field(default=0.0, init=False, repr=False)
     _last_heartbeat: float = field(default=0.0, init=False, repr=False)
     _last_used: float = field(default=0.0, init=False, repr=False)
+    # Generationszähler: jede neue Server-Instanz erhöht ihn. Der Reader
+    # setzt _alive nur zurück, wenn seine Generation noch die aktuelle ist —
+    # sonst killte das finally einer alten Generation den frisch gestarteten
+    # Server (Runde-6-Befund 3e578d4e, reproduziert).
+    _generation: int = field(default=0, init=False, repr=False)
     _initialized: bool = field(default=False, init=False, repr=False)
     # RLock statt Lock: shutdown() wird auch aus Fehlerpfaden von _start_and_init()
     # aufgerufen, die den Lock bereits halten (ueber ensure_initialized). Mit einem
@@ -454,7 +560,7 @@ class LSPBridge:
         env = {
             key: value
             for key, value in os.environ.items()
-            if key in _LSP_ENV_ALLOWLIST or key.startswith(_LSP_ENV_PREFIXES)
+            if _env_allowed(key)
         }
         if self.language_id == "python":
             env["PYRIGHT_PYTHON_FORCE_VERSION"] = ""
@@ -529,14 +635,25 @@ class LSPBridge:
                 "textDocument/documentLink",
                 {"textDocument": {"uri": ""}},
                 timeout=self._LSP_HEARTBEAT_TIMEOUT,
+                strict=True,
             )
+        except LspRpcError as exc:
+            # Der Server hat geantwortet — er lebt. Dass ihm diese Query nicht
+            # passt (leere URI), ist kein Ausfall. Ohne diese Unterscheidung
+            # hätte der erste strikte Heartbeat den Server fälschlich getötet.
+            logger.debug("LSP heartbeat: server answered with error %s — alive", exc.code)
             self._last_activity = time.monotonic()
             return True
-        except Exception:
+        except LspRequestError as exc:
             self._alive = False
             self._initialized = False
-            logger.warning("LSP server %s heartbeat failed — marking as dead", self.command)
+            logger.warning(
+                "LSP server %s heartbeat failed (%s) — marking as dead",
+                self.command, exc,
+            )
             return False
+        self._last_activity = time.monotonic()
+        return True
 
     def ensure_initialized(self) -> bool:
         """Start the server (if needed) and complete the LSP handshake."""
@@ -600,20 +717,6 @@ class LSPBridge:
                 if len(self.workspace_folders) > 5:
                     logger.debug("    ... and %d more", len(self.workspace_folders) - 5)
 
-            # Set resource limits for the LSP child process
-            def _set_limits():
-                """Apply memory/cpu limits before exec(). Runs in child process."""
-                try:
-                    # 4GB virtual memory limit (increased for larger projects like TS)
-                    resource.setrlimit(resource.RLIMIT_AS, (4 * 1024**3, 4 * 1024**3))
-                    # RLIMIT_RSS removed — not supported on modern Linux kernels
-                    # 60s CPU time before SIGXCPU
-                    resource.setrlimit(resource.RLIMIT_CPU, (60, 60))
-                except (ValueError, resource.error):
-                    import sys
-                    sys.stderr.buffer.write(b"LSP child: resource limit failed, continuing\n")
-                    sys.stderr.buffer.flush()
-
             # stderr in eine Datei statt DEVNULL — sonst ist der Grund eines
             # Startfehlers nicht ermittelbar. Append, mit Groessen-Deckel,
             # damit die Datei ueber die Prozesslaufzeit nicht unbegrenzt waechst.
@@ -632,10 +735,15 @@ class LSPBridge:
                 stderr=self._stderr_file or subprocess.DEVNULL,
                 cwd=self.root_uri,
                 env=self._build_env(),
-                preexec_fn=_set_limits,
+                preexec_fn=_apply_child_limits,
             )
             self._alive = True
             self._last_activity = time.monotonic()
+            self._last_used = time.monotonic()
+            # Neue Generation: ein noch laufender Reader der Vorgängerinstanz
+            # darf diesen Prozess nicht mehr für tot erklären.
+            self._generation += 1
+            generation = self._generation
 
             # Poll briefly (0.5s) to detect immediate crashes (bad binary, permission issues)
             for _ in range(10):  # 10 × 0.05s = 0.5s total
@@ -651,7 +759,7 @@ class LSPBridge:
 
             # Start background reader
             self._reader_thread = threading.Thread(
-                target=self._read_loop, daemon=True, name="lsp-reader"
+                target=self._read_loop, args=(generation,), daemon=True, name="lsp-reader"
             )
             self._reader_thread.start()
 
@@ -727,17 +835,20 @@ class LSPBridge:
         Selbst-Deadlock — der Tool-Call blockierte fuero immer.
         """
         with self._init_lock:
-            if not self._alive:
-                return
-            try:
-                if self._initialized and self._process and self._process.stdin:
-                    # _alive bleibt bis nach dem Handshake True: sonst beendet
-                    # der Reader seine Schleife sofort und die shutdown-Response
-                    # kommt nie an -> 5 s Timeout bei jedem Stopp.
-                    self._send_request("shutdown", None, timeout=5)
-                    self._send_notification("exit", None)
-            except Exception as e:
-                logger.debug("LSP shutdown/exit notification failed: %s", e)
+            # Kein früher Return mehr: ein Prozess kann leben, während _alive
+            # bereits False ist (Heartbeat schlug fehl, Reader gestorben, alter
+            # Reader setzte den Zustand zurück). Mit dem alten Guard blieb er
+            # als Waise zurück und hielt Ports/Speicher (Runde-6-Befund).
+            if self._alive:
+                try:
+                    if self._initialized and self._process and self._process.stdin:
+                        # _alive bleibt bis nach dem Handshake True: sonst beendet
+                        # der Reader seine Schleife sofort und die shutdown-Response
+                        # kommt nie an -> 5 s Timeout bei jedem Stopp.
+                        self._send_request("shutdown", None, timeout=5)
+                        self._send_notification("exit", None)
+                except Exception as e:
+                    logger.debug("LSP shutdown/exit notification failed: %s", e)
             self._alive = False
             if self._process:
                 try:
@@ -786,8 +897,15 @@ class LSPBridge:
 
     # -- JSON-RPC -----------------------------------------------------------
 
-    def _send_request(self, method: str, params: Any, timeout: float = _LSP_REQUEST_TIMEOUT) -> Any:
-        """Send a JSON-RPC request and wait for the response."""
+    def _send_request(self, method: str, params: Any, timeout: float = _LSP_REQUEST_TIMEOUT,
+                      strict: bool = False) -> Any:
+        """Send a JSON-RPC request and wait for the response.
+
+        ``strict=False`` (Default) behält das alte Verhalten: jeder Fehler
+        ergibt ``None``. ``strict=True`` wirft die passende Unterklasse von
+        :class:`LspRequestError`, damit der Aufrufer Timeout, Prozess-Tod und
+        Serverfehler unterscheiden kann (Runde-6-Befund fdec5d73).
+        """
         with self._lock:
             self._req_id += 1
             req_id = self._req_id
@@ -804,7 +922,20 @@ class LSPBridge:
             if event.wait(timeout=timeout):
                 with self._lock:
                     resp = self._responses.pop(req_id, None)
+                    err = self._errors.pop(req_id, None)
                     self._pending.pop(req_id, None)
+                if err is not None:
+                    # Der Server hat geantwortet — er lebt, nur diese Anfrage
+                    # war ihm nicht recht. Laut loggen, nicht verschweigen.
+                    logger.warning(
+                        "LSP << %s (id=%d) JSON-RPC error %s: %s",
+                        method, req_id, err.get("code"), err.get("message"),
+                    )
+                    if strict:
+                        raise LspRpcError(
+                            err.get("code"), str(err.get("message", "")), method
+                        )
+                    return None
                 # Log response summary — truncate large payloads
                 resp_str = json.dumps(resp) if resp else "None"
                 if len(resp_str) > 300:
@@ -818,15 +949,36 @@ class LSPBridge:
                 with self._lock:
                     self._pending.pop(req_id, None)
                     self._responses.pop(req_id, None)
-                logger.warning("LSP request timed out: %s (id=%d, timeout=%.1fs)", method, req_id, timeout)
+                    self._errors.pop(req_id, None)
+                proc = self._process
+                died = proc is not None and proc.poll() is not None
+                logger.warning(
+                    "LSP request %s: %s (id=%d, timeout=%.1fs)",
+                    "process died during" if died else "timed out:",
+                    method, req_id, timeout,
+                )
+                if strict:
+                    if died and proc is not None:
+                        raise LspServerDied(
+                            f"{method}: LSP process exited (rc={proc.returncode}) "
+                            f"stderr: {self._stderr_tail(4) or '<leer>'}"
+                        )
+                    raise LspTimeout(f"{method}: no response within {timeout:.1f}s")
                 return None
+        except LspRequestError:
+            raise
         except Exception as exc:
             logger.error("LSP request failed: %s (id=%d): %s", method, req_id, exc)
+            if strict:
+                raise LspRequestError(f"{method}: {exc}") from exc
             return None
         finally:
             with self._lock:
                 self._pending.pop(req_id, None)
             self._last_activity = time.monotonic()
+            # _last_used speist cleanup_stale_bridges; ohne diesen Write blieb
+            # der Wert 0.0 und keine Bridge galt je als veraltet.
+            self._last_used = time.monotonic()
 
     def _send_notification(self, method: str, params: Any) -> None:
         """Send a JSON-RPC notification (no response expected)."""
@@ -861,6 +1013,8 @@ class LSPBridge:
             raise RuntimeError(
                 "LSP write queue full — server liest keine Eingaben"
             ) from exc
+        # Deckt Request und Notification ab: beide gehen durch hier.
+        self._last_used = time.monotonic()
 
     def _ensure_writer(self) -> None:
         """Startet den Writer-Thread, falls er noch nicht läuft."""
@@ -892,16 +1046,23 @@ class LSPBridge:
             except Exception as exc:  # noqa: BLE001 — Pipe tot, Server weg
                 logger.debug("LSP write failed: %s", exc)
 
-    def _reap_process(self) -> None:
-        """Beendet den Prozess, wenn ihn kein Reader mehr bedient.
+    def _reap_process(self, proc: Optional[subprocess.Popen] = None) -> None:
+        """Beendet einen Prozess, wenn ihn kein Reader mehr bedient.
 
         Ohne das überlebte der Language-Server jeden Reader-Abbruch: der nächste
         Start überschrieb ``self._process`` und der alte Prozess lief als Waise
         weiter (Bughunt-Runde 5, F11).
+
+        ``proc`` ist der Prozess, den der aufrufende Reader bedient hat. Ohne
+        diese Bindung räumte das ``finally`` einer alten Reader-Generation den
+        inzwischen frisch gestarteten Server ab (Runde-6-Befund 3e578d4e).
         """
         with self._lock:
-            proc = self._process
-            self._process = None
+            if proc is None:
+                proc = self._process
+                self._process = None
+            elif self._process is proc:
+                self._process = None
         if proc is None or proc.poll() is not None:
             return
         try:
@@ -913,8 +1074,17 @@ class LSPBridge:
             except Exception as exc:  # noqa: BLE001
                 logger.debug("LSP reap kill failed: %s", exc)
 
-    def _read_loop(self) -> None:
-        """Background thread: read LSP messages and dispatch to waiters."""
+    def _read_loop(self, generation: Optional[int] = None) -> None:
+        """Background thread: read LSP messages and dispatch to waiters.
+
+        ``generation`` bindet den Reader an die Server-Instanz, die er bedient.
+        Ohne Angabe gilt die aktuelle — so bleiben direkte Aufrufe (Tests,
+        manuelle Reparatur) gültig.
+        """
+        if generation is None:
+            generation = self._generation
+
+        proc = None
         try:
             buf = b""
             proc = self._process
@@ -972,13 +1142,18 @@ class LSPBridge:
         except Exception as exc:
             logger.debug("read_loop: outer err: %s", exc)
         finally:
-            self._alive = False
-            # Wake up any pending waiters
-            for event in list(self._pending.values()):
-                event.set()
-            # Ohne Reap blieb der Language-Server als Waise zurueck, sobald der
-            # Reader starb (kaputter Content-Length, EOF, Exception).
-            self._reap_process()
+            # Nur die eigene Generation darf den Zustand zurücksetzen: sonst
+            # markiert ein sterbender alter Reader den frisch gestarteten
+            # Server als tot und hängt dessen Waiter ab (Befund 3e578d4e).
+            if generation == self._generation:
+                self._alive = False
+                # Wake up any pending waiters — nur die der eigenen Generation.
+                for event in list(self._pending.values()):
+                    event.set()
+            # Den Prozess, den DIESER Reader bedient hat, immer aufräumen —
+            # aber keinen fremden (der neue Server gehört einer anderen
+            # Generation).
+            self._reap_process(proc)
 
         #: Antworten auf Anfragen des Servers. Ein unbeantworteter Request lässt den
     #: Server warten (pyright/gopls senden ``workspace/configuration`` direkt
@@ -1015,7 +1190,12 @@ class LSPBridge:
                 logger.debug("LSP: response without id ignored")
                 return
             with self._lock:
-                self._responses[msg_id] = msg.get("result")
+                if "error" in msg:
+                    self._errors[msg_id] = msg.get("error")
+                    self._responses.pop(msg_id, None)
+                else:
+                    self._responses[msg_id] = msg.get("result")
+                    self._errors.pop(msg_id, None)
                 event = self._pending.get(msg_id)
             if event is not None:
                 event.set()

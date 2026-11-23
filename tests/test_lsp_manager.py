@@ -116,3 +116,37 @@ class TestLSPManagerEviction:
 
         for d in dirs:
             shutil.rmtree(d, ignore_errors=True)
+
+
+# =============================================================================
+# Runde-6-Befund 80dabc8a: Auto-Install lief unter dem globalen Pool-Lock
+# =============================================================================
+
+
+class TestPoolLockScope:
+    def test_auto_install_runs_outside_the_pool_lock(self, monkeypatch):
+        """``npm install -g`` kann Minuten dauern. Solange es unter
+        ``self._lock`` lief, blockierte ein einziger fehlender Server jeden
+        anderen Sprach-Aufruf im gesamten Prozess."""
+        from code_intel.lsp.bridge import pool as pool_mod
+
+        mgr = LSPManager()
+        observed = {}
+
+        def fake_install(cmd, language):
+            # Non-blocking acquire: gelingt nur, wenn der Lock frei ist.
+            acquired = mgr._lock.acquire(blocking=False)
+            observed["lock_was_free"] = acquired
+            if acquired:
+                mgr._lock.release()
+            return False
+
+        monkeypatch.setattr(pool_mod, "_resolve_command", lambda cmd: None)
+        monkeypatch.setattr(pool_mod, "_auto_install_lsp", fake_install)
+        monkeypatch.setattr(pool_mod, "_get_install_hint", lambda cmd: None)
+        monkeypatch.setitem(
+            pool_mod._LANGUAGE_SERVERS, "lock-test-lang", [{"command": "no-such-lsp"}]
+        )
+
+        assert mgr.get_bridge("lock-test-lang", "/tmp/lock_test.py") is None
+        assert observed.get("lock_was_free") is True
