@@ -11,7 +11,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from .._fmt import fmt_err, fmt_json, fmt_ok
+from .._fmt import fmt_err, fmt_ok, fmt_report
 from .._import_graph import ImportGraph
 from .._logging import setup_logger as _setup_code_intel_logger
 
@@ -159,7 +159,7 @@ def code_export_tool(
         "total_files": len(by_file),
         "symbols_by_file": by_file,
     }
-    return fmt_json(result)
+    return fmt_report(result, title="📦 Export")
 
 
 CODE_EXPORT_SCHEMA = {

@@ -66,6 +66,20 @@ _fmt_mod.fmt_info = _fmt_info
 _fmt_mod.fmt_json = lambda data: json.dumps(data, ensure_ascii=False, indent=2, default=str)
 
 
+def _fmt_report(data, title=""):
+    """Spiegel von _fmt.fmt_report.
+
+    Der Mock liefert bewusst JSON (wie für alle Formatter), damit Tests die
+    Ausgabe parsen können. Die echte Panel-Semantik prüft
+    ``tests/test_fmt_report.py`` gegen das echte Modul, und ``test_panel_contract``
+    patcht die Tool-Module dafür auf die echte Funktion.
+    """
+    return json.dumps(data, ensure_ascii=False, indent=2, default=str)
+
+
+_fmt_mod.fmt_report = _fmt_report
+
+
 def _fmt_result(data, title="✅ Success", raw=False):
     """Spiegel von _fmt.fmt_result: Panel-Mock oder echtes JSON."""
     return _fmt_mod.fmt_json(data) if raw else _fmt_ok(data, title=title)

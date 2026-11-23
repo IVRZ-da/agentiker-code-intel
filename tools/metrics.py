@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from .._fmt import fmt_err, fmt_json
+from .._fmt import fmt_err, fmt_report
 from .._logging import setup_logger as _setup_code_intel_logger
 from .complexity import (
     _COMPLEXITY_NODE_TYPES,
@@ -217,7 +217,7 @@ def code_metrics_tool(path: str = ".", directory: bool = True, depth: int = 5) -
         target, total_files, files_by_language, total_lines,
         code_lines, blank_lines, comment_lines, all_complexities,
     )
-    return fmt_json(result)
+    return fmt_report(result, title="📈 Metrics")
 
 
 # ---------------------------------------------------------------------------

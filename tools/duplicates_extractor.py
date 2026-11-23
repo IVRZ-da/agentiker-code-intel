@@ -4,7 +4,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from .._fmt import fmt_json
+from .._fmt import fmt_json, fmt_report
 from .._logging import setup_logger as _setup_code_intel_logger
 from .base import (
     _SYMBOL_QUERIES,
@@ -345,7 +345,7 @@ def _format_duplicate_results(all_groups: list, top_n: int, total_functions: int
             "functions": entries,
         })
 
-    return fmt_json({
+    return fmt_report({
         "project": str(path),
         "total_functions": total_functions,
         "total_duplicate_groups": len(all_groups),
@@ -377,7 +377,7 @@ def code_duplicates_tool(
     )
 
     if len(functions) < 2:
-        return fmt_json({
+        return fmt_report({
             "project": str(path),
             "total_functions": len(functions),
             "duplicates": [],

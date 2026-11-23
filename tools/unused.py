@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from .._fmt import fmt_json
+from .._fmt import fmt_report
 from .._logging import setup_logger as _setup_code_intel_logger
 
 logger = _setup_code_intel_logger(__name__)
@@ -649,7 +649,7 @@ def code_unused_finder_tool(
     if max_files > 0:
         result["max_files_limit"] = max_files
 
-    return fmt_json(result)
+    return fmt_report(result, title="🧹 Unused Code")
 
 
 CODE_UNUSED_FINDER_SCHEMA = {

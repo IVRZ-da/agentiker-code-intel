@@ -9,7 +9,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Optional
 
-from .._fmt import fmt_err, fmt_json, fmt_ok
+from .._fmt import fmt_err, fmt_json, fmt_ok, fmt_report
 from .._logging import setup_logger as _setup_code_intel_logger
 from .language import _get_language, _get_parser, detect_language  # noqa: E402
 from .test_coverage import code_tests_for_symbol_tool  # noqa: E402
@@ -292,7 +292,7 @@ def code_blast_radius_tool(
     elif not direct_callers:
         result["recommendation"] = "Low impact — appears unused or private."
 
-    return fmt_json(result)
+    return fmt_report(result, title="💥 Blast Radius")
 
 
 CODE_BLAST_RADIUS_SCHEMA = {
@@ -576,7 +576,7 @@ def code_pr_impact_tool(
     if total_changed > max_files:
         result["warning"] = f"Large diff ({total_changed} files) \u2014 showing top {max_files}"
 
-    return fmt_json(result)
+    return fmt_report(result, title="🔀 PR Impact")
 
 
 def _find_functions_in_file(file_path: str) -> list:

@@ -1,5 +1,47 @@
 # Changelog
 
+## [0.6.48] — 2026-11-23
+
+Runde 6, Nacharbeit 2 — `format="panel"` wirkt endlich.
+
+### 🟡 Zehn Berichts-Ops ignorierten den Ausgabe-Modus
+
+`tools/export`, `metrics`, `unused`, `duplicates` (zwei Rückgabepfade),
+`hot_paths`, `cycles`, `blast_radius` und `pr_impact` riefen hart `fmt_json()`.
+Der im Schema dokumentierte und im Steering-Text versprochene `format="panel"`-
+Pfad lieferte dort weiter JSON — eine stille Nichterfüllung.
+
+Neu: `fmt_report(data, title)` in `_fmt.py`. Im JSON-Modus unverändert JSON, im
+Panel-Modus ein Rich-Panel. `fmt_json` bleibt bewusst roh.
+
+### Der Grund, warum das nicht zentral gelöst wurde
+
+Fünf Ops sind keine Berichte, sondern **Zulieferer**: `capsule`, `complexity`,
+`impact`, `search_by_error` und `symbols` werden von `explain`, `tests_for_symbol`
+und `test_coverage` per `json.loads` weitergeparst. Ein modusabhängiges
+`fmt_json` hätte diese Ketten auf einen Schlag gebrochen — im Panel-Modus wäre
+dort kein JSON mehr angekommen.
+
+`tests/test_chain_contract.py` hält die fünf Ketten fest (Struktur **und**
+Verhalten: `fmt_json` liefert in vier Modi JSON). `tests/test_panel_contract.py`
+prüft je Op per AST, dass Berichte `fmt_report` nutzen und Ketten es **nicht**
+tun — ein neuer `fmt_json`-Return in einem Bericht fällt damit auf.
+
+### Große Ergebnismengen bleiben lesbar
+
+Ein Panel aus 200 Duplikat-Zeilen ist weder lesbar noch billiger als JSON.
+`fmt_report` fasst Listen ab 20 Einträgen im Panel zusammen
+(`[50 Einträge — format=json zeigt alle]`); im JSON-Modus bleibt alles
+vollständig.
+
+### Tests
+
+18 neue Tests (`test_fmt_report.py`, `test_panel_contract.py`); ohne die
+Umstellung sind 8 davon rot und 6 weitere können nicht laufen. Die drei
+Verhaltenstests patchen die Tool-Module auf das echte `fmt_report`, weil der
+conftest-Mock jeden Formatter zu JSON macht und den Panel-Pfad sonst
+unsichtbar ließe.
+
 ## [0.6.47] — 2026-11-23
 
 Runde 6, Nacharbeit 1 — der Erfolgs-Vertrag war asymmetrisch.

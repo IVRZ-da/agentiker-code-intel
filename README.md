@@ -89,11 +89,11 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 <!-- README_AUTO -->
 
-[![Version](https://img.shields.io/badge/version-0.6.47-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-3648%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
+[![Version](https://img.shields.io/badge/version-0.6.48-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-3678%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
 
-**Version:** 0.6.47
+**Version:** 0.6.48
 
-**Tests:** 3648 tests
+**Tests:** 3678 tests
 
 **Tools (70):**
 
@@ -184,26 +184,26 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 ### Recent Changelog
 
-## [0.6.47] — 2026-11-23
+## [0.6.48] — 2026-11-23
 
-Runde 6, Nacharbeit 1 — der Erfolgs-Vertrag war asymmetrisch.
+Runde 6, Nacharbeit 2 — `format="panel"` wirkt endlich.
 
-### 🟡 `fmt_ok` lieferte kein `status` — Fehler, Warnung und Info schon
+### 🟡 Zehn Berichts-Ops ignorierten den Ausgabe-Modus
 
-Im JSON-Modus setzten `fmt_err` (`"error"`), `fmt_warn` (`"warning"`) und
-`fmt_info` (`"info"`) ein Statusfeld. `fmt_ok` nicht. Ein Agent, der auf
-`data["status"]` verzweigt, funktionierte damit bei Fehlern und brach bei
-Erfolg — genau verkehrt herum.
+`tools/export`, `metrics`, `unused`, `duplicates` (zwei Rückgabepfade),
+`hot_paths`, `cycles`, `blast_radius` und `pr_impact` riefen hart `fmt_json()`.
+Der im Schema dokumentierte und im Steering-Text versprochene `format="panel"`-
+Pfad lieferte dort weiter JSON — eine stille Nichterfüllung.
 
-Jetzt liefert auch der Erfolg `status: "ok"`. Ein von `data` mitgebrachtes
-`status` gewinnt. Ein explizit übergebener `title` wandert mit ins JSON; der
-Default-Titel bleibt draußen, damit nicht alle 61 `fmt_ok`-Aufrufe ein
-nutzloses Feld tragen.
+Neu: `fmt_report(data, title)` in `_fmt.py`. Im JSON-Modus unverändert JSON, im
+Panel-Modus ein Rich-Panel. `fmt_json` bleibt bewusst roh.
 
-### 🟡 Der conftest-Mock spiegelte den Vertrag nicht — er erfand ihn
+### Der Grund, warum das nicht zentral gelöst wurde
 
-`tests/conftest.py` ersetzt `code_intel._fmt` global. Der Mock hatte eine
-Signatur `(data, msg, title)`, das Original `(data, title)` — ein Parameter,
+Fünf Ops sind keine Berichte, sondern **Zulieferer**: `capsule`, `complexity`,
+`impact`, `search_by_error` und `symbols` werden von `explain`, `tests_for_symbol`
+und `test_coverage` per `json.loads` weitergeparst. Ein modusabhängiges
+`fmt_json` hätte diese Ketten auf einen Schlag gebrochen — im Panel-Modus wäre
 
 <!-- END README_AUTO -->
 

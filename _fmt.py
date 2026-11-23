@@ -321,6 +321,69 @@ def fmt_json(data: Any) -> str:
     return json.dumps(data, indent=2, ensure_ascii=False)
 
 
+# ═══════════════════════════════════════════════════════════════════
+# Report-Ausgabe (modusabhängig)
+# ═══════════════════════════════════════════════════════════════════
+
+#: Ab dieser Eintragszahl zeigt das Panel nur noch eine Zusammenfassung.
+#: Ein Panel mit 200 Zeilen ist weder lesbar noch billiger als JSON.
+_REPORT_PANEL_MAX_ITEMS = 20
+
+
+def _report_summary(data: dict) -> dict:
+    """Kürzt lange Listen für die Panel-Darstellung (JSON bleibt vollständig)."""
+    summary: dict = {}
+    for key, value in data.items():
+        if isinstance(value, list) and len(value) > _REPORT_PANEL_MAX_ITEMS:
+            summary[key] = f"[{len(value)} Einträge — format=json zeigt alle]"
+        else:
+            summary[key] = value
+    return summary
+
+
+def _report_renderable(data: Any):
+    """Baut aus einem Report-Wert ein Rich-Element (Tabelle oder Text)."""
+    if isinstance(data, dict):
+        return _dict_to_table(_report_summary(data), title="")
+    if isinstance(data, list):
+        if not data:
+            return Panel("(leer)")
+        rows = [row for row in data if isinstance(row, dict)]
+        if not rows:
+            return Panel(str(data[: _REPORT_PANEL_MAX_ITEMS]))
+        table = Table(show_header=True, header_style=STYLE_TITLE)
+        for column in rows[0].keys():
+            table.add_column(str(column))
+        for row in rows[:_REPORT_PANEL_MAX_ITEMS]:
+            table.add_row(*(str(row.get(col, "")) for col in rows[0].keys()))
+        if len(rows) > _REPORT_PANEL_MAX_ITEMS:
+            table.caption = f"{len(rows)} Einträge — format=json zeigt alle"
+        return table
+    return Panel(str(data))
+
+
+def fmt_report(data: Any, title: str = "") -> str:
+    """Modusabhängige Ausgabe für Berichts-Ops.
+
+    ``json_mode()`` → JSON (Maschinen-Vertrag), sonst ein Rich-Panel. Damit
+    erfüllt der dokumentierte ``format="panel"``-Pfad endlich seine Zusage
+    (Runde-6-Befund 9059f012).
+
+    NICHT für Ops verwenden, deren Rückgabe ein anderes Tool weiterparst
+    (``capsule``, ``complexity``, ``impact``, ``search_by_error``,
+    ``symbols``) — dort bricht der Panel-Zweig das ``json.loads`` des
+    Aufrufers. Die Liste steht in ``tests/test_chain_contract.py``.
+    """
+    if json_mode():
+        return fmt_json(data)
+    return _capture(Panel(
+        _report_renderable(data),
+        title=title or "📊 Report",
+        border_style=STYLE_TITLE,
+        box=rich_box.ROUNDED,
+    ))
+
+
 def fmt_result(data: dict, title: str = "✅ Success", raw: bool = False) -> str:
     """Ergebnis als Panel (Default) oder als maschinenlesbares JSON (``raw``).
 
