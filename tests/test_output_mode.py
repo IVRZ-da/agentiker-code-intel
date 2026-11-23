@@ -121,7 +121,9 @@ def test_json_mode_yields_plain_json(real_fmt):
     assert real_fmt.json_mode() is True
     out = real_fmt.fmt_ok({"symbols": [{"name": "x"}]})
     assert "\x1b[" not in out and "│" not in out
-    assert json.loads(out) == {"symbols": [{"name": "x"}]}
+    # Seit 0.6.47 trägt auch der Erfolg ein status-Feld — wie Fehler, Warnung
+    # und Info. Vorher war Erfolg das einzige Format ohne (Befund 6a15a201).
+    assert json.loads(out) == {"status": "ok", "symbols": [{"name": "x"}]}
 
 
 def test_panel_mode_still_renders_a_panel(real_fmt):

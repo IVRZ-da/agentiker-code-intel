@@ -32,12 +32,16 @@ warnings.filterwarnings("ignore", message=".*__package__.*")
 _fmt_mod = types.ModuleType("code_intel._fmt")
 
 
-def _fmt_ok(data: Any = None, msg: str | None = None, title: str | None = None) -> str:
+def _fmt_ok(data: Any = None, title: str | None = None) -> str:
+    """Spiegel von _fmt.fmt_ok — gleiche Signatur ``(data, title)``.
+
+    Die alte Signatur hatte ein zusätzliches ``msg``, das das Original nicht
+    kennt. Diese Drift blieb unbemerkt, weil der Mock überall benutzt wird und
+    sich selbst prüft (Runde-6-Befund 9a88fff4).
+    """
     result: dict[str, Any] = {"status": "ok"}
     if isinstance(data, dict):
         result.update(data)
-    if msg:
-        result["message"] = msg
     if title:
         result["title"] = title
     return json.dumps(result, ensure_ascii=False)

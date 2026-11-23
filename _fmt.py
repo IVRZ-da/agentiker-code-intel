@@ -105,10 +105,27 @@ def _capture(renderable) -> str:
 # Standard-Responses: fmt_ok / fmt_err
 # ═══════════════════════════════════════════════════════════════════
 
-def fmt_ok(data: dict, title: str = "✅ Success") -> str:
-    """Format success response as green ROUNDED Panel (JSON im Agenten-Modus)."""
+_DEFAULT_OK_TITLE = "✅ Success"
+
+
+def fmt_ok(data: dict, title: str = _DEFAULT_OK_TITLE) -> str:
+    """Format success response as green ROUNDED Panel (JSON im Agenten-Modus).
+
+    Im JSON-Modus bekommt auch der Erfolg ein ``status``-Feld: ``fmt_err``,
+    ``fmt_warn`` und ``fmt_info`` setzen es seit immer, ``fmt_ok`` nicht. Ein
+    Agent, der auf ``status`` verzweigt, funktionierte damit bei Fehlern und
+    brach bei Erfolg (Runde-6-Befund 6a15a201). Ein von ``data`` mitgebrachtes
+    ``status`` gewinnt, weil es nach dem Default eingefügt wird.
+
+    ``title`` wandert mit ins JSON, wenn er explizit übergeben wurde — dann
+    verhalten sich Mock (conftest) und Original gleich, und der Vertragstest
+    kann die Drift beider Seiten bemerken.
+    """
     if json_mode():
-        return fmt_json(data)
+        payload: dict = {"status": "ok", **data}
+        if title != _DEFAULT_OK_TITLE:
+            payload["title"] = title
+        return fmt_json(payload)
     return _capture(Panel(
         _dict_to_table(data, title=""),
         title=title,

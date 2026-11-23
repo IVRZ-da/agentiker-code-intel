@@ -1,5 +1,42 @@
 # Changelog
 
+## [0.6.47] — 2026-11-23
+
+Runde 6, Nacharbeit 1 — der Erfolgs-Vertrag war asymmetrisch.
+
+### 🟡 `fmt_ok` lieferte kein `status` — Fehler, Warnung und Info schon
+
+Im JSON-Modus setzten `fmt_err` (`"error"`), `fmt_warn` (`"warning"`) und
+`fmt_info` (`"info"`) ein Statusfeld. `fmt_ok` nicht. Ein Agent, der auf
+`data["status"]` verzweigt, funktionierte damit bei Fehlern und brach bei
+Erfolg — genau verkehrt herum.
+
+Jetzt liefert auch der Erfolg `status: "ok"`. Ein von `data` mitgebrachtes
+`status` gewinnt. Ein explizit übergebener `title` wandert mit ins JSON; der
+Default-Titel bleibt draußen, damit nicht alle 61 `fmt_ok`-Aufrufe ein
+nutzloses Feld tragen.
+
+### 🟡 Der conftest-Mock spiegelte den Vertrag nicht — er erfand ihn
+
+`tests/conftest.py` ersetzt `code_intel._fmt` global. Der Mock hatte eine
+Signatur `(data, msg, title)`, das Original `(data, title)` — ein Parameter,
+den es im Produkt nie gab. Diese Drift blieb unbemerkt, weil der Mock überall
+benutzt wird und sich damit selbst prüft.
+
+Jetzt: gleiche Signatur, gleiches `title`-Verhalten. Neu ist ein Vertragstest,
+der Mock und Original **gegenüberstellt** (`tests/test_contract_output.py`):
+Keys müssen übereinstimmen, bei `{}` und bei `{"title": ...}`. Läuft der Mock
+künftig weg, schlägt der Test an, statt dass 162 Assertions still zustimmen.
+
+### Neu: Ketten-Inventar als Test
+
+`tests/test_chain_contract.py` hält fest, welche fünf Ops rohes JSON liefern
+müssen, weil sie weitergeparst werden (`capsule`, `complexity`, `impact`,
+`search_by_error`, `symbols` → `explain`, `tests_for_symbol`,
+`test_coverage`). Der Anker `fmt_json` wird in vier Modi geprüft; zwei reine
+Ketten-Module dürfen `fmt_report` nicht enthalten. Das ist die Absicherung für
+den Panel-Umbau (0.6.48).
+
 ## [0.6.46] — 2026-11-23
 
 Bughunt Runde 6, Welle 4 — stille Ausfälle in Globs und Regeldateien.

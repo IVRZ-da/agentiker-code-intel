@@ -89,11 +89,11 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 <!-- README_AUTO -->
 
-[![Version](https://img.shields.io/badge/version-0.6.46-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-3629%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
+[![Version](https://img.shields.io/badge/version-0.6.47-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-3648%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
 
-**Version:** 0.6.46
+**Version:** 0.6.47
 
-**Tests:** 3629 tests
+**Tests:** 3648 tests
 
 **Tools (70):**
 
@@ -184,26 +184,26 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 ### Recent Changelog
 
-## [0.6.46] — 2026-11-23
+## [0.6.47] — 2026-11-23
 
-Bughunt Runde 6, Welle 4 — stille Ausfälle in Globs und Regeldateien.
+Runde 6, Nacharbeit 1 — der Erfolgs-Vertrag war asymmetrisch.
 
-### 🟡 Brace-Globs fanden keine Dateien — ohne Warnung
+### 🟡 `fmt_ok` lieferte kein `status` — Fehler, Warnung und Info schon
 
-`_glob_to_extensions("**/*.{ts,tsx}")` zerlegte am Punkt und nahm den letzten
-Teil: `{".{ts,tsx}"}`. Ein Suffix-Filter mit diesem Wert erfasst **0 von 2**
-Dateien, und der Aufrufer bekommt „keine Treffer" als Ergebnis — nicht als
-Fehler. `**/*.{ts,tsx}` ist ein übliches Muster, der Ausfall war also leicht
-auszulösen. Jetzt werden Braces rekursiv expandiert (auch `{a,{b,c}}`).
+Im JSON-Modus setzten `fmt_err` (`"error"`), `fmt_warn` (`"warning"`) und
+`fmt_info` (`"info"`) ein Statusfeld. `fmt_ok` nicht. Ein Agent, der auf
+`data["status"]` verzweigt, funktionierte damit bei Fehlern und brach bei
+Erfolg — genau verkehrt herum.
 
-### 🟡 Ein unquotierter YAML-Wert brach den Migrationslauf ab
+Jetzt liefert auch der Erfolg `status: "ok"`. Ein von `data` mitgebrachtes
+`status` gewinnt. Ein explizit übergebener `title` wandert mit ins JSON; der
+Default-Titel bleibt draußen, damit nicht alle 61 `fmt_ok`-Aufrufe ein
+nutzloses Feld tragen.
 
-`yaml.safe_load("pattern: 1")` liefert `int`; der Lauf scheiterte später mit
-`TypeError: 'int' object is not subscriptable` — ohne Regelindex, ohne Zeile,
-ohne Hinweis auf die Datei. Jetzt werden `pattern`, `rewrite`, `file_glob`,
-`language` und `name` beim Laden zu Text normalisiert, `null` und Nicht-Mappings
-werden mit Regelindex abgelehnt.
+### 🟡 Der conftest-Mock spiegelte den Vertrag nicht — er erfand ihn
 
+`tests/conftest.py` ersetzt `code_intel._fmt` global. Der Mock hatte eine
+Signatur `(data, msg, title)`, das Original `(data, title)` — ein Parameter,
 
 <!-- END README_AUTO -->
 
