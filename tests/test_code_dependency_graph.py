@@ -87,3 +87,56 @@ class TestCodeDependencyGraph:
         result_module = code_dependency_graph_tool(str(project), format="mermaid", module_level=True)
         # With module_level, full paths like src/modules/ should be shortened
         assert len(result_module) < len(result_full) or result_module != result_full
+
+
+# ═══════════════════════════════════════════════════════════════════════
+# format=json / format=panel (Runde-6-Befund 833cef71)
+# ═══════════════════════════════════════════════════════════════════════
+
+
+def _mini_project(tmp_path):
+    (tmp_path / "a.py").write_text("import b\n", encoding="utf-8")
+    (tmp_path / "b.py").write_text("x = 1\n", encoding="utf-8")
+    return tmp_path
+
+
+def test_json_format_returns_valid_json(tmp_path):
+    """Der Agenten-Modus schickt format=json — roher Mermaid-Text ist für ihn
+    unbrauchbar, ein Fehler ("Unknown format") erst recht."""
+    project = _mini_project(tmp_path)
+    payload = json.loads(code_dependency_graph_tool(str(project), format="json"))
+
+    assert payload["path"] == str(project)
+    assert isinstance(payload["edges"], list)
+    assert payload["files"] >= 2
+
+
+def test_json_format_contains_structured_edges(tmp_path):
+    project = _mini_project(tmp_path)
+    payload = json.loads(code_dependency_graph_tool(str(project), format="json"))
+
+    assert all({"from", "to"} <= set(edge) for edge in payload["edges"])
+    assert any(edge["to"].endswith("b.py") for edge in payload["edges"])
+
+
+def test_json_format_keeps_the_mermaid_text(tmp_path):
+    project = _mini_project(tmp_path)
+    payload = json.loads(code_dependency_graph_tool(str(project), format="json"))
+    assert "graph" in payload["mermaid"] or "flowchart" in payload["mermaid"]
+
+
+def test_panel_format_is_accepted(tmp_path):
+    """format=panel kam vorher als "Unknown format: panel" zurück, obwohl die
+    Op den Parameter selbst deklariert."""
+    project = _mini_project(tmp_path)
+    result = code_dependency_graph_tool(str(project), format="panel")
+
+    assert "Unknown format" not in result
+    assert "Dependency Graph" in result
+
+
+def test_unknown_format_mentions_the_valid_options(tmp_path):
+    project = _mini_project(tmp_path)
+    result = code_dependency_graph_tool(str(project), format="dot")
+    assert "Unknown format" in result
+    assert "json" in result and "mermaid" in result

@@ -1,5 +1,13 @@
 [run]
-source = code_intel, code_intel.lsp, code_intel.tools
+# Pfad statt Modulname: Die editable-Installation des Plugins hat ein leeres
+# MAPPING, deshalb löste ``source = code_intel`` nicht auf und meldete jede
+# Datei mit 0 % (Runde-6-Befund 959e6553). Mit ``.`` misst Coverage über den
+# Dateipfad, unabhängig vom Import-Mapping.
+source = .
+omit =
+    tests/*
+    scripts/*
+    */__pycache__/*
 
 [report]
 exclude_lines =

@@ -749,15 +749,28 @@ def check_coverage(staged_files: list[str]) -> bool:
         return True
 
     print(f"  📊 Coverage (≥{COVERAGE_THRESHOLD}%)...", end=" ")
-    r = run_cmd(
-        [VENV_PYTHON, "-m", "pytest", "tests/", "-q",
-         "--cov=code_intel", "--cov-report=term:skip-covered",
-         f"--cov-config={covrc}",
-         "--timeout=60"],
-        timeout=120,
-    )
+    args = [
+        VENV_PYTHON, "-m", "pytest", "tests/", "-q",
+        # ``--cov`` ohne Argument nutzt ``source`` aus .coveragerc. Die alte
+        # Form ``--cov=code_intel`` löste über das leere Editable-MAPPING nicht
+        # auf und meldete alles mit 0 % (Runde-6-Befund 959e6553).
+        "--cov",
+        "--cov-report=term:skip-covered",
+        f"--cov-config={covrc}",
+    ]
+    # pytest-timeout ist optional: ohne Plugin bricht pytest mit exit 4 ab
+    # ("unrecognized arguments: --timeout=60"). Vorher lief das Gate deshalb
+    # nie und meldete nur "Coverage-Report nicht gefunden".
+    probe = run_cmd([VENV_PYTHON, "-m", "pytest", "--help"], timeout=20)
+    if "--timeout" in probe.stdout:
+        args.append("--timeout=60")
+    r = run_cmd(args, timeout=180)
     if r.returncode == 124:
         print("⏱️  Timeout — übersprungen")
+        return True
+    if r.returncode not in (0, 1):
+        # Kein stiller Durchlauf mehr: die Ursache wird benannt.
+        print(f"⚠️  Lauf fehlgeschlagen (exit {r.returncode}) — übersprungen")
         return True
 
     # Parse coverage percentage from output

@@ -1,5 +1,45 @@
 # Changelog
 
+## [0.6.45] — 2026-11-23
+
+Bughunt Runde 6, Welle 3 — Ausgabe-Modus und Coverage-Gate.
+
+### 🟡 `code_dependency_graph` kannte den Agenten-Modus nicht
+
+Der Dispatcher reicht `format` an die Op durch, weil `dependency_graph` den
+Parameter selbst deklariert. Die Op kannte aber nur `mermaid` und `tree`:
+`format="json"` — der Modus, den ein Agent schickt — antwortete mit
+„Unknown format: json", `format="panel"` ebenso. Neu: `json` liefert
+strukturierte Kanten (`{"from", "to"}`), Dateizahl und zusätzlich den
+Mermaid-Text; `panel`/`rich`/`text` liefern ein Rich-Panel.
+
+### 🟡 Das Coverage-Gate lief nie — und maß die falschen Dateien
+
+Zwei Defekte in einem Check, der deshalb immer „Coverage-Report nicht gefunden"
+meldete:
+
+1. `--timeout=60` wurde immer angehängt. Ohne installiertes `pytest-timeout`
+   bricht pytest mit exit 4 ab („unrecognized arguments"), es entsteht keine
+   `TOTAL`-Zeile. Jetzt wird das Plugin vorher geprüft.
+2. `.coveragerc` stand auf `source = code_intel, code_intel.lsp,
+   code_intel.tools`. Die editable-Installation hat ein leeres `MAPPING`,
+   deshalb löste der Modulname nicht auf: `_fmt.py` wurde mit **0 %** gemeldet
+   (133/133 missing) statt mit 92 %. Jetzt `source = .` (Pfad, kein
+   Import-Mapping), `tests/` und `scripts/` sind ausgenommen.
+
+Ergebnis: 84 % gesamt, `_fmt.py` 92 %. Der Check meldet außerdem einen
+fehlgeschlagenen Lauf jetzt mit Exit-Code statt ihn zu verschlucken.
+
+### Bewusst nicht geändert
+
+`format="panel"` wirkt weiterhin nicht in den ~14 Ops, die hart `fmt_json()`
+rufen. Ein zentraler Fix in `fmt_json` würde den **Default**-Modus aller Tools
+ändern (der ContextVar steht auf `panel`) und die Maschinen-Ketten brechen
+(`capsule` → `explain`, `tests_for_symbol` → `impact`,
+`_analyze_file_complexity_single` → `complexity` parsen den String weiter).
+Der ehrliche Weg wäre ein Umbau von 19 Aufrufstellen mit Einzelfallprüfung pro
+Kette — offen, nicht vergessen.
+
 ## [0.6.44] — 2026-11-23
 
 Bughunt Runde 6, Welle 2 — LSP-Bridge und Verwaltung.

@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from .._fmt import fmt_err, fmt_json
+from .._fmt import fmt_err, fmt_json, fmt_ok
 from .._import_graph import ImportGraph
 from .._logging import setup_logger as _setup_code_intel_logger
 
@@ -222,8 +222,36 @@ def code_dependency_graph_tool(
         return g.to_mermaid(direction=direction, module_level=module_level)
     elif fmt == "tree":
         return g.to_tree()
+    elif fmt == "json":
+        # Der Dispatcher reicht format=json im Agenten-Modus durch. Vorher
+        # antwortete die Op mit "Unknown format: json" (Runde-6-Befund
+        # 833cef71) — ein Mermaid-Bild ist für einen Agenten unbrauchbar.
+        edges = [
+            {"from": src, "to": dst}
+            for src, targets in sorted(g.graph.items())
+            for dst in sorted(targets)
+        ]
+        return fmt_json({
+            "path": str(root),
+            "direction": direction,
+            "module_level": module_level,
+            "files": len(g.files),
+            "edges": edges,
+            "mermaid": g.to_mermaid(direction=direction, module_level=module_level),
+        })
+    elif fmt in ("panel", "rich", "text", "human", "pretty"):
+        # format=panel explizit angefordert: die Op besitzt den Parameter,
+        # also muss sie ihn auch bedienen (sonst "Unknown format: panel").
+        summary = {
+            "path": str(root),
+            "files": len(g.files),
+            "edges": sum(len(t) for t in g.graph.values()),
+        }
+        return fmt_ok(summary, title="🔗 Dependency Graph")
     else:
-        return fmt_err(f"Unknown format: {format}. Use 'mermaid' or 'tree'.")
+        return fmt_err(
+            f"Unknown format: {format}. Use 'mermaid', 'tree', 'json' or 'panel'."
+        )
 
 
 CODE_DEPENDENCY_GRAPH_SCHEMA = {
