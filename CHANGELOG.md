@@ -1,5 +1,38 @@
 # Changelog
 
+## [0.6.46] — 2026-11-23
+
+Bughunt Runde 6, Welle 4 — stille Ausfälle in Globs und Regeldateien.
+
+### 🟡 Brace-Globs fanden keine Dateien — ohne Warnung
+
+`_glob_to_extensions("**/*.{ts,tsx}")` zerlegte am Punkt und nahm den letzten
+Teil: `{".{ts,tsx}"}`. Ein Suffix-Filter mit diesem Wert erfasst **0 von 2**
+Dateien, und der Aufrufer bekommt „keine Treffer" als Ergebnis — nicht als
+Fehler. `**/*.{ts,tsx}` ist ein übliches Muster, der Ausfall war also leicht
+auszulösen. Jetzt werden Braces rekursiv expandiert (auch `{a,{b,c}}`).
+
+### 🟡 Ein unquotierter YAML-Wert brach den Migrationslauf ab
+
+`yaml.safe_load("pattern: 1")` liefert `int`; der Lauf scheiterte später mit
+`TypeError: 'int' object is not subscriptable` — ohne Regelindex, ohne Zeile,
+ohne Hinweis auf die Datei. Jetzt werden `pattern`, `rewrite`, `file_glob`,
+`language` und `name` beim Laden zu Text normalisiert, `null` und Nicht-Mappings
+werden mit Regelindex abgelehnt.
+
+Booleans bekommen die YAML-Schreibweise (`true`/`false`), nicht Pythons
+`True`/`False`: Bei einem Suchtext ist `true` gemeint, nicht das Kapitalisierte.
+
+### Bewusst offen (kein Fix in dieser Runde)
+
+- **Mock-Vertrag** (`9a88fff4`, `6a15a201`): `tests/conftest.py` ersetzt
+  `code_intel._fmt` global durch einen Mock, der JSON mit `{"status": "ok"}`
+  liefert. Das echte `fmt_ok` setzt kein Statusfeld. Rund 119 Assertions prüfen
+  damit den Mock statt den Vertrag. Der Umbau (Fixture statt `sys.modules`-
+  Ersatz, Assertions auf echte Felder) ist ein eigener Arbeitsschritt — er
+  berührt die halbe Testsuite und gehört nicht in einen Bugfix-Commit.
+- **`format="panel"`** (`9059f012`): siehe 0.6.45.
+
 ## [0.6.45] — 2026-11-23
 
 Bughunt Runde 6, Welle 3 — Ausgabe-Modus und Coverage-Gate.

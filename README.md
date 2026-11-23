@@ -89,11 +89,11 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 <!-- README_AUTO -->
 
-[![Version](https://img.shields.io/badge/version-0.6.45-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-3616%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
+[![Version](https://img.shields.io/badge/version-0.6.46-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-3629%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
 
-**Version:** 0.6.45
+**Version:** 0.6.46
 
-**Tests:** 3616 tests
+**Tests:** 3629 tests
 
 **Tools (70):**
 
@@ -184,26 +184,26 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 ### Recent Changelog
 
-## [0.6.45] — 2026-11-23
+## [0.6.46] — 2026-11-23
 
-Bughunt Runde 6, Welle 3 — Ausgabe-Modus und Coverage-Gate.
+Bughunt Runde 6, Welle 4 — stille Ausfälle in Globs und Regeldateien.
 
-### 🟡 `code_dependency_graph` kannte den Agenten-Modus nicht
+### 🟡 Brace-Globs fanden keine Dateien — ohne Warnung
 
-Der Dispatcher reicht `format` an die Op durch, weil `dependency_graph` den
-Parameter selbst deklariert. Die Op kannte aber nur `mermaid` und `tree`:
-`format="json"` — der Modus, den ein Agent schickt — antwortete mit
-„Unknown format: json", `format="panel"` ebenso. Neu: `json` liefert
-strukturierte Kanten (`{"from", "to"}`), Dateizahl und zusätzlich den
-Mermaid-Text; `panel`/`rich`/`text` liefern ein Rich-Panel.
+`_glob_to_extensions("**/*.{ts,tsx}")` zerlegte am Punkt und nahm den letzten
+Teil: `{".{ts,tsx}"}`. Ein Suffix-Filter mit diesem Wert erfasst **0 von 2**
+Dateien, und der Aufrufer bekommt „keine Treffer" als Ergebnis — nicht als
+Fehler. `**/*.{ts,tsx}` ist ein übliches Muster, der Ausfall war also leicht
+auszulösen. Jetzt werden Braces rekursiv expandiert (auch `{a,{b,c}}`).
 
-### 🟡 Das Coverage-Gate lief nie — und maß die falschen Dateien
+### 🟡 Ein unquotierter YAML-Wert brach den Migrationslauf ab
 
-Zwei Defekte in einem Check, der deshalb immer „Coverage-Report nicht gefunden"
-meldete:
+`yaml.safe_load("pattern: 1")` liefert `int`; der Lauf scheiterte später mit
+`TypeError: 'int' object is not subscriptable` — ohne Regelindex, ohne Zeile,
+ohne Hinweis auf die Datei. Jetzt werden `pattern`, `rewrite`, `file_glob`,
+`language` und `name` beim Laden zu Text normalisiert, `null` und Nicht-Mappings
+werden mit Regelindex abgelehnt.
 
-1. `--timeout=60` wurde immer angehängt. Ohne installiertes `pytest-timeout`
-   bricht pytest mit exit 4 ab („unrecognized arguments"), es entsteht keine
 
 <!-- END README_AUTO -->
 

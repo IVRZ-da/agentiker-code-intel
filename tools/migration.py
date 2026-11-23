@@ -102,7 +102,14 @@ CODE_MIGRATION_SCHEMA = {
 # YAML file loader
 # ---------------------------------------------------------------------------
 def _load_rules_from_yaml(yaml_path: str) -> List[Dict]:
-    """Load migration rules from a YAML file."""
+    """Load migration rules from a YAML file.
+
+    YAML coerct unquotierte Skalare: ``pattern: 1`` wird ``int``,
+    ``rewrite: true`` wird ``bool``. Ohne Normalisierung bricht der Lauf
+    später mit ``TypeError: 'int' object is not subscriptable`` ab — ohne
+    Regelindex, ohne Zeile (Runde-6-Befund 3f92c322). Deshalb: Textfelder als
+    String erzwingen, ``None`` ablehnen, Fehler mit Regelindex melden.
+    """
     path = Path(yaml_path).expanduser().resolve()
     if not path.exists():
         raise FileNotFoundError(f"Rules file not found: {yaml_path}")
@@ -110,7 +117,34 @@ def _load_rules_from_yaml(yaml_path: str) -> List[Dict]:
         data = yaml.safe_load(f)
     if not data or "rules" not in data:
         raise ValueError("YAML file must contain a 'rules' list")
-    return data["rules"]
+
+    raw_rules = data["rules"]
+    if not isinstance(raw_rules, list):
+        raise ValueError("'rules' muss eine Liste sein")
+
+    rules: List[Dict] = []
+    for index, rule in enumerate(raw_rules):
+        if not isinstance(rule, dict):
+            raise ValueError(f"Regel {index}: erwartet ein Mapping, bekam {type(rule).__name__}")
+        normalized = dict(rule)
+        for key in ("pattern", "rewrite", "file_glob", "language", "name"):
+            if key not in normalized or normalized[key] is None:
+                continue
+            value = normalized[key]
+            if isinstance(value, bool):
+                # YAML liest unquotiertes `true` als Boolean. Für Such- und
+                # Ersetzungstext ist die YAML-Schreibweise gemeint, nicht
+                # Pythons "True" — sonst sucht ast-grep nach dem falschen Wort.
+                normalized[key] = "true" if value else "false"
+            else:
+                normalized[key] = str(value)
+        for key in ("pattern", "rewrite"):
+            if not normalized.get(key):
+                raise ValueError(f"Regel {index}: '{key}' fehlt oder ist leer")
+        if not isinstance(normalized.get("file_glob", ""), str):
+            raise ValueError(f"Regel {index}: 'file_glob' muss Text sein")
+        rules.append(normalized)
+    return rules
 
 
 # ---------------------------------------------------------------------------

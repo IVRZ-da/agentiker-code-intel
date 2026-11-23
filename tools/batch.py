@@ -294,14 +294,38 @@ def _fallback_apply(
     return results
 
 
+_BRACE_RE = re.compile(r"\{([^{}]*)\}")
+
+
 def _glob_to_extensions(file_glob: str) -> set:
-    """Extract valid extensions from a glob pattern like **/*.ts."""
+    """Extract valid extensions from a glob pattern like **/*.ts.
+
+    Brace-Globs werden expandiert: ``**/*.{ts,tsx}`` → ``{.ts, .tsx}``.
+    Vorher entstand daraus ``.{ts,tsx}`` — ein Filter, der **keine** Datei
+    erfasst und trotzdem „keine Treffer" meldet (Runde-6-Befund 42d46c4c).
+    """
+    # Expand braces recursively (innermost first), so {a,{b,c}} works too.
+    candidates = [file_glob]
+    while any(_BRACE_RE.search(c) for c in candidates):
+        expanded: List[str] = []
+        for cand in candidates:
+            match = _BRACE_RE.search(cand)
+            if not match:
+                expanded.append(cand)
+                continue
+            for option in match.group(1).split(","):
+                expanded.append(
+                    cand[: match.start()] + option.strip() + cand[match.end():]
+                )
+        candidates = expanded
+
     exts: set = set()
-    parts = file_glob.split(".")
-    if len(parts) > 1:
-        ext = "." + parts[-1].rstrip("*?")
-        if len(ext) > 1:
-            exts.add(ext)
+    for cand in candidates:
+        parts = cand.split(".")
+        if len(parts) > 1:
+            ext = "." + parts[-1].rstrip("*?")
+            if len(ext) > 1:
+                exts.add(ext)
     return exts
 
 
