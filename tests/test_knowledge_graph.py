@@ -6,6 +6,7 @@ Uses temp directories to avoid polluting real caches.
 
 import json
 
+from code_intel import _paths
 from code_intel._import_graph import ImportGraph
 from code_intel.tools.knowledge_graph import (
     _default_cache_path,
@@ -180,7 +181,21 @@ class TestCodeGraphQueryTool:
 class TestDefaultCachePath:
     """Tests for _default_cache_path helper."""
 
-    def test_cache_path_uses_project_name(self, tmp_path):
+    def test_cache_path_uses_project_hash(self, tmp_path):
+        """Der Dateiname kommt aus dem Root-Hash, nicht aus dem Basename.
+
+        Vorher hiess die Datei nach dem Verzeichnisnamen: zwei Projekte mit
+        einem Ordner ``src`` teilten ``src.db`` (Bughunt R7-12).
+        """
         path = _default_cache_path(str(tmp_path))
         assert path.endswith(".db")
-        assert tmp_path.name in path
+        assert path.startswith(str(_paths.plugin_data_dir("code_graph")))
+        assert tmp_path.name not in path
+
+    def test_two_projects_with_same_basename_get_different_files(self, tmp_path):
+        first = tmp_path / "eins" / "src"
+        second = tmp_path / "zwei" / "src"
+        first.mkdir(parents=True)
+        second.mkdir(parents=True)
+
+        assert _default_cache_path(str(first)) != _default_cache_path(str(second))

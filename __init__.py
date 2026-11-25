@@ -132,10 +132,17 @@ def _handle_code_intel_slash(raw_args: str) -> Optional[str]:
 
 # Hook handler
 def _on_session_end(**kwargs: Any) -> None:
-    """Persist AST caches to disk at session end, then clear memory."""
-    from .code_tools import clear_symbol_cache, persist_symbol_cache
+    """Persist AST caches to disk at session end.
+
+    ``clear_symbol_cache()`` gehoert NICHT hierher: der Hook feuert laut Host pro
+    Turn (``hermes_cli/hooks.py``, Payload mit ``turn_id``). Damit wurde nach
+    jedem Turn der Cache ALLER Sessions im Prozess geleert — der Prozess-Cache war
+    dauerhaft kalt, und die persistierte Datei wurde pro Turn neu geschrieben.
+    Die Speichergrenze regelt das LRU in ``_set_cache`` (2000 Eintraege); nach dem
+    Beenden raeumt der Prozess ohnehin (Bughunt Runde 7, R7-15).
+    """
+    from .code_tools import persist_symbol_cache
     persist_symbol_cache()
-    clear_symbol_cache()
 
 def _register_command_and_hooks(ctx: PluginContext) -> None:  # noqa: F821
     """Register slash command, session hooks, and pre_llm_call context injection."""

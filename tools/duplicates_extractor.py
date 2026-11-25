@@ -177,13 +177,22 @@ def _collect_function_definitions(root: Path, max_files: int, timeout: int, min_
     elif root.is_dir():
         for ext in (".py", ".ts", ".tsx", ".js", ".jsx", ".go", ".rs", ".java"):
             for f in sorted(root.rglob(f"*{ext}")):
+                # Symlinkte Dateien sind keine eigenstaendigen Quellen: sonst
+                # meldet das Tool dieselbe Funktion als Duplikat ihrer selbst
+                # und zaehlt sie doppelt (R7-19).
+                if f.is_symlink():
+                    continue
                 rel = f.relative_to(root)
                 parts = rel.parts
                 if any(p in ("node_modules", ".git", "__pycache__", "venv", ".venv", "dist", "build", ".next", "target") for p in parts):
                     continue
                 source_files.append(f)
 
-    source_files = source_files[:max_files]
+    # max_files=0 bedeutet "unbegrenzt" (wie in unused.py). Vorher schnitt
+    # [:0] die Liste leer — das Tool meldete dann "keine Duplikate" statt zu
+    # arbeiten (Bughunt R7, stiller Ausfall).
+    if max_files > 0:
+        source_files = source_files[:max_files]
 
     functions = []
     for f in source_files:
@@ -253,7 +262,9 @@ def _collect_function_definitions(root: Path, max_files: int, timeout: int, min_
                 if len(lines) < min_lines:
                     continue
 
-                start_line = source_text[:def_node.start_byte].count("\n") + 1
+                # start_point[0] statt Byte-Offset auf str: bei Umlauten im
+                # Text verschob jeder Nicht-ASCII-Zeichen den Schnitt (R7-17).
+                start_line = def_node.start_point[0] + 1
                 functions.append({
                     "name": name,
                     "file": fpath,
@@ -337,7 +348,8 @@ def _detect_duplicate_groups(normalized: list, similarity_threshold: float,
             if ratio >= similarity_threshold:
                 group.append(b)
                 processed.add(j)
-                break
+                # Kein break: vorher blieb jede Gruppe bei zwei Elementen,
+                # vier identische Rumpfe ergaben 2x2 statt 1x4 (R7-18).
         if len(group) >= 2:
             similar_groups.append(group)
         if timed_out:

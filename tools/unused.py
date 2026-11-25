@@ -98,7 +98,7 @@ def _extract_import_names(
             )
             if top_name not in imported_names:
                 imported_names[top_name] = []
-            line_num = source_text[: node.start_byte].count("\n") + 1
+            line_num = node.start_point[0] + 1
             imported_names[top_name].append({"line": line_num, "statement": stmt_text, "name": top_name})
 
         for node in captures_dict.get("from_name", []):
@@ -111,7 +111,7 @@ def _extract_import_names(
             )
             if top_name not in imported_names:
                 imported_names[top_name] = []
-            line_num = source_text[: node.start_byte].count("\n") + 1
+            line_num = node.start_point[0] + 1
             imported_names[top_name].append({"line": line_num, "statement": stmt_text, "name": top_name})
 
     return import_ranges, imported_names
@@ -292,6 +292,8 @@ def _find_unused_imports(path: str, depth: int = 5, max_files: int = 0) -> list:
     limit_reached = False
     for ext in (".py", ".ts", ".tsx", ".js", ".jsx"):
         for f in sorted(root.rglob(f"*{ext}")):
+            if f.is_symlink():
+                continue  # keine Doppelzaehlung ueber Symlinks (R7-19)
             if max_files > 0 and files_scanned >= max_files:
                 limit_reached = True
                 break
@@ -421,7 +423,7 @@ def _extract_functions_from_file(
                     name = source_bytes[node.start_byte : node.end_byte].decode("utf-8", errors="replace")
                     if name and name not in seen_names:
                         seen_names.add(name)
-                        line_num = source_text[: node.start_byte].count("\n") + 1
+                        line_num = node.start_point[0] + 1
                         functions.append((name, line_num))
             if functions:
                 file_functions[fpath_str] = functions

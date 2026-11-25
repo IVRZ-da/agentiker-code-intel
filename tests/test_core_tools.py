@@ -30,6 +30,7 @@ from code_intel.code_tools import (
     _PERSIST_VERSION,
     _PRESET_ALIASES,
     _SYMBOL_CACHE,
+    _set_cache,
     CODE_CAPSULE_SCHEMA,
     CODE_IMPACT_SCHEMA,
     CODE_QUERY_SCHEMA,
@@ -69,6 +70,7 @@ from code_intel.code_tools import (
     code_workspace_summary_tool,
     # Core functions
     extract_symbols,
+    load_symbol_cache,
     persist_symbol_cache,
 )
 
@@ -1349,25 +1351,56 @@ class TestCacheKeyValueError:
 
 
 class TestPersistCacheException:
-    def test_persist_exception_handling(self, tmp_path, monkeypatch):
-        """When open/write fails, persist_symbol_cache returns 0."""
-        _SYMBOL_CACHE["test"] = "data"
-        # Use a non-writable file path
-        readonly_dir = tmp_path / "readonly"
-        readonly_dir.mkdir()
-        readonly_dir.chmod(0o555)  # read + execute, no write
-        # Patch _PERSIST_DIR directly in the function's own module globals
-        func_globals = persist_symbol_cache.__globals__
-        monkeypatch.setitem(func_globals, "_PERSIST_DIR", str(readonly_dir))
-        monkeypatch.setitem(func_globals, "_find_project_root", lambda x="": str(readonly_dir))
-        result = persist_symbol_cache()
-        assert result == 0
-        readonly_dir.chmod(0o755)
+    """Persistenz-Verhalten, isoliert ueber _PERSIST_DIR (Bughunt Runde 7)."""
 
+    def setup_method(self):
+        _SYMBOL_CACHE.clear()
 
-# ===========================================================================
-# _code_search_directory edge-case paths (lines 1274, 1277, 1282, 1287, 1291-1292, 1300-1301, 1315)
-# ===========================================================================
+    def test_persist_writes_one_file_per_project(self, tmp_path, monkeypatch):
+        monkeypatch.setattr("code_intel.tools.base._PERSIST_DIR", str(tmp_path))
+        _SYMBOL_CACHE.clear()
+        _set_cache("/tmp/proj/a.py|1|10|python|||False", [{"name": "a"}])
+        assert persist_symbol_cache() == 1
+        assert len(list(tmp_path.glob("symidx_*.json"))) == 1
+
+    def test_load_cache_missing_dir_returns_zero(self, tmp_path, monkeypatch):
+        monkeypatch.setattr("code_intel.tools.base._PERSIST_DIR", str(tmp_path / "leer"))
+        _SYMBOL_CACHE.clear()
+        assert load_symbol_cache() == 0
+
+    def test_load_cache_version_mismatch_returns_zero(self, tmp_path, monkeypatch):
+        monkeypatch.setattr("code_intel.tools.base._PERSIST_DIR", str(tmp_path))
+        (tmp_path / "symidx_x.json").write_text(
+            json.dumps({"version": 999, "entries": {"a": 1}}), encoding="utf-8"
+        )
+        _SYMBOL_CACHE.clear()
+        assert load_symbol_cache() == 0
+
+    def test_load_cache_corrupt_data_returns_zero_and_quarantines(self, tmp_path, monkeypatch):
+        monkeypatch.setattr("code_intel.tools.base._PERSIST_DIR", str(tmp_path))
+        (tmp_path / "symidx_y.json").write_text("{kaputt", encoding="utf-8")
+        _SYMBOL_CACHE.clear()
+        assert load_symbol_cache() == 0
+        assert (tmp_path / "symidx_y.json.corrupt").exists()
+
+    def test_load_cache_success(self, tmp_path, monkeypatch):
+        monkeypatch.setattr("code_intel.tools.base._PERSIST_DIR", str(tmp_path))
+        (tmp_path / "symidx_z.json").write_text(
+            json.dumps({"version": 2, "entries": {"k": 1}}), encoding="utf-8"
+        )
+        _SYMBOL_CACHE.clear()
+        assert load_symbol_cache() == 1
+
+    def test_persist_write_error_returns_zero(self, tmp_path, monkeypatch):
+        monkeypatch.setattr("code_intel.tools.base._PERSIST_DIR", str(tmp_path))
+        _SYMBOL_CACHE.clear()
+        _set_cache("/tmp/proj/b.py|1|10|python|||False", [{"name": "b"}])
+
+        def boom(*args, **kwargs):
+            raise OSError("kein Platz")
+
+        monkeypatch.setattr("code_intel.tools.base.atomic_write_json", boom)
+        assert persist_symbol_cache() == 0
 
 
 class TestCodeSearchDirectoryEdgeCases:

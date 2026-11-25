@@ -6,6 +6,7 @@ Provides:
 """
 from __future__ import annotations
 
+import hashlib
 from pathlib import Path
 from typing import Any
 
@@ -92,10 +93,41 @@ CODE_GRAPH_QUERY_SCHEMA = {
 # ---------------------------------------------------------------------------
 # Default cache path
 # ---------------------------------------------------------------------------
+#: Obergrenze fuer Graph-Dateien im Cache-Verzeichnis (LRU ueber mtime).
+_GRAPH_DB_MAX_FILES = 32
+
+
 def _default_cache_path(project_root: str) -> str:
-    """Default cache path: ~/.hermes/code_graph/<project_name>.db"""
-    name = Path(project_root).resolve().name
-    return str(_paths.plugin_data_dir("code_graph") / f"{name}.db")
+    """Cache-Datei je Projekt: ``graph_<hash12>.db``.
+
+    Vorher hiess die Datei nach dem Verzeichnis-BASENAME: jedes Projekt mit
+    einem Ordner ``src`` teilte ``src.db``, und die Knoten verschiedener
+    Projekte landeten in einer Datei (R7-12). Der Hash des absoluten Roots
+    trennt sie; die aeltesten Dateien werden bei Bedarf verdraengt.
+    """
+    root = str(Path(project_root).expanduser().resolve())
+    digest = hashlib.sha256(root.encode("utf-8")).hexdigest()[:12]
+    base = _paths.plugin_data_dir("code_graph")
+    _evict_old_graphs(base)
+    return str(base / f"graph_{digest}.db")
+
+
+def _evict_old_graphs(base, keep: int = _GRAPH_DB_MAX_FILES) -> None:
+    """Aelteste ``graph_*.db`` loeschen, damit der Cache nicht unbegrenzt waechst."""
+    try:
+        files = sorted(
+            base.glob("graph_*.db"),
+            key=lambda p: p.stat().st_mtime,
+            reverse=True,
+        )
+    except OSError:
+        return
+    for old in files[keep:]:
+        for suffix in ("", "-wal", "-shm"):
+            try:
+                Path(str(old) + suffix).unlink()
+            except OSError:
+                pass
 
 
 # ---------------------------------------------------------------------------

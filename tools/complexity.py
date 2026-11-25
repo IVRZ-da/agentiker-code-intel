@@ -130,6 +130,8 @@ def _scan_directory_for_complexity(target, ext, lang_key, all_results):
     if parser is None or lang_obj is None:
         return
     for fpath in sorted(target.rglob(f"*{ext}")):
+        if fpath.is_symlink():
+            continue  # keine Doppelzaehlung ueber Symlinks (R7-19)
         parts = fpath.parts
         if any(p in parts for p in ("node_modules", ".git", "__pycache__", "build", "dist", ".venv")):
             continue

@@ -47,7 +47,7 @@ __all__ = [
 _ROWS: tuple[tuple[Any, ...], ...] = (
     ("search", "code_search", 1, ("path",), ("language", "max_results", "pattern", "preset", "query"), 50, 1500, "Trefferliste: path, line, text je Match", ("symbols", "capsule")),
     ("symbols", "code_search", 1, ("path",), ("include_body", "kind", "language", "max_results", "pattern"), 200, 1500, "Symboltabelle: name, kind, line, end_line", ("capsule", "definition")),
-    ("overview", "code_search", 1, ("path",), ("depth", "language"), 80, 2000, "Datei-Uebersicht: Klassen/Funktionen je Sprache, Zaehler", ("symbols",)),
+    ("overview", "code_search", 1, ("path",), ("depth", "language", "max_files"), 80, 2000, "Datei-Uebersicht: Klassen/Funktionen je Sprache, Zaehler", ("symbols",)),
     ("query", "code_search", 1, ("intent",), ("language", "line", "path"), 50, 2000, "Treffer nach Intent (symbols/text/graph), je Fundstelle", ("capsule", "definition")),
     ("search_by_error", "code_search", 2, ("path", "error"), ("language", "max_files", "max_findings", "timeout"), 50, 2000, "Treffer als JSON-Liste", ()),
     ("todo_finder", "code_search", 1, ("path",), ("include_extensions", "include_patterns"), 200, 1500, "Treffer als JSON-Liste", ()),

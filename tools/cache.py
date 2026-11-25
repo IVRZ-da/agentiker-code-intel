@@ -20,7 +20,6 @@ Functions:
 from __future__ import annotations
 
 import hashlib
-import json
 import os
 import threading
 from collections import OrderedDict
@@ -45,7 +44,12 @@ _LANG_READY = False
 # tools/symbols.py greifen darauf zu. Eine zweite OrderedDict hier fuehrte
 # dazu, dass _invalidate_cache nur die Haelfte raeumte und capsule/export
 # nach Edits veraltete Symbole lieferten (Bughunt-Runde 5, F20).
-from .base import _SYMBOL_CACHE, _SYMBOL_LOCK  # noqa: E402  (bewusst nach den Globals)
+from .base import (  # noqa: E402  (bewusst nach den Globals)
+    _SYMBOL_CACHE,
+    _SYMBOL_LOCK,
+    load_symbol_cache as _base_load_symbol_cache,
+    persist_symbol_cache as _base_persist_symbol_cache,
+)
 
 # Directory-level cache for _symbols_scan_directory.
 # Key:   resolved_path|lang|pattern|kind|max_results
@@ -127,61 +131,17 @@ def _project_cache_path(project_root: str = "") -> str:
 
 
 def persist_symbol_cache() -> int:
-    """Save current symbol cache to disk. Returns number of entries saved."""
-    if not _SYMBOL_CACHE:
-        return 0
-    os.makedirs(_PERSIST_DIR, exist_ok=True)
-    path = _project_cache_path()
-    project_root = _find_project_root()
-    # Ensure all keys are JSON-serializable strings — skip non-string keys (e.g. tuples)
-    safe_entries = {}
-    for k, v in _SYMBOL_CACHE.items():
-        key = str(k) if not isinstance(k, str) else k
-        try:
-            # Quick check: can we serialize this entry?
-            json.dumps({key: v})
-            safe_entries[key] = v
-        except (TypeError, ValueError) as e:
-            logger.debug("_persist_cache: skipping non-serializable entry: %s", e)
-            continue
-    data = {
-        "version": _PERSIST_VERSION,
-        "project_root": project_root,
-        "entries": safe_entries
-    }
-    try:
-        with open(path, "w") as f:
-            json.dump(data, f)
-        logger.debug("Persisted %d symbol cache entries to %s", len(safe_entries), path)
-        return len(safe_entries)
-    except Exception as e:
-        logger.warning("Failed to persist symbol cache: %s", e)
-        return 0
+    """Persistieren delegiert an tools.base — eine Implementierung, ein Fix.
+
+    Vorher gab es zwei Kopien (base.py und hier). Jeder Fix musste doppelt
+    gemacht werden, und die Kopien liefen auseinander (R7-15).
+    """
+    return _base_persist_symbol_cache()
 
 
 def load_symbol_cache() -> int:
-    """Load symbol cache from disk. Returns number of entries loaded."""
-    path = _project_cache_path()
-    if not os.path.exists(path):
-        return 0
-    try:
-        with open(path) as f:
-            data = json.load(f)
-        if data.get("version") != _PERSIST_VERSION:
-            logger.info("Symbol cache version mismatch, skipping load")
-            return 0
-        # Validate project root matches (allow any root if not stored)
-        # We no longer require CWD to match — project root is more stable
-        loaded = 0
-        for k, v in data.get("entries", {}).items():
-            if k not in _SYMBOL_CACHE:
-                _SYMBOL_CACHE[k] = v
-                loaded += 1
-        logger.info("Loaded %d symbol cache entries from %s", loaded, path)
-        return loaded
-    except Exception as e:
-        logger.warning("Failed to load symbol cache: %s", e)
-        return 0
+    """Laden delegiert an tools.base (R7-15)."""
+    return _base_load_symbol_cache()
 
 
 def _set_cache(key, value):

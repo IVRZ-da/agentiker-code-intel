@@ -1,5 +1,97 @@
 # Changelog
 
+## [0.6.51] — 2026-11-25
+
+Runde 7, Welle 2 — zehn P2-Befunde, jeder mit Regressionstest.
+
+### 🔴 Zwei Projekte mit gleichem Ordnernamen teilten eine Graph-Datei
+
+`_default_cache_path` benannte `graph.db` nach dem **Basename** des Projekt-Roots:
+jedes Projekt mit einem Ordner `src` schrieb in `src.db`, die Knoten vermischten
+sich (68 Dateien/2 MB im Bestand, `src.db` mit 612 Knoten aus hunderten fremden
+Pfaden). Jetzt `graph_<sha256-12>.db`, mit LRU ueber mtime (32 Dateien) — dieselbe
+Obergrenze gilt fuer die Projekt-Caches (`R7-12`).
+
+### 🔴 Symbol-Cache traf nur ueber `st_mtime`
+
+Der Key war `pfad|mtime|…`: Dateisysteme mit 1-s-Granularitaet und
+Zeitstempel-bewahrende Werkzeuge (`rsync -t`, `cp -p`, `tar -x`) lieferten weiter
+die **alten** Symbole — der Agent editierte gegen ein Symbol, das nicht mehr
+existierte. Key und Verzeichnis-Signatur tragen jetzt `st_mtime_ns` **und**
+`st_size` (`R7-13`).
+
+### 🔴 Persist-Write war nicht atomar
+
+`open(path, "w")` + `json.dump` — ein Abbruch hinterliess 734 KB Bruchstueck;
+`load` verwarf sie still als „nichts da". Jetzt `atomic_write_json`
+(temp + `fsync` + `os.replace`), und eine unlesbare Datei wird nach `.corrupt`
+umbenannt statt beim naechsten Schreiben ueberschrieben (`R7-14`).
+
+### 🔴 Persistenz hing am CWD, enthielt aber alle Projekte
+
+Der Dateiname kam aus dem CWD-Root, der Inhalt aus dem prozessweiten Cache aller
+Projekte, die Keys waren relative Pfade ohne Projekt-Praefix. Eine Session im
+Projekt fand ihre eigene Datei nie; gleichnamige Pfade konnten fremde Symbole
+erben. Jetzt eine Datei **je Projekt** (Root aus den Eintraegen abgeleitet), und
+`load_symbol_cache` liest alle `symidx_*.json` — die Keys sind absolute Pfade,
+fremde Eintraege kollidieren nicht. `clear_symbol_cache()` ist aus dem
+per-Turn-Hook entfernt: er leerte nach **jedem** Turn den Cache aller Sessions
+(`R7-15`). Die zweite Implementierung in `tools/cache.py` delegiert nur noch an
+`tools/base.py` — vorher musste jeder Fix doppelt gemacht werden.
+
+### 🟠 `code_overview(dir)` hatte kein Limit
+
+40 000 Dateien (inkl. `node_modules`) ergaben 120 s und 2,17 MB Ausgabe. Jetzt
+`max_files` (Default 200, im Schema), Ausschluss von
+`node_modules/.git/dist/build/.next/vendor/…`, Symlink-Filter und ein expliziter
+„gekappt"-Hinweis in der Ausgabe (`R7-16`).
+
+### 🟠 Zeilennummern verschoben sich bei Umlauten
+
+`source_text[:node.start_byte]` schnitt einen `str` mit einem **Byte**-Offset:
+jedes Nicht-ASCII-Zeichen davor verschob die gemeldete Zeile nach hinten (in
+deutschen Codebasen der Normalfall). Ueberall `node.start_point[0] + 1`, wie es
+die Nachbarmodule schon taten (`R7-17`).
+
+### 🟠 Aehnlichkeitsgruppen waren auf zwei Elemente gedeckelt
+
+Ein `break` nach dem ersten Treffer machte aus vier identischen Rumpfen zwei
+Gruppen a 2 — der Agent plante zwei Refactorings statt eines gemeinsamen Helfers.
+Jetzt werden alle Treffer gesammelt (`R7-18`).
+
+### 🟠 Symlinkte Dateien wurden als Duplikat ihrer selbst gezaehlt
+
+`rglob` listet Symlink-**Dateien** als eigenstaendige Treffer; dieselbe Funktion
+erschien zweimal in `total_functions` und als Duplikat. Symlinks werden in
+Duplikat-, Unused- und Komplexitaets-Scan uebersprungen (`R7-19`).
+
+### 🟠 Nicht-UTF-8-Dateien lieferten abgeschnittene Namen
+
+`grüße` wurde zu `gr`, mit `✅ Success`: tree-sitter brach den Identifier an der
+ersten ungueltigen Sequenz ab. Quellen werden jetzt vor dem Parsen nach UTF-8
+gebracht (latin-1 als verlustfreie Annahme) (`R7-20`).
+
+### 🟠 `pnpm-workspace.yaml` konnte aus dem Projekt ausbrechen
+
+`packages: ['../../../..']` schob beliebige Verzeichnisse — im Beleg `~/.ssh` —
+als WorkspaceFolder unter den Language-Server. Workspace-Ordner ausserhalb des
+Roots werden verworfen und geloggt (`R7-11`).
+
+### 🟠 `max_files=0` schnitt die Dateiliste leer
+
+`source_files[:0]` in `_collect_function_definitions` — der Aufrufer bekam
+„keine Duplikate" statt eines Ergebnisses. `0` bedeutet jetzt wie in `unused.py`
+„unbegrenzt" (`R7`, stiller Totalausfall).
+
+### Tests
+
+`tests/test_bughunt_r7_welle2.py` (10 Tests). Rueckbau-Nachweis fuer R7-13 und
+R7-18 erbracht: alter Code → 2 rot, Fix → 2 gruen. Die kopierten
+Persistenz-Testklassen (5x in 4 Dateien) prueften `open`-Aufrufe statt
+Verhalten; sie sind durch isolierte Verhaltens-Tests ersetzt, die `_PERSIST_DIR`
+patchen statt in den echten Produktions-Cache zu laden.
+
+
 ## [0.6.50] — 2026-11-25
 
 Runde 7, Welle 1 — zehn P1-Befunde, jeder mit Regressionstest.

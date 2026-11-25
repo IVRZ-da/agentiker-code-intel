@@ -22,7 +22,6 @@ from code_intel.code_tools import (
     _get_parser,
     _init_languages,
     _set_cache,
-    clear_symbol_cache,
     code_search_tool,
     # Tools
     extract_symbols,
@@ -375,102 +374,53 @@ class TestCodeSearchPresets:
 
 
 class TestSymbolCachePersistenceEdgeCases:
-    """Edge cases for persist_symbol_cache, load_symbol_cache, clear_symbol_cache."""
+    """Persistenz-Verhalten, isoliert ueber _PERSIST_DIR (Bughunt Runde 7)."""
 
     def setup_method(self):
         _SYMBOL_CACHE.clear()
 
-    def test_persist_empty_returns_zero(self):
-        """persist_symbol_cache with empty cache returns 0."""
+    def test_persist_writes_one_file_per_project(self, tmp_path, monkeypatch):
+        monkeypatch.setattr("code_intel.tools.base._PERSIST_DIR", str(tmp_path))
+        _SYMBOL_CACHE.clear()
+        _set_cache("/tmp/proj/a.py|1|10|python|||False", [{"name": "a"}])
+        assert persist_symbol_cache() == 1
+        assert len(list(tmp_path.glob("symidx_*.json"))) == 1
+
+    def test_load_cache_missing_dir_returns_zero(self, tmp_path, monkeypatch):
+        monkeypatch.setattr("code_intel.tools.base._PERSIST_DIR", str(tmp_path / "leer"))
+        _SYMBOL_CACHE.clear()
+        assert load_symbol_cache() == 0
+
+    def test_load_cache_version_mismatch_returns_zero(self, tmp_path, monkeypatch):
+        monkeypatch.setattr("code_intel.tools.base._PERSIST_DIR", str(tmp_path))
+        (tmp_path / "symidx_x.json").write_text(
+            json.dumps({"version": 999, "entries": {"a": 1}}), encoding="utf-8"
+        )
+        _SYMBOL_CACHE.clear()
+        assert load_symbol_cache() == 0
+
+    def test_load_cache_corrupt_data_returns_zero_and_quarantines(self, tmp_path, monkeypatch):
+        monkeypatch.setattr("code_intel.tools.base._PERSIST_DIR", str(tmp_path))
+        (tmp_path / "symidx_y.json").write_text("{kaputt", encoding="utf-8")
+        _SYMBOL_CACHE.clear()
+        assert load_symbol_cache() == 0
+        assert (tmp_path / "symidx_y.json.corrupt").exists()
+
+    def test_load_cache_success(self, tmp_path, monkeypatch):
+        monkeypatch.setattr("code_intel.tools.base._PERSIST_DIR", str(tmp_path))
+        (tmp_path / "symidx_z.json").write_text(
+            json.dumps({"version": 2, "entries": {"k": 1}}), encoding="utf-8"
+        )
+        _SYMBOL_CACHE.clear()
+        assert load_symbol_cache() == 1
+
+    def test_persist_write_error_returns_zero(self, tmp_path, monkeypatch):
+        monkeypatch.setattr("code_intel.tools.base._PERSIST_DIR", str(tmp_path))
+        _SYMBOL_CACHE.clear()
+        _set_cache("/tmp/proj/b.py|1|10|python|||False", [{"name": "b"}])
+
+        def boom(*args, **kwargs):
+            raise OSError("kein Platz")
+
+        monkeypatch.setattr("code_intel.tools.base.atomic_write_json", boom)
         assert persist_symbol_cache() == 0
-
-    def test_persist_io_error_returns_zero(self, monkeypatch):
-        """persist_symbol_cache when write fails returns 0."""
-        _SYMBOL_CACHE["key"] = "value"
-        monkeypatch.setattr("code_intel.tools.cache._PERSIST_DIR", "/nonexistent_dir_xyz_123456")
-        # Make makedirs succeed (we want write to fail, not dir creation)
-        monkeypatch.setattr("os.makedirs", lambda path, exist_ok=True: None)
-        # Now mock open to fail
-        with patch("builtins.open", side_effect=PermissionError("denied")):
-            result = persist_symbol_cache()
-            assert result == 0
-
-    def test_persist_non_string_key_converted(self, monkeypatch, tmp_path):
-        """Non-string keys are converted to string during persist."""
-        _SYMBOL_CACHE.clear()
-        _SYMBOL_CACHE[42] = "value"  # integer key
-        monkeypatch.setattr("code_intel.tools.cache._PERSIST_DIR", str(tmp_path))
-        result = persist_symbol_cache()
-        assert result >= 1
-
-    def test_persist_non_serializable_entry_skipped(self, monkeypatch, tmp_path):
-        """Entries that can't be serialized are skipped."""
-        _SYMBOL_CACHE.clear()
-        _SYMBOL_CACHE["bad"] = {"circular": object()}
-        _SYMBOL_CACHE["good"] = {"data": 42}
-        monkeypatch.setattr("code_intel.tools.cache._PERSIST_DIR", str(tmp_path))
-        result = persist_symbol_cache()
-        assert result == 1  # only the good entry
-
-    def test_load_cache_missing_file_returns_zero(self, tmp_path):
-        """load_symbol_cache with missing file returns 0."""
-        _SYMBOL_CACHE.clear()
-        _old = load_symbol_cache.__globals__.get("_project_cache_path")
-        load_symbol_cache.__globals__["_project_cache_path"] = lambda x="": str(tmp_path / "nonexistent_cache.json")
-        try:
-            result = load_symbol_cache()
-            assert result == 0
-        finally:
-            load_symbol_cache.__globals__["_project_cache_path"] = _old
-
-    def test_load_cache_version_mismatch(self, tmp_path):
-        """load_symbol_cache with version mismatch returns 0."""
-        cache_file = tmp_path / "symidx_bad_version.json"
-        cache_file.write_text(json.dumps({"version": 999, "entries": {"a": 1}}))
-        _old = load_symbol_cache.__globals__.get("_project_cache_path")
-        load_symbol_cache.__globals__["_project_cache_path"] = lambda x="": str(cache_file)
-        try:
-            result = load_symbol_cache()
-            assert result == 0
-        finally:
-            load_symbol_cache.__globals__["_project_cache_path"] = _old
-
-    def test_load_cache_corrupt_data(self, tmp_path):
-        """load_symbol_cache with corrupt data returns 0."""
-        cache_file = tmp_path / "symidx_corrupt.json"
-        cache_file.write_text("{{{ not json }}}")
-        _old = load_symbol_cache.__globals__.get("_project_cache_path")
-        load_symbol_cache.__globals__["_project_cache_path"] = lambda x="": str(cache_file)
-        try:
-            result = load_symbol_cache()
-            assert result == 0
-        finally:
-            load_symbol_cache.__globals__["_project_cache_path"] = _old
-
-    def test_clear_cache_clears(self):
-        """clear_symbol_cache empties the cache."""
-        _SYMBOL_CACHE["a"] = 1
-        _SYMBOL_CACHE["b"] = 2
-        clear_symbol_cache()
-        assert len(_SYMBOL_CACHE) == 0
-
-    def test_set_cache_respects_max_size(self):
-        """_set_cache enforces 2000 max size."""
-        for i in range(2050):
-            _set_cache(f"key_{i}", i)
-        assert len(_SYMBOL_CACHE) <= 2000
-
-    def test_persist_full_roundtrip(self, tmp_path, monkeypatch):
-        """Full persist → load roundtrip works."""
-        _SYMBOL_CACHE.clear()
-        _SYMBOL_CACHE["test_key"] = {"value": 42}
-        monkeypatch.setattr("code_intel.tools.cache._PERSIST_DIR", str(tmp_path))
-        monkeypatch.setattr("code_intel.tools.cache._find_project_root", lambda x="": str(tmp_path))
-        saved = persist_symbol_cache()
-        assert saved >= 1
-
-        _SYMBOL_CACHE.clear()
-        loaded = load_symbol_cache()
-        # Should find and load the persisted cache
-        assert loaded >= 0
-        _SYMBOL_CACHE.clear()

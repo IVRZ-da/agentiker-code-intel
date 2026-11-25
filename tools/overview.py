@@ -54,6 +54,11 @@ CODE_OVERVIEW_SCHEMA = {
                 "type": "string",
                 "description": "Language override (auto-detected from extension).",
             },
+            "max_files": {
+                "type": "integer",
+                "description": "Max. Dateien bei Verzeichnis-Scan (0 = alle).",
+                "default": 200,
+            },
         },
         "required": ["path"],
     },
@@ -226,10 +231,18 @@ def _format_overview_tree(
 # ---------------------------------------------------------------------------
 
 
+#: Verzeichnisse, die bei einem Projekt-Ueberblick nichts beitragen (R7-16).
+_OVERVIEW_SKIP_DIRS = frozenset({
+    "node_modules", ".git", "__pycache__", "venv", ".venv", "dist", "build",
+    ".next", "target", "vendor", "coverage", ".pytest_cache",
+})
+
+
 def code_overview_tool(
     path: str,
     depth: int = 1,
     language: Optional[str] = None,
+    max_files: int = 200,
 ) -> str:
     """Get a compact overview of symbols in a file or directory.
 
@@ -252,14 +265,33 @@ def code_overview_tool(
         return fmt_err(f"Path not found: {path}")
 
     if target.is_dir():
-        # Scan directory
+        # Scan directory — mit Ausschluessen und Kappung. Vorher lief die
+        # Rekursion ueber alles: 40k Dateien (inkl. node_modules) ergaben
+        # 120 s und 2,17 MB Ausgabe (R7-16).
         results = []
+        count = 0
+        skipped_by_limit = 0
         for ext, lang_key in sorted(_EXT_TO_LANG.items(), key=lambda x: x[0]):
             for f in sorted(target.rglob(f"*{ext}")):
-                if not f.is_file():
+                if not f.is_file() or f.is_symlink():
+                    continue
+                try:
+                    rel_parts = f.relative_to(target).parts
+                except ValueError:
+                    continue
+                if any(p in _OVERVIEW_SKIP_DIRS for p in rel_parts):
+                    continue
+                if max_files > 0 and count >= max_files:
+                    skipped_by_limit += 1
                     continue
                 overview = code_overview_tool(str(f), depth=depth, language=lang_key)
                 results.append(overview)
+                count += 1
+        if skipped_by_limit:
+            results.append(
+                f"[gekappt: {skipped_by_limit} weitere Dateien nicht aufgenommen "
+                f"(max_files={max_files}). Engeren Pfad waehlen oder max_files erhoehen.]"
+            )
         return "\n\n".join(results) if results else "No supported files found."
 
     # Single file
@@ -297,6 +329,7 @@ def _handle_code_overview(args, **kw):
         path=args.get("path", ""),
         depth=int(args.get("depth", 1)),
         language=args.get("language"),
+        max_files=int(args.get("max_files", 200)),
     )
 
 

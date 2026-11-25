@@ -208,11 +208,14 @@ def _symbols_extract_single(
     max_results: Optional[int] = None,
 ) -> tuple:
     """Extract symbols from a single file with caching."""
-    mtime = target.stat().st_mtime
-    cache_key = f"{str(target)}|{mtime}|{lang_key}|{pattern or ''}|{kind or ''}|{include_body}"
+    _st = target.stat()
+    mtime = _st.st_mtime_ns
+    cache_key = (f"{str(target)}|{mtime}|{_st.st_size}|{lang_key}|"
+                 f"{pattern or ''}|{kind or ''}|{include_body}")
 
-    if cache_key in _SYMBOL_CACHE:
-        symbols = _SYMBOL_CACHE[cache_key]
+    _cached = _SYMBOL_CACHE.get(cache_key)
+    if _cached is not None:
+        symbols = _cached
         total_lines = target.read_bytes().count(b"\n") + 1
     else:
         source = target.read_bytes()

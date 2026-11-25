@@ -190,29 +190,52 @@ def _find_tsconfig_root(file_path: str) -> Optional[str]:
     return str(tsconfig_dirs[0])
 
 
+def _only_within_root(root: Path, folders: list) -> list:
+    """Nur Workspace-Ordner innerhalb von *root* durchlassen (Bughunt R7-11).
+
+    Eine ``pnpm-workspace.yaml`` mit ``../../..`` schob beliebige Verzeichnisse
+    — im Beleg ``~/.ssh`` — als WorkspaceFolder unter den Language-Server.
+    Der Server indexiert sie dann und gibt Inhalte ueber Symbole/Referenzen aus.
+    """
+    root_res = Path(root).resolve()
+    kept = []
+    for entry in folders:
+        try:
+            Path(entry).resolve().relative_to(root_res)
+        except (ValueError, OSError):
+            logger.warning(
+                "discovery: workspace folder %s liegt ausserhalb von %s — ignoriert",
+                entry, root_res,
+            )
+            continue
+        kept.append(entry)
+    return kept
+
+
 def _find_workspace_folders(root_path: str, workspace_cfg: Optional[dict] = None) -> list:
     """Discover workspace folders from monorepo configs.
 
     Checks pnpm-workspace.yaml, nx.json, lerna.json, and
-    package.json workspaces field.
+    package.json workspaces field. Ergebnisse ausserhalb des Roots werden
+    verworfen (R7-11).
     """
     root = Path(root_path)
     if workspace_cfg:
         patterns = workspace_cfg.get("workspace_folders", [])
         if patterns:
-            return _expand_workspace_patterns(root, patterns)
+            return _only_within_root(root, _expand_workspace_patterns(root, patterns))
 
     # Original behavior: check nx.json/lerna.json first
     folders = _find_nx_or_lerna_folders(root)
     if folders:
-        return folders
+        return _only_within_root(root, folders)
 
     # Then check pnpm-workspace.yaml
     yaml_path = root / "pnpm-workspace.yaml"
     if yaml_path.exists():
         patterns = _parse_pnpm_workspace(root)
         if patterns:
-            return _expand_workspace_patterns(root, patterns)
+            return _only_within_root(root, _expand_workspace_patterns(root, patterns))
 
     return []
 

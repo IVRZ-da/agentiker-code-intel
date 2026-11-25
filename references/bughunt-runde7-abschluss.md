@@ -22,7 +22,28 @@ Pattern-Scan trug 0 Befunde bei (68 Treffer, alle False Positive).
 16 Regressionstests in `tests/test_bughunt_r7.py`. Rueckbau-Nachweis fuer R7-03
 und R7-04 erbracht: alter Code → 2 failed, Fix → 2 passed.
 
-## Was offen bleibt (Welle 2/3)
+## Welle 2 — behoben in 0.6.51
+
+| ID | Befund | Test |
+|---|---|---|
+| R7-11 | `pnpm-workspace.yaml` schob Verzeichnisse ausserhalb des Roots unter | `test_pnpm_workspace_outside_root_is_ignored` |
+| R7-12 | `graph.db` nach Projekt-Basename, kein Eviction | `test_two_projects_with_same_basename_get_different_files` |
+| R7-13 | Cache-Key nur ueber `st_mtime` | `test_cache_key_changes_when_size_changes_with_same_mtime` |
+| R7-14 | Persist nicht atomar, kaputte Datei still verworfen | `test_atomic_write_leaves_old_file_intact_on_error`, `test_corrupt_cache_file_is_quarantined` |
+| R7-15 | Persist am CWD-Root, Fremdeintraege, per-Turn-Clear | `test_persist_writes_one_file_per_project` |
+| R7-16 | `code_overview(dir)` ohne Cap | `test_overview_caps_files_and_skips_node_modules` |
+| R7-17 | Zeilennummern bei Umlauten verschoben | `test_line_numbers_survive_non_ascii_prefix` |
+| R7-18 | Aehnlichkeitsgruppen auf 2 gedeckelt | `test_similarity_group_collects_all_matches` |
+| R7-19 | Symlinks als Phantom-Duplikate | `test_symlinked_file_is_not_counted_twice` |
+| R7-20 | Nicht-UTF-8: Namen abgeschnitten | `test_latin1_source_keeps_full_symbol_name` |
+
+Zusaetzlich dabei gefunden und behoben: `max_files=0` schnitt in
+`_collect_function_definitions` die Dateiliste leer (`[:0]`) — der Aufrufer bekam
+„keine Duplikate" statt eines Ergebnisses.
+
+Rueckbau-Nachweis fuer R7-13 und R7-18: alter Code → 2 rot, Fix → 2 gruen.
+
+## Was offen bleibt (Welle 3)
 
 | ID | Befund | Sev |
 |---|---|---|

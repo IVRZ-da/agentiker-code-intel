@@ -135,7 +135,7 @@ class TestCacheKeyPath:
 class TestProjectCachePath:
     def test_returns_stable_path(self, monkeypatch):
         """Cache path is deterministic per project root."""
-        monkeypatch.setattr("code_intel.tools.cache._find_project_root", lambda x="": "/test/root")
+        monkeypatch.setattr("code_intel.tools.base._find_project_root", lambda x="": "/test/root")
         path = _project_cache_path()
         assert path.startswith(_PERSIST_DIR)
         assert "symidx_" in path

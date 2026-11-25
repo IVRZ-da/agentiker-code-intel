@@ -121,7 +121,10 @@ class TestDefaultCachePath:
         from code_intel.tools.knowledge_graph import _default_cache_path
         path = _default_cache_path("/some/project")
         assert path.endswith(".db")
-        assert "project" in path or "some" in path
+        # Seit R7-12 kommt der Name aus dem Root-Hash; der Basename taucht
+        # absichtlich nicht mehr auf (zwei "src"-Projekte teilten sonst eine Datei).
+        assert "/some/project" not in path
+        assert "graph_" in path
 
     def test_includes_code_graph_dir(self):
         from code_intel.tools.knowledge_graph import _default_cache_path

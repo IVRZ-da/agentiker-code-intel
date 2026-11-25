@@ -15,6 +15,7 @@ import os
 import threading
 from collections import OrderedDict
 from .. import _paths
+from .._atomic import atomic_write_json, quarantine_corrupt
 from pathlib import Path
 from typing import Dict, Optional
 
@@ -43,6 +44,8 @@ _SYMBOL_LOCK = threading.RLock()
 # ---------------------------------------------------------------------------
 _PERSIST_DIR = str(_paths.cache_dir())
 _PERSIST_VERSION = 2  # bump to invalidate stale caches
+#: Obergrenze fuer persistierte Projekt-Caches (LRU ueber mtime).
+_PERSIST_MAX_FILES = 50
 
 
 def _find_project_root(filepath: str = "") -> str:
@@ -93,42 +96,91 @@ def persist_symbol_cache() -> int:
             return 0
         snapshot = list(_SYMBOL_CACHE.items())
     os.makedirs(_PERSIST_DIR, exist_ok=True)
-    path = _project_cache_path()
-    project_root = _find_project_root()
-    safe_entries = {}
+    # Eintraege nach Projekt-Root gruppieren und je Projekt eine Datei
+    # schreiben. Vorher landete der prozessweite Cache ALLER Projekte in der
+    # Datei des CWD-Roots — eine Session im Projekt fand ihre eigene Datei
+    # nie, und gleichnamige Pfade konnten fremde Symbole erben (R7-15).
+    groups: Dict[str, Dict[str, object]] = {}
+    root_memo: Dict[str, str] = {}
     for k, v in snapshot:
         key = str(k) if not isinstance(k, str) else k
+        head = key.split("|", 1)[0]
+        parent = os.path.dirname(head) or head
+        root = root_memo.get(parent)
+        if root is None:
+            root = _find_project_root(head) if os.path.isabs(head) else "_unknown"
+            root_memo[parent] = root
         try:
             json.dumps({key: v})
-            safe_entries[key] = v
         except (TypeError, ValueError) as e:
             logger.debug("_persist_cache: skipping non-serializable entry: %s", e)
             continue
-    data = {
-        "version": _PERSIST_VERSION,
-        "project_root": project_root,
-        "entries": safe_entries,
-    }
+        groups.setdefault(root, {})[key] = v
+
+    total = 0
+    for root, entries in groups.items():
+        path = _project_cache_path(root if root != "_unknown" else "")
+        data = {
+            "version": _PERSIST_VERSION,
+            "project_root": root,
+            "entries": entries,
+        }
+        try:
+            atomic_write_json(path, data)
+            total += len(entries)
+            logger.debug("Persisted %d symbol cache entries to %s", len(entries), path)
+        except Exception as e:
+            logger.warning("Failed to persist symbol cache to %s: %s", path, e)
+    _evict_old_cache_files()
+    return total
+
+
+def _evict_old_cache_files(keep: int = _PERSIST_MAX_FILES) -> None:
+    """Aelteste ``symidx_*.json`` verdraengen (LRU ueber mtime).
+
+    Eine Datei pro Projekt ohne Obergrenze waechst unbegrenzt — dieselbe
+    Luecke wie bei den Graph-Dateien (R7-12).
+    """
+    base_dir = Path(_PERSIST_DIR)
     try:
-        with open(path, "w") as f:
-            json.dump(data, f)
-        logger.debug("Persisted %d symbol cache entries to %s", len(safe_entries), path)
-        return len(safe_entries)
-    except Exception as e:
-        logger.warning("Failed to persist symbol cache: %s", e)
-        return 0
+        files = sorted(
+            base_dir.glob("symidx_*.json"),
+            key=lambda p: p.stat().st_mtime,
+            reverse=True,
+        )
+    except OSError:
+        return
+    for old in files[keep:]:
+        try:
+            old.unlink()
+        except OSError:
+            pass
 
 
 def load_symbol_cache() -> int:
-    """Load symbol cache from disk. Returns number of entries loaded."""
-    path = _project_cache_path()
-    if not os.path.exists(path):
+    """Load symbol cache entries from disk. Returns number of entries loaded.
+
+    Liest ALLE ``symidx_*.json`` im Cache-Verzeichnis, nicht nur die Datei des
+    aktuellen CWD-Roots. Der Schluessel enthaelt den absoluten Dateipfad, fremde
+    Eintraege kollidieren deshalb nicht — und eine Session findet ihre Eintraege
+    unabhaengig davon, in welchem Verzeichnis der Gateway-Prozess laeuft (R7-15).
+    """
+    base_dir = Path(_PERSIST_DIR)
+    if not base_dir.is_dir():
         return 0
+    total = 0
+    for path in sorted(base_dir.glob("symidx_*.json")):
+        total += _load_one_cache_file(path)
+    return total
+
+
+def _load_one_cache_file(path) -> int:
+    """Eine Cache-Datei laden; kaputte Dateien beiseitelegen (R7-14)."""
     try:
-        with open(path) as f:
+        with open(path, encoding="utf-8") as f:
             data = json.load(f)
         if data.get("version") != _PERSIST_VERSION:
-            logger.info("Symbol cache version mismatch, skipping load")
+            logger.info("Symbol cache version mismatch in %s, skipping", path)
             return 0
         loaded = 0
         with _SYMBOL_LOCK:
@@ -136,10 +188,18 @@ def load_symbol_cache() -> int:
                 if k not in _SYMBOL_CACHE:
                     _SYMBOL_CACHE[k] = v
                     loaded += 1
-        logger.info("Loaded %d symbol cache entries from %s", loaded, path)
+        if loaded:
+            logger.info("Loaded %d symbol cache entries from %s", loaded, path)
         return loaded
+    except json.JSONDecodeError as e:
+        if quarantine_corrupt(path):
+            logger.warning(
+                "Symbol cache %s war unlesbar (%s) — als .corrupt beiseitegelegt",
+                path, e,
+            )
+        return 0
     except Exception as e:
-        logger.warning("Failed to load symbol cache: %s", e)
+        logger.warning("Failed to load symbol cache from %s: %s", path, e)
         return 0
 
 

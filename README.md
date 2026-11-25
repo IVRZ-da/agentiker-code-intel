@@ -89,11 +89,11 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 <!-- README_AUTO -->
 
-[![Version](https://img.shields.io/badge/version-0.6.50-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-2677%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
+[![Version](https://img.shields.io/badge/version-0.6.51-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-2689%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
 
-**Version:** 0.6.50
+**Version:** 0.6.51
 
-**Tests:** 2677 tests
+**Tests:** 2689 tests
 
 **Tools (70):**
 
@@ -184,26 +184,26 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 ### Recent Changelog
 
-## [0.6.50] — 2026-11-25
+## [0.6.51] — 2026-11-25
 
-Runde 7, Welle 1 — zehn P1-Befunde, jeder mit Regressionstest.
+Runde 7, Welle 2 — zehn P2-Befunde, jeder mit Regressionstest.
 
-### 🔴 Konfinement: Migration schrieb ausserhalb des Projekts
+### 🔴 Zwei Projekte mit gleichem Ordnernamen teilten eine Graph-Datei
 
-`file_glob` wurde ungeprueft an `rglob` gegeben; `"../../*.py"` aenderte Dateien
-zwei Ebenen ueber dem Projekt-Root, und das Ergebnis meldete `✅ Success`. Batch
-hatte den Root-Guard (`guard_write_in_root`) laengst, Migration nicht. Jetzt wird
-jeder Treffer gegen den Root aufgeloest und zusaetzlich vom Guard geprueft
-(`R7-01`).
+`_default_cache_path` benannte `graph.db` nach dem **Basename** des Projekt-Roots:
+jedes Projekt mit einem Ordner `src` schrieb in `src.db`, die Knoten vermischten
+sich (68 Dateien/2 MB im Bestand, `src.db` mit 612 Knoten aus hunderten fremden
+Pfaden). Jetzt `graph_<sha256-12>.db`, mit LRU ueber mtime (32 Dateien) — dieselbe
+Obergrenze gilt fuer die Projekt-Caches (`R7-12`).
 
-### 🔴 ReDoS: ein Muster konnte den Tool-Call unbegrenzt haengen
+### 🔴 Symbol-Cache traf nur ueber `st_mtime`
 
-Der Text-Fallback kompilierte das Nutzer-Pattern als Python-Regex und lief ueber
-jede Datei — ohne Zeitbudget. `(\w+\w?)+$` gegen 20 Zeichen braucht 5,2 s, gegen
-24 Zeichen ueber 90 s. Abbrechen war nicht moeglich: `re` haelt die GIL, SIGALRM
-greift erst nach der Rueckkehr. Der Fallback laeuft jetzt in einem Kindprozess
-mit hartem 20-s-Budget (`tools/_fallback_worker.py`); bei Ueberschreitung wird
-die Prozessgruppe beendet und ein Fehler gemeldet (`R7-02`).
+Der Key war `pfad|mtime|…`: Dateisysteme mit 1-s-Granularitaet und
+Zeitstempel-bewahrende Werkzeuge (`rsync -t`, `cp -p`, `tar -x`) lieferten weiter
+die **alten** Symbole — der Agent editierte gegen ein Symbol, das nicht mehr
+existierte. Key und Verzeichnis-Signatur tragen jetzt `st_mtime_ns` **und**
+`st_size` (`R7-13`).
+
 
 <!-- END README_AUTO -->
 

@@ -70,6 +70,21 @@ def _extract_candidate(def_node, name_node, source, source_lines, kind, include_
     return sym
 
 
+def _ensure_utf8(source: bytes) -> bytes:
+    """Bytes fuer tree-sitter nach UTF-8 bringen (Bughunt R7-20).
+
+    Nicht-UTF-8-Quellen (latin-1, windows-1252) liessen den Parser den
+    Identifier an der ersten ungueltigen Sequenz abschneiden: ``grüße`` wurde
+    zu ``gr`` — mit ``✅ Success``. Latein-1 ist fuer solche Dateien die
+    verlustfreie Annahme (Windows-1252 unterscheidet sich nur in 0x80-0x9F).
+    """
+    try:
+        source.decode("utf-8")
+        return source
+    except UnicodeDecodeError:
+        return source.decode("latin-1", errors="replace").encode("utf-8")
+
+
 def extract_symbols(
     source: bytes,
     lang_key: str,
@@ -94,6 +109,7 @@ def extract_symbols(
         return []
     parser, lang, query = result
 
+    source = _ensure_utf8(source)
     tree = parser.parse(source)
     qc = QueryCursor(query)
     seen: set = set()
@@ -257,8 +273,13 @@ def _symbols_extract_single(
             "uebersprungen", target, MAX_FILE_BYTES,
         )
         return [], 0
-    mtime = target.stat().st_mtime
-    cache_key = f"{str(target)}|{mtime}|{lang_key}|{pattern or ''}|{kind or ''}|{include_body}"
+    # mtime_ns + Groesse: st_mtime hat je nach Dateisystem 1-s-Granularitaet,
+    # und Zeitstempel-bewahrende Werkzeuge (rsync -t, cp -p, tar -x) erben die
+    # alte mtime — dann lieferte der Cache alte Symbole (R7-13).
+    _st = target.stat()
+    mtime = _st.st_mtime_ns
+    cache_key = (f"{str(target)}|{mtime}|{_st.st_size}|{lang_key}|"
+                 f"{pattern or ''}|{kind or ''}|{include_body}")
 
     # Einzelner dict-Zugriff statt "in" + "[]": dazwischen kann
     # clear_symbol_cache() aus einer anderen Session laufen (R7-10).
@@ -294,7 +315,8 @@ def _dir_signature(target: Path) -> tuple:
             try:
                 if not path.is_file():
                     continue
-                entries.append((str(path), path.stat().st_mtime))
+                _st = path.stat()
+                entries.append((str(path), _st.st_mtime_ns, _st.st_size))
             except OSError:
                 continue
     return tuple(entries)
@@ -341,7 +363,9 @@ def _symbols_scan_directory(
             if file_lang is None:
                 continue
             try:
-                mtime = file_path.stat().st_mtime
+                _st = file_path.stat()
+                mtime = _st.st_mtime_ns
+                _st_size = _st.st_size
             except OSError:
                 continue
 
@@ -355,7 +379,8 @@ def _symbols_scan_directory(
             # Track for dir cache
             dir_files[str(file_path)] = mtime
 
-            cache_key = f"{str(file_path)}|{mtime}|{file_lang}|{pattern or ''}|{kind or ''}|False"
+            cache_key = (f"{str(file_path)}|{mtime}|{_st_size}|{file_lang}|"
+                         f"{pattern or ''}|{kind or ''}|False")
             _cached_syms = _SYMBOL_CACHE.get(cache_key)
             if _cached_syms is not None:
                 syms = _cached_syms
