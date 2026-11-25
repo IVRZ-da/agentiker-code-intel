@@ -351,6 +351,12 @@ def _xdist_isolation_reset() -> None:
     }
 
     try:
+        # Ausgabe-Modus auf den Default zurück: ein Test kann ihn über
+        # format=json/_raw setzen. Ohne diesen Reset leakt er in den nächsten
+        # Test — genau der Zustand, der zwei Tests reihenfolgeabhängig rot
+        # machte (Runde-6-Befund 9f9e0795). Der Token-Reset im Handler greift
+        # nur für Aufrufe, die durch _make_handler gehen.
+        _OUTPUT_MODE.set("panel")
         from code_intel.tools.base import _LANGUAGE_PARSERS, _SYMBOL_CACHE, clear_symbol_cache
         from code_intel.tools.cache import _PERSIST_DIR as _cache_persist_dir
     except ImportError:

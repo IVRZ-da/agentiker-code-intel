@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.6.49] — 2026-11-23
+
+Runde 6 abgeschlossen — der letzte offene Befund (9f9e0795).
+
+### Ausgabe-Modus leckte zwischen Tests
+
+Der conftest-Mock hielt den Modus in einem globalen Modulattribut und
+`reset_output_mode` war ein No-Op. Ein Test mit `format="json"` ließ `json` für
+den Rest des Prozesses stehen; zwei Tests wurden dadurch reihenfolgeabhängig rot
+und waren isoliert grün. Der Token-Reset im Handler (0.6.43) behebt das für
+Aufrufe durch `_make_handler` — nicht für Tests, die den Modus direkt setzen.
+
+Jetzt setzt die autouse-Fixture `_xdist_isolation_reset` den Modus vor jedem
+Test auf `panel` zurück. `tests/test_conftest_mode_isolation.py` (4 Tests) hält
+das fest; ohne den Reset sind zwei davon rot.
+
+Damit sind 19 von 19 Befunden der Runde 6 geschlossen.
+
 ## [0.6.48] — 2026-11-23
 
 Runde 6, Nacharbeit 2 — `format="panel"` wirkt endlich.

@@ -113,15 +113,36 @@ def real_fmt():
 
 
 @pytest.fixture()
-def real_reports(real_fmt, monkeypatch):
-    """Patcht die Tool-Module auf das echte fmt_report (statt des conftest-Mocks)."""
-    import code_intel.tools.export as export_mod
-    import code_intel.tools.graph_analysis as graph_mod
-    import code_intel.tools.metrics as metrics_mod
+def report_fns(real_fmt, monkeypatch):
+    """Liefert die Berichts-Funktionen aus genau den Modulen, die gepatcht werden.
 
-    for module in (export_mod, graph_mod, metrics_mod):
+    Warum nicht ``from code_intel.tools.export import code_export_tool``: Der
+    conftest stellt ``sys.modules``-Objekte zwischen Tests wieder her. Wird ein
+    Modul dabei neu geladen, gibt es zwei Kopien unter demselben Namen — der
+    Test ruft Kopie B auf, gepatcht wurde Kopie A, und der Aufruf landet beim
+    conftest-Mock (der JSON liefert). Genau das ließ diesen Test unter xdist in
+    etwa jedem zweiten Lauf rot werden.
+
+    ``fmt_err`` wird mitgepatcht: Der Mock formatiert JEDEN Formatter als JSON.
+    Fiele ein Op in den Fehlerzweig, sähe das wie ein Modusfehler aus.
+    """
+    import importlib
+
+    modules = {
+        name: importlib.import_module(f"code_intel.tools.{name}")
+        for name in ("export", "graph_analysis", "metrics")
+    }
+    for module in modules.values():
         monkeypatch.setattr(module, "fmt_report", real_fmt.fmt_report)
-    return real_fmt
+        if hasattr(module, "fmt_err"):
+            monkeypatch.setattr(module, "fmt_err", real_fmt.fmt_err)
+
+    return {
+        "fmt": real_fmt,
+        "export": modules["export"].code_export_tool,
+        "metrics": modules["metrics"].code_metrics_tool,
+        "hot_paths": modules["graph_analysis"].code_hot_paths_tool,
+    }
 
 
 def _project(tmp_path):
@@ -134,37 +155,34 @@ def _project(tmp_path):
 
 
 @pytest.mark.parametrize("op", ["export", "metrics", "hot_paths"])
-def test_report_op_returns_a_panel_in_panel_mode(real_reports, tmp_path, op):
+def test_report_op_returns_a_panel_in_panel_mode(report_fns, tmp_path, op):
     """Der Pfad, den format=panel verspricht — vorher kam hier immer JSON."""
-    from code_intel.tools.export import code_export_tool
-    from code_intel.tools.graph_analysis import code_hot_paths_tool
-    from code_intel.tools.metrics import code_metrics_tool
-
-    functions = {"export": code_export_tool, "metrics": code_metrics_tool, "hot_paths": code_hot_paths_tool}
     project = _project(tmp_path)
+    fmt = report_fns["fmt"]
 
-    token = real_reports.set_output_mode("panel")
+    token = fmt.set_output_mode("panel")
     try:
-        output = functions[op](str(project))
+        output = report_fns[op](str(project))
     finally:
-        real_reports.reset_output_mode(token)
+        fmt.reset_output_mode(token)
 
-    assert not output.lstrip().startswith("{"), f"{op} lieferte im Panel-Modus JSON"
+    assert not output.lstrip().startswith("{"), (
+        f"{op} lieferte im Panel-Modus JSON — Ausgabe: {output[:300]}"
+    )
+    assert "❌" not in output, (
+        f"{op} lief in den Fehlerzweig statt einen Bericht zu liefern: {output[:400]}"
+    )
 
 
 @pytest.mark.parametrize("op", ["export", "metrics", "hot_paths"])
-def test_report_op_returns_json_in_json_mode(real_reports, tmp_path, op):
-    from code_intel.tools.export import code_export_tool
-    from code_intel.tools.graph_analysis import code_hot_paths_tool
-    from code_intel.tools.metrics import code_metrics_tool
-
-    functions = {"export": code_export_tool, "metrics": code_metrics_tool, "hot_paths": code_hot_paths_tool}
+def test_report_op_returns_json_in_json_mode(report_fns, tmp_path, op):
     project = _project(tmp_path)
+    fmt = report_fns["fmt"]
 
-    token = real_reports.set_output_mode("json")
+    token = fmt.set_output_mode("json")
     try:
-        output = functions[op](str(project))
+        output = report_fns[op](str(project))
     finally:
-        real_reports.reset_output_mode(token)
+        fmt.reset_output_mode(token)
 
     assert isinstance(json.loads(output), dict)

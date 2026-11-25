@@ -89,11 +89,11 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 <!-- README_AUTO -->
 
-[![Version](https://img.shields.io/badge/version-0.6.48-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-3678%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
+[![Version](https://img.shields.io/badge/version-0.6.49-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-3682%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
 
-**Version:** 0.6.48
+**Version:** 0.6.49
 
-**Tests:** 3678 tests
+**Tests:** 3682 tests
 
 **Tools (70):**
 
@@ -184,26 +184,23 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 ### Recent Changelog
 
-## [0.6.48] — 2026-11-23
+## [0.6.49] — 2026-11-23
 
-Runde 6, Nacharbeit 2 — `format="panel"` wirkt endlich.
+Runde 6 abgeschlossen — der letzte offene Befund (9f9e0795).
 
-### 🟡 Zehn Berichts-Ops ignorierten den Ausgabe-Modus
+### Ausgabe-Modus leckte zwischen Tests
 
-`tools/export`, `metrics`, `unused`, `duplicates` (zwei Rückgabepfade),
-`hot_paths`, `cycles`, `blast_radius` und `pr_impact` riefen hart `fmt_json()`.
-Der im Schema dokumentierte und im Steering-Text versprochene `format="panel"`-
-Pfad lieferte dort weiter JSON — eine stille Nichterfüllung.
+Der conftest-Mock hielt den Modus in einem globalen Modulattribut und
+`reset_output_mode` war ein No-Op. Ein Test mit `format="json"` ließ `json` für
+den Rest des Prozesses stehen; zwei Tests wurden dadurch reihenfolgeabhängig rot
+und waren isoliert grün. Der Token-Reset im Handler (0.6.43) behebt das für
+Aufrufe durch `_make_handler` — nicht für Tests, die den Modus direkt setzen.
 
-Neu: `fmt_report(data, title)` in `_fmt.py`. Im JSON-Modus unverändert JSON, im
-Panel-Modus ein Rich-Panel. `fmt_json` bleibt bewusst roh.
+Jetzt setzt die autouse-Fixture `_xdist_isolation_reset` den Modus vor jedem
+Test auf `panel` zurück. `tests/test_conftest_mode_isolation.py` (4 Tests) hält
+das fest; ohne den Reset sind zwei davon rot.
 
-### Der Grund, warum das nicht zentral gelöst wurde
-
-Fünf Ops sind keine Berichte, sondern **Zulieferer**: `capsule`, `complexity`,
-`impact`, `search_by_error` und `symbols` werden von `explain`, `tests_for_symbol`
-und `test_coverage` per `json.loads` weitergeparst. Ein modusabhängiges
-`fmt_json` hätte diese Ketten auf einen Schlag gebrochen — im Panel-Modus wäre
+Damit sind 19 von 19 Befunden der Runde 6 geschlossen.
 
 <!-- END README_AUTO -->
 
