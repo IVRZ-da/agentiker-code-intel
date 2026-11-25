@@ -16,6 +16,7 @@ from .base import (
     detect_language,
 )
 from .cache import _DIR_SYMBOL_CACHE, _SYMBOL_CACHE, _set_cache, _set_dir_cache
+from .._limits import MAX_FILE_BYTES, is_too_large
 
 logger = _setup_code_intel_logger(__name__)
 
@@ -250,11 +251,20 @@ def _symbols_extract_single(
     max_results: Optional[int] = None,
 ) -> tuple[List[dict], int]:
     """Extract symbols from a single file with caching."""
+    if is_too_large(target):
+        logger.warning(
+            "extract_symbols_from_file: %s ueberschreitet MAX_FILE_BYTES (%d) — "
+            "uebersprungen", target, MAX_FILE_BYTES,
+        )
+        return [], 0
     mtime = target.stat().st_mtime
     cache_key = f"{str(target)}|{mtime}|{lang_key}|{pattern or ''}|{kind or ''}|{include_body}"
 
-    if cache_key in _SYMBOL_CACHE:
-        symbols = _SYMBOL_CACHE[cache_key]
+    # Einzelner dict-Zugriff statt "in" + "[]": dazwischen kann
+    # clear_symbol_cache() aus einer anderen Session laufen (R7-10).
+    _cached_symbols = _SYMBOL_CACHE.get(cache_key)
+    if _cached_symbols is not None:
+        symbols = _cached_symbols
         total_lines = target.read_bytes().count(b"\n") + 1
     else:
         source = target.read_bytes()
@@ -335,12 +345,20 @@ def _symbols_scan_directory(
             except OSError:
                 continue
 
+            if is_too_large(file_path):
+                logger.debug(
+                    "_symbols_scan_directory: %s ueberschreitet MAX_FILE_BYTES — "
+                    "uebersprungen", file_path,
+                )
+                continue
+
             # Track for dir cache
             dir_files[str(file_path)] = mtime
 
             cache_key = f"{str(file_path)}|{mtime}|{file_lang}|{pattern or ''}|{kind or ''}|False"
-            if cache_key in _SYMBOL_CACHE:
-                syms = _SYMBOL_CACHE[cache_key]
+            _cached_syms = _SYMBOL_CACHE.get(cache_key)
+            if _cached_syms is not None:
+                syms = _cached_syms
                 try:
                     source = file_path.read_bytes()
                 except OSError:

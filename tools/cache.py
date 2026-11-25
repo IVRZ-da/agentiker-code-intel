@@ -45,7 +45,7 @@ _LANG_READY = False
 # tools/symbols.py greifen darauf zu. Eine zweite OrderedDict hier fuehrte
 # dazu, dass _invalidate_cache nur die Haelfte raeumte und capsule/export
 # nach Edits veraltete Symbole lieferten (Bughunt-Runde 5, F20).
-from .base import _SYMBOL_CACHE  # noqa: E402  (bewusst nach den Globals)
+from .base import _SYMBOL_CACHE, _SYMBOL_LOCK  # noqa: E402  (bewusst nach den Globals)
 
 # Directory-level cache for _symbols_scan_directory.
 # Key:   resolved_path|lang|pattern|kind|max_results
@@ -186,19 +186,22 @@ def load_symbol_cache() -> int:
 
 def _set_cache(key, value):
     """Store an entry in the symbol cache with LRU eviction (max 2000)."""
-    _SYMBOL_CACHE[key] = value
-    if len(_SYMBOL_CACHE) > 2000:
-        _SYMBOL_CACHE.popitem(last=False)
+    with _SYMBOL_LOCK:
+        _SYMBOL_CACHE[key] = value
+        if len(_SYMBOL_CACHE) > 2000:
+            _SYMBOL_CACHE.popitem(last=False)
 
 
 def get_symbol_cache_stats() -> dict:
     """Return current symbol cache statistics."""
-    return {"entries": len(_SYMBOL_CACHE)}
+    with _SYMBOL_LOCK:
+        return {"entries": len(_SYMBOL_CACHE)}
 
 
 def clear_symbol_cache() -> None:
     """Remove all entries from the in-memory symbol cache."""
-    _SYMBOL_CACHE.clear()
+    with _SYMBOL_LOCK:
+        _SYMBOL_CACHE.clear()
 
 
 def _invalidate_cache(file_path: str) -> None:
@@ -208,12 +211,13 @@ def _invalidate_cache(file_path: str) -> None:
     cached symbol data doesn't persist after edits.
     """
     prefix = str(Path(file_path).resolve()) + "|"
-    stale_keys = [k for k in _SYMBOL_CACHE if k.startswith(prefix)]
-    for k in stale_keys:
-        try:
-            del _SYMBOL_CACHE[k]
-        except KeyError as e:
-            logger.debug("_invalidate_cache: key not found: %s", e)
-            pass
+    with _SYMBOL_LOCK:
+        stale_keys = [k for k in _SYMBOL_CACHE if k.startswith(prefix)]
+        for k in stale_keys:
+            try:
+                del _SYMBOL_CACHE[k]
+            except KeyError as e:
+                logger.debug("_invalidate_cache: key not found: %s", e)
+                pass
     if stale_keys:
         logger.debug("Invalidated %d cache entries for %s", len(stale_keys), file_path)

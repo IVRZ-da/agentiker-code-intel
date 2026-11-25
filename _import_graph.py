@@ -361,6 +361,11 @@ class ImportGraph:
             now = time.time()
             count = 0
 
+            # Zeilen des Projekts zuerst entfernen: sonst bleiben Dateien, die
+            # inzwischen geloescht wurden, als Phantom im Graphen und
+            # _check_stale meldet bei jedem Aufruf erneut 'stale' (R7-09).
+            conn.execute("DELETE FROM code_graph WHERE project = ?", (project_key,))
+
             for node, import_set in self._graph.items():
                 imports_json = list(import_set)
                 # Compute imported_by from reverse graph
@@ -450,7 +455,7 @@ class ImportGraph:
             graph = cls.load(db_path, project_root)
             if graph is not None:
                 # Check if any files changed (simple mtime check)
-                stale = graph._check_stale(db_path)
+                stale = graph._check_stale(db_path, depth=depth)
                 if not stale:
                     return graph
 
@@ -461,7 +466,7 @@ class ImportGraph:
         graph.persist(db_path)
         return graph
 
-    def _check_stale(self, db_path: str) -> bool:
+    def _check_stale(self, db_path: str, depth: int = 5) -> bool:
         """Check if any indexed files have changed since last persist."""
         import sqlite3
 
@@ -478,12 +483,27 @@ class ImportGraph:
         finally:
             conn.close()
 
+        indexed = {node: mtime for node, mtime in rows}
+
         for node, cached_mtime in rows:
             fpath = Path(node)
             if not fpath.exists():
                 return True  # File was deleted
-            if fpath.stat().st_mtime > cached_mtime:
-                return True  # File was modified
+            try:
+                # Ungleich statt ">": eine zurueckgesetzte mtime (tar -x,
+                # rsync -a, cp -a) galt sonst nie als Aenderung (R7-09).
+                if fpath.stat().st_mtime != cached_mtime:
+                    return True
+            except OSError:
+                return True
+
+        # Neue Dateien kann die DB allein nicht kennen — die Zeilenliste war die
+        # einzige Quelle, dadurch blieben neue Dateien unsichtbar (R7-09).
+        probe = ImportGraph(str(self.project_root))
+        probe.scan(depth=depth)
+        for fpath in probe.files:
+            if str(fpath) not in indexed:
+                return True
 
         return False
 

@@ -12,6 +12,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from .._fmt import fmt_report
+from .._limits import is_too_large
 from .._logging import setup_logger as _setup_code_intel_logger
 
 logger = _setup_code_intel_logger(__name__)
@@ -207,6 +208,8 @@ def _validate_and_parse_file(file_path: str):
     except Exception:
         return None
 
+    if is_too_large(file_path):
+        return None
     try:
         with open(file_path, "rb") as f:
             source_bytes = f.read()
@@ -383,6 +386,12 @@ def _extract_functions_from_file(
             if parser is None or lang_obj is None:
                 continue
 
+            if is_too_large(fpath_str):
+                logger.debug(
+                    "_extract_functions_from_file: %s ueberschreitet MAX_FILE_BYTES",
+                    fpath_str,
+                )
+                continue
             with open(fpath_str, "rb") as fh:
                 source_bytes = fh.read()
             if not source_bytes:
@@ -485,8 +494,20 @@ def _walk_ast_for_function_ref(
     return ref_count
 
 
-def _check_functions_for_unused(file_functions: dict, all_texts: dict) -> list:
-    """Check extracted functions for unused references across all texts."""
+def _check_functions_for_unused(file_functions: dict, all_texts: dict,
+                                timeout: float = 0) -> list:
+    """Check extracted functions for unused references across all texts.
+
+    ``timeout`` (Sekunden, 0 = kein Limit) deckelt den Lauf.
+    """
+    import time as _time
+
+    deadline = _time.monotonic() + timeout if timeout else 0.0
+    timed_out = False
+    # Baeume EINMAL pro Datei bauen: vorher parste jeder Funktionskandidat jede
+    # Datei erneut (O(Funktionen x Dateien) Parses) — 60 Dateien 1,0 s,
+    # 120 Dateien 4,0 s, 240 Dateien 8,3 s (R7-06).
+    _tree_cache: dict = {}
     unused = []
     for fpath, funcs in file_functions.items():
         for func_name, def_line in funcs:
@@ -496,17 +517,22 @@ def _check_functions_for_unused(file_functions: dict, all_texts: dict) -> list:
             total_refs = 0
             for search_path, search_text in all_texts.items():
                 try:
-                    lang_key = detect_language(search_path)
-                    if not lang_key:
-                        continue
-                    parser = _get_parser(lang_key)
-                    if parser is None:
-                        continue
+                    parsed = _tree_cache.get(search_path)
+                    if parsed is None:
+                        lang_key = detect_language(search_path)
+                        if not lang_key:
+                            continue
+                        parser = _get_parser(lang_key)
+                        if parser is None:
+                            continue
 
-                    source_bytes = search_text.encode("utf-8")
-                    tree = parser.parse(source_bytes)
-                    if not tree or not tree.root_node:
-                        continue
+                        source_bytes_c = search_text.encode("utf-8")
+                        tree_c = parser.parse(source_bytes_c)
+                        if not tree_c or not tree_c.root_node:
+                            continue
+                        parsed = (source_bytes_c, tree_c)
+                        _tree_cache[search_path] = parsed
+                    source_bytes, tree = parsed
 
                     total_refs += _walk_ast_for_function_ref(
                         tree,
@@ -530,10 +556,25 @@ def _check_functions_for_unused(file_functions: dict, all_texts: dict) -> list:
                         "total_references": total_refs,
                     }
                 )
+
+            if deadline and _time.monotonic() > deadline:
+                timed_out = True
+                break
+
+        if timed_out:
+            break
+
+    if timed_out:
+        logger.warning(
+            "_check_functions_for_unused: Zeitbudget %.0fs ueberschritten — "
+            "Ergebnis unvollstaendig", timeout,
+        )
+
     return unused
 
 
-def _find_unused_functions(path: str, depth: int = 5, max_files: int = 0) -> list:
+def _find_unused_functions(path: str, depth: int = 5, max_files: int = 0,
+                           timeout: float = 0) -> list:
     """Find unused functions across a project."""
     from pathlib import Path as _Path
 
@@ -552,13 +593,21 @@ def _find_unused_functions(path: str, depth: int = 5, max_files: int = 0) -> lis
     if not file_functions:
         return []
 
-    unused = _check_functions_for_unused(file_functions, all_texts)
+    unused = _check_functions_for_unused(file_functions, all_texts, timeout)
 
     if limit_reached:
+        # Bei gekapptem Scan sind 0 Referenzen nicht beweisbar: Dateien
+        # ausserhalb von max_files wurden nie gelesen. Vorher meldete das Tool
+        # lebenden Code als unbenutzt (Bughunt R7-05).
+        for entry in unused:
+            entry["references_complete"] = False
+            entry["note"] = (
+                f"max_files={max_files} erreicht — Dateien ausserhalb wurden nicht "
+                "gescannt; 0 Referenzen bedeutet 'unbekannt', nicht 'unbenutzt'"
+            )
         logger.warning(
-            "_find_unused_functions: reached max_files limit of %d (path=%s)",
-            max_files,
-            path,
+            "_find_unused_functions: reached max_files limit of %d (path=%s) — "
+            "Referenzzaehlung unvollstaendig", max_files, path,
         )
 
     return unused
@@ -603,7 +652,9 @@ def code_unused_finder_tool(
             scan_results.extend(found)
 
         if "functions" in kinds:
-            found = _find_unused_functions(path, depth=depth, max_files=max_files)
+            found = _find_unused_functions(
+                path, depth=depth, max_files=max_files, timeout=timeout
+            )
             scan_results.extend(found)
 
         return scan_results
@@ -611,9 +662,9 @@ def code_unused_finder_tool(
     # Synchronous execution - avoids tree-sitter signal.signal() crash in sub-thread
     results = _run_scan()
 
-    # Check if any scanner hit the max_files limit
-    if max_files > 0:
-        pass  # limit_reached tracked within sub-functions via log, but we check above
+    # Kappung an den Eintraegen ablesen: bei erreichtem max_files sind
+    # 0 Referenzen nicht beweisbar (R7-05).
+    limit_reached = any(r.get("references_complete") is False for r in results)
 
     # Group by file for a clean output
     by_file: dict = {}
@@ -642,12 +693,19 @@ def code_unused_finder_tool(
         "files": grouped,
     }
 
+    warnings = []
     if timed_out:
-        result["warning"] = f"Scan timed out after {timeout}s. Results may be incomplete."
-    # We can't directly determine limit_reached from here since it's logged
-    # but not returned; we add a note if max_files was set
+        warnings.append(f"Scan timed out after {timeout}s. Results may be incomplete.")
     if max_files > 0:
         result["max_files_limit"] = max_files
+    if limit_reached:
+        result["limit_reached"] = True
+        warnings.append(
+            "max_files erreicht: Funktionen ohne Referenzen sind NICHT als "
+            "unbenutzt belegt. Erhoehe max_files fuer eine belastbare Aussage."
+        )
+    if warnings:
+        result["warning"] = " ".join(warnings)
 
     return fmt_report(result, title="🧹 Unused Code")
 

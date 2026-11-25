@@ -89,11 +89,11 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 <!-- README_AUTO -->
 
-[![Version](https://img.shields.io/badge/version-0.6.49-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-3682%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
+[![Version](https://img.shields.io/badge/version-0.6.50-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-2677%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
 
-**Version:** 0.6.49
+**Version:** 0.6.50
 
-**Tests:** 3682 tests
+**Tests:** 2677 tests
 
 **Tools (70):**
 
@@ -184,23 +184,26 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 ### Recent Changelog
 
-## [0.6.49] — 2026-11-23
+## [0.6.50] — 2026-11-25
 
-Runde 6 abgeschlossen — der letzte offene Befund (9f9e0795).
+Runde 7, Welle 1 — zehn P1-Befunde, jeder mit Regressionstest.
 
-### Ausgabe-Modus leckte zwischen Tests
+### 🔴 Konfinement: Migration schrieb ausserhalb des Projekts
 
-Der conftest-Mock hielt den Modus in einem globalen Modulattribut und
-`reset_output_mode` war ein No-Op. Ein Test mit `format="json"` ließ `json` für
-den Rest des Prozesses stehen; zwei Tests wurden dadurch reihenfolgeabhängig rot
-und waren isoliert grün. Der Token-Reset im Handler (0.6.43) behebt das für
-Aufrufe durch `_make_handler` — nicht für Tests, die den Modus direkt setzen.
+`file_glob` wurde ungeprueft an `rglob` gegeben; `"../../*.py"` aenderte Dateien
+zwei Ebenen ueber dem Projekt-Root, und das Ergebnis meldete `✅ Success`. Batch
+hatte den Root-Guard (`guard_write_in_root`) laengst, Migration nicht. Jetzt wird
+jeder Treffer gegen den Root aufgeloest und zusaetzlich vom Guard geprueft
+(`R7-01`).
 
-Jetzt setzt die autouse-Fixture `_xdist_isolation_reset` den Modus vor jedem
-Test auf `panel` zurück. `tests/test_conftest_mode_isolation.py` (4 Tests) hält
-das fest; ohne den Reset sind zwei davon rot.
+### 🔴 ReDoS: ein Muster konnte den Tool-Call unbegrenzt haengen
 
-Damit sind 19 von 19 Befunden der Runde 6 geschlossen.
+Der Text-Fallback kompilierte das Nutzer-Pattern als Python-Regex und lief ueber
+jede Datei — ohne Zeitbudget. `(\w+\w?)+$` gegen 20 Zeichen braucht 5,2 s, gegen
+24 Zeichen ueber 90 s. Abbrechen war nicht moeglich: `re` haelt die GIL, SIGALRM
+greift erst nach der Rueckkehr. Der Fallback laeuft jetzt in einem Kindprozess
+mit hartem 20-s-Budget (`tools/_fallback_worker.py`); bei Ueberschreitung wird
+die Prozessgruppe beendet und ein Fehler gemeldet (`R7-02`).
 
 <!-- END README_AUTO -->
 

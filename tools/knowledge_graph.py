@@ -171,8 +171,10 @@ def code_graph_query_tool(path: str, query: str,
         return fmt_err(f"Path not found: {path}")
 
     db_path = _default_cache_path(str(project))
-    graph = ImportGraph.load(db_path, str(project))
-    if graph is None:
+    # for_project prueft die Frische und rescannt bei Abweichungen; load() allein
+    # lieferte auch nach Edits und neuen Dateien den alten Stand (R7-09).
+    graph = ImportGraph.for_project(str(project), db_path=db_path, force_rescan=False)
+    if not graph.files:
         return fmt_err(
             f"No cached graph for {project}. Run code_index first."
         )

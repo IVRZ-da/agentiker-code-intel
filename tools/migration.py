@@ -15,7 +15,7 @@ import yaml
 from .._fmt import fmt_err, fmt_ok
 from .._logging import setup_logger as _setup_code_intel_logger
 from .pattern import _AST_GREP_LANG_MAP
-from .._write_guard import guard_write
+from .._write_guard import guard_write, guard_write_in_root
 
 logger = _setup_code_intel_logger(__name__)
 
@@ -214,6 +214,16 @@ def code_migration_tool(
 
         # Scan files
         for fpath in sorted(target.rglob(file_glob)):
+            # file_glob kann aus dem Root ausbrechen ("../../*.py"). Solche
+            # Treffer werden gemeldet, aber nie geschrieben (Bughunt R7-01).
+            try:
+                fpath.resolve().relative_to(target)
+            except ValueError:
+                rule_errors.append(
+                    f"  {fpath}: liegt ausserhalb von {target} — uebersprungen"
+                )
+                continue
+
             # Skip excluded dirs
             parts = fpath.parts
             if any(p in parts for p in _SKIP_DIRS):
@@ -267,7 +277,8 @@ def code_migration_tool(
                 continue
 
             if not dry_run:
-                _denied = guard_write(fpath)
+                # Root-Grenze zusaetzlich zur Host-Policy (R7-01).
+                _denied = guard_write(fpath) or guard_write_in_root(fpath, target)
                 if _denied:
                     rule_errors.append(f"  {fpath}: {_denied}")
                     continue

@@ -8,15 +8,18 @@ Tools in this module:
 from __future__ import annotations
 
 import json
+import os
 import re
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from .._fmt import fmt_err, fmt_ok
 from .._logging import setup_logger as _setup_code_intel_logger
 from .._write_guard import guard_write, guard_write_in_root
+from .._limits import is_too_large
 
 logger = _setup_code_intel_logger(__name__)
 
@@ -200,6 +203,9 @@ def _fallback_scan(
             continue
         if valid_extensions and filepath.suffix not in valid_extensions:
             continue
+        if is_too_large(filepath):
+            logger.debug("_fallback_scan: %s ueberschreitet MAX_FILE_BYTES", filepath)
+            continue
         try:
             text = filepath.read_text(encoding="utf-8", errors="replace")
         except (OSError, UnicodeDecodeError) as e:
@@ -235,6 +241,119 @@ def _fallback_scan(
     return results
 
 
+#: Metavariablen im ast-grep-Rewrite: ``$1``, ``$NAME``, ``${NAME}``, ``$$``
+#: (Literal-Dollar). ``$$$NAME`` (mehrere Knoten) laesst sich mit ``re`` nicht
+#: abbilden und wird abgelehnt.
+_ASTGREP_VAR_RE = re.compile(
+    r"\$\$\$[A-Za-z_][A-Za-z0-9_]*"
+    r"|\$\$"
+    r"|\$\{[A-Za-z_][A-Za-z0-9_]*\}"
+    r"|\$[A-Za-z_][A-Za-z0-9_]*"
+    r"|\$\d+"
+)
+
+
+def _rewrite_to_python_template(rewrite: str) -> Optional[str]:
+    """ast-grep-Rewrite in eine Python-``re``-Vorlage uebersetzen.
+
+    ``$1`` wird zu ``\\g<1>``, ``$$`` zu ``$``. Rueckgabe ``None``, wenn das
+    Template ``$$$NAME`` enthaelt: das kann der Text-Fallback nicht ausdruecken,
+    und ein woertlich eingesetztes ``$1`` hat in Runde 7 Dateien zerstoert
+    (R7-03).
+    """
+    if not rewrite:
+        return rewrite
+    if "$$$" in rewrite:
+        return None
+    out: List[str] = []
+    pos = 0
+    for m in _ASTGREP_VAR_RE.finditer(rewrite):
+        out.append(rewrite[pos:m.start()])
+        tok = m.group(0)
+        if tok == "$$":
+            out.append("$")
+        elif tok.startswith("${"):
+            out.append("\\g<%s>" % tok[2:-1])
+        else:
+            out.append("\\g<%s>" % tok[1:])
+        pos = m.end()
+    out.append(rewrite[pos:])
+    return "".join(out)
+
+
+#: Hartes Zeitbudget fuer den Text-Fallback. Ein katastrophales Regex-
+#: Backtracking laesst sich im eigenen Prozess nicht abbrechen: ``re`` haelt die
+#: GIL, SIGALRM wird erst nach der Rueckkehr verarbeitet. Gemessen an
+#: ``(\w+\w?)+$``: 16 Zeichen 0,14 s, 18 Zeichen 0,83 s, 20 Zeichen 5,2 s — der
+#: Aufruf haengt sonst unbegrenzt (R7-02).
+_FALLBACK_TIMEOUT = 20
+
+
+def _run_fallback_subprocess(
+    mode: str,
+    directory: str,
+    pattern: str,
+    file_glob: str,
+    rewrite: str = "",
+    timeout: int = _FALLBACK_TIMEOUT,
+) -> tuple:
+    """Fallback in einem Kindprozess mit hartem Timeout ausfuehren.
+
+    Returns ``(results, error)``. Bei ``error`` wurde nichts geschrieben.
+    """
+    payload = {
+        "mode": mode,
+        "directory": directory,
+        "pattern": pattern,
+        "file_glob": file_glob,
+        "rewrite": rewrite,
+    }
+    plugin_root = str(Path(__file__).resolve().parents[2])
+    worker = Path(__file__).with_name("_fallback_worker.py")
+    if not worker.exists():
+        return None, "Fallback-Worker fehlt — es wurde nichts geaendert."
+
+    import tempfile
+
+    with tempfile.TemporaryDirectory(prefix="code_intel_fb_") as td:
+        inp = Path(td) / "in.json"
+        out = Path(td) / "out.json"
+        inp.write_text(json.dumps(payload), encoding="utf-8")
+        env = dict(os.environ)
+        env["PYTHONPATH"] = plugin_root + (
+            os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else ""
+        )
+        try:
+            proc = subprocess.run(
+                [sys.executable, str(worker), str(inp), str(out)],
+                capture_output=True,
+                text=True,
+                timeout=timeout,
+                env=env,
+                start_new_session=True,
+            )
+        except subprocess.TimeoutExpired:
+            return None, (
+                f"Text-Fallback nach {timeout}s abgebrochen — das Muster "
+                f"{pattern!r} ist fuer die Regex-Engine zu teuer "
+                "(katastrophales Backtracking). Es wurde nichts geaendert; "
+                "nutze ein einfacheres Muster oder installiere ast-grep."
+            )
+        except OSError as e:
+            return None, f"Text-Fallback konnte nicht gestartet werden: {e}"
+
+        if proc.returncode != 0 or not out.exists():
+            tail = (proc.stderr or "").strip().splitlines()[-3:]
+            return None, (
+                "Text-Fallback im Kindprozess fehlgeschlagen "
+                f"(rc={proc.returncode}): {' | '.join(tail) or 'kein stderr'}"
+            )
+        try:
+            return json.loads(out.read_text(encoding="utf-8")), None
+        except (OSError, ValueError) as e:
+            return None, f"Text-Fallback lieferte kein lesbares Ergebnis: {e}"
+
+
 def _fallback_apply(
     directory: str,
     pattern: str,
@@ -257,10 +376,24 @@ def _fallback_apply(
     except re.error:
         compiled = re.compile(re.escape(pattern))
 
+    # ast-grep-Rewrite ($1 …) in Python-Ersatzsyntax uebersetzen; vorher wurde
+    # das Template woertlich eingesetzt und zerstoerte die Datei (R7-03).
+    template = _rewrite_to_python_template(rewrite)
+    if template is None:
+        logger.warning(
+            "_fallback_apply: rewrite %r enthaelt '$$$NAME' — der Text-Fallback "
+            "kann Mehrfach-Metavariablen nicht ersetzen; es wurde nichts geaendert",
+            rewrite,
+        )
+        return results
+
     for filepath in sorted(root.rglob("*")):
         if not filepath.is_file():
             continue
         if valid_extensions and filepath.suffix not in valid_extensions:
+            continue
+        if is_too_large(filepath):
+            logger.debug("_fallback_apply: %s ueberschreitet MAX_FILE_BYTES", filepath)
             continue
         try:
             text = filepath.read_text(encoding="utf-8", errors="replace")
@@ -268,7 +401,14 @@ def _fallback_apply(
             logger.debug("_code_batch_refactor: reading file: %s", e)
             continue
 
-        new_text, count = compiled.subn(rewrite, text)
+        try:
+            new_text, count = compiled.subn(template, text)
+        except re.error as e:
+            logger.warning(
+                "_fallback_apply: rewrite %r passt nicht zum Pattern %r (%s) — "
+                "es wurde nichts geaendert", rewrite, pattern, e,
+            )
+            return results
         if count == 0:
             continue
 
@@ -277,7 +417,7 @@ def _fallback_apply(
         for m in compiled.finditer(text):
             line_num = text[: m.start()].count("\n") + 1
             old_val = m.group(0)
-            new_val = compiled.sub(rewrite, old_val)
+            new_val = compiled.sub(template, old_val)
             file_matches.append({
                 "line": line_num,
                 "old": old_val,
@@ -433,10 +573,19 @@ def code_batch_refactor_tool(
         used_fallback = True
 
     if used_fallback:
-        if dry_run:
-            matches = _fallback_scan(directory, pattern, file_glob)
-        else:
-            matches = _fallback_apply(directory, pattern, rewrite, file_glob)
+        # Kindprozess mit hartem Zeitbudget: ein katastrophales Regex-Muster
+        # wuerde den Tool-Call sonst unbegrenzt blockieren (R7-02).
+        matches, _fb_err = _run_fallback_subprocess(
+            "scan" if dry_run else "apply",
+            directory,
+            pattern,
+            file_glob,
+            rewrite,
+        )
+        if _fb_err:
+            return fmt_err(_fb_err)
+        if matches is None:
+            return fmt_err("Text-Fallback lieferte kein Ergebnis — nichts geaendert.")
 
     # --- Normalise results ---
     files_scanned: set = set()
@@ -527,7 +676,11 @@ def code_batch_refactor_tool(
 
     if not dry_run:
         result["files_actually_changed"] = files_actually_changed
-        result["changes_applied"] = changes_applied or total_matches
+        # ast-grep schreibt selbst; im Fallback zaehlen ausschliesslich echte
+        # Writes. Vorher stand hier ``changes_applied or total_matches`` — damit
+        # meldete ein Lauf mit 0 geschriebenen Dateien die Trefferzahl als
+        # angewandt (Bughunt-Runde 7, R7-04).
+        result["changes_applied"] = changes_applied if used_fallback else total_matches
         result["backups_created"] = ".bak" if files_actually_changed else "none"
 
     return fmt_ok(result)

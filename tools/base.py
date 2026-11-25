@@ -32,6 +32,11 @@ _LANG_CACHE: Dict[str, object] = {}   # ext → Language
 _PARSER_CACHE: Dict[str, object] = {} # lang_key → Parser
 _LANG_READY = False
 _SYMBOL_CACHE: OrderedDict = OrderedDict()
+#: Schuetzt _SYMBOL_CACHE. Ohne Lock kollidierte die Iteration in
+#: _invalidate_cache mit clear_symbol_cache() aus einer anderen Session:
+#: "RuntimeError: OrderedDict mutated during iteration" — und zwar NACH dem
+#: erfolgreichen Datei-Write, sodass ein Retry den Code duplizierte (R7-10).
+_SYMBOL_LOCK = threading.RLock()
 
 # ---------------------------------------------------------------------------
 # Persistent symbol index — saves/loads AST cache to disk
@@ -83,13 +88,15 @@ def _project_cache_path(project_root: str = "") -> str:
 
 def persist_symbol_cache() -> int:
     """Save current symbol cache to disk. Returns number of entries saved."""
-    if not _SYMBOL_CACHE:
-        return 0
+    with _SYMBOL_LOCK:
+        if not _SYMBOL_CACHE:
+            return 0
+        snapshot = list(_SYMBOL_CACHE.items())
     os.makedirs(_PERSIST_DIR, exist_ok=True)
     path = _project_cache_path()
     project_root = _find_project_root()
     safe_entries = {}
-    for k, v in _SYMBOL_CACHE.items():
+    for k, v in snapshot:
         key = str(k) if not isinstance(k, str) else k
         try:
             json.dumps({key: v})
@@ -124,10 +131,11 @@ def load_symbol_cache() -> int:
             logger.info("Symbol cache version mismatch, skipping load")
             return 0
         loaded = 0
-        for k, v in data.get("entries", {}).items():
-            if k not in _SYMBOL_CACHE:
-                _SYMBOL_CACHE[k] = v
-                loaded += 1
+        with _SYMBOL_LOCK:
+            for k, v in data.get("entries", {}).items():
+                if k not in _SYMBOL_CACHE:
+                    _SYMBOL_CACHE[k] = v
+                    loaded += 1
         logger.info("Loaded %d symbol cache entries from %s", loaded, path)
         return loaded
     except Exception as e:
@@ -136,29 +144,33 @@ def load_symbol_cache() -> int:
 
 
 def _set_cache(key, value):
-    _SYMBOL_CACHE[key] = value
-    if len(_SYMBOL_CACHE) > 2000:
-        _SYMBOL_CACHE.popitem(last=False)
+    with _SYMBOL_LOCK:
+        _SYMBOL_CACHE[key] = value
+        if len(_SYMBOL_CACHE) > 2000:
+            _SYMBOL_CACHE.popitem(last=False)
 
 
 def get_symbol_cache_stats() -> dict:
-    return {"entries": len(_SYMBOL_CACHE)}
+    with _SYMBOL_LOCK:
+        return {"entries": len(_SYMBOL_CACHE)}
 
 
 def clear_symbol_cache() -> None:
-    _SYMBOL_CACHE.clear()
+    with _SYMBOL_LOCK:
+        _SYMBOL_CACHE.clear()
 
 
 def _invalidate_cache(file_path: str) -> None:
     """Remove all cached entries for a specific file path."""
     prefix = str(Path(file_path).resolve()) + "|"
-    stale_keys = [k for k in _SYMBOL_CACHE if k.startswith(prefix)]
-    for k in stale_keys:
-        try:
-            del _SYMBOL_CACHE[k]
-        except KeyError as e:
-            logger.debug("_invalidate_cache: key not found: %s", e)
-            pass
+    with _SYMBOL_LOCK:
+        stale_keys = [k for k in _SYMBOL_CACHE if k.startswith(prefix)]
+        for k in stale_keys:
+            try:
+                del _SYMBOL_CACHE[k]
+            except KeyError as e:
+                logger.debug("_invalidate_cache: key not found: %s", e)
+                pass
     if stale_keys:
         logger.debug("Invalidated %d cache entries for %s", len(stale_keys), file_path)
 

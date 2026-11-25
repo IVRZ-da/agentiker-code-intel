@@ -5,6 +5,7 @@ import re
 from pathlib import Path
 
 from .._fmt import fmt_json, fmt_report
+from .._limits import is_too_large
 from .._logging import setup_logger as _setup_code_intel_logger
 from .base import (
     _SYMBOL_QUERIES,
@@ -197,6 +198,12 @@ def _collect_function_definitions(root: Path, max_files: int, timeout: int, min_
             lang_obj = _get_language(lang_key)
             if parser is None or lang_obj is None:
                 continue
+            if is_too_large(fpath):
+                logger.debug(
+                    "_collect_function_definitions: %s ueberschreitet MAX_FILE_BYTES",
+                    fpath,
+                )
+                continue
             with open(fpath, "rb") as fh:
                 source_bytes = fh.read()
             if not source_bytes:
@@ -283,10 +290,19 @@ def _normalize_duplicate_text(text: str) -> str:
 # ── Helper: duplicate groups ──────────────────────────────────────
 
 
-def _detect_duplicate_groups(normalized: list, similarity_threshold: float) -> list:
-    """Detect exact and near-duplicate groups from normalized function list."""
+def _detect_duplicate_groups(normalized: list, similarity_threshold: float,
+                             timeout: float = 0) -> tuple:
+    """Detect exact and near-duplicate groups from normalized function list.
+
+    ``timeout`` (Sekunden, 0 = kein Limit) deckelt die Paarvergleiche.
+    Rueckgabe: ``(groups, timed_out)``.
+    """
     import difflib
     import hashlib
+    import time as _time
+
+    deadline = _time.monotonic() + timeout if timeout else 0.0
+    timed_out = False
 
     for fn in normalized:
         ntext = _normalize_duplicate_text(fn["text"])
@@ -314,6 +330,9 @@ def _detect_duplicate_groups(normalized: list, similarity_threshold: float) -> l
         for j, b in enumerate(singletons):
             if j <= i or j in processed:
                 continue
+            if deadline and _time.monotonic() > deadline:
+                timed_out = True
+                break
             ratio = difflib.SequenceMatcher(None, a["normalized"], b["normalized"]).ratio()
             if ratio >= similarity_threshold:
                 group.append(b)
@@ -321,14 +340,23 @@ def _detect_duplicate_groups(normalized: list, similarity_threshold: float) -> l
                 break
         if len(group) >= 2:
             similar_groups.append(group)
+        if timed_out:
+            break
 
-    return exact_groups + similar_groups
+    if timed_out:
+        logger.warning(
+            "_detect_duplicate_groups: Zeitbudget %.0fs ueberschritten — "
+            "Vergleich abgebrochen, Ergebnis unvollstaendig", timeout,
+        )
+
+    return exact_groups + similar_groups, timed_out
 
 
 # ── Helper: formatting ────────────────────────────────────────────
 
 
-def _format_duplicate_results(all_groups: list, top_n: int, total_functions: int, path: str) -> str:
+def _format_duplicate_results(all_groups: list, top_n: int, total_functions: int,
+                              path: str, timed_out: bool = False) -> str:
     """Format duplicate groups into final JSON."""
     all_groups.sort(key=lambda g: len(g), reverse=True)
     grouped_results = []
@@ -345,12 +373,19 @@ def _format_duplicate_results(all_groups: list, top_n: int, total_functions: int
             "functions": entries,
         })
 
-    return fmt_report({
+    payload = {
         "project": str(path),
         "total_functions": total_functions,
         "total_duplicate_groups": len(all_groups),
         "duplicates": grouped_results,
-    })
+        "timed_out": timed_out,
+    }
+    if timed_out:
+        payload["warning"] = (
+            "Zeitbudget waehrend der Aehnlichkeitspruefung ueberschritten — "
+            "die Liste ist unvollstaendig."
+        )
+    return fmt_report(payload)
 
 
 def code_duplicates_tool(
@@ -385,10 +420,14 @@ def code_duplicates_tool(
         })
 
     # Step 2: Detect duplicate groups
-    all_groups = _detect_duplicate_groups(functions, similarity_threshold)
+    all_groups, _timed_out = _detect_duplicate_groups(
+        functions, similarity_threshold, timeout
+    )
 
     # Step 3: Format and return
-    return _format_duplicate_results(all_groups, top_n, len(functions), path)
+    return _format_duplicate_results(
+        all_groups, top_n, len(functions), path, timed_out=_timed_out
+    )
 
 
 CODE_DUPLICATES_SCHEMA = {

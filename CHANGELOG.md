@@ -1,5 +1,89 @@
 # Changelog
 
+## [0.6.50] — 2026-11-25
+
+Runde 7, Welle 1 — zehn P1-Befunde, jeder mit Regressionstest.
+
+### 🔴 Konfinement: Migration schrieb ausserhalb des Projekts
+
+`file_glob` wurde ungeprueft an `rglob` gegeben; `"../../*.py"` aenderte Dateien
+zwei Ebenen ueber dem Projekt-Root, und das Ergebnis meldete `✅ Success`. Batch
+hatte den Root-Guard (`guard_write_in_root`) laengst, Migration nicht. Jetzt wird
+jeder Treffer gegen den Root aufgeloest und zusaetzlich vom Guard geprueft
+(`R7-01`).
+
+### 🔴 ReDoS: ein Muster konnte den Tool-Call unbegrenzt haengen
+
+Der Text-Fallback kompilierte das Nutzer-Pattern als Python-Regex und lief ueber
+jede Datei — ohne Zeitbudget. `(\w+\w?)+$` gegen 20 Zeichen braucht 5,2 s, gegen
+24 Zeichen ueber 90 s. Abbrechen war nicht moeglich: `re` haelt die GIL, SIGALRM
+greift erst nach der Rueckkehr. Der Fallback laeuft jetzt in einem Kindprozess
+mit hartem 20-s-Budget (`tools/_fallback_worker.py`); bei Ueberschreitung wird
+die Prozessgruppe beendet und ein Fehler gemeldet (`R7-02`).
+
+### 🔴 Fallback schrieb `$1` woertlich in die Datei
+
+`_fallback_apply` setzte das ast-grep-Rewrite direkt in `re.subn` ein. Aus
+`const (\w+)` / `let $1` wurde `let $1 = 1;` — die Datei war zerstoert, die
+Meldung sagte `✅ Success`. Jetzt uebersetzt `_rewrite_to_python_template`
+`$1`/`$NAME`/`${NAME}`/`$$` in `re`-Syntax; `$$$NAME` wird abgelehnt, weil der
+Text-Fallback Mehrfach-Metavariablen nicht abbilden kann (`R7-03`).
+
+### 🔴 `changes_applied` meldete Treffer als geschriebene Aenderungen
+
+`changes_applied or total_matches` — ein Lauf, in dem kein einziger Write
+gelang, meldete die Trefferzahl als angewandt. Jetzt zaehlt der Fallback nur
+echte Writes (`R7-04`).
+
+### 🔴 `unused_finder` erklaerte lebenden Code fuer tot
+
+Bei erreichtem `max_files` zaehlte der Referenzscan nur die gelesenen Dateien;
+Funktionen ausserhalb bekamen `total_references: 0` und sahen wie Loeschkandidaten
+aus. Jetzt tragen solche Eintraege `references_complete: false` samt Hinweis, und
+die Antwort setzt `limit_reached` (`R7-05`).
+
+### 🟠 `unused_finder` parste jede Datei pro Funktion neu
+
+Der Referenzscan baute fuer jeden Funktionskandidaten jeden Baum erneut
+(O(Funktionen x Dateien) Parses). Baeume entstehen jetzt einmal pro Datei:
+60 Dateien 1,0 s → 0,3 s, 120 Dateien 4,0 s → 1,0 s, 240 Dateien 8,3 s → 3,5 s.
+Zusaetzlich greift der bisher tote `timeout`-Parameter (`R7-06`).
+
+### 🟠 `code_duplicates`: `timeout` deckte nur die Sammelphase
+
+Die O(n²)-Paarvergleiche liefen ohne Deckel weiter (5 s Deckel, 116 s Lauf). Die
+Deadline wird jetzt auch im Vergleich geprueft; die Antwort traegt `timed_out`
+und eine Warnung (`R7-07`).
+
+### 🟠 Kein Dateigroessen-Limit in den AST-Werkzeugen
+
+Eine 30-MB-Datei belegte 1,86 GB RSS. `_limits.MAX_FILE_BYTES` (5 MB) wird in
+Symbol-, Duplikat-, Unused- und Batch-Pfaden geprueft; uebersprungene Dateien
+werden geloggt (`R7-08`).
+
+### 🔴 Wissensgraph wurde nie ungueltig
+
+`_check_stale` iterierte nur die DB-Zeilen und fragte das Dateisystem nie nach
+neuen Dateien; `persist()` loeschte verschwundene Knoten nicht; `code_graph_query`
+lud ohne Frischepruefung. Neue Dateien waren unsichtbar, geloeschte blieben als
+Phantom (und machten jeden Aufruf erneut „stale"). Jetzt prueft `_check_stale`
+zusaetzlich die echte Dateiliste, `persist()` entfernt die Projektzeilen vor dem
+Schreiben, und `code_graph_query` nutzt `for_project()` (`R7-09`).
+
+### 🔴 Symbol-Cache ohne Lock
+
+`_invalidate_cache` iterierte das `OrderedDict`, waehrend `clear_symbol_cache()`
+einer anderen Session es leerte — `RuntimeError: OrderedDict mutated during
+iteration`, und zwar NACH dem erfolgreichen Datei-Write, sodass ein Retry Code
+duplizierte. `_SYMBOL_LOCK` (RLock) schuetzt jetzt alle Zugriffe in `base.py`,
+`cache.py` und `symbols_extractor.py` (`R7-10`).
+
+### Tests
+
+`tests/test_bughunt_r7.py` (16 Tests). Rueckbau-Nachweis fuer R7-03 und R7-04
+erbracht: mit dem alten Code sind beide rot, mit dem Fix gruen.
+
+
 ## [0.6.49] — 2026-11-23
 
 Runde 6 abgeschlossen — der letzte offene Befund (9f9e0795).
