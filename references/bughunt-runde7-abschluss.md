@@ -47,16 +47,6 @@ Rueckbau-Nachweis fuer R7-13 und R7-18: alter Code → 2 rot, Fix → 2 gruen.
 
 | ID | Befund | Sev |
 |---|---|---|
-| R7-11 | `pnpm-workspace.yaml` schiebt `../../../..` als LSP-WorkspaceFolder unter | P2 |
-| R7-12 | `graph.db` nach Projekt-Basename, kein Eviction (68 Dateien / 2 MB) | P2 |
-| R7-13 | Symbol-Cache-Key = Pfad + mtime ohne Groesse/Inhalt | P2 |
-| R7-14 | `persist_symbol_cache` nicht atomar (SIGKILL → Fragment, load still leer) | P2 |
-| R7-15 | Persist-Datei am CWD-Root, relative Keys ohne Projekt-Praefix | P2 |
-| R7-16 | `code_overview(dir)` ohne Cap: 40k Dateien → 120 s, inkl. `node_modules` | P2 |
-| R7-17 | Zeilennummern um Nicht-ASCII-Anzahl verschoben | P2 |
-| R7-18 | Aehnlichkeitsgruppen per `break` auf Groesse 2 gedeckelt | P2 |
-| R7-19 | Datei-Symlinks gelten als Duplikat ihrer selbst | P2 |
-| R7-20 | Nicht-UTF-8: Symbolname stumm abgeschnitten | P2 |
 | R7-21 | Symlink im Repo als Zielpfad: Write landet ausserhalb | P3 |
 | R7-22 | LSP-stderr-Log: vorhersagbarer Name, `open("ab")` folgt Symlink | P3 |
 | R7-23 | Ungefangene `NotImplementedError`/`TypeError` bei `file_glob`/`include_patterns` | P3 |
@@ -66,8 +56,9 @@ Rueckbau-Nachweis fuer R7-13 und R7-18: alter Code → 2 rot, Fix → 2 gruen.
 | R7-27 | TOCTOU im Backup-Pfad — VERDACHT, nicht gewonnen | P3 |
 | R7-28 | Coverage-Gate im Pre-Commit-Hook: 60 % statt zugesagter 90 % | — |
 
-Die Details stehen in `references/runde7-security.md`, `runde7-state.md` und
-`runde7-perf.md`.
+Welle 3 ist bis auf R7-23/R7-24 (beide unbelegt) klein: R7-21/R7-22 sind
+Symlink-Haertungen im selben Modul, R7-25/R7-26 sind Cache-Invalidierungen mit
+klarem Trigger. R7-27 ist ein Verdacht und braucht zuerst eine Reproduktion.
 
 ## Grenzen dieser Runde
 
