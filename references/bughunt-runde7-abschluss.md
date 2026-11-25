@@ -59,6 +59,16 @@ Die Details stehen in `references/runde7-security.md`, `runde7-state.md` und
 - Der LSP-Pfad (`lsp/extra/*`, `lsp/heuristics.py`) hat weiterhin ungeschuetzte
   `read_text`-Stellen. `lsp/tools_handler.py` begrenzt bereits, die Extras nicht.
 
+## Werkzeug-Befund (scout-Plugin, nicht code_intel)
+
+`bughunt(op="finding")` vergab beim Masseneintrag IDs wieder, die bereits
+vergeben waren: R7-03 und R7-05 verschwanden aus der Session, stattdessen trugen
+`0188f2c7` und `b34281b5` anschliessend die Titel von R7-08 und R7-06. Der
+Eintrag meldete trotzdem `status: ok` und eine steigende `total_findings`-Zahl.
+Nach 12 Eintraegen waren nur 8 vorhanden. Fuer die Session-Buchhaltung ist das
+ein stiller Datenverlust; der maßgebliche Bericht dieser Runde ist deshalb diese
+Markdown-Datei, nicht die Session.
+
 ## Methodik-Notiz
 
 Zwei Parent-Proben liefen zunaechst falsch, weil der geerbte `PYTHONPATH` aus dem
