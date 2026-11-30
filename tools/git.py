@@ -118,6 +118,20 @@ def code_todo_finder_tool(
 
     Uses git grep (if available) or falls back to recursive grep.
     """
+    # Typ am Eingang pruefen — vor dem Git-Root-Check, sonst bekommt der
+    # Agent "Not inside a git repository" statt des eigentlichen Fehlers.
+    # ``include_patterns=[1]`` lief bis in ``re.escape`` und warf TypeError
+    # statt fmt_err zu liefern (R7-23).
+    for _name, _values in (
+        ("include_patterns", include_patterns),
+        ("include_extensions", include_extensions),
+    ):
+        if _values is not None and (
+            not isinstance(_values, (list, tuple))
+            or not all(isinstance(_v, str) for _v in _values)
+        ):
+            return fmt_err(f"{_name} must be a list of strings.")
+
     git_root = _find_git_root(path)
     if not git_root:
         return fmt_err(f"Not inside a git repository: {path}")

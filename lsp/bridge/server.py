@@ -372,6 +372,24 @@ def _stderr_log_path(language_id: Optional[str], root_uri: str) -> str:
     )
 
 
+def open_stderr_log(path: str):
+    """Oeffnet die stderr-Logdatei append + ``O_NOFOLLOW`` (Bughunt R7-22).
+
+    Der Name ist aus Sprache und Projekt-Root deterministisch. Auf Hosts mit
+    geteiltem ``TMPDIR`` konnte ein anderer lokaler Nutzer den Pfad vorab als
+    Symlink auf eine Datei des Hermes-Nutzers legen — ``open(path, "ab")``
+    haengte LSP-stderr (inkl. Projekt-Fehlermeldungen) dort an.
+    Bei einem Symlink wirft ``os.open`` ``ELOOP``; der Aufrufer faellt auf
+    ``None`` zurueck (kein Log statt falsches Ziel).
+    """
+    fd = os.open(
+        path,
+        os.O_WRONLY | os.O_CREAT | os.O_APPEND | getattr(os, "O_NOFOLLOW", 0),
+        0o600,
+    )
+    return os.fdopen(fd, "ab", buffering=0)
+
+
 # ─── Resource-Limits für Language-Server-Kindprozesse ─────────────────
 # CPU-Zeit ist kumulativ (nicht Wall-Clock). Soft < Hard, damit bei Erreichen
 # zuerst SIGXCPU kommt (Server kann aufräumen und einen Fehler melden) statt
@@ -509,9 +527,24 @@ class LSPBridge:
 
     # ── TTL Cache Helpers ───────────────────────────────────────────────
 
+    @staticmethod
+    def _file_stamp(file_path: str) -> tuple:
+        """``(mtime_ns, size)`` — Invalidierungs-Stempel einer Datei (R7-25)."""
+        try:
+            st = os.stat(file_path)
+            return (st.st_mtime_ns, st.st_size)
+        except OSError:
+            return (0, 0)
+
     def _cache_key(self, method: str, file_path: str, line: int, character: int) -> str:
-        """Generate a cache key for a method call."""
-        return f"{method}:{file_path}:{line}:{character}"
+        """Generate a cache key for a method call.
+
+        Der Datei-Stempel gehoert in den Key: der AST-Edit-Pfad notified den
+        Language-Server nicht, also lieferte ``op=references`` nach einem
+        Rename bis zu 5 s lang das Vorher-Ergebnis (R7-25).
+        """
+        mtime_ns, size = self._file_stamp(file_path)
+        return f"{method}:{file_path}:{line}:{character}:{mtime_ns}:{size}"
 
     def _cache_get(self, method: str, file_path: str, line: int, character: int) -> Any:
         """Return cached result if fresh, None otherwise."""
@@ -724,7 +757,7 @@ class LSPBridge:
             try:
                 if os.path.exists(self._stderr_path) and os.path.getsize(self._stderr_path) > 65536:
                     os.remove(self._stderr_path)
-                self._stderr_file = open(self._stderr_path, "ab", buffering=0)
+                self._stderr_file = open_stderr_log(self._stderr_path)
             except OSError:
                 self._stderr_file = None
 

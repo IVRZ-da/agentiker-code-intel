@@ -10,7 +10,20 @@ import time
 from typing import Any, Optional
 
 # Cache for pre_llm_call context lookups
-_pre_llm_call_cache: dict = {}  # abs_path -> (text, timestamp)
+_pre_llm_call_cache: dict = {}  # abs_path -> (text, timestamp, (mtime_ns, size))
+
+
+def _file_stamp(path: str) -> tuple:
+    """``(mtime_ns, size)`` der Datei — Cache-Invalidierung ohne Extra-Stat-Lauf.
+
+    Fehlt die Datei, ist der Stempel ``(0, 0)``; ein spaeterer Treffer auf
+    dieselbe Signatur ist dann unwahrscheinlich.
+    """
+    try:
+        st = os.stat(path)
+        return (st.st_mtime_ns, st.st_size)
+    except OSError:
+        return (0, 0)
 _PRE_LLM_CALL_CACHE_MAX = 50
 _PRE_LLM_CALL_CACHE_TTL = 120  # seconds
 
@@ -143,18 +156,25 @@ def _process_file_ref(fref: str) -> Optional[str]:
     if abs_path is None:
         return None
 
-    # Cache hit
+    # Cache hit — nur wenn die Datei unveraendert ist. Vorher galt allein der
+    # 120-s-TTL: nach einem Edit injizierte der Hook bis zu zwei Minuten lang
+    # die alten Symbole in den Prompt (R7-26). ``pop`` statt ``del``, weil
+    # zwei Threads denselben abgelaufenen Eintrag sehen konnten (KeyError).
+    stamp = _file_stamp(abs_path)
     cached = _pre_llm_call_cache.get(abs_path)
     if cached:
-        cached_text, cached_ts = cached
-        if time.monotonic() - cached_ts < _PRE_LLM_CALL_CACHE_TTL:
+        cached_text, cached_ts, cached_stamp = cached
+        if (
+            time.monotonic() - cached_ts < _PRE_LLM_CALL_CACHE_TTL
+            and cached_stamp == stamp
+        ):
             return cached_text
-        del _pre_llm_call_cache[abs_path]
+        _pre_llm_call_cache.pop(abs_path, None)
 
     # Fetch fresh context
     context = _fetch_symbol_context(abs_path, fref)
     if context:
-        _pre_llm_call_cache[abs_path] = (context, time.monotonic())
+        _pre_llm_call_cache[abs_path] = (context, time.monotonic(), stamp)
         if len(_pre_llm_call_cache) > _PRE_LLM_CALL_CACHE_MAX:
             _pre_llm_call_cache.pop(next(iter(_pre_llm_call_cache)), None)
     return context

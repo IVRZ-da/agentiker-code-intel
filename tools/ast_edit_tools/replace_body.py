@@ -6,7 +6,7 @@ from typing import Optional
 
 from ..._fmt import fmt_err, fmt_ok
 from .base import _find_symbol_in_ast
-from ..._write_guard import guard_write
+from ..._write_guard import guard_write, reject_symlink_target
 from ._backup import (
     create_backup,
     drop_backup,
@@ -50,6 +50,9 @@ def code_replace_body_tool(
         return fmt_err("Tree-sitter not available. Cannot perform AST editing.")
 
     target = Path(path).expanduser().resolve()
+    _symlink_denied = reject_symlink_target(path)
+    if _symlink_denied:
+        return fmt_err(_symlink_denied)
     _denied = guard_write(target)
     if _denied:
         return fmt_err(_denied)

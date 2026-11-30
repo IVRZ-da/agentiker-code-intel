@@ -23,7 +23,25 @@ import os
 from pathlib import Path
 from typing import Callable, Optional, Tuple
 
-__all__ = ["guard_write", "guard_write_in_root", "is_within_root"]
+__all__ = [
+    "guard_write",
+    "guard_write_in_root",
+    "is_within_root",
+    "reject_symlink_target",
+]
+
+#: Eingebaute Denylist fuer den Fall, dass ``agent.file_safety`` fehlt (R7-24).
+#: Vorher war der Guard dort ein No-op — jeder der 15 Schreibpfade schrieb
+#: ungeprueft, inklusive ``safe_delete``. Bewusst enger als die Host-Liste:
+#: nur, was nie ein Code-Ziel ist.
+_FALLBACK_DENY_DIRS = ("/.ssh/", "/.aws/", "/.gnupg/", "/.config/gh/")
+_FALLBACK_DENY_NAMES = frozenset({
+    "authorized_keys", "id_rsa", "id_ecdsa", "id_ed25519",
+    ".env", ".netrc", ".pgpass", "credentials",
+})
+_FALLBACK_DENY_PATHS = frozenset({
+    "/etc/passwd", "/etc/shadow", "/etc/sudoers", "/etc/gshadow",
+})
 
 _HostGuard = Tuple[Callable[[str], bool], Callable[..., Optional[str]]]
 
@@ -51,7 +69,7 @@ def guard_write(path: object, *, verb: str = "Write") -> Optional[str]:
     resolved = _resolved(path)
     guard = _host_guard()
     if guard is None:
-        return None
+        return _fallback_denied(resolved, path, verb)
     is_write_denied, get_write_denied_error = guard
     try:
         if is_write_denied(resolved):
@@ -59,6 +77,43 @@ def guard_write(path: object, *, verb: str = "Write") -> Optional[str]:
             return message or f"{verb} denied: '{path}' is a protected file."
     except Exception:  # noqa: BLE001 — Guard darf den Tool-Aufruf nie sprengen
         return None
+    return None
+
+
+def _fallback_denied(resolved: str, path: object, verb: str) -> Optional[str]:
+    """Eingebaute Denylist, wenn der Host-Guard fehlt (R7-24).
+
+    Standalone-Betrieb und fremde Loader hatten bisher gar keinen Schutz.
+    Die Meldung sagt, dass die volle Host-Liste nicht verfuegbar war.
+    """
+    name = os.path.basename(resolved)
+    denied = (
+        resolved in _FALLBACK_DENY_PATHS
+        or name in _FALLBACK_DENY_NAMES
+        or any(part in resolved for part in _FALLBACK_DENY_DIRS)
+    )
+    if not denied:
+        return None
+    return (
+        f"{verb} denied: '{path}' is a protected file. "
+        "(Host write-guard unavailable — generic denylist applied.)"
+    )
+
+
+def reject_symlink_target(path: object, *, verb: str = "Write") -> Optional[str]:
+    """Ablehnen, wenn ``path`` selbst ein Symlink ist (Bughunt R7-21).
+
+    Die Handler rufen ``Path(path).resolve()`` — das folgt dem Link. Der Agent
+    editiert dann scheinbar eine Projektdatei (``mod.py``) und schreibt in
+    Wahrheit in ``~/.bashrc`` oder ein installiertes Plugin; die Antwort nennt
+    den harmlos aussehenden Repo-Pfad, ohne Warnung.
+    """
+    candidate = as_path(path)
+    if candidate.is_symlink():
+        return (
+            f"{verb} denied: '{path}' is a symlink to "
+            f"'{os.path.realpath(str(candidate))}'. Pass the target path itself."
+        )
     return None
 
 

@@ -6,7 +6,7 @@ from typing import Optional
 
 from ..._fmt import fmt_err, fmt_ok
 from .base import _find_symbol_in_ast
-from ..._write_guard import guard_write
+from ..._write_guard import guard_write, reject_symlink_target
 from ._backup import (
     backup_path_for,
     create_backup,
@@ -25,6 +25,9 @@ def _validate_move_inputs(
     except ImportError:
         return (None, None, None, None, fmt_err("Tree-sitter not available."))
 
+    _symlink_denied = reject_symlink_target(source)
+    if _symlink_denied:
+        return (None, None, None, None, fmt_err(_symlink_denied))
     source_path = Path(source).expanduser().resolve()
     _denied = guard_write(source_path)
     if _denied:
@@ -34,6 +37,9 @@ def _validate_move_inputs(
     if not source_path.is_file():
         return (None, None, None, None, fmt_err(f"Not a file: {source}"))
 
+    _symlink_denied = reject_symlink_target(target)
+    if _symlink_denied:
+        return (None, None, None, None, fmt_err(_symlink_denied))
     target_path = Path(target).expanduser().resolve()
     _denied = guard_write(target_path)
     if _denied:

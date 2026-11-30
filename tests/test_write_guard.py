@@ -50,10 +50,15 @@ def deny_all(monkeypatch):
 # ─── Guard-Grundlagen ───────────────────────────────────────────────────────
 
 
-def test_guard_is_noop_without_host(monkeypatch):
+def test_guard_uses_fallback_denylist_without_host(monkeypatch):
+    """Ohne Host-Guard greift die eingebaute Liste statt eines No-ops (R7-24)."""
     monkeypatch.delitem(sys.modules, "agent.file_safety", raising=False)
     monkeypatch.delitem(sys.modules, "agent", raising=False)
-    assert wg.guard_write("/etc/passwd") is None
+
+    denied = wg.guard_write("/etc/passwd")
+    assert denied and "denied" in denied
+    assert "generic denylist" in denied, "Hinweis auf fehlenden Host-Guard fehlt"
+    assert wg.guard_write("/home/jo/projekt/module.py") is None
 
 
 def test_guard_denies_host_path(monkeypatch, tmp_path):

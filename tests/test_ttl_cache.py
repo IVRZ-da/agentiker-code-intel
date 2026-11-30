@@ -18,6 +18,9 @@ class TestTtlCache:
 
         # Echte Methoden anbinden
         from types import MethodType
+        # staticmethod muss eigens gebunden werden — MagicMock(spec=…) liefert
+        # sonst einen Mock, dessen Rueckgabe sich nicht entpacken laesst.
+        bridge._file_stamp = staticmethod(LSPBridge._file_stamp)
         bridge._cache_key = MethodType(LSPBridge._cache_key, bridge)
         bridge._cache_get = MethodType(LSPBridge._cache_get, bridge)
         bridge._cache_set = MethodType(LSPBridge._cache_set, bridge)

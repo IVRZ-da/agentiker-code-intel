@@ -11,7 +11,9 @@ Beides läuft jetzt hier zentral.
 
 from __future__ import annotations
 
+import errno
 import logging
+import os
 from pathlib import Path
 from typing import Optional
 
@@ -38,8 +40,23 @@ def create_backup(target: Path, source_bytes: bytes) -> Optional[str]:
     denied = guard_write(backup, verb="Backup")
     if denied:
         return denied
+    # O_NOFOLLOW statt write_bytes: der Symlink-Test oben und das Schreiben
+    # lagen Mikrosekunden auseinander — ein dazwischen angelegter Link wurde
+    # befolgt, waehrend guard_write() einen anderen Pfad geprueft hatte
+    # (R7-27, TOCTOU). O_NOFOLLOW wirkt beim Oeffnen, das Fenster ist zu.
     try:
-        backup.write_bytes(source_bytes)
+        fd = os.open(
+            str(backup),
+            os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0),
+            0o600,
+        )
+    except OSError as exc:
+        if exc.errno in (errno.ELOOP, errno.EMLINK):
+            return f"Backup denied: '{backup}' is a symlink."
+        return f"Cannot create backup: {exc}"
+    try:
+        with os.fdopen(fd, "wb") as handle:
+            handle.write(source_bytes)
     except OSError as exc:
         return f"Cannot create backup: {exc}"
     return None

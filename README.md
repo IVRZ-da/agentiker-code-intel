@@ -89,11 +89,11 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 <!-- README_AUTO -->
 
-[![Version](https://img.shields.io/badge/version-0.6.51-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-2689%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
+[![Version](https://img.shields.io/badge/version-0.6.52-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-3712%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
 
-**Version:** 0.6.51
+**Version:** 0.6.52
 
-**Tests:** 2689 tests
+**Tests:** 3712 tests
 
 **Tools (70):**
 
@@ -184,26 +184,26 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 ### Recent Changelog
 
-## [0.6.51] — 2026-11-25
+## [0.6.52] — 2026-11-25
 
-Runde 7, Welle 2 — zehn P2-Befunde, jeder mit Regressionstest.
+Runde 7, Welle 3 — sieben P3-Befunde, jeder mit Regressionstest.
 
-### 🔴 Zwei Projekte mit gleichem Ordnernamen teilten eine Graph-Datei
+### 🟠 Symlink als Zielpfad: Schreiben landete ausserhalb des Projekts
 
-`_default_cache_path` benannte `graph.db` nach dem **Basename** des Projekt-Roots:
-jedes Projekt mit einem Ordner `src` schrieb in `src.db`, die Knoten vermischten
-sich (68 Dateien/2 MB im Bestand, `src.db` mit 612 Knoten aus hunderten fremden
-Pfaden). Jetzt `graph_<sha256-12>.db`, mit LRU ueber mtime (32 Dateien) — dieselbe
-Obergrenze gilt fuer die Projekt-Caches (`R7-12`).
+`code_insert_before`, `code_replace_body`, `code_move` und `code_safe_delete`
+riefen `Path(path).resolve()` — das folgt dem Link. Ein `mod.py` im Projekt, das
+auf `~/.bashrc` zeigt, liess den Agenten scheinbar eine Projektdatei editieren
+und in Wahrheit eine Datei ausserhalb schreiben; die Antwort nannte den
+Repo-Pfad, ohne Warnung. `guard_write` deckte das nicht, weil seine Denylist
+absichtlich eng ist. Jetzt prueft `reject_symlink_target()` vor dem Resolve und
+lehnt mit dem realpath in der Meldung ab (`R7-21`).
 
-### 🔴 Symbol-Cache traf nur ueber `st_mtime`
+### 🟠 `guard_write` war ohne Host-Modul ein No-op
 
-Der Key war `pfad|mtime|…`: Dateisysteme mit 1-s-Granularitaet und
-Zeitstempel-bewahrende Werkzeuge (`rsync -t`, `cp -p`, `tar -x`) lieferten weiter
-die **alten** Symbole — der Agent editierte gegen ein Symbol, das nicht mehr
-existierte. Key und Verzeichnis-Signatur tragen jetzt `st_mtime_ns` **und**
-`st_size` (`R7-13`).
-
+Standalone, in Tests ohne Hermes-Runtime oder unter fremden Loadern schrieb
+jeder der 15 Schreibpfade **ungeprueft** — inklusive `safe_delete`. Der
+Docstring nannte das „bewusst", die Folge war ein Fail-open ohne Hinweis. Jetzt
+greift eine eingebaute, bewusst enge Denylist (`.ssh`, `.aws`, `.gnupg`,
 
 <!-- END README_AUTO -->
 

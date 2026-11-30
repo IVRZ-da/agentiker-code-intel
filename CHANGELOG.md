@@ -1,5 +1,80 @@
 # Changelog
 
+## [0.6.52] — 2026-11-25
+
+Runde 7, Welle 3 — sieben P3-Befunde, jeder mit Regressionstest.
+
+### 🟠 Symlink als Zielpfad: Schreiben landete ausserhalb des Projekts
+
+`code_insert_before`, `code_replace_body`, `code_move` und `code_safe_delete`
+riefen `Path(path).resolve()` — das folgt dem Link. Ein `mod.py` im Projekt, das
+auf `~/.bashrc` zeigt, liess den Agenten scheinbar eine Projektdatei editieren
+und in Wahrheit eine Datei ausserhalb schreiben; die Antwort nannte den
+Repo-Pfad, ohne Warnung. `guard_write` deckte das nicht, weil seine Denylist
+absichtlich eng ist. Jetzt prueft `reject_symlink_target()` vor dem Resolve und
+lehnt mit dem realpath in der Meldung ab (`R7-21`).
+
+### 🟠 `guard_write` war ohne Host-Modul ein No-op
+
+Standalone, in Tests ohne Hermes-Runtime oder unter fremden Loadern schrieb
+jeder der 15 Schreibpfade **ungeprueft** — inklusive `safe_delete`. Der
+Docstring nannte das „bewusst", die Folge war ein Fail-open ohne Hinweis. Jetzt
+greift eine eingebaute, bewusst enge Denylist (`.ssh`, `.aws`, `.gnupg`,
+`authorized_keys`, `id_*`, `.env`, `.netrc`, `/etc/{passwd,shadow,sudoers}`) und
+die Meldung sagt, dass die volle Host-Liste nicht verfuegbar war (`R7-24`).
+
+### 🟠 TOCTOU im Backup-Pfad
+
+`is_symlink()` → `guard_write()` → `write_bytes()`: zwischen Pruefung und
+Schreiben lag ein Fenster, in dem ein angelegter Link befolgt wurde — der Guard
+hatte dann einen anderen Pfad geprueft als den geschriebenen. Jetzt
+`os.open(..., O_CREAT|O_TRUNC|O_NOFOLLOW, 0o600)` und Schreiben in den fd:
+`O_NOFOLLOW` wirkt beim Oeffnen, das Fenster ist zu (`R7-27`, bisher Verdacht).
+
+### 🟠 LSP-stderr-Log folgte einem vorab angelegten Symlink
+
+Der Dateiname war aus Sprache und Projekt-Root deterministisch
+(`code_intel_lsp_<lang>_<slug>_<hash>.stderr.log` in `gettempdir()`); auf Hosts
+mit geteiltem `TMPDIR` konnte ein anderer lokaler Nutzer den Pfad als Symlink
+auf eine Datei des Hermes-Nutzers anlegen, und `open(path, "ab")` haengte
+LSP-Fehlermeldungen aus dem Projekt dort an. Jetzt `open_stderr_log()` mit
+`O_NOFOLLOW` und `0o600`; bei einem Link faellt der Bridge-Start auf „kein Log"
+zurueck statt auf das falsche Ziel (`R7-22`).
+
+### 🟠 Ungefangene `NotImplementedError`/`TypeError` bei ungueltigen Argumenten
+
+`file_glob="/tmp/*.txt"` liess `rglob` mit `NotImplementedError` abstuerzen,
+`include_patterns=[1]` warf `TypeError` in `re.escape` — beides riss den Turn ab
+und legte Interna offen. Beide Eingaben werden jetzt vor der Nutzung geprueft
+(Typ, relative Form, kein `..`) und als Fehlertext zurueckgegeben. Migration
+gibt die Fehlertexte mit aus (`error_messages`) statt nur einer Anzahl; der
+Todo-Finder prueft **vor** dem Git-Root-Check, damit der Agent den echten Fehler
+sieht (`R7-23`).
+
+### 🟠 LSP-Response-Cache lieferte bis zu 5 s das Vorher-Ergebnis
+
+Der AST-Edit-Pfad notified den Language-Server nicht, und
+`_cache_invalidate_file` hatte keinen einzigen Aufrufer: „umbenennen → sofort
+Referenzen pruefen" — der Normalfall — gab die alten Stellen zurueck. Der
+Cache-Key traegt jetzt `(st_mtime_ns, st_size)` der Datei, die Invalidierung ist
+damit inhärent (`R7-25`).
+
+### 🟠 `pre_llm_call`-Cache injizierte nach Edits alte Symbole
+
+120 s TTL, aber keine Invalidierung: nach einem Edit standen bis zu zwei Minuten
+lang die alten Signaturen im Prompt. Der Eintrag traegt jetzt den Datei-Stempel
+und wird verworfen, sobald er abweicht; `del` ist `pop(..., None)` geworden, weil
+zwei Threads denselben abgelaufenen Eintrag sehen konnten (`KeyError`) (`R7-26`).
+
+### Tests
+
+`tests/test_bughunt_r7_welle3.py` (12 Tests). Rueckbau-Nachweis fuer R7-21 und
+R7-24: alter Code → 4 rot, Fix → 25 gruen. Bestehende Tests kodierten das alte
+Verhalten und sind angepasst: `test_guard_is_noop_without_host` heisst jetzt
+`test_guard_uses_fallback_denylist_without_host`, und das TTL-Cache-Fixture bindet
+die neue `@staticmethod` (`MagicMock(spec=…)` tut das nicht).
+
+
 ## [0.6.51] — 2026-11-25
 
 Runde 7, Welle 2 — zehn P2-Befunde, jeder mit Regressionstest.

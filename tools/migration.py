@@ -195,6 +195,21 @@ def code_migration_tool(
         language = rule.get("language", "")
         rule_name = rule.get("name", f"rule-{idx + 1}")
 
+        # Typ und Form am Eingang pruefen: ein Absolute-Pfad oder ".." liess
+        # ``rglob`` mit NotImplementedError abstuerzen und riss den Turn ab
+        # (R7-23); ein Nicht-String loeste TypeError aus.
+        if not isinstance(file_glob, str) or not file_glob:
+            errors.append(
+                f"Rule '{rule_name}': file_glob must be a non-empty string."
+            )
+            continue
+        if Path(file_glob).is_absolute() or ".." in Path(file_glob).parts:
+            errors.append(
+                f"Rule '{rule_name}': file_glob must stay inside the project "
+                f"(got {file_glob!r})."
+            )
+            continue
+
         if not pattern or not rewrite:
             errors.append(f"Rule '{rule_name}': missing pattern or rewrite")
             continue
@@ -306,6 +321,9 @@ def code_migration_tool(
         "total_matches": total_matches,
         "total_files_changed": total_files_changed,
         "errors": len(errors),
+        # Text mit ausgeben: vorher sah der Agent nur eine Zahl und konnte
+        # den abgelehnten file_glob nicht korrigieren (R7-23).
+        "error_messages": errors[:5],
         "results": results,
     }
 
