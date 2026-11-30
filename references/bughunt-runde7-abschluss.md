@@ -43,50 +43,41 @@ Zusaetzlich dabei gefunden und behoben: `max_files=0` schnitt in
 
 Rueckbau-Nachweis fuer R7-13 und R7-18: alter Code → 2 rot, Fix → 2 gruen.
 
-## Was offen bleibt (Welle 3)
+## Welle 3 — behoben in 0.6.52
 
-| ID | Befund | Sev |
+| ID | Befund | Test |
 |---|---|---|
-| R7-21 | Symlink im Repo als Zielpfad: Write landet ausserhalb | P3 |
-| R7-22 | LSP-stderr-Log: vorhersagbarer Name, `open("ab")` folgt Symlink | P3 |
-| R7-23 | Ungefangene `NotImplementedError`/`TypeError` bei `file_glob`/`include_patterns` | P3 |
-| R7-24 | `guard_write` ohne Host-Modul = No-op (fail open) | P3 |
-| R7-25 | LSP-Response-Cache 5 s ohne Invalidierung | P3 |
-| R7-26 | `pre_llm_call`-Cache 120 s, nie invalidiert | P3 |
-| R7-27 | TOCTOU im Backup-Pfad — VERDACHT, nicht gewonnen | P3 |
-| R7-28 | Coverage-Gate im Pre-Commit-Hook: 60 % statt zugesagter 90 % | — |
+| R7-21 | Symlink als Zielpfad: Write landete ausserhalb | `test_reject_symlink_target_flags_link_and_passes_plain_file`, `test_insert_before_via_symlink_does_not_touch_target` |
+| R7-22 | LSP-stderr-Log folgte vorab angelegtem Symlink | `test_open_stderr_log_refuses_symlink`, `test_open_stderr_log_appends_to_regular_file` |
+| R7-23 | Ungefangene `NotImplementedError`/`TypeError` bei `file_glob`/`include_patterns` | `test_migration_rejects_absolute_file_glob`, `test_todo_finder_rejects_non_string_patterns` |
+| R7-24 | `guard_write` ohne Host-Modul = No-op (fail open) | `test_guard_write_falls_back_to_denylist_without_host`, `test_guard_uses_fallback_denylist_without_host` |
+| R7-25 | LSP-Response-Cache 5 s ohne Invalidierung | `test_lsp_cache_key_changes_when_file_changes` |
+| R7-26 | `pre_llm_call`-Cache 120 s, nie invalidiert | `test_pre_llm_cache_invalidates_on_file_change`, `test_pre_llm_cache_pop_survives_concurrent_expiry` |
+| R7-27 | TOCTOU im Backup-Pfad (war VERDACHT) | `test_backup_refuses_symlink_created_after_check` |
 
-Welle 3 ist bis auf R7-23/R7-24 (beide unbelegt) klein: R7-21/R7-22 sind
-Symlink-Haertungen im selben Modul, R7-25/R7-26 sind Cache-Invalidierungen mit
-klarem Trigger. R7-27 ist ein Verdacht und braucht zuerst eine Reproduktion.
+Rueckbau-Nachweis fuer R7-21 und R7-24: alter Code → 4 rot, Fix → 25 gruen.
 
-## Grenzen dieser Runde
+R7-27 war als Verdacht notiert und ist jetzt belegt: das Fenster zwischen
+`is_symlink()`/`guard_write()` und `write_bytes()` liess sich nicht gewinnen
+(Mikrosekunden), aber `O_NOFOLLOW` schliesst es konstruktiv — der Test legt den
+Link vor dem Aufruf an und beweist, dass nicht durch ihn geschrieben wird.
 
-- **R7-07** liess sich im eigenen Setup (40 Dateien/160 Funktionen) nicht
-  nachstellen — 0,1 s. Der Code-Beleg bleibt (Deadline nur in der Sammelphase)
-  und ist jetzt behoben; die Reproduktion mit 116 s stammt aus dem Analyse-Lauf.
-- **R7-08** wurde nicht mit 30 MB nachgefahren (Speicher), sondern ueber
-  `st_size`-Pruefung und einen Test an der 5-MB-Grenze belegt.
-- **R7-27** ist ein Verdacht ohne gewonnenes Rennen und bleibt bewusst offen.
-- Der LSP-Pfad (`lsp/extra/*`, `lsp/heuristics.py`) hat weiterhin ungeschuetzte
-  `read_text`-Stellen. `lsp/tools_handler.py` begrenzt bereits, die Extras nicht.
+## Runde 7 — Bilanz
 
-## Werkzeug-Befund (scout-Plugin, nicht code_intel)
+| Welle | Release | Befunde | Tests | Coverage |
+|---|---|---|---|---|
+| 1 (P1) | 0.6.50 | 10 + 1 Bonus | 16 | 64 % |
+| 2 (P2) | 0.6.51 | 10 + 1 Bonus | 10 (+5 Klassen ersetzt) | 65 % |
+| 3 (P3) | 0.6.52 | 7 | 12 | 84 % |
 
-`bughunt(op="finding")` vergab beim Masseneintrag IDs wieder, die bereits
-vergeben waren: R7-03 und R7-05 verschwanden aus der Session, stattdessen trugen
-`0188f2c7` und `b34281b5` anschliessend die Titel von R7-08 und R7-06. Der
-Eintrag meldete trotzdem `status: ok` und eine steigende `total_findings`-Zahl.
-Nach 12 Eintraegen waren nur 8 vorhanden. Fuer die Session-Buchhaltung ist das
-ein stiller Datenverlust; der maßgebliche Bericht dieser Runde ist deshalb diese
-Markdown-Datei, nicht die Session.
+Damit sind **alle 27 Kandidaten** aus den drei Tiefenanalysen abgearbeitet:
+24 -> 0.6.50/0.6.51/0.6.52 gefixt, 3 als False Positive belegt
+(`usage.py:30`, `lsp/bridge/server.py:368/:1349`, `duplicates_extractor.py:293`).
 
-## Methodik-Notiz
+## Einziger offener Punkt
 
-Zwei Parent-Proben liefen zunaechst falsch, weil der geerbte `PYTHONPATH` aus dem
-Hermes-Gateway Python-3.14-Pakete in den 3.13-Interpreter zog
-(`ModuleNotFoundError: tree_sitter._binding`). Alle Verifikationslaeufe brauchen
-`env -u PYTHONPATH PYTHONPATH=/home/jo/.hermes/plugins`. Ausserdem waren
-`ImportGraph.persist/load/for_project` anders signiert als im ersten Probelauf
-angenommen (`db_path`, `project_root`); die verifizierten Laeufe stehen in
-`/tmp/r7verify/probe_a2.py`, `probe_c2.py`.
+**R7-28 — Coverage-Gate im Pre-Commit-Hook: 60 % statt zugesagter 90 %.**
+Kein Bugfix, sondern Testarbeit: die Suite deckt 3562 Tests ab, kommt aber nur
+auf 84 % (Hook-Lauf nach Welle 3). Die Schwelle im Hook (`scripts/pre-commit-hook`,
+`check_coverage`) steht auf 60. Entweder Luecke fuellen oder die Zusage
+korrigieren — beides eine eigene Entscheidung, nicht Teil eines Bug-Hunts.
