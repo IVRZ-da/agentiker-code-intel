@@ -74,10 +74,33 @@ Damit sind **alle 27 Kandidaten** aus den drei Tiefenanalysen abgearbeitet:
 24 -> 0.6.50/0.6.51/0.6.52 gefixt, 3 als False Positive belegt
 (`usage.py:30`, `lsp/bridge/server.py:368/:1349`, `duplicates_extractor.py:293`).
 
-## Einziger offener Punkt
+## R7-28 — Testabdeckung (erledigt in 0.6.53)
 
-**R7-28 — Coverage-Gate im Pre-Commit-Hook: 60 % statt zugesagter 90 %.**
-Kein Bugfix, sondern Testarbeit: die Suite deckt 3562 Tests ab, kommt aber nur
-auf 84 % (Hook-Lauf nach Welle 3). Die Schwelle im Hook (`scripts/pre-commit-hook`,
-`check_coverage`) steht auf 60. Entweder Luecke fuellen oder die Zusage
-korrigieren — beides eine eigene Entscheidung, nicht Teil eines Bug-Hunts.
+Die Suite hatte 3562 Tests und lag bei **82,1 %**; das Gate im Hook stand auf 60.
+Ursachen und Fix:
+
+| Ursache | Wirkung | Fix |
+|---|---|---|
+| `conftest.py` legt ein Mock als `code_intel._fmt` in `sys.modules` | die echten Formatierer liefen in **keinem** Test (167 Statements, 0 %) | `test_fmt_module.py` laedt das Original per `importlib` (48 Tests, 98 %) |
+| LSP-Tools brauchen einen laufenden Server | completion 22 %, tools_core 42 %, definition 36 %, call_hierarchy 55 % | Fake-Manager + Fake-Bridge, beide Zweige inkl. AST-Fallback |
+| kopierte Persistenz-Klassen prueften `open`-Aufrufe | echte Pfade unberuehrt | in Welle 2 durch Verhaltens-Tests ersetzt |
+
+Ergebnis: **9889 Statements, 985 offen — 90,04 %**. `COVERAGE_THRESHOLD` im
+Pre-Commit-Hook: 60 → 90 (volle Suite, non-blocking, warnt statt zu blocken).
+
+Zwei Geraet-Fehler, die wie Produktfehler aussahen und behoben sind:
+`MagicMock(spec=Klasse)` bindet keine `@staticmethod` (sechs TTL-Cache-Tests
+fielen um), und der `_fmt_info`-Mock im conftest hatte kein `title`, obwohl
+`__init__.py` es uebergibt (`TypeError` im Status-Kommando).
+
+## Runde 7 — Bilanz (final)
+
+| Welle | Release | Befunde | Tests | Coverage |
+|---|---|---|---|---|
+| 1 (P1) | 0.6.50 | 10 + 1 Bonus | 16 | 64 % |
+| 2 (P2) | 0.6.51 | 10 + 1 Bonus | 10 (+5 Klassen ersetzt) | 65 % |
+| 3 (P3) | 0.6.52 | 7 | 12 | 84 % |
+| Tests | 0.6.53 | R7-28 | +195 | **90 %** |
+
+Alle 28 Befunde abgearbeitet: 24 gefixt, 3 als False Positive belegt, 1
+(Testabdeckung) als eigene Aufgabe geschlossen.
