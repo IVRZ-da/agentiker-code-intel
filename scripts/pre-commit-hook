@@ -733,7 +733,9 @@ def run_tests(test_files: list[str]) -> bool:
 
 # ── ⚠️  Coverage Gate (non-blocking) ──────────────────
 
-COVERAGE_THRESHOLD = 60  # Minimum overall coverage percentage
+# 90 statt 60 (Bughunt R7-28): die Suite liegt bei 90,0 % (9889 Statements,
+# 985 offen). Bewusst knapp — wer Coverage verliert, soll es hier sehen.
+COVERAGE_THRESHOLD = 90  # Minimum overall coverage percentage
 
 
 def check_coverage(staged_files: list[str]) -> bool:

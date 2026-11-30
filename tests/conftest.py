@@ -56,7 +56,7 @@ def _fmt_err(msg: str, details: Any = None, title: str | None = None) -> str:
     return json.dumps(result, ensure_ascii=False)
 
 
-def _fmt_info(msg: str, data: Any = None) -> str:
+def _fmt_info(msg: str, data: Any = None, title: str | None = None) -> str:
     return json.dumps({"status": "info", "message": msg, **(data or {})}, ensure_ascii=False)
 
 

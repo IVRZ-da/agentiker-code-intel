@@ -89,11 +89,11 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 <!-- README_AUTO -->
 
-[![Version](https://img.shields.io/badge/version-0.6.52-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-3712%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
+[![Version](https://img.shields.io/badge/version-0.6.53-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-3907%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
 
-**Version:** 0.6.52
+**Version:** 0.6.53
 
-**Tests:** 3712 tests
+**Tests:** 3907 tests
 
 **Tools (70):**
 
@@ -184,26 +184,26 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 ### Recent Changelog
 
-## [0.6.52] — 2026-11-25
+## [0.6.53] — 2026-11-25
 
-Runde 7, Welle 3 — sieben P3-Befunde, jeder mit Regressionstest.
+Runde 7, R7-28 — Testabdeckung von 82 % auf **90,0 %** (195 neue Tests), Gate
+im Pre-Commit-Hook von 60 auf 90 angehoben.
 
-### 🟠 Symlink als Zielpfad: Schreiben landete ausserhalb des Projekts
+### Warum die Suite trotz 3562 Tests bei 82 % lag
 
-`code_insert_before`, `code_replace_body`, `code_move` und `code_safe_delete`
-riefen `Path(path).resolve()` — das folgt dem Link. Ein `mod.py` im Projekt, das
-auf `~/.bashrc` zeigt, liess den Agenten scheinbar eine Projektdatei editieren
-und in Wahrheit eine Datei ausserhalb schreiben; die Antwort nannte den
-Repo-Pfad, ohne Warnung. `guard_write` deckte das nicht, weil seine Denylist
-absichtlich eng ist. Jetzt prueft `reject_symlink_target()` vor dem Resolve und
-lehnt mit dem realpath in der Meldung ab (`R7-21`).
+Drei Ursachen, alle strukturell:
 
-### 🟠 `guard_write` war ohne Host-Modul ein No-op
-
-Standalone, in Tests ohne Hermes-Runtime oder unter fremden Loadern schrieb
-jeder der 15 Schreibpfade **ungeprueft** — inklusive `safe_delete`. Der
-Docstring nannte das „bewusst", die Folge war ein Fail-open ohne Hinweis. Jetzt
-greift eine eingebaute, bewusst enge Denylist (`.ssh`, `.aws`, `.gnupg`,
+1. **`_fmt.py` wurde komplett weggemockt.** `tests/conftest.py` legt ein
+   Mock-Modul als `code_intel._fmt` in `sys.modules`, damit Handler-Tests JSON
+   statt Rich-Panels sehen. Die Folge: die **echten** Formatierer liefen in
+   keinem einzigen Test — 167 Statements bei 0 %. Jetzt lädt
+   `tests/test_fmt_module.py` das Original per `importlib` und stellt den Mock
+   danach wieder her (48 Tests, 98 %).
+2. **Der LSP-Pfad war ohne Server unerreichbar.** `lsp/extra/completion.py`
+   (22 %), `lsp/tools_core.py` (42 %), `lsp/call_hierarchy.py` (55 %),
+   `lsp/extra/definition.py` (36 %). Alle Tools folgen demselben Muster:
+   `get_lsp_manager().get_bridge()` → Request → AST-Fallback. Ein Fake-Manager
+   mit Fake-Bridge macht beide Zweige testbar, ohne einen Language-Server zu
 
 <!-- END README_AUTO -->
 

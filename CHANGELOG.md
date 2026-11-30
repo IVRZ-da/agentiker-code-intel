@@ -1,5 +1,58 @@
 # Changelog
 
+## [0.6.53] — 2026-11-25
+
+Runde 7, R7-28 — Testabdeckung von 82 % auf **90,0 %** (195 neue Tests), Gate
+im Pre-Commit-Hook von 60 auf 90 angehoben.
+
+### Warum die Suite trotz 3562 Tests bei 82 % lag
+
+Drei Ursachen, alle strukturell:
+
+1. **`_fmt.py` wurde komplett weggemockt.** `tests/conftest.py` legt ein
+   Mock-Modul als `code_intel._fmt` in `sys.modules`, damit Handler-Tests JSON
+   statt Rich-Panels sehen. Die Folge: die **echten** Formatierer liefen in
+   keinem einzigen Test — 167 Statements bei 0 %. Jetzt lädt
+   `tests/test_fmt_module.py` das Original per `importlib` und stellt den Mock
+   danach wieder her (48 Tests, 98 %).
+2. **Der LSP-Pfad war ohne Server unerreichbar.** `lsp/extra/completion.py`
+   (22 %), `lsp/tools_core.py` (42 %), `lsp/call_hierarchy.py` (55 %),
+   `lsp/extra/definition.py` (36 %). Alle Tools folgen demselben Muster:
+   `get_lsp_manager().get_bridge()` → Request → AST-Fallback. Ein Fake-Manager
+   mit Fake-Bridge macht beide Zweige testbar, ohne einen Language-Server zu
+   starten.
+3. **Kopierte Testklassen prueften Implementierungsdetails.** Die fuenf
+   Persistenz-Klassen (in Welle 2 ersetzt) prueften `open`-Aufrufe statt
+   Verhalten; die echten Pfade blieben unberuehrt.
+
+### Neue Testdateien
+
+| Datei | Tests | Zweck |
+|---|---|---|
+| `tests/test_fmt_module.py` | 48 | echtes `_fmt` (beide Modi, Tabellen, Baeume, Report) |
+| `tests/test_lsp_extra_tools.py` | 25 | completion, code_lens, folding, selection, linked_editing, prepare_rename |
+| `tests/test_lsp_core_fallbacks.py` | 40 | definition, highlight, inlay_hints, document_symbols, references, diagnostics, type_hierarchy, callers/callees |
+| `tests/test_lsp_definition_handler.py` | 27 | type_definition, implementations, workspace_symbols, hover, `code_format` |
+| `tests/test_lsp_bridge_requests.py` | 23 | LSPBridge-Request-Wrapper ohne Prozess (Transport gemockt) |
+| `tests/test_plugin_entry_and_edit_edges.py` | 25 | Status-CLI, Circuit-Breaker-Anzeige, Move-Fehlerpfade, TSX-Klassifizierung |
+| `tests/test_unused_and_move_paths.py` | 7 | Move-Erfolgspfad, `_supplement_ts_imports` |
+
+### Zwei Fehler im Test-Geruest, die wie Produktfehler aussahen
+
+- **`MagicMock(spec=LSPBridge)` bindet keine `@staticmethod`.** Sechs
+  TTL-Cache-Tests fielen um, als `_file_stamp` dazukam (`ValueError: not enough
+  values to unpack`) — das Fixture bindet sie jetzt explizit.
+- **`_fmt_info` im conftest-Mock hatte kein `title`.** Der Mock spiegelt die
+  Signatur angeblich, tat es aber nicht; `__init__.py` ruft
+  `fmt_info(text, title=...)` und warf `TypeError`. Mock angeglichen.
+
+### Gate
+
+`COVERAGE_THRESHOLD` in `scripts/pre-commit-hook`: **60 → 90**. Der Check misst
+die volle Suite (nicht selektiv) und bleibt non-blocking, warnt aber ab jetzt bei
+jeder Verschlechterung. Aktueller Stand: 9889 Statements, 985 offen (90,04 %).
+
+
 ## [0.6.52] — 2026-11-25
 
 Runde 7, Welle 3 — sieben P3-Befunde, jeder mit Regressionstest.
