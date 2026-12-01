@@ -11,6 +11,7 @@ Nutzt die existierenden tree-sitter Parser aus code_intel:
 """
 
 import json
+import os
 from collections import defaultdict, deque
 from pathlib import Path
 from typing import Dict, List, Optional, Set
@@ -33,7 +34,7 @@ _IMPORT_QUERIES: Dict[str, str] = {
 
         ; from x import y — capture module_name (e.g. "os" in "from os import path")
         (import_from_statement
-            module_name: (dotted_name) @from_module
+            module_name: [(dotted_name) (relative_import)] @from_module
         )
 
         ; from . import x — capture the imported name x (e.g. "utils")
@@ -199,12 +200,12 @@ def parse_imports_in_file(file_path: str) -> list[str]:
     for mod in from_modules:
         if mod.startswith("."):
             has_relative_from = True
-            if mod != ".":
-                prefix = "."
-                while mod.startswith("."):
-                    prefix += "."
-                    mod = mod[1:]
-                imports.append(f"{prefix}{mod}")
+            # Punkt-Praefix EXAKT erhalten: "._fmt" bleibt "._fmt".
+            # Frueher wurde das Praefix verdoppelt (".._fmt") — dadurch ging
+            # jede relative Aufloesung eine Ebene zu hoch (Kanten-Bug 2026-11-30).
+            level = len(mod) - len(mod.lstrip("."))
+            rest = mod[level:]
+            imports.append("." * level + rest)
         else:
             imports.append(mod)
 
@@ -230,6 +231,8 @@ class ImportGraph:
         self._graph: Dict[str, Set[str]] = {}
         self._reverse_graph: Dict[str, Set[str]] = defaultdict(set)
         self._exclude_dirs = _DEFAULT_EXCLUDE.copy()
+        self._go_module: Optional[str] = None  # lazy aus go.mod
+        self._ts_base_cache: Optional[List[Path]] = None  # lazy aus tsconfig
 
     # ------------------------------------------------------------------
     # Scanning
@@ -507,33 +510,159 @@ class ImportGraph:
 
         return False
 
+    def _ts_bases(self) -> List[Path]:
+        """Basen fuer TS/JS-Aliase (``@/x``): Root, src/app und jedes
+        Verzeichnis mit eigener ``tsconfig.json``/``jsconfig.json``.
+
+        Monorepos legen den Alias pro App aus (z. B. ``apps/storefront``),
+        deshalb reicht ``root`` allein nicht.
+        """
+        if self._ts_base_cache is not None:
+            return self._ts_base_cache
+        root = self.project_root
+        bases: List[Path] = [root, root / "src", root / "app"]
+        try:
+            for dirpath, dirnames, filenames in os.walk(root):
+                dirnames[:] = [d for d in dirnames if d not in _DEFAULT_EXCLUDE]
+                depth = len(Path(dirpath).relative_to(root).parts)
+                if depth > 3:
+                    dirnames[:] = []
+                    continue
+                if "tsconfig.json" in filenames or "jsconfig.json" in filenames:
+                    candidate = Path(dirpath)
+                    if candidate not in bases:
+                        bases.append(candidate)
+                    src_dir = candidate / "src"
+                    if src_dir.is_dir() and src_dir not in bases:
+                        bases.append(src_dir)
+        except OSError:
+            pass
+        self._ts_base_cache = bases
+        return bases
+
+    def _python_candidates(self, source_dir: Path, import_path: str) -> List[Path]:
+        """Kandidaten fuer Python-Imports — Punkt-Notation wird zu Pfaden.
+
+        ``from ._fmt import x``      -> ``<src>/_fmt.py``
+        ``from ..pkg.mod import y``  -> ``<src>/../pkg/mod.py``
+        ``from code_intel.tools import z`` -> ``<root>/code_intel/tools/__init__.py``
+        """
+        root = self.project_root
+        out: List[Path] = []
+
+        if import_path.startswith("."):
+            level = len(import_path) - len(import_path.lstrip("."))
+            rest = import_path[level:]
+            base = source_dir
+            for _ in range(max(0, level - 1)):
+                base = base.parent
+            if rest:
+                out.extend(_try_resolve_import(base, rest.replace(".", "/"), root))
+            else:
+                out.append(base / "__init__.py")
+            return out
+
+        tail = import_path.replace(".", "/")
+        for base in (root, source_dir):
+            out.extend(_try_resolve_import(base, tail, root))
+        return out
+
+    def _go_module_target(self, import_path: str) -> Optional[str]:
+        """Go-Modulpfad (``github.com/org/repo/internal/x``) auf eine Datei abbilden."""
+        if self._go_module is None:
+            self._go_module = ""
+            gomod = self.project_root / "go.mod"
+            try:
+                for line in gomod.read_text(encoding="utf-8", errors="replace").splitlines():
+                    line = line.strip()
+                    if line.startswith("module "):
+                        self._go_module = line.split(None, 1)[1].strip().strip('"')
+                        break
+            except OSError:
+                self._go_module = ""
+        mod = self._go_module
+        if not mod or not import_path.startswith(mod):
+            return None
+        tail = import_path[len(mod):].lstrip("/")
+        if not tail:
+            return None
+        # Go importiert PAKETE (Verzeichnisse), nicht Dateien: erste
+        # Nicht-Test-.go-Datei ist der repraesentative Knoten.
+        target_dir = self.project_root / tail
+        if target_dir.is_dir():
+            go_files = sorted(target_dir.glob("*.go"))
+            for cand in go_files:
+                if not cand.name.endswith("_test.go"):
+                    return str(cand)
+            if go_files:
+                return str(go_files[0])
+        for resolved in _try_resolve_import(self.project_root, tail, self.project_root):
+            if resolved.exists() and resolved.is_file():
+                return str(resolved)
+        return None
+
     def _resolve_import(self, source_file: str, import_path: str) -> Optional[str]:
         """Löse einen Import-Pfad zu einer existierenden Datei auf.
 
         Reihenfolge:
-        1. Relative Imports (./, ../) → direkte Auflösung
-        2. Python: Kurznamen (utils, mymodule) → als relativen Import probieren
-        3. Alles andere → extern (None)
+        0. TS/JS-Alias (``@/…``, ``~/…``)
+        1. Relative Imports (./, ../)
+        2. Python-Punktnotation (``.pkg``, ``a.b.c``)
+        3. Python-Kurzname (``utils``)
+        4. Go-Modulpfad aus go.mod
+        5. Alles andere → extern (None)
         """
         root = self.project_root
         source_dir = Path(source_file).resolve().parent
-
-        # 1. Relative Imports (./, ../)
-        if import_path.startswith((".", "../", "./")):
-            for resolved in _try_resolve_import(source_dir, import_path, root):
-                if resolved.exists():
-                    return str(resolved)
+        raw = str(import_path or "").strip().strip("'\"")
+        if not raw:
             return None
 
-        # 2. Python: Kurznamen ohne Punkte
-        #    Versuche als relativen Import (e.g. "utils" → "./utils.py")
-        #    Nur für einfache Namen, nicht für "os", "sys" oder "package.module"
-        if "." not in import_path and import_path.isidentifier():
-            for resolved in _try_resolve_import(source_dir, f"./{import_path}", root):
-                if resolved.exists():
+        # 0. TS/JS-Aliase
+        if raw.startswith(("@/", "~/")):
+            tail = raw[2:]
+            for base in self._ts_bases():
+                for resolved in _try_resolve_import(base, tail, root):
+                    if resolved.exists() and resolved.is_file():
+                        return str(resolved)
+            return None
+
+        # 1. Relative Imports (./, ../)
+        if raw.startswith(("./", "../")):
+            for resolved in _try_resolve_import(source_dir, raw, root):
+                if resolved.exists() and resolved.is_file():
+                    return str(resolved)
+            # TypeScript-ESM: "../src/x.js" meint die Quelle "../src/x.ts"
+            # (NodeNext-Konvention; unitos-planer nutzt sie durchgehend).
+            for js_ext, ts_ext in ((".js", ".ts"), (".jsx", ".tsx"),
+                                   (".mjs", ".mts"), (".cjs", ".cts")):
+                if raw.endswith(js_ext):
+                    alt = raw[: -len(js_ext)] + ts_ext
+                    for resolved in _try_resolve_import(source_dir, alt, root):
+                        if resolved.exists() and resolved.is_file():
+                            return str(resolved)
+            return None
+
+        # 2. Python-Punktnotation
+        if raw.startswith(".") or ("." in raw and "/" not in raw):
+            for resolved in self._python_candidates(source_dir, raw):
+                if resolved.exists() and resolved.is_file():
+                    return str(resolved)
+            if raw.startswith("."):
+                return None
+
+        # 3. Python: Kurznamen ohne Punkte
+        if "." not in raw and raw.isidentifier():
+            for resolved in _try_resolve_import(source_dir, f"./{raw}", root):
+                if resolved.exists() and resolved.is_file():
                     return str(resolved)
 
-        # 3. Extern (PyPI, npm, stdlib) — nicht auflösbar
+        # 4. Go: Modulpfad
+        go_hit = self._go_module_target(raw)
+        if go_hit:
+            return go_hit
+
+        # 5. Extern (PyPI, npm, stdlib) — nicht auflösbar
         return None
 
     # ------------------------------------------------------------------

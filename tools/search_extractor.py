@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 from typing import Optional
 
+from .._dep_hint import missing_message
 from .._fmt import fmt_err, fmt_ok
 from .._logging import setup_logger as _setup_code_intel_logger
 from .base import (
@@ -118,7 +119,7 @@ def code_search_tool(
     try:
         import tree_sitter  # noqa: F401
     except ImportError:
-        return fmt_err("Code intelligence dependencies are not installed. Please run: uv pip install 'hermes-agent[code-intel]'")
+        return fmt_err(missing_message())
     """AST-aware structural code search using tree-sitter Query API.
 
     Supports three modes:

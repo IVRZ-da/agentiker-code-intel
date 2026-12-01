@@ -4,6 +4,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Optional
 
+from .._dep_hint import install_hint
 from .._fmt import fmt_err, fmt_ok
 from .._logging import setup_logger as _setup_code_intel_logger
 from .base import (
@@ -30,7 +31,7 @@ def _code_refactor_single_file(
     try:
         import ast_grep_py as sg
     except ImportError:
-        return {"path": str(target), "error": "ast-grep-py not installed. Please run: uv pip install 'hermes-agent[code-intel]'"}
+        return {"path": str(target), "error": f"ast-grep-py not installed. {install_hint()}"}
 
     source = target.read_text(encoding="utf-8", errors="replace")
     source_lines = source.split("\n")

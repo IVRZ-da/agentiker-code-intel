@@ -140,3 +140,12 @@ def test_unknown_format_mentions_the_valid_options(tmp_path):
     result = code_dependency_graph_tool(str(project), format="dot")
     assert "Unknown format" in result
     assert "json" in result and "mermaid" in result
+
+
+def test_schema_offers_json_to_agents():
+    """R8-03: format=json liefert valides JSON, war im Schema aber nicht waehlbar —
+    ein Agent, der dem Schema folgt, bekam nur 'graph LR'-Prosa."""
+    from code_intel.tools.graph_analysis import CODE_DEPENDENCY_GRAPH_SCHEMA
+
+    enum = CODE_DEPENDENCY_GRAPH_SCHEMA["parameters"]["properties"]["format"]["enum"]
+    assert set(enum) == {"mermaid", "tree", "json"}

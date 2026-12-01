@@ -26,9 +26,13 @@ import os
 from typing import Any, Callable
 
 from ._fmt import json_mode, reset_output_mode, set_output_mode
+from ._limits import MAX_OUTPUT_BYTES, cap_output
 from .tools import op_meta
 
 logger = logging.getLogger(__name__)
+
+#: Obergrenze fuer ``op="batch"`` — schuetzt vor einer Lawine in einem Call.
+_MAX_BATCH = 10
 
 TOOLSET = "agentiker_code_intel"
 ENV_FLAG = "CODE_INTEL_NAMESPACES"
@@ -321,6 +325,44 @@ def _make_handler(group: str, ops: list[str], catalog: dict[str, dict[str, Any]]
     def _run(payload: dict) -> str:
         op = str(payload.pop("op", "") or "").strip()
 
+        if op == "batch":
+            # Ein Call, mehrere Fragen — nimmt terminal das Argument, ein
+            # Buendel von grep/cat-Aufrufen zu sein (Batch-Oekonomie).
+            subs = payload.pop("ops", None) or payload.pop("calls", None) or []
+            if isinstance(subs, dict):
+                subs = [subs]
+            if not isinstance(subs, list) or not subs:
+                return _error(
+                    f"{group}: 'batch' requires ops=[{{'op': 'name', ...}}, …]",
+                    hint=_group_help(group, ops),
+                )
+            base = {k: v for k, v in payload.items() if v is not None}
+            results: list[dict[str, Any]] = []
+            for idx, sub in enumerate(subs[:_MAX_BATCH]):
+                if not isinstance(sub, dict) or not str(sub.get("op") or "").strip():
+                    results.append({"index": idx, "error": "each entry needs 'op'"})
+                    continue
+                sub_op = str(sub.get("op")).strip()
+                if sub_op == "batch":
+                    results.append({"index": idx, "error": "'batch' cannot nest"})
+                    continue
+                merged = dict(base)
+                merged.update({k: v for k, v in sub.items() if v is not None})
+                out = _run(merged)
+                try:
+                    decoded: Any = json.loads(out)
+                except (ValueError, TypeError):
+                    decoded = out
+                results.append({
+                    "index": idx,
+                    "op": sub_op,
+                    "ok": sub_op in ops,
+                    "result": decoded,
+                })
+            if len(subs) > _MAX_BATCH:
+                results.append({"error": f"only first {_MAX_BATCH} ops executed"})
+            return json.dumps({"group": group, "batch": results}, ensure_ascii=False)
+
         if op == "help":
             target = str(
                 payload.get("query") or payload.get("symbol") or payload.get("op_name") or ""
@@ -335,9 +377,15 @@ def _make_handler(group: str, ops: list[str], catalog: dict[str, dict[str, Any]]
             return _help_payload(_group_help(group, ops))
 
         if not op:
-            return _error(f"{group}: 'op' is required. One of: {', '.join(ops)}", hint=_group_help(group, ops))
+            return _error(
+                f"{group}: 'op' is required. One of: {', '.join(list(ops) + ['batch'])}",
+                hint=_group_help(group, ops),
+            )
         if op not in ops:
-            return _error(f"{group}: unknown op '{op}'. One of: {', '.join(ops)}", hint=_group_help(group, ops))
+            return _error(
+                f"{group}: unknown op '{op}'. One of: {', '.join(list(ops) + ['batch'])}",
+                hint=_group_help(group, ops),
+            )
 
         tool_name = f"code_{op}"
         tool = catalog.get(tool_name)
@@ -355,7 +403,25 @@ def _make_handler(group: str, ops: list[str], catalog: dict[str, dict[str, Any]]
         clean = {k: v for k, v in payload.items() if v is not None and k != "op"}
         try:
             result = tool["handler"](clean)
-            return _compact_result(result) if json_mode() else result
+            out = _compact_result(result) if json_mode() else result
+            # Op-eigene Zusagen aus op=help durchsetzen (R8-05): max_items
+            # kuerzt Listen, max_tokens begrenzt die Bytes (1 Token ~ 4 Zeichen).
+            # Vorher wurde caps_for nur von Tests und help_text gelesen — die
+            # beworbene Grenze war eine Behauptung ohne Wirkung.
+            caps = op_meta.caps_for(op)
+            max_items = caps.get("max_items")
+            max_tokens = caps.get("max_tokens")
+            limit = MAX_OUTPUT_BYTES
+            if isinstance(max_tokens, int) and max_tokens > 0:
+                limit = min(limit, max_tokens * 4)
+            # Harte Obergrenze: eine 85-KB-Antwort kostet ~21k Tokens und macht
+            # das Tool fuer den Agenten teurer als terminal|grep (siehe _limits).
+            return cap_output(
+                out,
+                limit=limit,
+                max_items=max_items,
+                hint=f"{group} op={op}: narrow with path=, depth=, limit=",
+            )
         except Exception as exc:  # a broken op must not kill the whole tool
             logger.warning("code_intel namespaces: op %s failed: %s", op, exc)
             return _error(f"{group}: op '{op}' failed: {exc}")

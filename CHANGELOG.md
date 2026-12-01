@@ -1,5 +1,59 @@
 # Changelog
 
+## [0.6.54] — 2026-12-01
+
+Bughunt Runde 8, Welle 1 — die fünf offenen P1 der Session `8853ba1f-a1d`.
+
+### R8-01 — Der Agent hatte keine AST-Pakete
+
+Live reproduziert: `code_search op=overview` → „Tree-sitter not available.“ —
+jeder AST-Op tot, während die Suite im venv grün lief. Die Ursache war präziser
+als im Befund: Die **aktive** Runtime-venv steht als erster `site-packages`-Pfad
+in `sys.path`; `hermes pm repair` schrieb dagegen in die *recorded* Umgebung
+(`b493e49d…`) und ließ die aktive (`2db09014…`) unverändert. Erst die
+Installation in die aktive venv machte `code_search op=overview` sofort
+funktionsfähig — ohne Neustart.
+
+Zusätzlich war der Reparaturhinweis an fünf Stellen falsch
+(`uv pip install 'hermes-agent[code-intel]'` installiert in ein fremdes
+Environment; `overview` nannte gar keinen Weg). Neu: `_dep_hint.py` bündelt
+Paketliste, Ermittlung der aktiven venv aus `sys.path` und den korrekten Befehl
+(`hermes pm repair` + Ziel-Verzeichnis). `__init__.py` nutzt dieselbe Quelle.
+
+### R8-02 — `batch_refactor`-Fallback beschädigte Code
+
+Der Text-Fallback kompilierte ast-grep-Muster unverändert als Python-Regex:
+`old_fn()` ist dort eine leere Gruppe, matchte nur `old_fn`, und der Rewrite
+wurde angehängt — `x = new_fn()();`, gemeldet als `status: ok`. `$ARG` war
+zugleich ein Endanker und matchte nie. Jetzt:
+
+- Muster mit `$`-Metavariablen (`$ARG`, `$$$ARGS`, `$1`, `${NAME}`) werden
+  abgelehnt — klarer Fehler, nichts geändert.
+- Muster ohne Regex-Metazeichen gelten als Codefragment und werden wörtlich
+  ersetzt (`old_fn()` → `new_fn()`), statt als Regex fehlinterpretiert.
+- Escapte Dollar (`\$ARG`) und echte Regex-Muster laufen unverändert weiter.
+
+### R8-03 / R8-04 — Der JSON-Kanal
+
+- `code_graph dependency_graph`: `format=json` lieferte im Handler valides JSON,
+  war im Schema-Enum aber nicht wählbar — Agenten bekamen Prosa. Enum und
+  Beschreibung ergänzt.
+- `code_search op=overview <verzeichnis>`: ignorierte den Ausgabemodus und
+  lieferte Panel-Text mit `\n\n`-Joins (bis 3,2 MB, kein `json.loads`). Jetzt
+  strukturiertes JSON mit `files`, `count` und `skipped_by_limit`.
+
+### R8-05 — Beworbene Caps wirken jetzt
+
+`max_items`/`max_tokens` aus `op=help` wurden nur von Tests und `help_text()`
+gelesen — eine Zusage ohne Wirkung (Ist-Größen: `search` 4,58 MB, `export`
+3,22 MB gegen 1 500 Tokens Budget). Der Dispatch liest `caps_for(op)` und setzt
+beide durch: `max_items` kürzt Listen (mit `truncated`-Metadaten), `max_tokens`
+begrenzt die Bytes, weiterhin gedeckelt durch `MAX_OUTPUT_BYTES` (8 KB).
+
+Tests: neue Datei `test_dep_hint.py`, `test_batch_refactor_fallback.py` sowie
+Ergänzungen in `test_output_cap.py`, `test_output_mode.py` und
+`test_code_dependency_graph.py`. Volle Suite grün, Coverage 90 %.
+
 ## [0.6.53] — 2026-11-25
 
 Runde 7, R7-28 — Testabdeckung von 82 % auf **90,0 %** (195 neue Tests), Gate

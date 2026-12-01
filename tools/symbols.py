@@ -9,6 +9,7 @@ Extracted from code_tools.py for modularity.
 from pathlib import Path
 from typing import List, Optional
 
+from .._dep_hint import missing_message
 from .._fmt import fmt_err, fmt_result  # fmt_info unused
 from .._logging import setup_logger as _setup_code_intel_logger
 from .base import (
@@ -180,8 +181,7 @@ def code_symbols_tool(
     try:
         import tree_sitter  # noqa: F401
     except ImportError:
-        return fmt_err("Code intelligence dependencies are not installed. "
-                        "Please run: uv pip install 'hermes-agent[code-intel]'")
+        return fmt_err(missing_message())
 
     target = Path(path).expanduser().resolve()
     if not target.exists():

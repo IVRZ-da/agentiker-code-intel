@@ -324,3 +324,94 @@ def _child_steering_text(kwargs: dict) -> Optional[str]:
         return _STEERING_NAMESPACED if namespaces_enabled() else _STEERING_LEGACY
     except Exception:  # noqa: BLE001 — steering must never break a turn
         return _STEERING_LEGACY
+
+
+# ─── pre_tool_call: terminal|grep auf Source-Code abfangen ───────────────────
+#
+# Warum: Die Red Line "kein grep fuer Source-Code" stand seit Monaten in SOUL.md
+# und wurde zu 73 % ignoriert (gemessen 2026-11-30: 2.852 Source-greps in 90
+# Tagen gegen 134 code_*-Aufrufe). Prosa aendert die Default-Wahl nicht — ein
+# Guard schon: er kostet den falschen Aufruf und nennt den richtigen.
+#
+# Bewusst konservativ: nur `terminal`, nur grep/rg, nur wenn eine Source-Datei
+# im Kommando steht, und nie bei Build-/Test-/Git-/System-Kontexten.
+
+_ENV_GUARD = "CODE_INTEL_GREP_GUARD"
+
+_SRC_EXT = re.compile(
+    r"\.(py|ts|tsx|js|jsx|mjs|cjs|go|rs|java|kt|rb|php|vue|svelte|sql)\b"
+)
+# Kontexte, in denen grep im Terminal korrekt ist.
+_ALLOWED = re.compile(
+    r"systemctl|journalctl|dpkg|apt-|apt |ps aux|ps -|ss -|df -|free -|ip a|"
+    r"nginx -t|docker |podman |ufw |fail2ban|/var/log/|/etc/|"
+    r"\bpytest\b|\bnpm\b|\bpnpm\b|\byarn\b|\bnext build\b|\bgo test\b|"
+    r"\bcargo\b|\bmake\b|\btsc\b|\beslint\b|\bruff\b|pre-commit|"
+    r"git (log|diff|show|status|branch|tag|remote)|"
+    r"hermes (plugins|status)|pip show|dpkg -l"
+)
+_GREP = re.compile(r"\b(grep|rg|ripgrep)\b")
+
+_GUARD_MESSAGE = (
+    "🚫 code_intel Guard: `terminal | grep` auf Source-Code ist gesperrt.\n"
+    "Nutze stattdessen — ein Aufruf, praeziser, gleiche Kosten:\n"
+    "  code_search op=\"symbols\" path=\"<datei>\"            Symbole einer Datei\n"
+    "  code_search op=\"overview\" path=\"<datei>\"           Was steckt drin (300 Zeichen)\n"
+    "  code_search op=\"search\" query=\"<name>\" path=\"<dir>\" Symbol im Baum finden\n"
+    "  code_lsp op=\"references\" path=\"<datei>\" line=<N>   Wer nutzt das\n"
+    "  search_files(pattern=\"<regex>\", path=\"<dir>\")      freie Regex-Suche\n"
+    "  code_search op=\"batch\" path=\"<datei>\" ops=[{\"op\":\"overview\"},"
+    "{\"op\":\"symbols\"}]   mehrere Fragen in EINEM Call\n"
+    "Erlaubt bleiben: Build-/Test-Logs, Git-Output, systemctl/journalctl/dpkg, "
+    "/var/log, /etc. Abschalten: CODE_INTEL_GREP_GUARD=0"
+)
+
+
+def _guard_enabled() -> bool:
+    return os.environ.get(_ENV_GUARD, "1").strip().lower() not in ("0", "false", "off", "no")
+
+
+def classify_terminal_command(command: str) -> str:
+    """``block`` | ``allow`` — warum eine Shell-Zeile durchgelassen wird.
+
+    Zwei Signale fuer "Source-Suche": eine Source-Endung im Kommando, oder ein
+    rekursiver Lauf (``grep -r``/``rg``) auf ``.`` — das ist immer ein
+    Repo-Scan, nie ein Log-Filter (``/var/log`` steht in der Allow-Liste).
+    """
+    low = (command or "").lower()
+    if not _GREP.search(low):
+        return "allow"
+    if _ALLOWED.search(low):
+        return "allow"
+    grep_flag = re.search(r"\bgrep\s+(-[a-z]+)", low)
+    recursive_cmd = bool(grep_flag and "r" in grep_flag.group(1)) or bool(
+        re.search(r"\brg\b", low)
+    )
+    recursive = recursive_cmd and bool(re.search(r"(^|\s)(\.|\./)(\s|$)", low))
+    if not _SRC_EXT.search(command or "") and not recursive:
+        return "allow"
+    return "block"
+
+
+def on_grep_guard(**kwargs: Any) -> Optional[dict]:
+    """pre_tool_call-Hook: blockt grep auf Source-Code mit konkreter Alternative.
+
+    Rueckgabe ``{"action": "block", "message": …}`` beendet nur den Tool-Call,
+    nicht den Turn — der Agent liest die Meldung und ruft das richtige Tool.
+    """
+    if not _guard_enabled():
+        return None
+    if str(kwargs.get("tool_name") or "") != "terminal":
+        return None
+    args = kwargs.get("args") or {}
+    if not isinstance(args, dict):
+        return None
+    command = args.get("command")
+    if not isinstance(command, str) or not command:
+        return None
+    if classify_terminal_command(command) != "block":
+        return None
+    logging.getLogger("agentiker_code_intel").info(
+        "grep guard blocked: %s", command[:160]
+    )
+    return {"action": "block", "message": _GUARD_MESSAGE}

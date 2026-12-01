@@ -4,6 +4,7 @@ import logging
 import time
 from typing import Any, Optional
 
+from ._dep_hint import DEP_IMPORTS as _DEP_IMPORTS, install_hint
 from ._fmt import fmt_info
 from ._logging import setup_logger as _setup_code_intel_logger
 from ._profiles import _TOOL_PROFILES, get_active_profile, get_profile_tools
@@ -153,8 +154,9 @@ def _register_command_and_hooks(ctx: PluginContext) -> None:  # noqa: F821
     )
     ctx.register_hook("on_session_end", _on_session_end)
 
-    from .hooks import on_pre_llm_call
+    from .hooks import on_grep_guard, on_pre_llm_call
     ctx.register_hook("pre_llm_call", on_pre_llm_call)
+    ctx.register_hook("pre_tool_call", on_grep_guard)
 
     # Nutzungs-Messung (0.6.34): zählt pro Dispatcher + op, damit "wird kaum
     # genutzt" künftig eine Zahl hat statt eines Gefühls.
@@ -470,19 +472,8 @@ def _register_steering_section(ctx) -> None:  # noqa: F821
 #   * Patch von tools.delegate_tool._build_child_system_prompt — ersetzt durch den
 #     oeffentlichen Hook pre_llm_call (hooks.on_pre_llm_call), der fuer jeden Turn eines
 #     Subagenten feuert, wenn ``parent_session_id`` gesetzt ist.
-_DEP_IMPORTS: list[tuple[str, str]] = [
-    # (Paketname fuer pip, Importname)
-    ("tree-sitter", "tree_sitter"),
-    ("ast-grep-py", "ast_grep_py"),
-    ("tree-sitter-python", "tree_sitter_python"),
-    ("tree-sitter-typescript", "tree_sitter_typescript"),
-    ("tree-sitter-javascript", "tree_sitter_javascript"),
-    ("tree-sitter-go", "tree_sitter_go"),
-    ("tree-sitter-rust", "tree_sitter_rust"),
-    ("tree-sitter-java", "tree_sitter_java"),
-    ("PyYAML", "yaml"),
-    ("rich", "rich"),
-]
+# Die Paketliste lebt in _dep_hint (Import oben), damit Plugin-Load und
+# Fehlerpfade dieselbe Wahrheit benutzen (Bughunt Runde 8, R8-01/R8-D2).
 
 
 def _missing_deps() -> list[str]:
@@ -523,10 +514,8 @@ def _ensure_deps() -> None:
 
     logger.warning(
         "code_intel: %d Python-Abhaengigkeit(en) fehlen: %s — AST-Tools liefern ohne sie "
-        "keine Ergebnisse. Aktives venv: %s. Reparatur: 'hermes pm repair' oder "
-        "'uv pip install --python %s %s'.",
-        len(missing), ", ".join(missing), sys.prefix,
-        sys.executable, " ".join(f"'{m}'" for m in missing),
+        "keine Ergebnisse. %s",
+        len(missing), ", ".join(missing), install_hint(),
     )
 
     if os.environ.get("CODE_INTEL_AUTO_INSTALL") != "1":

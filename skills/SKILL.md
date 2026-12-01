@@ -18,6 +18,26 @@ version: 0.6.24
 > - Tool-Name `code_action` (nicht `code_actions`), LSP-CodeLens heisst `code_code_lens`
 
 
+> ## 🔴 Die Tool-Namen in diesem Skill sind historisch
+>
+> Alle Patterns unten nennen die **Einzel-Tools von vor der Namespace-Fusion**
+> (`code_symbols`, `code_definition`, `code_overview`, `code_impact`, `code_blast_radius`,
+> `code_todo_finder`, `code_duplicates`, `code_diagnostics`, `code_explain`, …). Diese
+> Namen sind **nicht mehr aufrufbar**. Live sind sieben Dispatcher, jeweils mit `op=`:
+> `code_search`, `code_lsp`, `code_graph`, `code_edit`, `code_review`, `code_git`,
+> `code_meta`. Den Live-Bestand immer aus `namespaces.py::GROUPS` bzw. der echten
+> Registrierung lesen, **nie aus diesem Skill** — er ist die Quelle der Namensdrift:
+> gemessen zielten 33 % aller `code_*`-Aufrufe auf geloeschte Namen, und der Skill ist
+> mit >500 Nennungen daran beteiligt. Ein Fehlversuch kostet einen Turn und endet in
+> `unknown tool`; das Modell weicht danach auf grep aus.
+>
+> **Vor jeder Diagnose am Code-Graph den Index pruefen.** `code_graph`,
+> `code_search op=capsule` und alles Impact-basierte liefern nur fuer Projekte, die in
+> `~/.hermes/code_graph/code_intel.db` stehen:
+> `select distinct project from code_graph`. Gemessen enthielt der Index genau ein
+> Projekt, waehrend 13 Repos und alle Sessions (cwd `/home/jo`) nicht indexiert waren —
+> das leere Ergebnis war eine Datenluecke, kein fehlendes Feature.
+
 Consolidated from systematic improvement sessions (2026-06-16 through 2026-06-25).
 Covers: LSP fuzzing, property-based testing, complexity refactoring,
 LSP tool creation, Tool-Profile-System (5 profiles), nightly watchdog cron,

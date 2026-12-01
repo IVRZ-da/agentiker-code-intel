@@ -262,7 +262,7 @@ CODE_DEPENDENCY_GRAPH_SCHEMA = {
         "type": "object",
         "properties": {
             "path": {"type": "string", "description": "Project root directory"},
-            "format": {"type": "string", "description": "Output format: 'mermaid' (default) or 'tree'", "enum": ["mermaid", "tree"]},
+            "format": {"type": "string", "description": "Output format: 'mermaid' (default), 'tree', or 'json' (parseable for agents)", "enum": ["mermaid", "tree", "json"]},
             "direction": {"type": "string", "description": "Mermaid graph direction: 'LR' (left-right) or 'TD' (top-down)", "enum": ["LR", "TD"]},
             "module_level": {"type": "boolean", "description": "Show module-level paths instead of full file paths (default: false)"},
             "depth": {"type": "integer", "description": "Scan depth (default: 5)"},

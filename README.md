@@ -89,11 +89,11 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 <!-- README_AUTO -->
 
-[![Version](https://img.shields.io/badge/version-0.6.53-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-3907%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
+[![Version](https://img.shields.io/badge/version-0.6.54-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-2974%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
 
-**Version:** 0.6.53
+**Version:** 0.6.54
 
-**Tests:** 3907 tests
+**Tests:** 2974 tests
 
 **Tools (70):**
 
@@ -184,26 +184,26 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 ### Recent Changelog
 
-## [0.6.53] — 2026-11-25
+## [0.6.54] — 2026-12-01
 
-Runde 7, R7-28 — Testabdeckung von 82 % auf **90,0 %** (195 neue Tests), Gate
-im Pre-Commit-Hook von 60 auf 90 angehoben.
+Bughunt Runde 8, Welle 1 — die fünf offenen P1 der Session `8853ba1f-a1d`.
 
-### Warum die Suite trotz 3562 Tests bei 82 % lag
+### R8-01 — Der Agent hatte keine AST-Pakete
 
-Drei Ursachen, alle strukturell:
+Live reproduziert: `code_search op=overview` → „Tree-sitter not available.“ —
+jeder AST-Op tot, während die Suite im venv grün lief. Die Ursache war präziser
+als im Befund: Die **aktive** Runtime-venv steht als erster `site-packages`-Pfad
+in `sys.path`; `hermes pm repair` schrieb dagegen in die *recorded* Umgebung
+(`b493e49d…`) und ließ die aktive (`2db09014…`) unverändert. Erst die
+Installation in die aktive venv machte `code_search op=overview` sofort
+funktionsfähig — ohne Neustart.
 
-1. **`_fmt.py` wurde komplett weggemockt.** `tests/conftest.py` legt ein
-   Mock-Modul als `code_intel._fmt` in `sys.modules`, damit Handler-Tests JSON
-   statt Rich-Panels sehen. Die Folge: die **echten** Formatierer liefen in
-   keinem einzigen Test — 167 Statements bei 0 %. Jetzt lädt
-   `tests/test_fmt_module.py` das Original per `importlib` und stellt den Mock
-   danach wieder her (48 Tests, 98 %).
-2. **Der LSP-Pfad war ohne Server unerreichbar.** `lsp/extra/completion.py`
-   (22 %), `lsp/tools_core.py` (42 %), `lsp/call_hierarchy.py` (55 %),
-   `lsp/extra/definition.py` (36 %). Alle Tools folgen demselben Muster:
-   `get_lsp_manager().get_bridge()` → Request → AST-Fallback. Ein Fake-Manager
-   mit Fake-Bridge macht beide Zweige testbar, ohne einen Language-Server zu
+Zusätzlich war der Reparaturhinweis an fünf Stellen falsch
+(`uv pip install 'hermes-agent[code-intel]'` installiert in ein fremdes
+Environment; `overview` nannte gar keinen Weg). Neu: `_dep_hint.py` bündelt
+Paketliste, Ermittlung der aktiven venv aus `sys.path` und den korrekten Befehl
+(`hermes pm repair` + Ziel-Verzeichnis). `__init__.py` nutzt dieselbe Quelle.
+
 
 <!-- END README_AUTO -->
 

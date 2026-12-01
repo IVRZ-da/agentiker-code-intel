@@ -265,3 +265,29 @@ def test_other_ops_in_the_same_group_keep_the_control_field(graph_spec):
     spec, seen = graph_spec
     spec["handler"]({"op": "help", "format": "json"})
     assert "format" not in seen
+
+
+# ─── R8-04: overview auf ein Verzeichnis respektiert format=json ──────────────
+
+def test_overview_directory_respects_json_mode(tmp_path, monkeypatch):
+    """Vorher kam bei ``format=json`` Panel-Prosa mit ``\\n\\n``-Joins zurück —
+    76 838 Zeichen auf ``tools/``, kein ``json.loads`` möglich."""
+    from code_intel.tools import overview
+
+    (tmp_path / "a.py").write_text("def f():\n    pass\n", encoding="utf-8")
+    monkeypatch.setattr(overview, "json_mode", lambda: True)
+
+    payload = json.loads(overview.code_overview_tool(str(tmp_path)))
+    assert payload["status"] == "ok"
+    assert payload["count"] == 1
+    assert payload["files"][0]["symbols"]
+
+
+def test_overview_directory_panel_mode_keeps_text(tmp_path, monkeypatch):
+    from code_intel.tools import overview
+
+    (tmp_path / "a.py").write_text("def f():\n    pass\n", encoding="utf-8")
+    monkeypatch.setattr(overview, "json_mode", lambda: False)
+
+    out = overview.code_overview_tool(str(tmp_path))
+    assert "a.py" in out

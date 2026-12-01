@@ -281,6 +281,43 @@ def _rewrite_to_python_template(rewrite: str) -> Optional[str]:
     return "".join(out)
 
 
+#: Metavariablen im *Suchmuster*. Nur unescapte Dollar zaehlen: ``\$ARG`` ist
+#: ein literales Regex-Dollar und bleibt erlaubt.
+_ASTGREP_PATTERN_VAR_RE = re.compile(
+    r"(?<!\\)\$\{[A-Za-z_][A-Za-z0-9_]*\}"
+    r"|(?<!\\)\$+[A-Za-z_][A-Za-z0-9_]*"
+    r"|(?<!\\)\$+\d+"
+)
+
+
+#: Regex-Metazeichen, die ein Muster eindeutig als Regex kennzeichnen.
+#: Klammern fehlen absichtlich: ``old_fn()`` ist ein Codefragment im
+#: ast-grep-Stil, kein Regex.
+_REGEX_HINT_RE = re.compile(r"[\\^$.|*+?\[\]]")
+
+
+def _is_code_fragment(pattern: str) -> bool:
+    """True, wenn das Muster wie ein Codefragment aussieht (ast-grep-Stil).
+
+    ``old_fn()`` ist als Regex eine leere Gruppe und matcht nur ``old_fn`` —
+    der Rewrite wurde dann angehaengt (``new_fn()()``, R8-02). Ein Muster ohne
+    Regex-Metazeichen wird deshalb woertlich ersetzt, nicht als Regex gelesen.
+    """
+    return not _REGEX_HINT_RE.search(pattern or "")
+
+
+def _astgrep_var_in_pattern(pattern: str) -> Optional[str]:
+    """Erste ast-grep-Metavariable im Suchmuster, sonst ``None`` (R8-02).
+
+    ``re`` kennt keine ast-grep-Semantik: ``$ARG`` ist dort ein Endanker und
+    matcht nie, ``old_fn()`` ist eine leere Gruppe und matcht nur ``old_fn`` —
+    der Rewrite wurde dann angehaengt (``new_fn()()``) und trotzdem als
+    ``status: ok`` gemeldet.
+    """
+    match = _ASTGREP_PATTERN_VAR_RE.search(pattern or "")
+    return match.group(0) if match else None
+
+
 #: Hartes Zeitbudget fuer den Text-Fallback. Ein katastrophales Regex-
 #: Backtracking laesst sich im eigenen Prozess nicht abbrechen: ``re`` haelt die
 #: GIL, SIGALRM wird erst nach der Rueckkehr verarbeitet. Gemessen an
@@ -312,6 +349,17 @@ def _run_fallback_subprocess(
     worker = Path(__file__).with_name("_fallback_worker.py")
     if not worker.exists():
         return None, "Fallback-Worker fehlt — es wurde nichts geaendert."
+
+    if mode == "apply":
+        var = _astgrep_var_in_pattern(pattern)
+        if var:
+            return None, (
+                f"Das Muster {pattern!r} nutzt die ast-grep-Metavariable {var!r}. "
+                "Der Text-Fallback (ast-grep-py nicht installiert) kann ast-grep-Muster "
+                "nicht auswerten und wuerde Code beschaedigen — es wurde nichts "
+                "geaendert. Installiere ast-grep-py (hermes pm repair) oder nutze ein "
+                "reines Regex-Muster."
+            )
 
     import tempfile
 
@@ -371,21 +419,49 @@ def _fallback_apply(
 
     valid_extensions = _glob_to_extensions(file_glob)
 
-    try:
-        compiled = re.compile(pattern)
-    except re.error:
-        compiled = re.compile(re.escape(pattern))
-
-    # ast-grep-Rewrite ($1 …) in Python-Ersatzsyntax uebersetzen; vorher wurde
-    # das Template woertlich eingesetzt und zerstoerte die Datei (R7-03).
-    template = _rewrite_to_python_template(rewrite)
-    if template is None:
+    # ast-grep-Muster sind kein Python-Regex (R8-02). Vorher wurde "$ARG" als
+    # Endanker kompiliert (matcht nie) und "old_fn()" als leere Gruppe (matcht
+    # nur "old_fn"), wonach der Rewrite angehaengt wurde: "new_fn()()".
+    var = _astgrep_var_in_pattern(pattern)
+    if var:
         logger.warning(
-            "_fallback_apply: rewrite %r enthaelt '$$$NAME' — der Text-Fallback "
-            "kann Mehrfach-Metavariablen nicht ersetzen; es wurde nichts geaendert",
-            rewrite,
+            "_fallback_apply: Muster %r nutzt die ast-grep-Metavariable %r — der "
+            "Text-Fallback kann sie nicht auswerten, es wurde nichts geaendert",
+            pattern, var,
         )
         return results
+
+    # Ein Muster ohne Regex-Metazeichen ist ein Codefragment im ast-grep-Stil
+    # ("old_fn()"). Als Regex gelesen waere "()" eine leere Gruppe: es matcht
+    # nur "old_fn", der Rewrite wurde angehaengt -> "new_fn()()" (R8-02).
+    if _is_code_fragment(pattern):
+        if _ASTGREP_VAR_RE.search(rewrite or ""):
+            logger.warning(
+                "_fallback_apply: Muster %r wird woertlich ersetzt, der Rewrite %r "
+                "verweist aber auf Gruppen — es wurde nichts geaendert",
+                pattern, rewrite,
+            )
+            return results
+        compiled = re.compile(re.escape(pattern))
+        # Woertlich einsetzen: unescaped wuerde re.sub Backslashes als
+        # Backreferences lesen.
+        template = (rewrite or "").replace("\\", "\\\\")
+    else:
+        try:
+            compiled = re.compile(pattern)
+        except re.error:
+            compiled = re.compile(re.escape(pattern))
+
+        # ast-grep-Rewrite ($1 …) in Python-Ersatzsyntax uebersetzen; vorher
+        # wurde das Template woertlich eingesetzt und zerstoerte die Datei (R7-03).
+        template = _rewrite_to_python_template(rewrite)
+        if template is None:
+            logger.warning(
+                "_fallback_apply: rewrite %r enthaelt '$$$NAME' — der Text-Fallback "
+                "kann Mehrfach-Metavariablen nicht ersetzen; es wurde nichts geaendert",
+                rewrite,
+            )
+            return results
 
     for filepath in sorted(root.rglob("*")):
         if not filepath.is_file():

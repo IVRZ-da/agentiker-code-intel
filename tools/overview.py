@@ -8,6 +8,9 @@ Native module (not a re-export facade).
 from pathlib import Path
 from typing import List, Optional
 
+import json
+
+from .._dep_hint import install_hint
 from .._fmt import fmt_err, fmt_json, fmt_ok, json_mode
 from .._logging import setup_logger as _setup_code_intel_logger
 from .base import (
@@ -258,7 +261,7 @@ def code_overview_tool(
     try:
         import tree_sitter  # noqa: F401
     except ImportError:
-        return fmt_err("Tree-sitter not available.")
+        return fmt_err(f"Tree-sitter not available. {install_hint()}")
 
     target = Path(path).expanduser().resolve()
     if not target.exists():
@@ -287,6 +290,24 @@ def code_overview_tool(
                 overview = code_overview_tool(str(f), depth=depth, language=lang_key)
                 results.append(overview)
                 count += 1
+        # format=json wurde hier ignoriert: der Agent bekam Panel-Prosa mit
+        # Doppel-Newline-Joins (R8-04). Die Kind-Aufrufe liefern im JSON-Modus
+        # bereits JSON-Strings, sie werden nur noch zusammengefuehrt.
+        if json_mode():
+            files: List[dict] = []
+            for item in results:
+                try:
+                    files.append(json.loads(item))
+                except (TypeError, ValueError):
+                    files.append({"path": None, "error": item})
+            return fmt_json({
+                "status": "ok",
+                "path": str(target),
+                "count": sum(1 for f in files if f.get("status") == "ok"),
+                "skipped_by_limit": skipped_by_limit,
+                "files": files,
+            })
+
         if skipped_by_limit:
             results.append(
                 f"[gekappt: {skipped_by_limit} weitere Dateien nicht aufgenommen "
