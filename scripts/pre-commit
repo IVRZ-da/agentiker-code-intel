@@ -10,6 +10,13 @@ GREEN='\033[0;32m'
 YELLOW='\033[1;33m'
 NC='\033[0m'
 export PYTHONIOENCODING=utf-8:replace
+
+# Hermes-Sessions exportieren PYTHONPATH auf die aktive Runtime-venv (3.14).
+# Die Test-venv (3.13) laedt dann tree_sitter aus 3.14 und scheitert an
+# ``tree_sitter._binding`` — der Hook meldete 71 % statt 90 % Coverage und
+# liess AST-Tests rot werden, ohne dass der Code defekt war.
+unset PYTHONPATH
+
 PLUGIN_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$PLUGIN_DIR"
 
