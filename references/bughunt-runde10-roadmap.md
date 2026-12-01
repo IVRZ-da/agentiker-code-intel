@@ -31,7 +31,7 @@ Größe verschweigt.
 
 ---
 
-## Welle 2 — P2 Schreibpfade, Formatierung, Ehrlichkeit (~1 Tag)
+## Welle 2 — P2 Schreibpfade, Formatierung, Ehrlichkeit (~1 Tag) ✅ 0.6.61
 
 1. **R10-7/R10-8** `code_format`: Formatter-Fehler → `status: error`; CRLF-Erhalt
    (`write_source` mit erkannter Kodierung und `newline=""`). Tests: kaputte Datei,
