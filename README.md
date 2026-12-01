@@ -89,11 +89,11 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 <!-- README_AUTO -->
 
-[![Version](https://img.shields.io/badge/version-0.6.57-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-4094%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
+[![Version](https://img.shields.io/badge/version-0.6.58-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-4113%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
 
-**Version:** 0.6.57
+**Version:** 0.6.58
 
-**Tests:** 4094 tests
+**Tests:** 4113 tests
 
 **Tools (70):**
 
@@ -184,26 +184,26 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 ### Recent Changelog
 
-## [0.6.57] — 2026-12-01
+## [0.6.58] — 2026-12-01
 
-Bughunt Runde 9, Welle 2 — die P2 zu Verträgen und Parametern. Leitfrage: sieht
-der Agent den Unterschied zwischen "nichts gefunden" und "kaputt"?
+Bughunt Runde 9, Welle 3 — die drei P2, die in Welle 2 bewusst liegen blieben,
+weil sie einen eigenen Durchgang brauchten.
 
-### Erfolgs-Vertrag: jedes JSON trägt `status`
+### LSP-Timeout sieht nicht mehr aus wie „nichts gefunden“ (R8-10)
 
-`fmt_ok` setzte `status: ok`, `fmt_err` `status: error` — Handler, die ihr JSON
-selbst bauen (`duplicates`, `call_hierarchy`, Teile von `search`), ließen das
-Feld weg. Ein Agent, der darauf verzweigt, funktionierte bei Fehlern und brach
-beim Erfolg. Der Dispatcher setzt den Vertrag jetzt zentral durch
-(`_ensure_status`) und vergibt `partial` bei gekürzten Antworten.
+`_send_request` gibt im Nicht-strict-Pfad bei Timeout `None` zurück; die
+Bridge-Methoden machen daraus `[]`, und der Tool-Layer meldete „no references
+found“. Ein hängender Language-Server war damit von sauberem Code ohne Treffer
+nicht zu unterscheiden.
 
-Zwei Stellen gaben einen Fehlschlag als Erfolg aus: `workspace_symbols` lieferte
-`fmt_ok({"error": …})` ohne LSP-Bridge und bei unbekannter Sprache.
+Die Bridge führt jetzt ein Fehlschlag-Journal (`_note_failure`, `last_failure`
+mit TTL). Definition, References und Diagnostics hängen den Eintrag an ihr
+Fallback-Ergebnis:
 
-### `max_results`/`limit`: eine Semantik
-
-- `max_results=0` hieß bei `op=search` "sofort aufhören", bei `op=symbols`
-  "alles" — derselbe dokumentierte Wert, zwei Ergebnisse. Jetzt überall
+    "method": "ast-fallback",
+    "lsp_error": {"kind": "timeout", "message": "textDocument/references: no
+                  response within 15.0s", "age_seconds": 0.4},
+    "hint": "LSP request failed (timeout): … — the fallback result may be
 
 <!-- END README_AUTO -->
 

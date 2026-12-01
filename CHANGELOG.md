@@ -1,5 +1,59 @@
 # Changelog
 
+## [0.6.58] — 2026-12-01
+
+Bughunt Runde 9, Welle 3 — die drei P2, die in Welle 2 bewusst liegen blieben,
+weil sie einen eigenen Durchgang brauchten.
+
+### LSP-Timeout sieht nicht mehr aus wie „nichts gefunden“ (R8-10)
+
+`_send_request` gibt im Nicht-strict-Pfad bei Timeout `None` zurück; die
+Bridge-Methoden machen daraus `[]`, und der Tool-Layer meldete „no references
+found“. Ein hängender Language-Server war damit von sauberem Code ohne Treffer
+nicht zu unterscheiden.
+
+Die Bridge führt jetzt ein Fehlschlag-Journal (`_note_failure`, `last_failure`
+mit TTL). Definition, References und Diagnostics hängen den Eintrag an ihr
+Fallback-Ergebnis:
+
+    "method": "ast-fallback",
+    "lsp_error": {"kind": "timeout", "message": "textDocument/references: no
+                  response within 15.0s", "age_seconds": 0.4},
+    "hint": "LSP request failed (timeout): … — the fallback result may be
+             incomplete; retry before trusting it"
+
+JSON-RPC-Fehler werden bewusst **nicht** journalisiert: „method not found“ ist
+eine Capability-Lücke (pylsp kennt kein `textDocument/diagnostic`), kein
+Fehlschlag — sonst trüge jedes Diagnostics-Ergebnis einen falschen Alarm.
+
+Nebenbei: `code_diagnostics` meldete für einen nicht existierenden Pfad
+„No implementations found at position“. Jetzt nennt es den Pfad.
+
+### Pool: kein Warten unter dem globalen Lock (R8-35)
+
+`get_bridge` und `cleanup_stale_bridges` riefen `is_alive` bzw. `shutdown()`
+innerhalb von `self._lock`. Seit Welle 2 reapt `is_alive` einen toten Prozess
+(bis 1 s) und löst bei Idle-Timeout `shutdown()` aus (bis 5 s) — in dieser Zeit
+stand jeder andere Sprach-Aufruf im Prozess. Lebendigkeitsprüfung und
+Herunterfahren passieren jetzt außerhalb des Locks; im Lock bleiben nur die
+Dict-Operationen (mit Identitätsprüfung, damit ein paralleler Aufruf die
+gerade getauschte Bridge nicht löscht).
+
+### Leere Datei und Syntaxfehler (R8-30)
+
+- Eine 0-Byte-Datei meldete `total_lines: 1`. Jetzt `0` — mit
+  `message: "File is empty (0 bytes)."`.
+- `def f(:` lieferte ein Symbol `f`, ohne zu sagen, dass der Parser ERROR-Knoten
+  gesehen hat. `overview`, `symbols` und der Verzeichnis-Scan setzen jetzt
+  `syntax_errors: true` plus Hinweis, dass Symbole unvollständig oder erfunden
+  sein können. Der Baum wird dafür einmal pro (Pfad, mtime, Größe, Sprache)
+  geprüft und gecacht.
+
+### Tests
+
+Neu: `test_lsp_timeout_contract.py` (9), `test_lsp_pool_lock.py` (4),
+`test_parse_errors.py` (6). Erweitert: `test_lsp_lifecycle.py`.
+
 ## [0.6.57] — 2026-12-01
 
 Bughunt Runde 9, Welle 2 — die P2 zu Verträgen und Parametern. Leitfrage: sieht

@@ -327,21 +327,36 @@ def code_overview_tool(
 
     try:
         source = target.read_bytes()
-        total_lines = source.count(b"\n") + 1
+        total_lines = 0 if not source else source.count(b"\n") + 1
     except (OSError, IOError) as e:
         return fmt_err(f"Cannot read file: {e}")
 
     symbols = _build_overview_tree(source, lang_key, depth=depth)
     if json_mode():
         # Der Baum ist eine Anzeigeform; Agenten brauchen die Symbole selbst.
-        return fmt_json({
+        payload = {
             "status": "ok",
             "path": str(target),
             "language": lang_key,
             "total_lines": total_lines,
             "depth": depth,
             "symbols": symbols,
-        })
+        }
+        if total_lines == 0:
+            payload["message"] = "File is empty (0 bytes)."
+        else:
+            try:
+                from .symbols import source_has_syntax_errors
+
+                if source_has_syntax_errors(str(target), lang_key):
+                    payload["syntax_errors"] = True
+                    payload["hint"] = (
+                        "The parser found syntax errors — the symbol tree may be "
+                        "partial or invented. Read the file before trusting it."
+                    )
+            except Exception:  # noqa: BLE001
+                pass
+        return fmt_json(payload)
     return _format_overview_tree(str(target), symbols, lang_key, total_lines, depth=depth)
 
 

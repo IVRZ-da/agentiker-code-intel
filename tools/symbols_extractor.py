@@ -183,6 +183,34 @@ def extract_symbols(
     return symbols
 
 
+
+def _count_lines(source: bytes) -> int:
+    """Zeilenzahl; eine leere Datei hat 0 Zeilen, nicht 1 (R8-30)."""
+    if not source:
+        return 0
+    return source.count(b"\n") + 1
+
+
+def _syntax_note(file_path: str, lang_key: str, total_lines: int) -> dict:
+    """``syntax_errors`` + Hinweis, wenn der Parser ERROR-Knoten findet."""
+    note: dict = {}
+    if total_lines == 0:
+        note["message"] = "File is empty (0 bytes)."
+        return note
+    try:
+        from .symbols import source_has_syntax_errors
+
+        if source_has_syntax_errors(file_path, lang_key):
+            note["syntax_errors"] = True
+            note["hint"] = (
+                "The parser found syntax errors in this file — symbols may be "
+                "partial or invented. Read the file before trusting them."
+            )
+    except Exception:  # noqa: BLE001
+        pass
+    return note
+
+
 def _format_symbols_output(
     file_path: str,
     symbols: List[dict],
@@ -198,6 +226,7 @@ def _format_symbols_output(
             "total_lines": total_lines,
             "symbols": [],
             "message": "No symbols found. File may be empty or language not supported.",
+            **_syntax_note(file_path, lang_key, total_lines),
         }, raw=_raw)
 
     lines = []
@@ -222,6 +251,7 @@ def _format_symbols_output(
         "symbol_count": len(symbols),
         "symbols": symbols,
         "formatted": "\n".join(lines),
+        **_syntax_note(file_path, lang_key, total_lines),
     }, raw=_raw)
 
 
@@ -287,10 +317,10 @@ def _symbols_extract_single(
     _cached_symbols = _SYMBOL_CACHE.get(cache_key)
     if _cached_symbols is not None:
         symbols = _cached_symbols
-        total_lines = target.read_bytes().count(b"\n") + 1
+        total_lines = _count_lines(target.read_bytes())
     else:
         source = target.read_bytes()
-        total_lines = source.count(b"\n") + 1
+        total_lines = _count_lines(source)
         symbols = extract_symbols(
             source, lang_key,
             pattern_filter=pattern,

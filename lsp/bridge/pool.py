@@ -99,18 +99,23 @@ class LSPManager:
         key = (language_id, root)
         ws_folders = self._get_workspace_folders(_find_workspace_root(file_path)) if ts_root else self._get_workspace_folders(root)
 
+        # Lebendigkeit NICHT unter dem globalen Lock pruefen: `is_alive` reapt
+        # einen toten Prozess (bis 1 s) und loest bei Idle-Timeout shutdown()
+        # aus (bis 5 s). Unter dem Lock stand damit jeder andere Sprach-Aufruf
+        # im Prozess (R8-35).
         with self._lock:
-            # Check for existing bridge
-            if key in self._bridges:
-                bridge = self._bridges[key]
-                if bridge.is_alive:
-                    # Move to end (LRU)
-                    self._bridges.move_to_end(key)
-                    logger.debug("get_bridge: reusing existing bridge (key=%s)", key)
-                    return bridge
-                else:
-                    logger.debug("get_bridge: existing bridge dead, removing (key=%s)", key)
+            probe = self._bridges.get(key)
+        if probe is not None:
+            if probe.is_alive:
+                with self._lock:
+                    if self._bridges.get(key) is probe:
+                        self._bridges.move_to_end(key)
+                logger.debug("get_bridge: reusing existing bridge (key=%s)", key)
+                return probe
+            with self._lock:
+                if self._bridges.get(key) is probe:
                     del self._bridges[key]
+            logger.debug("get_bridge: existing bridge dead, removed (key=%s)", key)
 
         # Ab hier OHNE globales Lock: Auto-Install (npm/pip, Minuten) und der
         # Bridge-Start blockierten vorher jeden anderen Sprach-Aufruf im
@@ -144,13 +149,15 @@ class LSPManager:
             )
             evicted: List[Tuple[Tuple[str, str], LSPBridge]] = []
             with self._lock:
-                # Race: ein paralleler Aufruf war schneller. Dessen Bridge
-                # gewinnt; unsere ist noch ungestartet und wird verworfen.
-                existing = self._bridges.get(key)
-                if existing is not None and existing.is_alive:
-                    self._bridges.move_to_end(key)
-                    logger.debug("get_bridge: parallel call won the race (key=%s)", key)
-                    return existing
+                candidate = self._bridges.get(key)
+            # is_alive ausserhalb des Locks (R8-35, siehe oben).
+            if candidate is not None and candidate.is_alive:
+                with self._lock:
+                    if self._bridges.get(key) is candidate:
+                        self._bridges.move_to_end(key)
+                logger.debug("get_bridge: parallel call won the race (key=%s)", key)
+                return candidate
+            with self._lock:
                 self._bridges[key] = new_bridge
                 # Evict oldest if we have too many (allow more for multi-lang monorepos)
                 max_bridges = 8
@@ -178,10 +185,12 @@ class LSPManager:
     def shutdown_all(self) -> None:
         """Shut down all active bridges and clear caches."""
         with self._lock:
-            for bridge in self._bridges.values():
-                bridge.shutdown()
+            bridges = list(self._bridges.values())
             self._bridges.clear()
             self._workspace_folders_cache.clear()
+        # shutdown() wartet bis zu 5 s — nicht unter dem Lock (R8-35).
+        for bridge in bridges:
+            bridge.shutdown()
 
     def cleanup_stale_bridges(self, max_age: float = 0) -> int:
         """Shut down bridges older than max_age seconds.
@@ -211,17 +220,22 @@ class LSPManager:
                     continue
                 if (now - last_used) > max_age:
                     keys_to_remove.append(key)
+            stale_bridges = []
             for key in keys_to_remove:
                 bridge = self._bridges.pop(key, None)
                 if bridge:
-                    try:
-                        if bridge._alive:
-                            bridge.shutdown()
-                        if bridge._process and bridge._process.poll() is None:
-                            bridge._process.kill()
-                    except Exception as e:
-                        logger.debug("cleanup_stale_bridges: error shutting down %s: %s", key, e)
-                    stale_count += 1
+                    stale_bridges.append((key, bridge))
+        # Herunterfahren ausserhalb des Locks: shutdown() wartet bis zu 5 s
+        # (R8-35).
+        for key, bridge in stale_bridges:
+            try:
+                if bridge._alive:
+                    bridge.shutdown()
+                if bridge._process and bridge._process.poll() is None:
+                    bridge._process.kill()
+            except Exception as e:
+                logger.debug("cleanup_stale_bridges: error shutting down %s: %s", key, e)
+            stale_count += 1
         if stale_count:
             logger.info("LSPManager: cleaned %d stale bridge(s)", stale_count)
         return stale_count

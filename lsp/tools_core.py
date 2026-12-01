@@ -19,6 +19,40 @@ from .bridge import (
 )
 
 
+def _with_lsp_note(payload: str, bridge: Any) -> str:
+    """Haengt einen LSP-Fehlschlag an ein Fallback-Ergebnis (R8-10).
+
+    Im Nicht-strict-Pfad gibt die Bridge bei Timeout/Prozess-Tod ``None``
+    zurueck, die Aufrufer machen daraus eine leere Liste — das Ergebnis sieht
+    aus wie "nichts gefunden". Hier wird der gemerkte Fehlschlag sichtbar
+    gemacht, statt ihn zu verschweigen.
+    """
+    if bridge is None:
+        return payload
+    try:
+        note = bridge.last_failure()
+    except Exception:  # noqa: BLE001 — Diagnose darf nie den Tool-Call kippen
+        return payload
+    if not note:
+        return payload
+    try:
+        data = _json.loads(payload)
+    except (TypeError, ValueError):
+        return payload
+    if not isinstance(data, dict):
+        return payload
+    data["method"] = "ast-fallback"
+    data["lsp_error"] = note
+    data["hint"] = (
+        f"LSP request failed ({note.get('kind')}): {note.get('message')} — "
+        "the fallback result may be incomplete; retry before trusting it"
+    )
+    try:
+        return _json.dumps(data, ensure_ascii=False)
+    except (TypeError, ValueError):
+        return payload
+
+
 def code_definition_tool(
     path: str,
     line: int,
@@ -56,8 +90,10 @@ def code_definition_tool(
 
     # Try LSP first
     manager = get_lsp_manager()
+    lsp_bridge = None  # fuer die Fehlschlag-Notiz im Fallback (R8-10)
     if lang:
         bridge = manager.get_bridge(lang, str(target))
+        lsp_bridge = bridge
         if bridge is None:
             logger.warning("code_definition: no LSP bridge for lang=%s file=%s", lang, path)
         elif not bridge.ensure_initialized():
@@ -82,7 +118,9 @@ def code_definition_tool(
 
     # Fallback: AST-based definition search
     logger.debug("code_definition: using AST fallback")
-    return _ast_fallback_definition(str(target), line, character, lang)
+    return _with_lsp_note(
+        _ast_fallback_definition(str(target), line, character, lang), lsp_bridge
+    )
 
 
 def code_highlight_tool(
@@ -377,8 +415,10 @@ def code_references_tool(
 
     # Try LSP first
     manager = get_lsp_manager()
+    lsp_bridge = None  # fuer die Fehlschlag-Notiz im Fallback (R8-10)
     if lang:
         bridge = manager.get_bridge(lang, str(target))
+        lsp_bridge = bridge
         if bridge is None:
             logger.warning("code_references: no LSP bridge for lang=%s file=%s", lang, path)
         elif not bridge.ensure_initialized():
@@ -432,7 +472,9 @@ def code_references_tool(
 
     # Fallback: AST-based references search
     logger.debug("code_references: using AST fallback")
-    return _ast_fallback_references(str(target), line, character, lang)
+    return _with_lsp_note(
+        _ast_fallback_references(str(target), line, character, lang), lsp_bridge
+    )
 
 
 def code_diagnostics_tool(
@@ -446,7 +488,7 @@ def code_diagnostics_tool(
     """
     target = Path(path).expanduser().resolve()
     if not target.exists():
-        return fmt_err("No implementations found at position")
+        return fmt_err(f"Path not found: {path}")
 
     lang = language or _detect_language_for_lsp(str(target))
     diagnostics: list[dict] = []
@@ -482,7 +524,7 @@ def code_diagnostics_tool(
 
     # Fallback: AST heuristic
     logger.debug("code_diagnostics: using AST fallback")
-    return _ast_fallback_diagnostics(str(target), lang)
+    return _with_lsp_note(_ast_fallback_diagnostics(str(target), lang), bridge)
 
 
 

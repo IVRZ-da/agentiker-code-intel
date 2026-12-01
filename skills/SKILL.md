@@ -168,6 +168,25 @@ steps:
 # 5. git tag -a vX.Y.Z -m "..."  6. git push && git push --tags
 ```
 
+**🔴 Versionsnummer vor dem Bump gegen den echten Stand pruefen.** `git log --oneline -3`
+plus `cat VERSION` — eine parallele Session kann die naechste Nummer schon belegt haben
+(eine fremde Commit hat `0.6.55` verbraucht, waehrend der Plan sie vorsah). Der Hook merkt
+das nicht, er warnt nur „Kein Tag vX.Y.Z gefunden“. Im Zweifel die naechste freie Nummer
+nehmen und im CHANGELOG-Eintrag nichts dazu behaupten.
+
+**🔴 Vor dem Commit `ruff check` ueber die NEUEN Dateien** (Tests eingeschlossen):
+```bash
+ruff check $(git diff --name-only --cached '*.py')
+```
+Ein unbenutzter `import pytest`/`Path` in einer neuen Testdatei bricht den Hook erst am Ende
+seines 13-Punkte-Laufs ab — dafuer zahlt man 170 s. Genauso: **genau ein `\n` am Dateiende**,
+eine zusaetzliche Leerzeile blockt den Commit.
+
+**Den Commit im Hintergrund fahren.** Der Hook laeuft mit Coverage 150–180 s und liefert
+sonst in einen Timeout: `terminal(background=true, notify=true)` + `process_manage(wait)`.
+Tag und Pushes danach getrennt (`git push github main`, `git push github vX.Y.Z`) —
+`--tags` schiebt auch alte, nie benutzte Tags mit.
+
 **🔴 Commit-Message mit Werkzeugnamen in eine Datei schreiben.** Enthaelt die Message
 Woerter wie `shutdown`, blockt Hermes' Kommando-Filter den ganzen Aufruf — auch wenn
 das Wort nur in einem Heredoc steht (`git commit -F - <<'MSG'` → „BLOCKED (hardline):
@@ -826,6 +845,19 @@ gewinnt). Effekt: ~4.500 Tok, −67 %.
 9. **Panel-Ausgabe ist der Default, kein Bug.** Fuer Menschen gedacht; wer Daten braucht,
    sendet `_raw=True` und wiederholt ohne den Parameter, wenn ein Tool ihn nicht kennt
    (`TypeError: unexpected keyword argument '_raw'`).
+10. **Erfolgs-Vertrag: jedes JSON traegt `status`.** `_ensure_status` im Dispatcher setzt
+    `ok` nach, wenn ein Handler sein JSON selbst baut und das Feld vergisst; `error` bei
+    gesetztem `error`-Feld, `partial` bei `truncated`. Panel-Text bleibt unangetastet, ein
+    bereits gesetztes `status` gewinnt. Der Vertrag haengt an JEDEM Rueckgabepfad — auch
+    `op=batch` geht durch `cap_output` und `_ensure_status` (vorher baute der Batch-Zweig
+    sein JSON am Deckel vorbei: 49 KB bei 8-KB-Budget).
+11. **Fehlschlag nie als `fmt_ok({"error": …})`.** Ein `error`-Feld im Erfolgsdokument ist
+    fuer einen Agenten, der auf `status` verzweigt, unsichtbar — er behandelt „keine
+    LSP-Bridge“ wie „nichts gefunden“. Fehlerpfade nehmen `fmt_err`.
+12. **Ein Parameter, eine Semantik.** `max_results=0` hiess in `op=search` „sofort 0
+    Treffer“ und in `op=symbols` „alles“; `limit` war bei `workspace_symbols` deklariert,
+    aber nicht gelesen. Bei solchen Befunden zuerst die Semantik vereinheitlichen
+    (`0 = unbegrenzt`), dann Alias und `truncated`-Flag in der Antwort nachziehen.
 
 → Diagnose-Snippet, betroffene Handler und die Gegenstelle in Scout:
 [references/handler-raw-contract.md](references/handler-raw-contract.md)
@@ -901,7 +933,12 @@ Katalog-Review zurueck, unabhaengig davon, ob die Tests gruen sind.
   **Zusaetzlich `reject_symlink_target` (prueft die ganze Elternkette) und
   `_offsets.read_source`/`write_source` benutzen** — sonst entstehen die fuenf stillen
   Schreibfehler (falsche Zeile bei Emoji, CRLF→LF, latin-1→UTF-8, halb geschriebene
-  Datei, Symlink im Elternverzeichnis). Regeln und Testmuster:
+  Datei, Symlink im Elternverzeichnis). `write_source` schreibt atomar
+  (temp-Datei + `fsync` + `os.replace`, Datei-Modus bleibt, identischer Inhalt wird nicht
+  neu geschrieben); fuer Ganzdatei-Rewrites (`code_format`) zusaetzlich `backup=True` —
+  die Kopie landet unter `~/.hermes/cache/scratch/code_intel_backups`
+  (`CODE_INTEL_BACKUP_DIR` lenkt um), bewusst nicht als `.bak` neben der Datei, das
+  landet sonst im Commit. Regeln und Testmuster:
   [references/write-paths.md](references/write-paths.md).
 - **Jede git-Referenz durch `_refs.py`** (`validate_git_ref`, `check_git_refs`) und
   `--end-of-options` vor dem `{base}..{head}`-Argument; ein Ref, der mit `-` beginnt,
@@ -936,6 +973,18 @@ melden die AST-Tests `ModuleNotFoundError: No module named 'ast_grep_py.ast_grep
 Env-Vererbung. Fuer Einzelproben `env -u PYTHONPATH` benutzen. Nach jeder Schema-Aenderung in `namespaces.py` auch
 `tests/test_regression_panel_json.py` mitlaufen lassen — es sucht seine Fixture-Zeile
 dynamisch, ein Zeilenpin dort bricht bei jeder Verschiebung.
+
+**🔴 Testkoerper existieren mehrfach — Vertragsaenderungen brauchen die VOLLE Suite.**
+Der Test-Split hat Kopien hinterlassen: `TestCodeWorkspaceSymbolsTool::test_bridge_not_available`
+steht in `test_lsp_bridge_tools.py`, `test_lsp_bridge_readloop.py` UND `test_lsp_bridge_ops.py`,
+`test_directory_handles_bad_query` in `test_code_intel_gaps.py` und `test_edit_edge_cases.py`.
+Wer einen Fehlervertrag aendert (`fmt_ok({"error": …})` → `fmt_err`, `status: ok` → `error`),
+laesst damit 3–5 Tests in verschiedenen Dateien fallen. Vor dem Vollauf:
+```bash
+search_files(pattern='<testname oder Assertion-Text>', path='tests/', output_mode='files_only')
+```
+und alle Kopien in EINEM Durchgang umstellen. Shard-Laeufe (`pytest tests/test_xyz.py`) zeigen
+hoechstens eine der Kopien — der Rest faellt erst im Hook nach ~170 s auf.
 
 **🔴 Live-Aufrufe ueber den laufenden Hermes-Prozess beweisen nichts ueber den
 Repo-Stand.** Der Gateway haelt importierte Plugin-Module im Speicher; ein `code_*`-Call

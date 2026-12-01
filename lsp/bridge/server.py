@@ -90,7 +90,7 @@ import logging
 logging.raiseExceptions = False  # Suppress logging errors during shutdown (closed stderr)
 import resource  # noqa: E402
 import shutil  # noqa: E402
-from collections import OrderedDict  # noqa: E402
+from collections import OrderedDict, deque  # noqa: E402
 from dataclasses import dataclass, field  # noqa: E402
 from selectors import EVENT_READ, DefaultSelector  # noqa: E402
 
@@ -511,6 +511,14 @@ class LSPBridge:
     _circuit_open_until: float = field(default=0.0, init=False, repr=False)
     _CIRCUIT_THRESHOLD: int = field(default=3, init=False, repr=False)
     _CIRCUIT_BACKOFF_BASE: int = field(default=30, init=False, repr=False)
+
+    # Journal der letzten Request-Fehlschlaege. Ein Timeout im
+    # Nicht-strict-Pfad gibt ``None`` zurueck; ohne dieses Journal war das fuer
+    # den Tool-Layer nicht von "nichts gefunden" zu unterscheiden (R8-10).
+    # Ohne eigenes Lock: append/popleft sind unter dem GIL atomar, und ein
+    # zusaetzliches Lock im Fehlerpfad waere ein Deadlock-Risiko.
+    _failures: Any = field(default_factory=lambda: deque(maxlen=8), init=False, repr=False)
+    _FAILURE_TTL: float = field(default=120.0, init=False, repr=False)
 
     # LSP-stderr geht in eine Datei statt nach DEVNULL. Grund: ein Startfehler
     # (kaputte Workspace-Config, fehlende Grammatik, nicht ladbare Lib) war
@@ -947,6 +955,38 @@ class LSPBridge:
 
     # -- JSON-RPC -----------------------------------------------------------
 
+    def _note_failure(self, kind: str, message: str) -> None:
+        """Letzten Request-Fehlschlag merken (Timeout, Prozess-Tod, RPC-Fehler)."""
+        try:
+            self._failures.append(
+                {"kind": kind, "message": message, "at": time.monotonic()}
+            )
+        except Exception as exc:  # noqa: BLE001
+            logger.debug("LSP failure journal write failed: %s", exc)
+
+    def last_failure(self, max_age: float = 0.0) -> Optional[dict]:
+        """Juengster Fehlschlag als ``{kind, message, age}`` — sonst ``None``.
+
+        ``max_age`` in Sekunden: aeltere Eintraege zaehlen nicht, damit ein
+        Timeout von vor zehn Minuten nicht das naechste, erfolgreiche
+        Leer-Ergebnis als Fehler ausgibt.
+        """
+        try:
+            if not self._failures:
+                return None
+            newest = self._failures[-1]
+        except Exception:  # noqa: BLE001
+            return None
+        age = time.monotonic() - float(newest.get("at", 0.0))
+        limit = max_age if max_age > 0 else self._FAILURE_TTL
+        if age > limit:
+            return None
+        return {
+            "kind": newest.get("kind", "unknown"),
+            "message": newest.get("message", ""),
+            "age_seconds": round(age, 1),
+        }
+
     def _send_request(self, method: str, params: Any, timeout: float = _LSP_REQUEST_TIMEOUT,
                       strict: bool = False) -> Any:
         """Send a JSON-RPC request and wait for the response.
@@ -1014,6 +1054,18 @@ class LSPBridge:
                             f"stderr: {self._stderr_tail(4) or '<leer>'}"
                         )
                     raise LspTimeout(f"{method}: no response within {timeout:.1f}s")
+                # Nicht-strict: der Aufrufer bekommt None. Ohne Notiz sieht das
+                # aus wie "nichts gefunden" — der Tool-Layer liest die Notiz
+                # aus und meldet den Timeout als Fehler (R8-10).
+                if died and proc is not None:
+                    self._note_failure(
+                        "died",
+                        f"{method}: LSP process exited (rc={proc.returncode})",
+                    )
+                else:
+                    self._note_failure(
+                        "timeout", f"{method}: no response within {timeout:.1f}s"
+                    )
                 return None
         except LspRequestError:
             raise

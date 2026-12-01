@@ -26,6 +26,46 @@ from .base import (
 logger = _setup_code_intel_logger(__name__)
 
 
+# ---------------------------------------------------------------------------
+# Syntax-Fehler sichtbar machen (R8-30)
+# ---------------------------------------------------------------------------
+
+_SYNTAX_FLAG_CACHE: dict = {}
+
+
+def source_has_syntax_errors(path, lang_key: str) -> bool:
+    """True, wenn tree-sitter ERROR-Knoten im Baum findet.
+
+    ``def f(:`` liefert trotzdem ein Symbol ``f`` — der Baum enthaelt einen
+    Teilknoten plus ERROR. Ohne dieses Flag hielt der Agent kaputten Code fuer
+    strukturierten Code (R8-30).
+    """
+    key = None
+    try:
+        st = Path(path).stat()
+        key = (str(path), st.st_mtime_ns, st.st_size, lang_key)
+        if key in _SYNTAX_FLAG_CACHE:
+            return _SYNTAX_FLAG_CACHE[key]
+        source = Path(path).read_bytes()
+    except OSError:
+        return False
+
+    result = _setup_query(lang_key)
+    if result is None:
+        return False
+    parser, _lang, _query = result
+    try:
+        broken = bool(parser.parse(source).root_node.has_error)
+    except Exception as exc:  # noqa: BLE001
+        logger.debug("source_has_syntax_errors(%s): %s", path, exc)
+        return False
+    if len(_SYNTAX_FLAG_CACHE) > 512:
+        _SYNTAX_FLAG_CACHE.clear()
+    if key is not None:
+        _SYNTAX_FLAG_CACHE[key] = broken
+    return broken
+
+
 def extract_symbols(
     source: bytes,
     lang_key: str,
