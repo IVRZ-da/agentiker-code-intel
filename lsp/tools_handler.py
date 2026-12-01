@@ -438,7 +438,8 @@ CODE_WORKSPACE_SYMBOLS_SCHEMA = {
             "path": {"type": "string", "description": "Absolute file or directory path"},
             "language": {"type": "string", "description": "Language override: typescript, python, go, rust, etc."},
             "kind": {"type": "string", "description": "Filter by symbol kind: class, function, method, interface, enum, variable, constant, module, struct."},
-            "limit": {"type": "integer", "description": "Max results (default 50)."},
+            # R10-3: der Handler liest max_results — das Schema bewarb `limit`.
+            "max_results": {"type": "integer", "description": "Max results (50)."},
         },
         "required": ["query"],
     },

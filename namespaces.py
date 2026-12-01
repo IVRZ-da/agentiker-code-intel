@@ -367,6 +367,50 @@ def _ensure_status(out: str) -> str:
     return json.dumps(data, ensure_ascii=False)
 
 
+#: Felder, die die Hermes-Toolschicht bei jedem Call mitschickt. Sie sind keine
+#: Nutzer-Parameter und tauchen deshalb nie in ``ignored_fields`` auf.
+_CONTEXT_FIELDS = frozenset({
+    "conversation_id", "session_id", "task_id", "user_task", "_raw",
+})
+
+
+class _ReadTrackingDict(dict):
+    """dict, das mitzaehlt, welche Felder der Handler liest (R10-2).
+
+    ``get``/``__getitem__``/``__contains__`` sind die drei Wege, ueber die ein
+    Op-Handler an ein Payload-Feld kommt. Ein Handler, der ``dict(args)`` kopiert,
+    wird nicht getrackt — dann gilt das Feld als ungelesen. Der Integrationstest
+    ``test_r10_ignored_fields.py`` prueft fuer jede Op, dass ihre Pflichtfelder
+    nicht faelschlich als ungelesen gemeldet werden.
+    """
+
+    __slots__ = ("read_keys",)
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.read_keys = set()
+
+    def get(self, key, default=None):
+        self.read_keys.add(key)
+        return super().get(key, default)
+
+    def __getitem__(self, key):
+        self.read_keys.add(key)
+        return super().__getitem__(key)
+
+    def __contains__(self, key):
+        self.read_keys.add(key)
+        return super().__contains__(key)
+
+    def pop(self, key, *args):
+        self.read_keys.add(key)
+        return super().pop(key, *args)
+
+    def setdefault(self, key, *args):
+        self.read_keys.add(key)
+        return super().setdefault(key, *args)
+
+
 def _add_ignored(payload: str, ignored: list[str]) -> str:
     """Meldet Parameter, die diese Op nicht liest (R8-40).
 
@@ -506,17 +550,16 @@ def _make_handler(group: str, ops: list[str], catalog: dict[str, dict[str, Any]]
                 hint=op_meta.help_text(op),
             )
 
-        # Felder, die diese Op gar nicht kennt: still ignorieren waere
-        # unehrlich (R8-40) — das Schema einer Gruppe vereinigt die Felder
-        # aller Ops.
-        props = (((tool.get("schema") or {}).get("parameters") or {})
-                 .get("properties") or {})
-        ignored = [k for k in payload
-                   if k not in props and k not in ("op", "_raw")]
-
+        # R10-2: gemeldet wird, was der Handler TATSAECHLICH nicht liest.
+        # Vorher wurde gegen die Properties des eigenen Op-Schemas geprueft —
+        # ein Feld, das die Op deklariert und dann ignoriert, konnte so nie
+        # auffallen (das war der Sinn von R8-40, nur halb umgesetzt).
         clean = {k: v for k, v in payload.items() if v is not None and k != "op"}
         try:
-            result = tool["handler"](clean)
+            tracked = _ReadTrackingDict(clean)
+            result = tool["handler"](tracked)
+            ignored = [k for k in clean
+                       if k not in tracked.read_keys and k not in _CONTEXT_FIELDS]
             out = _compact_result(result) if json_mode() else result
             out = _add_ignored(out, ignored)
             # Op-eigene Zusagen aus op=help durchsetzen (R8-05): max_items

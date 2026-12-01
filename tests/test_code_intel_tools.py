@@ -1740,8 +1740,8 @@ class TestRefactorEdgeCasesDeep:
         """When writing changes fails, returns error."""
         f = tmp_path / "test.ts"
         f.write_text("console.log('hello')\n")
-        # Patch write_text to raise
-        with patch.object(Path, "write_text", side_effect=OSError("write denied")):
+        # write_source schreibt atomar (temp + os.replace)
+        with patch("code_intel._offsets.os.replace", side_effect=OSError("write denied")):
             result = _code_refactor_single_file(
                 f, "console.log($ARG)", "console.info($ARG)", "typescript", dry_run=False, context_lines=1
             )

@@ -9,6 +9,7 @@ from __future__ import annotations
 import logging
 import re
 
+from .._offsets import write_source
 from .._write_guard import guard_write
 
 logger = logging.getLogger(__name__)
@@ -98,8 +99,12 @@ def _build_refactor_changes(matches, source_lines, pattern, rewrite, context_lin
     return changes
 
 
-def _apply_refactor_changes(changes, matches, source_lines, target, dry_run):
-    """Apply refactor changes. Returns bool or error dict."""
+def _apply_refactor_changes(changes, matches, source_lines, target, dry_run, *, encoding="utf-8"):
+    """Apply refactor changes. Returns bool or error dict.
+
+    ``encoding`` kommt aus :func:`._offsets.read_source`; vorher schrieb dieser
+    Pfad immer UTF-8 und machte aus einer latin-1-Datei still U+FFFD (R10-1).
+    """
     if dry_run or not changes:
         return False
     denied = guard_write(target)
@@ -114,7 +119,7 @@ def _apply_refactor_changes(changes, matches, source_lines, target, dry_run):
             first = lines_out[sr][:sc] + change["replacement"]
             last = lines_out[er][ec:] if er < len(lines_out) else ""
             lines_out[sr:er + 1] = [first + last]
-        target.write_text("\n".join(lines_out), encoding="utf-8")
+        write_source(target, "\n".join(lines_out), encoding)
         return True
     except Exception as e:
         return {"error": f"Failed to apply: {e}", "match_count": len(changes)}

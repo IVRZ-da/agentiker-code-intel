@@ -14,6 +14,7 @@ import yaml
 
 from .._fmt import fmt_err, fmt_ok
 from .._logging import setup_logger as _setup_code_intel_logger
+from .._offsets import read_source, write_source
 from .pattern import _AST_GREP_LANG_MAP
 from .._write_guard import guard_write, guard_write_in_root
 
@@ -245,7 +246,7 @@ def code_migration_tool(
                 continue
 
             try:
-                source = fpath.read_text(encoding="utf-8", errors="replace")
+                source, source_encoding = read_source(fpath)
             except Exception as e:
                 logger.debug("code_migration: reading %s: %s", fpath, e)
                 continue
@@ -298,7 +299,7 @@ def code_migration_tool(
                     rule_errors.append(f"  {fpath}: {_denied}")
                     continue
                 try:
-                    fpath.write_text(new_source, encoding="utf-8")
+                    write_source(fpath, new_source, source_encoding)
                     file_changes += 1
                 except Exception as e:
                     rule_errors.append(f"  {fpath}: write failed: {e}")

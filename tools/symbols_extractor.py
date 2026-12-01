@@ -288,7 +288,17 @@ def code_symbols_tool(
                 f"Supported extensions: {', '.join(sorted(set(_EXT_TO_LANG.values())))}"
             )
 
-    symbols, total_lines = _symbols_extract_single(target, lang_key, pattern, kind, include_body, max_results)
+    symbols, total_lines, skip_reason = _symbols_extract_single(
+        target, lang_key, pattern, kind, include_body, max_results
+    )
+    if skip_reason == "too_large":
+        size_mb = target.stat().st_size / 1_000_000
+        limit_mb = MAX_FILE_BYTES / 1_000_000
+        return fmt_err(
+            f"{target} is {size_mb:.1f} MB — over MAX_FILE_BYTES ({limit_mb:.0f} MB). "
+            f"Nothing was parsed; this is NOT an empty file.",
+            title="⚠️ File skipped (too large)",
+        )
     return _format_symbols_output(str(target), symbols, total_lines, lang_key, _raw=_raw)
 
 
@@ -296,14 +306,20 @@ def _symbols_extract_single(
     target: Path, lang_key: str,
     pattern: Optional[str], kind: Optional[str], include_body: bool,
     max_results: Optional[int] = None,
-) -> tuple[List[dict], int]:
-    """Extract symbols from a single file with caching."""
+) -> tuple[List[dict], int, Optional[str]]:
+    """Extract symbols from a single file with caching.
+
+    Returns ``(symbols, total_lines, skip_reason)``. ``skip_reason`` ist
+    ``"too_large"``, wenn der Groessendeckel gegriffen hat — ohne dieses Signal
+    baute der Aufrufer ``"File is empty (0 bytes)."`` bei einer 5 MB grossen
+    Datei (R10-4).
+    """
     if is_too_large(target):
         logger.warning(
             "extract_symbols_from_file: %s ueberschreitet MAX_FILE_BYTES (%d) — "
             "uebersprungen", target, MAX_FILE_BYTES,
         )
-        return [], 0
+        return [], 0, "too_large"
     # mtime_ns + Groesse: st_mtime hat je nach Dateisystem 1-s-Granularitaet,
     # und Zeitstempel-bewahrende Werkzeuge (rsync -t, cp -p, tar -x) erben die
     # alte mtime — dann lieferte der Cache alte Symbole (R7-13).
@@ -330,7 +346,7 @@ def _symbols_extract_single(
         _set_cache(cache_key, symbols)
     if max_results is not None and max_results > 0 and len(symbols) > max_results:
         symbols = symbols[:max_results]
-    return symbols, total_lines
+    return symbols, total_lines, None
 
 
 

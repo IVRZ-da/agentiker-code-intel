@@ -539,7 +539,7 @@ class TestCodeMigrationToolRules:
 
         mock_mod = _make_sg_module(find_all_return=[_make_match()])
 
-        with patch.object(Path, "write_text", side_effect=PermissionError("no write")):
+        with patch("code_intel._offsets.os.replace", side_effect=PermissionError("no write")):
             result = self._run(
                 path=str(tmp_path),
                 rules=[{

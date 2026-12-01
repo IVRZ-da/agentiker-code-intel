@@ -1,5 +1,73 @@
 # Changelog
 
+## [0.6.60] — 2026-12-01
+
+Bughunt Runde 10, Welle 1 — die fünf P1. Drei davon waren Regressionen des
+Runde-9-Fixcodes: ein Größen-Guard meldete den falschen Grund, ein Fix deckte
+zwei von fünf Schreibpfaden ab, ein BOM-Fix erzeugte ein zweites BOM.
+
+### Drei AST-Schreibpfade erhalten Kodierung und Zeilenenden (R10-1)
+
+`code_refactor` (`tools/pattern.py`), der Text-Fallback von
+`code_batch_refactor` (`tools/batch.py`) und `code_migration`
+(`tools/migration.py`) lasen mit `errors="replace"` und schrieben unbedingt
+UTF-8 zurück. Aus einer latin-1-Datei wurde `# gr<U+FFFD><U+FFFD>e`, aus CRLF
+wurde LF — jeweils mit `status: ok`. Alle drei laufen jetzt über
+`_offsets.read_source`/`write_source` (erkannte Kodierung, temp + `fsync` +
+`os.replace`).
+
+### `code_edit op=rename` verdoppelt kein BOM mehr (R10-5)
+
+`open_document` schickte den Dateitext mit `read_text("utf-8")` an den
+Language-Server: das BOM blieb als U+FEFF im Text, jede Spalte in Zeile 0 war
+um eins verschoben, und pyright antwortete mit einem Volltext-Edit, dessen
+`newText` das Zeichen enthielt. Beim Zurückschreiben mit `utf-8-sig` stand das
+BOM danach doppelt in der Datei — `py_compile` brach mit
+`SyntaxError: invalid non-printable character U+FEFF` ab. `open_document` liest
+jetzt mit `read_source`; `_apply_edits_by_file` entfernt ein führendes U+FEFF,
+wenn mit BOM-Encoding geschrieben wird.
+
+### Eine zu große Datei ist nicht leer (R10-4)
+
+Der Deckel aus 0.6.59 sprang auf denselben Rückgabepfad wie „leere Datei":
+`total_lines: 0`, `symbols: []`, `message: "File is empty (0 bytes)."` bei
+`status: ok` — bei 360 001 Zeilen und 5,5 MB. `_symbols_extract_single` gibt
+jetzt einen Grund zurück; der Aufrufer antwortet mit `status: error` und
+`"… is 5.5 MB — over MAX_FILE_BYTES (5 MB). Nothing was parsed; this is NOT an
+empty file."`
+
+### `ignored_fields` misst die gelesene Menge (R10-2)
+
+Die Prüfung lief gegen die Properties des eigenen `code_<op>`-Schemas: ein Feld,
+das die Op deklariert und dann ignoriert, konnte so nie auffallen. Der Handler
+bekommt jetzt ein `_ReadTrackingDict`, das `get`/`__getitem__`/`__contains__`
+mitschreibt; gemeldet wird, was er nicht liest. Die Hermes-Kontextfelder
+(`conversation_id`, `session_id`, `task_id`, `user_task`) sind ausgenommen.
+
+Grenze der Lösung, bewusst: ein Feld, das *gelesen und im Handler verworfen*
+wird, bleibt stumm — das sind eigene Befunde (R10-10, R10-12, R10-13).
+
+### `workspace_symbols` bewirbt `max_results` statt `limit` (R10-3)
+
+Der Handler las immer `max_results` (Default 50); Schema und `op=help` nannten
+`limit`. `limit=2` war damit wirkungslos und ohne Warnung, während das
+funktionierende `max_results` als „does not read" verwarnt wurde.
+
+### Tests
+
+`pytest tests -q --no-cov` → **4005 passed, 41 skipped, 4 xfailed**.
+22 neue Regressionstests in `test_r10_encoding_writes.py`,
+`test_r10_rename_bom.py`, `test_r10_size_guard.py`,
+`test_r10_ignored_fields.py`, `test_r10_workspace_symbols.py`.
+
+Fünf bestehende Tests hielten den alten Vertrag fest und wurden umgestellt:
+`test_batch.py` (2× Mock auf `read_text` → `read_bytes`),
+`test_code_migration.py` und `test_edit_tools.py`/`test_code_intel_tools.py`
+(Mock auf `write_text` → `os.replace`, weil `write_source` atomar schreibt),
+`test_bughunt_r7.py` (`chmod 0444` verhindert kein `os.replace` mehr, der
+Schreibfehler wird jetzt an `os.replace` erzeugt) sowie drei Aufrufe von
+`_symbols_extract_single` (2-Tuple → 3-Tuple).
+
 ## [0.6.59] — 2026-12-01
 
 Bughunt Runde 9, Welle 4 — der P2-Rest: stille Fehlschläge, wirkungslose

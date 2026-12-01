@@ -89,11 +89,11 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 <!-- README_AUTO -->
 
-[![Version](https://img.shields.io/badge/version-0.6.59-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-4133%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
+[![Version](https://img.shields.io/badge/version-0.6.60-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-4155%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
 
-**Version:** 0.6.59
+**Version:** 0.6.60
 
-**Tests:** 4133 tests
+**Tests:** 4155 tests
 
 **Tools (70):**
 
@@ -184,26 +184,26 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 ### Recent Changelog
 
-## [0.6.59] — 2026-12-01
+## [0.6.60] — 2026-12-01
 
-Bughunt Runde 9, Welle 4 — der P2-Rest: stille Fehlschläge, wirkungslose
-Parameter, fail-open-Gates.
+Bughunt Runde 10, Welle 1 — die fünf P1. Drei davon waren Regressionen des
+Runde-9-Fixcodes: ein Größen-Guard meldete den falschen Grund, ein Fix deckte
+zwei von fünf Schreibpfaden ab, ein BOM-Fix erzeugte ein zweites BOM.
 
-### Wirkungslose Parameter werden gemeldet statt verschluckt (R8-40)
+### Drei AST-Schreibpfade erhalten Kodierung und Zeilenenden (R10-1)
 
-Das Schema einer Gruppe vereinigt die Felder **aller** Ops: `depth` kennt nur
-`overview`, `character` nur die Positions-Ops. Bei einer anderen Op wurde das
-Feld still ignoriert — `op=symbols depth=3` sah aus wie „verschachtelt, nichts
-gefunden“. Jetzt steht im Ergebnis:
+`code_refactor` (`tools/pattern.py`), der Text-Fallback von
+`code_batch_refactor` (`tools/batch.py`) und `code_migration`
+(`tools/migration.py`) lasen mit `errors="replace"` und schrieben unbedingt
+UTF-8 zurück. Aus einer latin-1-Datei wurde `# gr<U+FFFD><U+FFFD>e`, aus CRLF
+wurde LF — jeweils mit `status: ok`. Alle drei laufen jetzt über
+`_offsets.read_source`/`write_source` (erkannte Kodierung, temp + `fsync` +
+`os.replace`).
 
-    "ignored_fields": ["depth"],
-    "hint": "this op does not read: depth"
+### `code_edit op=rename` verdoppelt kein BOM mehr (R10-5)
 
-Ein Feld, das die Op nicht kennt, wird weiterhin nicht abgelehnt (sonst würden
-harmlose Zusatzfelder Calls brechen) — es wird nur benannt.
-
-### Kein leerer Erfolg mehr (R9B-04, R9C-09, R8-21)
-
+`open_document` schickte den Dateitext mit `read_text("utf-8")` an den
+Language-Server: das BOM blieb als U+FEFF im Text, jede Spalte in Zeile 0 war
 
 <!-- END README_AUTO -->
 

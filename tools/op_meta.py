@@ -111,7 +111,7 @@ _ROWS: tuple[tuple[Any, ...], ...] = (
     ("index", "code_meta", 2, ("path",), ("depth", "force_rescan"), 50, 2000, "Index-Status: files, symbols, duration", ("workspace_summary",)),
     ("export", "code_meta", 3, ("path",), ("fmt", "kind"), 50, 2000, "Struktur-/Exportdaten als JSON", ()),
     ("dependency_risk", "code_meta", 2, ("path",), (), 50, 2000, "Struktur-/Exportdaten als JSON", ()),
-    ("workspace_symbols", "code_meta", 1, ("query",), ("kind", "language", "limit", "path"), 100, 1500, "Symboltreffer: name, kind, path, line", ()),
+    ("workspace_symbols", "code_meta", 1, ("query",), ("kind", "language", "max_results", "path"), 100, 1500, "Symboltreffer: name, kind, path, line", ()),
     ("workspace_summary", "code_meta", 1, ("path",), ("depth",), 1, 1500, "Sprachen, Top-Verzeichnisse, Symbolzaehlung", ("workspace_symbols",)),
     ("docstring_generate", "code_meta", 3, ("path", "line"), ("style",), 50, 2000, "Docstring-Entwurf (Code)", ()),
     ("generate_tests", "code_meta", 3, ("path", "line"), ("framework", "language"), 50, 2000, "Testentwurf (Code) + Zielpfad", ("tests_for_symbol",)),

@@ -18,6 +18,7 @@ from typing import Any, Dict, List, Optional
 
 from .._fmt import fmt_err, fmt_ok
 from .._logging import setup_logger as _setup_code_intel_logger
+from .._offsets import read_source, write_source
 from .._write_guard import guard_write, guard_write_in_root
 from .._limits import is_too_large
 
@@ -228,7 +229,7 @@ def _fallback_scan(
             logger.debug("_fallback_scan: %s ueberschreitet MAX_FILE_BYTES", filepath)
             continue
         try:
-            text = filepath.read_text(encoding="utf-8", errors="replace")
+            text, _text_encoding = read_source(filepath)
         except (OSError, UnicodeDecodeError) as e:
             logger.debug("_ast_grep_scan: reading file: %s", e)
             continue
@@ -503,7 +504,7 @@ def _fallback_apply(
             logger.debug("_fallback_apply: %s ueberschreitet MAX_FILE_BYTES", filepath)
             continue
         try:
-            text = filepath.read_text(encoding="utf-8", errors="replace")
+            text, text_encoding = read_source(filepath)
         except (OSError, UnicodeDecodeError) as e:
             logger.debug("_code_batch_refactor: reading file: %s", e)
             continue
@@ -536,6 +537,7 @@ def _fallback_apply(
             "matches": file_matches,
             "count": count,
             "new_text": new_text,
+            "encoding": text_encoding,
         })
 
     return results
@@ -752,7 +754,7 @@ def code_batch_refactor_tool(
                 bak_path = filepath.with_suffix(filepath.suffix + ".bak")
                 if not bak_path.exists():
                     shutil.copy2(str(filepath), str(bak_path))
-                filepath.write_text(new_text, encoding="utf-8")
+                write_source(filepath, new_text, file_result.get("encoding", "utf-8"))
                 changes_applied += file_result.get("count", 0)
                 files_actually_changed += 1
             except (OSError, UnicodeEncodeError) as e:

@@ -7,6 +7,7 @@ from typing import Optional
 from .._dep_hint import install_hint
 from .._fmt import fmt_err, fmt_ok
 from .._logging import setup_logger as _setup_code_intel_logger
+from .._offsets import read_source
 from .base import (
     _EXT_TO_LANG,
     detect_language,
@@ -33,7 +34,7 @@ def _code_refactor_single_file(
     except ImportError:
         return {"path": str(target), "error": f"ast-grep-py not installed. {install_hint()}"}
 
-    source = target.read_text(encoding="utf-8", errors="replace")
+    source, source_encoding = read_source(target)
     source_lines = source.split("\n")
 
     try:
@@ -56,7 +57,9 @@ def _code_refactor_single_file(
         }
 
     changes = _build_refactor_changes(matches, source_lines, pattern, rewrite, context_lines)
-    applied = _apply_refactor_changes(changes, matches, source_lines, target, dry_run)
+    applied = _apply_refactor_changes(
+        changes, matches, source_lines, target, dry_run, encoding=source_encoding
+    )
     if isinstance(applied, dict):
         return applied
 

@@ -326,6 +326,13 @@ def _apply_edits_by_file(edits_by_file: Dict[str, list]) -> List[Dict[str, objec
                 end_off = _offset(en["line"], en["character"])
                 new_content = new_content[:start_off] + e["newText"] + new_content[end_off:]
 
+            # Ein Volltext-Edit kann das U+FEFF-Zeichen mitschicken, das der
+            # LSP-Server aus dem didOpen-Text kennt. Da write_source bei
+            # "utf-8-sig" selbst ein BOM voranstellt, stünde es sonst doppelt
+            # in der Datei (R10-5).
+            if encoding == "utf-8-sig" and new_content.startswith("\ufeff"):
+                new_content = new_content[1:]
+
             write_source(fp, new_content, encoding)
             applied.append({"file": fp, "edits": len(tedits), "status": "ok"})
         except Exception as exc:
@@ -1444,7 +1451,13 @@ class LSPBridge:
             try:
                 stat = os.stat(file_path)
                 stamp: Any = (stat.st_mtime_ns, stat.st_size)
-                content = Path(file_path).read_text("utf-8", errors="replace")
+                # read_source statt read_text: ein UTF-8-BOM bleibt sonst als
+                # U+FEFF im Text und verschiebt jede Spalte in Zeile 0 um eins.
+                # pyright antwortet dann mit einem Volltext-Edit, dessen newText
+                # das U+FEFF-Zeichen enthaelt — beim Zurueckschreiben (utf-8-sig)
+                # entstand ein zweites BOM und die Datei war nicht mehr
+                # kompilierbar (R10-5). Latin-1 wurde hier ausserdem zu U+FFFD.
+                content, _source_encoding = read_source(file_path)
             except OSError:
                 logger.warning("open_document: failed to read %s", file_path)
                 with self._lock:

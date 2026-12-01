@@ -140,12 +140,12 @@ def test_symbols_extract_single_handles_empty_and_unknown(tmp_path):
 
     leer = tmp_path / "leer.py"
     leer.write_text("", encoding="utf-8")
-    symbols, _ = _symbols_extract_single(leer, "python", None, None, False)
+    symbols, _, _skip = _symbols_extract_single(leer, "python", None, None, False)
     assert symbols == []
 
     unbekannt = tmp_path / "x.unbekannt"
     unbekannt.write_text("inhalt\n", encoding="utf-8")
-    symbols2, _ = _symbols_extract_single(unbekannt, "unbekannt", None, None, False)
+    symbols2, _, _skip = _symbols_extract_single(unbekannt, "unbekannt", None, None, False)
     assert symbols2 == []
 
 
@@ -157,7 +157,7 @@ def test_symbols_extract_single_respects_kind_filter(tmp_path):
         "def funktion():\n    return 1\n\n\nclass Klasse:\n    pass\n", encoding="utf-8"
     )
     # Signatur: (target, lang_key, pattern, kind, include_body)
-    nur_klassen, _ = _symbols_extract_single(datei, "python", None, "class", False)
+    nur_klassen, _, _skip = _symbols_extract_single(datei, "python", None, "class", False)
     namen = [s["name"] for s in nur_klassen]
     assert "Klasse" in namen
     assert "funktion" not in namen
@@ -210,7 +210,7 @@ def test_tsx_symbols_classified_as_component_and_hook(tmp_path):
         encoding="utf-8",
     )
 
-    syms, _ = _symbols_extract_single(datei, "tsx", None, None, False)
+    syms, _, _skip = _symbols_extract_single(datei, "tsx", None, None, False)
     kinds = {s["name"]: s["kind"] for s in syms}
 
     assert kinds.get("Widget") == "component"

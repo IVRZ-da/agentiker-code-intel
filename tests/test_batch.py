@@ -226,7 +226,7 @@ class TestFallbackScan:
         f = d / "test.ts"
         f.write_text("foo\n")
 
-        with patch.object(Path, "read_text") as mock_read:
+        with patch.object(Path, "read_bytes") as mock_read:
             mock_read.side_effect = OSError("permission denied")
             results = batch_tools._fallback_scan(str(d), "foo", "**/*.ts")
             assert results == []
@@ -286,7 +286,7 @@ class TestFallbackApply:
         f = d / "test.ts"
         f.write_text("foo")
 
-        with patch.object(Path, "read_text") as mock_read:
+        with patch.object(Path, "read_bytes") as mock_read:
             mock_read.side_effect = OSError("permission denied")
             results = batch_tools._fallback_apply(str(d), "foo", "bar", "**/*.ts")
             assert results == []

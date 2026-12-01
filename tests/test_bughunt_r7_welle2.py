@@ -22,14 +22,14 @@ from code_intel.tools.symbols_extractor import _symbols_extract_single
 def test_cache_key_changes_when_size_changes_with_same_mtime(tmp_path):
     target = tmp_path / "m.py"
     target.write_text("def aaaa():\n    return 1\n", encoding="utf-8")
-    first, _ = _symbols_extract_single(target, "python", None, None, False)
+    first, _, _skip = _symbols_extract_single(target, "python", None, None, False)
     assert first and first[0]["name"] == "aaaa"
 
     st = target.stat()
     target.write_text("def bbbb():\n    return 1234567\n", encoding="utf-8")
     os.utime(target, ns=(st.st_atime_ns, st.st_mtime_ns))  # mtime einfrieren
 
-    second, _ = _symbols_extract_single(target, "python", None, None, False)
+    second, _, _skip = _symbols_extract_single(target, "python", None, None, False)
     assert second and second[0]["name"] == "bbbb", "gleiche mtime, andere Groesse"
 
 
@@ -146,7 +146,7 @@ def test_latin1_source_keeps_full_symbol_name(tmp_path):
     target = tmp_path / "legacy.js"
     target.write_bytes("function grüße() {\n  return 1;\n}\n".encode("latin-1"))
 
-    symbols, _ = _symbols_extract_single(target, "javascript", None, None, False)
+    symbols, _, _skip = _symbols_extract_single(target, "javascript", None, None, False)
 
     names = [s["name"] for s in symbols]
     assert "grüße" in names, f"Name abgeschnitten, bekommen: {names}"

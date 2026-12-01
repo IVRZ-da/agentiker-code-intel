@@ -4,7 +4,6 @@ Jeder Test bildet den Befund nach, der vor dem Fix reproduzierbar war.
 """
 
 import json
-import os
 import threading
 import time
 
@@ -119,19 +118,22 @@ def test_changes_applied_does_not_count_matches_when_write_fails(tmp_path, monke
     )
     target = tmp_path / "f.ts"
     target.write_text("const a = 1;\n", encoding="utf-8")
-    os.chmod(target, 0o444)  # Schreiben scheitert
 
-    try:
-        out = code_batch_refactor_tool(
-            path=str(tmp_path),
-            pattern=r"const (\w+)",
-            rewrite="let $1",
-            file_glob="**/*.ts",
-            dry_run=False,
-            language="typescript",
-        )
-    finally:
-        os.chmod(target, 0o644)
+    # write_source schreibt atomar (temp + os.replace) — chmod 0444 auf die Zieldatei
+    # verhindert das Ersetzen nicht mehr. Der Fehler wird an os.replace erzeugt.
+    def _boom(*args, **kwargs):
+        raise OSError("write denied")
+
+    monkeypatch.setattr("code_intel._offsets.os.replace", _boom)
+
+    out = code_batch_refactor_tool(
+        path=str(tmp_path),
+        pattern=r"const (\w+)",
+        rewrite="let $1",
+        file_glob="**/*.ts",
+        dry_run=False,
+        language="typescript",
+    )
 
     payload = json.loads(out) if isinstance(out, str) else out
     assert payload["total_matches"] == 1
@@ -213,7 +215,7 @@ def test_symbols_skip_oversized_file(tmp_path):
     big = tmp_path / "big.py"
     big.write_bytes(b"def f():\n    return 1\n" + b"#" * (MAX_FILE_BYTES + 1))
 
-    symbols, total_lines = _symbols_extract_single(big, "python", None, None, False)
+    symbols, total_lines, _skip = _symbols_extract_single(big, "python", None, None, False)
 
     assert symbols == []
     assert total_lines == 0
