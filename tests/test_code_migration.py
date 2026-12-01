@@ -52,6 +52,12 @@ def _assert_err(result: dict) -> dict:
     return result
 
 
+def _assert_partial(result: dict) -> dict:
+    """Regel-Fehler neben status:ok war der leere Erfolg aus R9B-04."""
+    assert result["status"] == "partial", f"Expected partial, got: {result}"
+    return result
+
+
 # ---------------------------------------------------------------------------
 # Mock ast-grep factory
 # ---------------------------------------------------------------------------
@@ -418,7 +424,7 @@ class TestCodeMigrationToolRules:
             ast_grep_mock=mock_mod,
         )
 
-        _assert_ok(result)
+        _assert_partial(result)
         assert result["errors"] == 1
 
     def test_rule_missing_rewrite(self, tmp_path: Path) -> None:
@@ -432,7 +438,7 @@ class TestCodeMigrationToolRules:
             ast_grep_mock=mock_mod,
         )
 
-        _assert_ok(result)
+        _assert_partial(result)
         assert result["errors"] == 1
 
     def test_file_read_error(self, tmp_path: Path) -> None:
@@ -565,7 +571,7 @@ class TestCodeMigrationToolRules:
                 rules=[{"pattern": "foo", "rewrite": "bar"}],
             ))
 
-        _assert_ok(result)
+        _assert_partial(result)
         assert result["errors"] == 1
 
 

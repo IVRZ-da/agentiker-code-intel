@@ -12,6 +12,7 @@ from typing import List, Optional
 from .._dep_hint import missing_message
 from .._fmt import fmt_err, fmt_result  # fmt_info unused
 from .._logging import setup_logger as _setup_code_intel_logger
+from .._limits import MAX_FILE_BYTES, is_too_large
 from .base import (
     _EXT_TO_LANG,
     _SYMBOL_CACHE,
@@ -248,6 +249,15 @@ def _symbols_extract_single(
     max_results: Optional[int] = None,
 ) -> tuple:
     """Extract symbols from a single file with caching."""
+    # Grosse Dateien gar nicht erst lesen: dieser Pfad hatte als einziger
+    # keinen Groessendeckel und zog eine 300-MB-Datei komplett in den Speicher
+    # (R8-13).
+    if is_too_large(target):
+        logger.warning(
+            "symbols: %s ueberschreitet MAX_FILE_BYTES (%d) — uebersprungen",
+            target, MAX_FILE_BYTES,
+        )
+        return [], 0
     _st = target.stat()
     mtime = _st.st_mtime_ns
     cache_key = (f"{str(target)}|{mtime}|{_st.st_size}|{lang_key}|"

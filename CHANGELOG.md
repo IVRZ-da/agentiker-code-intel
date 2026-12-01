@@ -1,5 +1,64 @@
 # Changelog
 
+## [0.6.59] — 2026-12-01
+
+Bughunt Runde 9, Welle 4 — der P2-Rest: stille Fehlschläge, wirkungslose
+Parameter, fail-open-Gates.
+
+### Wirkungslose Parameter werden gemeldet statt verschluckt (R8-40)
+
+Das Schema einer Gruppe vereinigt die Felder **aller** Ops: `depth` kennt nur
+`overview`, `character` nur die Positions-Ops. Bei einer anderen Op wurde das
+Feld still ignoriert — `op=symbols depth=3` sah aus wie „verschachtelt, nichts
+gefunden“. Jetzt steht im Ergebnis:
+
+    "ignored_fields": ["depth"],
+    "hint": "this op does not read: depth"
+
+Ein Feld, das die Op nicht kennt, wird weiterhin nicht abgelehnt (sonst würden
+harmlose Zusatzfelder Calls brechen) — es wird nur benannt.
+
+### Kein leerer Erfolg mehr (R9B-04, R9C-09, R8-21)
+
+- `code_refactor` und `code_migration` meldeten `status: ok` neben `errors: 2`.
+  Bei Fehlern steht jetzt `status: partial` plus die ersten Fehlerdetails.
+- `code_export` verschluckte jeden Datei-Fehler einzeln (`except: continue`) und
+  meldete am Ende „No symbols found“ — nicht zu unterscheiden von einem Projekt
+  ohne Symbole. Jetzt: alle Dateien kaputt → `status: error` mit erstem Pfad und
+  Fehler; Teilausfall → `status: partial`, `file_errors`, `file_error_details`.
+- `code_duplicates`: die Sammelphase brach bei Timeout **ohne Flag** ab. Sie
+  meldet den Abbruch jetzt zurück, und auch der Frühabbruch-Pfad trägt
+  `timed_out` — ein abgeschnittener Scan sieht nicht mehr aus wie „keine
+  Duplikate“.
+
+### Große Dateien werden nicht mehr eingelesen (R8-13)
+
+`tools/symbols.py` und `tools/complexity.py` riefen `read_bytes()` ohne Deckel;
+eine 300-MB-Datei landete komplett im Speicher, während der Symbol-Extraktor im
+Nachbarmodul längst `is_too_large` prüfte. Beide respektieren jetzt
+`MAX_FILE_BYTES` (5 MB) und sagen es.
+
+### Gates sind fail-closed (R9C-08)
+
+`check_schema_budget` und `check_token_gate` gaben bei fehlendem Script oder
+Timeout `True` zurück — ein kaputtes Gate war ein bestandenes Gate. Beide
+blockieren jetzt mit `❌ … nicht messbar`.
+
+### Aufgeräumt
+
+- `scripts/pre-commit` gelöscht: 132 Zeilen toter Code, der als Hook nie lief
+  (`.githooks/pre-commit` zeigt auf `scripts/pre-commit-hook`) und dabei
+  »below 50%« bei Schwelle 30 meldete (R8-23, R9C-13).
+- README-Kopf und `skills/SKILL.md` nannten 3125 bzw. „~3000“ Tests und Version
+  0.6.24 — jetzt die echten Zahlen (R8-38).
+
+### Verifiziert, kein Fix nötig (R9C-02)
+
+`op=dependency_graph` mit `format=json|panel|mermaid|tree|bogus` verhält sich
+korrekt (JSON-Graph, Panel-Envelope, Mermaid-Text, Fehler bei unbekanntem Wert) —
+der Befund stammte aus der Zeit vor `_op_owns_format`. Sechs Tests nageln das
+jetzt fest.
+
 ## [0.6.58] — 2026-12-01
 
 Bughunt Runde 9, Welle 3 — die drei P2, die in Welle 2 bewusst liegen blieben,

@@ -327,6 +327,10 @@ def code_migration_tool(
         "results": results,
     }
 
+    # Inkonsistenz der Familie R9B-04: "status: ok" neben "errors: 3".
+    if errors:
+        report["status"] = "partial"
+
     return fmt_ok(report)
 
 

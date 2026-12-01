@@ -195,8 +195,12 @@ def _collect_function_definitions(root: Path, max_files: int, timeout: int, min_
         source_files = source_files[:max_files]
 
     functions = []
+    collect_timed_out = False
     for f in source_files:
         if time.time() - start_time > timeout:
+            # Bisher brach die Sammelphase still ab: das Ergebnis sah aus wie
+            # "Projekt hat keine Duplikate" (R8-21).
+            collect_timed_out = True
             break
         try:
             fpath = str(f)
@@ -274,7 +278,7 @@ def _collect_function_definitions(root: Path, max_files: int, timeout: int, min_
         except Exception:
             logger.debug("duplicates_extractor: continue failed")
             continue
-    return functions, start_time, source_files
+    return functions, start_time, source_files, collect_timed_out
 
 
 # ── Helper: normalization ─────────────────────────────────────────
@@ -419,26 +423,34 @@ def code_duplicates_tool(
         return fmt_json({"error": f"Path not found: {path}", "duplicates": [], "total": 0})
 
     # Step 1: Collect all function definitions via AST
-    functions, start_time, source_files = _collect_function_definitions(
+    functions, start_time, source_files, collect_timed_out = _collect_function_definitions(
         root, max_files, timeout, min_lines
     )
 
     if len(functions) < 2:
-        return fmt_report({
+        payload = {
             "project": str(path),
             "total_functions": len(functions),
             "duplicates": [],
             "total_duplicate_groups": 0,
-        })
+            "timed_out": collect_timed_out,
+        }
+        if collect_timed_out:
+            payload["hint"] = (
+                "the scan hit its timeout before it could collect enough "
+                "functions — increase timeout= or narrow path="
+            )
+        return fmt_report(payload)
 
     # Step 2: Detect duplicate groups
     all_groups, _timed_out = _detect_duplicate_groups(
         functions, similarity_threshold, timeout
     )
 
-    # Step 3: Format and return
+    # Step 3: Format and return — Sammel-Timeout zaehlt mit (R8-21)
     return _format_duplicate_results(
-        all_groups, top_n, len(functions), path, timed_out=_timed_out
+        all_groups, top_n, len(functions), path,
+        timed_out=_timed_out or collect_timed_out,
     )
 
 

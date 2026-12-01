@@ -175,3 +175,45 @@ class TestHookVersionGate:
     def test_drift_fails(self, hook, repo):
         (repo / "VERSION").write_text("0.9.8\n", "utf-8")
         assert hook.check_version_consistency() is False
+
+class TestBudgetGatesFailClosed:
+    """R9C-08: fehlendes Script oder Timeout hiess vorher "Budget ok"."""
+
+    @pytest.fixture(scope="class")
+    def hook(self):
+        from importlib.machinery import SourceFileLoader
+        from importlib.util import module_from_spec, spec_from_loader
+        import sys as _sys
+
+        loader = SourceFileLoader(
+            "_ci_hook_gates", str(PLUGIN_DIR / "scripts" / "pre-commit-hook")
+        )
+        spec = spec_from_loader(loader.name, loader)
+        module = module_from_spec(spec)
+        _sys.modules[loader.name] = module
+        loader.exec_module(module)
+        return module
+
+    def test_missing_schema_script_blocks(self, hook, monkeypatch):
+        monkeypatch.setattr(hook.os.path, "exists", lambda p: False)
+        assert hook.check_schema_budget() is False
+
+    def test_schema_audit_timeout_blocks(self, hook, monkeypatch):
+        monkeypatch.setattr(hook.os.path, "exists", lambda p: True)
+        monkeypatch.setattr(
+            hook.subprocess, "run",
+            lambda *a, **kw: (_ for _ in ()).throw(TimeoutError("zu langsam")),
+        )
+        assert hook.check_schema_budget() is False
+
+    def test_missing_assert_audit_blocks(self, hook, monkeypatch):
+        monkeypatch.setattr(hook.os.path, "exists", lambda p: False)
+        assert hook.check_token_gate() is False
+
+    def test_token_gate_timeout_blocks(self, hook, monkeypatch):
+        monkeypatch.setattr(hook.os.path, "exists", lambda p: True)
+        monkeypatch.setattr(
+            hook.subprocess, "run",
+            lambda *a, **kw: (_ for _ in ()).throw(TimeoutError("zu langsam")),
+        )
+        assert hook.check_token_gate() is False

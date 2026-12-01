@@ -103,7 +103,7 @@ def test_line_numbers_survive_non_ascii_prefix(tmp_path):
         encoding="utf-8",
     )
 
-    functions, _start, _total = _collect_function_definitions(
+    functions, _start, _total, _timed_out = _collect_function_definitions(
         Path(target), 0, 60, 1
     )
 
@@ -135,7 +135,7 @@ def test_symlinked_file_is_not_counted_twice(tmp_path):
     (tmp_path / "a" / "x.py").write_text("def x():\n    return 1\n", encoding="utf-8")
     os.symlink(tmp_path / "a" / "x.py", tmp_path / "x_copy.py")
 
-    functions, _start, _total = _collect_function_definitions(Path(tmp_path), 0, 60, 1)
+    functions, _start, _total, _timed_out = _collect_function_definitions(Path(tmp_path), 0, 60, 1)
 
     names = [entry["name"] for entry in functions]
     assert names.count("x") == 1, f"Symlink wurde mitgezaehlt: {names}"

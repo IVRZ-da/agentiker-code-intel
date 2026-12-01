@@ -3,7 +3,7 @@
 > **AST-aware code intelligence for Hermes Agent** — tree-sitter + ast-grep + LSP
 > 70 tools that understand your code's *structure*, not just its text. 10–50× fewer tokens for code navigation.
 
-> **Forked** from [`rewasa/hermes-code-intel-plugin`](https://github.com/rewasa/hermes-code-intel-plugin) — extended for [agentiker.de](https://agentiker.de) (70 Tools, 3125 Tests)
+> **Forked** from [`rewasa/hermes-code-intel-plugin`](https://github.com/rewasa/hermes-code-intel-plugin) — extended for [agentiker.de](https://agentiker.de) (70 Tools, 4113 Tests)
 
 
 
@@ -89,11 +89,11 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 <!-- README_AUTO -->
 
-[![Version](https://img.shields.io/badge/version-0.6.58-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-4113%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
+[![Version](https://img.shields.io/badge/version-0.6.59-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-4133%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
 
-**Version:** 0.6.58
+**Version:** 0.6.59
 
-**Tests:** 4113 tests
+**Tests:** 4133 tests
 
 **Tools (70):**
 
@@ -184,26 +184,26 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 ### Recent Changelog
 
-## [0.6.58] — 2026-12-01
+## [0.6.59] — 2026-12-01
 
-Bughunt Runde 9, Welle 3 — die drei P2, die in Welle 2 bewusst liegen blieben,
-weil sie einen eigenen Durchgang brauchten.
+Bughunt Runde 9, Welle 4 — der P2-Rest: stille Fehlschläge, wirkungslose
+Parameter, fail-open-Gates.
 
-### LSP-Timeout sieht nicht mehr aus wie „nichts gefunden“ (R8-10)
+### Wirkungslose Parameter werden gemeldet statt verschluckt (R8-40)
 
-`_send_request` gibt im Nicht-strict-Pfad bei Timeout `None` zurück; die
-Bridge-Methoden machen daraus `[]`, und der Tool-Layer meldete „no references
-found“. Ein hängender Language-Server war damit von sauberem Code ohne Treffer
-nicht zu unterscheiden.
+Das Schema einer Gruppe vereinigt die Felder **aller** Ops: `depth` kennt nur
+`overview`, `character` nur die Positions-Ops. Bei einer anderen Op wurde das
+Feld still ignoriert — `op=symbols depth=3` sah aus wie „verschachtelt, nichts
+gefunden“. Jetzt steht im Ergebnis:
 
-Die Bridge führt jetzt ein Fehlschlag-Journal (`_note_failure`, `last_failure`
-mit TTL). Definition, References und Diagnostics hängen den Eintrag an ihr
-Fallback-Ergebnis:
+    "ignored_fields": ["depth"],
+    "hint": "this op does not read: depth"
 
-    "method": "ast-fallback",
-    "lsp_error": {"kind": "timeout", "message": "textDocument/references: no
-                  response within 15.0s", "age_seconds": 0.4},
-    "hint": "LSP request failed (timeout): … — the fallback result may be
+Ein Feld, das die Op nicht kennt, wird weiterhin nicht abgelehnt (sonst würden
+harmlose Zusatzfelder Calls brechen) — es wird nur benannt.
+
+### Kein leerer Erfolg mehr (R9B-04, R9C-09, R8-21)
+
 
 <!-- END README_AUTO -->
 

@@ -1,7 +1,7 @@
 ---
 name: agentiker-code-intel
-description: "agentiker-code-intel — 70 Tools, ~3000 Tests, tools/ + lsp/ Subpackages, LSP 3.18, Git-Tools, Custom-Tools"
-version: 0.6.24
+description: "agentiker-code-intel — 70 Tools, 4100+ Tests, tools/ + lsp/ Subpackages, LSP 3.18, Git-Tools, Custom-Tools"
+version: 0.6.59
 ---
 
 # Code-Intel Plugin Maintenance Patterns

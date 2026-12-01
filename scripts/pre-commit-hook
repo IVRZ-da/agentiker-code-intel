@@ -824,7 +824,9 @@ def check_schema_budget() -> bool:
     """
     script = os.path.join(REPO_ROOT, "scripts", "tool_schema_audit.py")
     if not os.path.exists(script):
-        return True
+        # Fail-closed: ein fehlendes Audit-Script hiess vorher "Budget ok".
+        print(f"  \u274c Schema-Budget nicht messbar: {script} fehlt")
+        return False
     env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
     try:
         r = subprocess.run(
@@ -833,8 +835,8 @@ def check_schema_budget() -> bool:
             capture_output=True, text=True, timeout=180, cwd=REPO_ROOT, env=env,
         )
     except Exception as exc:
-        print(f"  \u26a0\ufe0f  Schema-Budget nicht pruefbar: {exc}")
-        return True
+        print(f"  \u274c Schema-Budget nicht pruefbar: {exc}")
+        return False
     if r.returncode == 0:
         print("  \u2705 Schema-Budget: " + (r.stdout.strip().splitlines()[0][:80] if r.stdout.strip() else "ok"))
         return True
@@ -853,7 +855,8 @@ def check_token_gate() -> bool:
     """
     script = os.path.join(REPO_ROOT, "scripts", "assert_audit.py")
     if not os.path.exists(script):
-        return True
+        print(f"  \u274c Token-Gate nicht messbar: {script} fehlt")
+        return False
     env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
     try:
         r = subprocess.run(
@@ -862,8 +865,10 @@ def check_token_gate() -> bool:
             capture_output=True, text=True, timeout=180, cwd=REPO_ROOT, env=env,
         )
     except Exception as exc:
-        print(f"  \u26a0\ufe0f  Token-Gate nicht pruefbar: {exc}")
-        return True
+        # Fail-closed: Timeout/fehlender Interpreter ist ein kaputtes Gate,
+        # kein bestandenes (R9C-08).
+        print(f"  \u274c Token-Gate nicht pruefbar: {exc}")
+        return False
     if r.returncode == 0:
         first = (r.stdout or "").strip().splitlines()
         print("  \u2705 Token-Gate: " + (first[0][:90] if first else "ok"))

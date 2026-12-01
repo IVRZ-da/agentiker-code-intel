@@ -126,7 +126,7 @@ def _code_refactor_directory(
             if mc > 0:
                 files_changed += 1
 
-    return fmt_ok({
+    payload = {
         "path": str(target),
         "pattern": pattern,
         "rewrite": rewrite,
@@ -136,7 +136,12 @@ def _code_refactor_directory(
         "match_count": total_matches,
         "errors": len(errors),
         "results": file_results,
-    })
+    }
+    # "status: ok" neben "errors: 2" war ein leerer Erfolg (R9B-04).
+    if errors:
+        payload["status"] = "partial"
+        payload["error_details"] = errors[:5]
+    return fmt_ok(payload)
 
 
 def code_refactor_tool(

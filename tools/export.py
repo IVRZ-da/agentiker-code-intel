@@ -47,6 +47,7 @@ def code_export_tool(
     target = Path(path).expanduser().resolve()
     if not target.exists():
         return fmt_err(f"Path not found: {path}")
+    file_errors: list[tuple[str, str]] = []
 
     # Get symbols directly from internal function (not via code_symbols_tool
     # which returns rich-formatted output that breaks json.loads).
@@ -95,13 +96,25 @@ def code_export_tool(
                         for s in raw_syms:
                             s["file"] = str(file_path)
                         symbols.extend(raw_syms)
-                    except Exception:
+                    except Exception as exc:  # noqa: BLE001
+                        # Nicht verschlucken: ohne Zaehler ist "0 Symbole"
+                        # nicht von "alle Dateien kaputt" zu unterscheiden
+                        # (R9C-09).
+                        file_errors.append((str(file_path), str(exc)))
+                        logger.debug("export: %s failed: %s", file_path, exc)
                         continue
-    except Exception:
-        logger.debug("export: symbol collection failed")
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("export: symbol collection failed: %s", exc)
         symbols = []
+        file_errors.append((str(target), str(exc)))
 
     if not symbols:
+        if file_errors:
+            first_path, first_err = file_errors[0]
+            return fmt_err(
+                f"No symbols found — {len(file_errors)} file(s) failed, "
+                f"first: {first_path}: {first_err}"
+            )
         return fmt_err("No symbols found")
 
     # Group by file
@@ -159,6 +172,12 @@ def code_export_tool(
         "total_files": len(by_file),
         "symbols_by_file": by_file,
     }
+    if file_errors:
+        # Ein Teilausfall darf nicht wie ein vollstaendiger Export aussehen
+        # (R9C-09).
+        result["file_errors"] = len(file_errors)
+        result["file_error_details"] = [f"{p}: {e}" for p, e in file_errors[:5]]
+        result["status"] = "partial"
     return fmt_report(result, title="📦 Export")
 
 

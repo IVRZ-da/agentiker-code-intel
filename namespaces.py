@@ -367,6 +367,28 @@ def _ensure_status(out: str) -> str:
     return json.dumps(data, ensure_ascii=False)
 
 
+def _add_ignored(payload: str, ignored: list[str]) -> str:
+    """Meldet Parameter, die diese Op nicht liest (R8-40).
+
+    Der Dispatcher vereinigt die Felder aller Ops einer Gruppe im Schema; ein
+    Feld, das nur ``op=a`` kennt, wird bei ``op=b`` still verschluckt. Ohne
+    diesen Hinweis glaubt der Agent, ``depth=3`` habe gewirkt.
+    """
+    if not ignored:
+        return payload
+    try:
+        data = json.loads(payload)
+    except (TypeError, ValueError):
+        return payload
+    if not isinstance(data, dict):
+        return payload
+    fields = sorted(ignored)
+    data["ignored_fields"] = fields
+    note = f"this op does not read: {', '.join(fields)}"
+    data["hint"] = f"{data['hint']}; {note}" if data.get("hint") else note
+    return json.dumps(data, ensure_ascii=False)
+
+
 def _make_handler(group: str, ops: list[str], catalog: dict[str, dict[str, Any]]) -> Callable[..., str]:
     def _op_owns_format(op_name: str) -> bool:
         """True, wenn das Ziel-Op selbst einen Parameter ``format`` deklariert.
@@ -484,10 +506,19 @@ def _make_handler(group: str, ops: list[str], catalog: dict[str, dict[str, Any]]
                 hint=op_meta.help_text(op),
             )
 
+        # Felder, die diese Op gar nicht kennt: still ignorieren waere
+        # unehrlich (R8-40) — das Schema einer Gruppe vereinigt die Felder
+        # aller Ops.
+        props = (((tool.get("schema") or {}).get("parameters") or {})
+                 .get("properties") or {})
+        ignored = [k for k in payload
+                   if k not in props and k not in ("op", "_raw")]
+
         clean = {k: v for k, v in payload.items() if v is not None and k != "op"}
         try:
             result = tool["handler"](clean)
             out = _compact_result(result) if json_mode() else result
+            out = _add_ignored(out, ignored)
             # Op-eigene Zusagen aus op=help durchsetzen (R8-05): max_items
             # kuerzt Listen, max_tokens begrenzt die Bytes (1 Token ~ 4 Zeichen).
             # Vorher wurde caps_for nur von Tests und help_text gelesen — die

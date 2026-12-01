@@ -370,6 +370,15 @@ def code_complexity_tool(
     if not target.exists():
         return fmt_err(f"Path not found: {path}")
 
+    # Grosse Datei nicht in den Speicher ziehen (R8-13). Der Nachbarpfad in
+    # tools/symbols_extractor.py prueft das laengst; hier fehlte der Deckel.
+    from .._limits import MAX_FILE_BYTES, is_too_large
+    if not directory and is_too_large(target):
+        return fmt_err(
+            f"{path}: file exceeds {MAX_FILE_BYTES} bytes — skipped. "
+            "Raise _limits.MAX_FILE_BYTES if this is intended."
+        )
+
     # ── Directory mode: scan all source files ──────────────────────
     if directory:
         if not target.is_dir():
