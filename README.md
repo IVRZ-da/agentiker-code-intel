@@ -89,9 +89,9 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 <!-- README_AUTO -->
 
-[![Version](https://img.shields.io/badge/version-0.6.54-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-2974%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
+[![Version](https://img.shields.io/badge/version-0.6.55-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-2974%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
 
-**Version:** 0.6.54
+**Version:** 0.6.55
 
 **Tests:** 2974 tests
 
@@ -184,26 +184,21 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 ### Recent Changelog
 
-## [0.6.54] — 2026-12-01
+## [0.6.55] — 2026-12-01
 
-Bughunt Runde 8, Welle 1 — die fünf offenen P1 der Session `8853ba1f-a1d`.
+Nachzug zu 0.6.54 — sichtbar geworden, weil die 41 als „skipped" gezählten
+LSP-Integrationstests einmal mit `LSP_TEST=1` liefen: 3 waren rot.
 
-### R8-01 — Der Agent hatte keine AST-Pakete
+- `code_implementations_tool` hatte die Fehlermeldungen **vertauscht**: Der
+  Existenz-Check meldete „Could not auto-detect language", der Sprach-Check
+  „Path not found". Ein Agent, der dem Hinweis folgt, sucht damit an der
+  falschen Stelle. Der Nachbar `code_type_definition_tool` machte es richtig.
+- Zwei LSP-Tests fragten Zeilen an, die im Fixture leer sind (`line=18`/`23`);
+  `multiply` steht in Zeile 19, `last_result` in 25.
 
-Live reproduziert: `code_search op=overview` → „Tree-sitter not available.“ —
-jeder AST-Op tot, während die Suite im venv grün lief. Die Ursache war präziser
-als im Befund: Die **aktive** Runtime-venv steht als erster `site-packages`-Pfad
-in `sys.path`; `hermes pm repair` schrieb dagegen in die *recorded* Umgebung
-(`b493e49d…`) und ließ die aktive (`2db09014…`) unverändert. Erst die
-Installation in die aktive venv machte `code_search op=overview` sofort
-funktionsfähig — ohne Neustart.
-
-Zusätzlich war der Reparaturhinweis an fünf Stellen falsch
-(`uv pip install 'hermes-agent[code-intel]'` installiert in ein fremdes
-Environment; `overview` nannte gar keinen Weg). Neu: `_dep_hint.py` bündelt
-Paketliste, Ermittlung der aktiven venv aus `sys.path` und den korrekten Befehl
-(`hermes pm repair` + Ziel-Verzeichnis). `__init__.py` nutzt dieselbe Quelle.
-
+Die 4 xfailed (`TestUnreachableErrorHandlers`) bleiben: Sie decken defensive
+`except IndexError`-Zweige ab, die Python-Slicing nie auslöst — der Code ist
+dort unerreichbar, nicht defekt.
 
 <!-- END README_AUTO -->
 

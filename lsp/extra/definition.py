@@ -168,11 +168,11 @@ def code_implementations_tool(
 
     target = Path(path).expanduser().resolve()
     if not target.exists():
-        return fmt_err("Could not auto-detect language")
+        return fmt_err(f"Path not found: {path}")
 
     lang = language or _detect_language_for_lsp(str(target))
     if not lang:
-        return fmt_err(f"Path not found: {path}")
+        return fmt_err("Could not auto-detect language")
 
     lsp_line = int(line) - 1
     if character is None:

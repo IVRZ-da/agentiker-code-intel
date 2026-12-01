@@ -237,7 +237,7 @@ class TestPyrightIntegration:
     def test_pyright_method_definition(self, py_project):
         """Go to method definition within class."""
         calc_py = py_project / "calc.py"
-        result = code_definition_tool(str(calc_py), line=18)
+        result = code_definition_tool(str(calc_py), line=19)
         assert isinstance(result, str)
         assert "multiply" in result.lower()
 
@@ -245,7 +245,7 @@ class TestPyrightIntegration:
     def test_pyright_property_definition(self, py_project):
         """Go to @property definition."""
         calc_py = py_project / "calc.py"
-        result = code_definition_tool(str(calc_py), line=23)
+        result = code_definition_tool(str(calc_py), line=25)
         assert isinstance(result, str)
         assert "last_result" in result.lower()
 

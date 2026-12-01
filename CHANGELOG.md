@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.6.55] — 2026-12-01
+
+Nachzug zu 0.6.54 — sichtbar geworden, weil die 41 als „skipped" gezählten
+LSP-Integrationstests einmal mit `LSP_TEST=1` liefen: 3 waren rot.
+
+- `code_implementations_tool` hatte die Fehlermeldungen **vertauscht**: Der
+  Existenz-Check meldete „Could not auto-detect language", der Sprach-Check
+  „Path not found". Ein Agent, der dem Hinweis folgt, sucht damit an der
+  falschen Stelle. Der Nachbar `code_type_definition_tool` machte es richtig.
+- Zwei LSP-Tests fragten Zeilen an, die im Fixture leer sind (`line=18`/`23`);
+  `multiply` steht in Zeile 19, `last_result` in 25.
+
+Die 4 xfailed (`TestUnreachableErrorHandlers`) bleiben: Sie decken defensive
+`except IndexError`-Zweige ab, die Python-Slicing nie auslöst — der Code ist
+dort unerreichbar, nicht defekt.
+
 ## [0.6.54] — 2026-12-01
 
 Bughunt Runde 8, Welle 1 — die fünf offenen P1 der Session `8853ba1f-a1d`.
