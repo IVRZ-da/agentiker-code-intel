@@ -1,5 +1,102 @@
 # Changelog
 
+## [0.6.57] — 2026-12-01
+
+Bughunt Runde 9, Welle 2 — die P2 zu Verträgen und Parametern. Leitfrage: sieht
+der Agent den Unterschied zwischen "nichts gefunden" und "kaputt"?
+
+### Erfolgs-Vertrag: jedes JSON trägt `status`
+
+`fmt_ok` setzte `status: ok`, `fmt_err` `status: error` — Handler, die ihr JSON
+selbst bauen (`duplicates`, `call_hierarchy`, Teile von `search`), ließen das
+Feld weg. Ein Agent, der darauf verzweigt, funktionierte bei Fehlern und brach
+beim Erfolg. Der Dispatcher setzt den Vertrag jetzt zentral durch
+(`_ensure_status`) und vergibt `partial` bei gekürzten Antworten.
+
+Zwei Stellen gaben einen Fehlschlag als Erfolg aus: `workspace_symbols` lieferte
+`fmt_ok({"error": …})` ohne LSP-Bridge und bei unbekannter Sprache.
+
+### `max_results`/`limit`: eine Semantik
+
+- `max_results=0` hieß bei `op=search` "sofort aufhören", bei `op=symbols`
+  "alles" — derselbe dokumentierte Wert, zwei Ergebnisse. Jetzt überall
+  `0 = unbegrenzt`; die Byte-Grenze des Deckels bleibt.
+- `code_meta op=workspace_symbols` **deklarierte** `limit`, der Handler las nur
+  `max_results`; `limit=1` lieferte alle Treffer. Beide Namen gelten jetzt.
+- `op=search` meldet `truncated`, wenn die Liste am Limit abgeschnitten wurde
+  (vorher war nicht erkennbar, dass 1 Treffer nicht alles ist).
+- Der Fehlertext bei fehlendem Pfad lautete "No type definition found at
+  position" — jetzt nennt er den Pfad.
+
+### `op=batch` läuft durch den Deckel
+
+Der Batch-Zweig baute sein JSON am Dispatcher vorbei: acht Ops ergaben 49 KB bei
+8-KB-Budget — teurer als acht Einzelaufrufe.
+
+### Muster-Fehler sind Fehler
+
+- Eine ungültige tree-sitter-`query` wurde verschluckt und als "No matches
+  found" mit `files_scanned: 0` gemeldet. Jetzt `status: error` mit der
+  Parser-Meldung.
+- Der Befund "ungültiges Regex meldet No matches" (R8-16) war falsch
+  diagnostiziert: `pattern` ist ein **Substring-Filter**, keine Regex. Die
+  Leer-Antwort bleibt korrekt, sagt jetzt aber `mode: text-filter` und dass
+  hier kein Regex ausgewertet wird.
+
+### Text-Fallback: Dry-Run und Apply sind dieselbe Regel
+
+`_fallback_scan` kompilierte das Muster naiv, `_fallback_apply` lehnte
+zusätzlich ast-grep-Metavariablen ab und nahm Codefragmente wörtlich. Der
+Dry-Run meldete damit Treffer, die der Apply-Lauf verweigerte. Beide nutzen
+jetzt `_compile_fallback_pattern`.
+
+### Atomar schreiben
+
+`write_source` schreibt über temporäre Datei + `fsync` + `os.replace`; ein
+Abbruch lässt keine halb geschriebene Quelle zurück. Datei-Modus bleibt
+erhalten, identischer Inhalt wird nicht neu geschrieben. `code_format` legt vor
+dem Überschreiben eine Kopie unter `~/.hermes/cache/scratch/code_intel_backups`
+ab (Pfad im Ergebnis, `CODE_INTEL_BACKUP_DIR` lenkt um) — bewusst nicht als
+`.bak` neben der Datei, das landet sonst im Commit.
+
+### LSP: tote Server werden gereapt
+
+`is_alive` setzte bei beendetem Prozess nur `_alive = False`: der Prozess blieb
+als Zombie mit offenen Pipes stehen, `self._process` zeigte weiter auf ihn, und
+der nächste Aufruf startete einen zweiten Server daneben. Jetzt wird gereapt
+und die Referenz geräumt; `_reap_process` wartet auch auf bereits beendete
+Kinder.
+
+### CI-Gates
+
+- Der Hook meldete bei vier kaputten Versionsquellen `✅ Version ? konsistent`.
+  Jetzt fail-closed: fehlende oder unparsebare Quelle → `❌`, VERSION muss
+  `x.y.z` sein.
+- Der Token-Gate-Fehler zeigte die ersten 400 Zeichen der Audit-Ausgabe — das
+  waren "not registered"-Warnungen, die eigentliche Budget-Zahl fiel heraus.
+
+### Grep-Guard
+
+`python3 -c "…open('hooks.py')…" | grep` wurde als "grep auf Source-Code"
+blockiert, weil Endung und `grep` im Python-Programm standen. Anführungszeichen
+werden jetzt vor der Auswertung entfernt; rekursive Läufe (`grep -r src/`, `rg`)
+bleiben geblockt.
+
+### Tests
+
+Neu: `test_result_contract.py`, `test_max_results_semantics.py`,
+`test_batch_cap.py`, `test_fallback_dryrun.py`, `test_atomic_write.py`,
+`test_grep_guard.py`. Erweitert: `test_error_contracts.py`,
+`test_scripts_gates.py` (Versions-Gate), `test_lsp_lifecycle.py` (Reaping),
+`test_edit_offsets.py`.
+
+### Offen geblieben (Welle 3)
+
+Die Zeitüberschreitung eines LSP-Requests liefert weiterhin ein leeres
+Ergebnis statt eines Fehlers (R8-10, `strict=False`-Pfad in `_send_request`),
+und `is_alive` läuft im Pool unter dem Lock — beides braucht einen eigenen
+Durchgang mit Bridge-Audit statt eines Schnellschusses.
+
 ## [0.6.56] — 2026-12-01
 
 Bughunt Runde 9, Welle 1 — die P1 aus Session `8ca82eeb-078`. Schwerpunkt:

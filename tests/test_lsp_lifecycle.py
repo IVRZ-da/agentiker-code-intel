@@ -167,3 +167,67 @@ class TestReconcileCloseMessageBasic:
         bridge._reconcile_close_uris["file:///tmp/other.ts"] = time.monotonic()
         result = bridge._is_expected_reconcile_close_message("Trying to close not opened document: file:///tmp/test.ts")
         assert result is False
+
+
+# ---------------------------------------------------------------------------
+# Toter Prozess: reapen statt Flag setzen (R8-09/R8-10)
+# ---------------------------------------------------------------------------
+
+
+class _FakeProc:
+    """Minimaler Popen-Ersatz mit festem Exitcode."""
+
+    def __init__(self, returncode=None):
+        self.returncode = returncode
+        self.waited = False
+        self.terminated = False
+
+    def poll(self):
+        return self.returncode
+
+    def wait(self, timeout=None):
+        self.waited = True
+        return self.returncode if self.returncode is not None else 0
+
+    def terminate(self):
+        self.terminated = True
+        self.returncode = 0
+
+    def kill(self):
+        self.returncode = -9
+
+
+class TestDeadServerIsReaped:
+    """``is_alive`` setzte nur ``_alive = False`` — Prozess und Pipes blieben."""
+
+    def test_dead_process_is_waited_and_cleared(self):
+        bridge = _make_bridge()
+        proc = _FakeProc(returncode=1)
+        bridge._alive = True
+        bridge._initialized = True
+        bridge._process = proc
+
+        assert bridge.is_alive is False
+        assert proc.waited is True, "Zombie wurde nicht gereapt"
+        assert bridge._process is None, "toter Prozess blieb als self._process stehen"
+
+    def test_running_process_stays_alive(self):
+        bridge = _make_bridge()
+        bridge._alive = True
+        bridge._process = _FakeProc(returncode=None)
+        bridge._last_activity = time.monotonic()
+        assert bridge.is_alive is True
+
+    def test_reap_waits_for_an_exited_child(self):
+        bridge = _make_bridge()
+        proc = _FakeProc(returncode=0)
+        bridge._process = proc
+        bridge._reap_process(proc)
+        assert proc.waited is True
+
+    def test_reap_terminates_a_running_child(self):
+        bridge = _make_bridge()
+        proc = _FakeProc(returncode=None)
+        bridge._process = proc
+        bridge._reap_process(proc)
+        assert proc.terminated is True

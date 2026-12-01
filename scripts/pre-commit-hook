@@ -100,31 +100,51 @@ def run_readme_generator() -> bool:
 # ── ⚠️  Version Consistency ───────────────────────────
 
 def check_version_consistency() -> bool:
-    """Check VERSION == plugin.yaml == pyproject.toml == CHANGELOG latest version. Non-blocking."""
+    """Check VERSION == plugin.yaml == pyproject.toml == CHANGELOG latest version.
+
+    Fail-closed: wenn eine Quelle fehlt oder nicht parsebar ist, gibt es kein
+    ``✅ konsistent``. Vorher filterte ``set(v for v in versions.values() if v)``
+    die ``None``-Werte weg — bei drei kaputten Dateien blieb eine uebrig, und
+    bei vier kaputten meldete der Hook ``✅ Version ? konsistent`` (R9C-07/08).
+    """
     def extract_version(filepath: str, pattern: str) -> str | None:
         path = os.path.join(REPO_ROOT, filepath)
         if not os.path.exists(path):
             return None
-        m = re.search(pattern, open(path).read())
+        try:
+            content = open(path, encoding="utf-8").read()
+        except OSError:
+            return None
+        m = re.search(pattern, content, re.MULTILINE)
         return m.group(1) if m else None
 
+    pattern_by_file = {
+        "VERSION": r'^\s*(\d+\.\d+\.\d+)\s*$',
+        "plugin.yaml": r'^version:\s*(\d+\.\d+\.\d+)\s*$',
+        "pyproject.toml": r'^version\s*=\s*"(\d+\.\d+\.\d+)"',
+        "CHANGELOG.md": r'^## \[?(\d+\.\d+\.\d+)\]?',
+    }
     versions = {
-        "VERSION": extract_version("VERSION", r'([\d.]+)'),
-        "plugin.yaml": extract_version("plugin.yaml", r'version:\s*([\d.]+)'),
-        "pyproject.toml": extract_version("pyproject.toml", r'version\s*=\s*"([\d.]+)"'),
-        "CHANGELOG.md": extract_version("CHANGELOG.md", r'^## \[?([\d.]+)\]?'),
+        name: extract_version(name, pattern)
+        for name, pattern in pattern_by_file.items()
     }
 
-    unique = set(v for v in versions.values() if v)
+    unparsed = [name for name, ver in versions.items() if not ver]
+    if unparsed:
+        print(f"  ❌ Version nicht parsebar in: {', '.join(unparsed)}")
+        for name, ver in versions.items():
+            print(f"      {name}: {ver or '—'}")
+        return False
+
+    unique = set(versions.values())
     if len(unique) > 1:
         print("  ⚠️  Version Drift detected!")
-        for file, ver in versions.items():
-            print(f"      {file}: {ver}")
+        for name, ver in versions.items():
+            print(f"      {name}: {ver}")
         return False
-    else:
-        ver = next(iter(unique), "?")
-        print(f"  ✅ Version {ver} konsistent")
-        return True
+
+    print(f"  ✅ Version {next(iter(unique))} konsistent")
+    return True
 
 
 # ── ⚠️  Tag-Pflicht Check ────────────────────────────

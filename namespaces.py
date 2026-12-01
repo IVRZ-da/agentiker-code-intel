@@ -337,6 +337,36 @@ def _narrow_fields(tool: dict) -> str:
     return ", ".join(f"{name}=" for name in names[:4]) or "path="
 
 
+def _ensure_status(out: str) -> str:
+    """Erfolgs-Vertrag: jede JSON-Antwort traegt ``status`` (Welle 2, R9C-03).
+
+    ``fmt_ok`` setzt ``status: ok`` und ``fmt_err`` ``status: error``. Einige
+    Handler bauen ihr JSON aber direkt mit ``json.dumps`` (duplicates,
+    call_hierarchy, Teile von search) — dort fehlte das Feld, und ein Agent,
+    der darauf verzweigt, bekam beim Erfolg nichts. Statt jeden Handler einzeln
+    nachzuziehen, wird der Vertrag hier zentral durchgesetzt.
+
+    ``truncated`` → ``partial``: eine gekuerzte Antwort ist weder ok noch
+    kaputt, und der Agent soll wissen, dass er weiterblaettern muss.
+    """
+    text = out.lstrip()
+    if not text.startswith("{"):
+        return out  # Panel-Text oder Rohstring: kein JSON-Vertrag
+    try:
+        data = json.loads(out)
+    except (ValueError, TypeError):
+        return out
+    if not isinstance(data, dict) or "status" in data:
+        return out
+    if "error" in data:
+        data["status"] = "error"
+    elif data.get("truncated"):
+        data["status"] = "partial"
+    else:
+        data["status"] = "ok"
+    return json.dumps(data, ensure_ascii=False)
+
+
 def _make_handler(group: str, ops: list[str], catalog: dict[str, dict[str, Any]]) -> Callable[..., str]:
     def _op_owns_format(op_name: str) -> bool:
         """True, wenn das Ziel-Op selbst einen Parameter ``format`` deklariert.
@@ -406,7 +436,16 @@ def _make_handler(group: str, ops: list[str], catalog: dict[str, dict[str, Any]]
                 })
             if len(subs) > _MAX_BATCH:
                 results.append({"error": f"only first {_MAX_BATCH} ops executed"})
-            return json.dumps({"group": group, "batch": results}, ensure_ascii=False)
+            # Auch der Batch-Pfad geht durch den Deckel: vorher lieferte ein
+            # batch mit acht Ops 49 KB bei 8-KB-Budget (R9A-02).
+            return _ensure_status(cap_output(
+                json.dumps({"group": group, "batch": results}, ensure_ascii=False),
+                limit=MAX_OUTPUT_BYTES,
+                hint=(
+                    f"{group} op=batch: reduce the number of ops "
+                    "or narrow each with path=/query="
+                ),
+            ))
 
         if op == "help":
             target = str(
@@ -461,12 +500,12 @@ def _make_handler(group: str, ops: list[str], catalog: dict[str, dict[str, Any]]
                 limit = min(limit, max_tokens * 4)
             # Harte Obergrenze: eine 85-KB-Antwort kostet ~21k Tokens und macht
             # das Tool fuer den Agenten teurer als terminal|grep (siehe _limits).
-            return cap_output(
+            return _ensure_status(cap_output(
                 out,
                 limit=limit,
                 max_items=max_items,
                 hint=f"{group} op={op}: narrow with {_narrow_fields(tool)}",
-            )
+            ))
         except Exception as exc:  # a broken op must not kill the whole tool
             logger.warning("code_intel namespaces: op %s failed: %s", op, exc)
             return _error(f"{group}: op '{op}' failed: {exc}")

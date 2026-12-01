@@ -361,8 +361,10 @@ class TestCodeSearchDirectoryEdgeCases:
         """Bad query in directory mode is skipped per-file (line 1300-1301)."""
         (tmp_path / "test.py").write_text("x = 1\n")
         result = json.loads(code_search_tool(str(tmp_path), query="(()) invalid @@"))
-        # Each file that fails query compilation is skipped
-        assert "files_scanned" in result
+        # Eine ungueltige Query ist ein Fehler, kein leeres Ergebnis
+        # (Welle 2, R8-16): vorher kam "No matches found" mit files_scanned 0.
+        assert result["status"] == "error"
+        assert "tree-sitter" in result["error"]
 
     def test_directory_with_multiple_file_types(self, tmp_path):
         """Directory with multiple file types scans all supported ones."""

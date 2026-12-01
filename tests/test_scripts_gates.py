@@ -130,3 +130,48 @@ class TestHealthCheckReport:
         """Ohne das crasht json.loads() am Rich-Panel (R9-05)."""
         source = (PLUGIN_DIR / "scripts" / "health_check.py").read_text("utf-8")
         assert 'set_output_mode("json")' in source
+
+
+class TestHookVersionGate:
+    """R9C-07/08: der Hook meldete ``✅ Version ? konsistent`` bei kaputter Version."""
+
+    @pytest.fixture(scope="class")
+    def hook(self):
+        from importlib.machinery import SourceFileLoader
+        from importlib.util import module_from_spec, spec_from_loader
+        import sys as _sys
+
+        loader = SourceFileLoader(
+            "_ci_pre_commit_hook", str(PLUGIN_DIR / "scripts" / "pre-commit-hook")
+        )
+        spec = spec_from_loader(loader.name, loader)
+        module = module_from_spec(spec)
+        _sys.modules[loader.name] = module
+        loader.exec_module(module)
+        return module
+
+    @pytest.fixture
+    def repo(self, hook, tmp_path, monkeypatch):
+        monkeypatch.setattr(hook, "REPO_ROOT", str(tmp_path))
+        (tmp_path / "VERSION").write_text("0.9.9\n", "utf-8")
+        (tmp_path / "plugin.yaml").write_text("name: x\nversion: 0.9.9\n", "utf-8")
+        (tmp_path / "pyproject.toml").write_text(
+            '[project]\nversion = "0.9.9"\n', "utf-8"
+        )
+        (tmp_path / "CHANGELOG.md").write_text("# Changelog\n\n## [0.9.9] — 2026\n", "utf-8")
+        return tmp_path
+
+    def test_consistent_versions_pass(self, hook, repo):
+        assert hook.check_version_consistency() is True
+
+    def test_empty_version_file_fails(self, hook, repo):
+        (repo / "VERSION").write_text("", "utf-8")
+        assert hook.check_version_consistency() is False
+
+    def test_unparseable_plugin_yaml_fails(self, hook, repo):
+        (repo / "plugin.yaml").write_text("name: x\n", "utf-8")
+        assert hook.check_version_consistency() is False
+
+    def test_drift_fails(self, hook, repo):
+        (repo / "VERSION").write_text("0.9.8\n", "utf-8")
+        assert hook.check_version_consistency() is False

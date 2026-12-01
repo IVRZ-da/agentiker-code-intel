@@ -89,11 +89,11 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 <!-- README_AUTO -->
 
-[![Version](https://img.shields.io/badge/version-0.6.56-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-4040%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
+[![Version](https://img.shields.io/badge/version-0.6.57-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-4094%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
 
-**Version:** 0.6.56
+**Version:** 0.6.57
 
-**Tests:** 4040 tests
+**Tests:** 4094 tests
 
 **Tools (70):**
 
@@ -184,26 +184,26 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 ### Recent Changelog
 
-## [0.6.56] — 2026-12-01
+## [0.6.57] — 2026-12-01
 
-Bughunt Runde 9, Welle 1 — die P1 aus Session `8ca82eeb-078`. Schwerpunkt:
-Antworten, die wie „nichts gefunden“ aussahen, obwohl etwas kaputt war.
+Bughunt Runde 9, Welle 2 — die P2 zu Verträgen und Parametern. Leitfrage: sieht
+der Agent den Unterschied zwischen "nichts gefunden" und "kaputt"?
 
-### R9-01 — `cap_output` zerstörte Nutzlast
+### Erfolgs-Vertrag: jedes JSON trägt `status`
 
-Der Deckel aus 0.6.54 kürzte nur Top-Level-Listen. Passte ein Element nicht ins
-Budget oder lag ein großer Skalar-String (`mermaid`) im Dict, wurde die **ganze**
-Antwort durch `{truncated, bytes, hint, keys}` ersetzt: `dependency_graph
-format=json` lieferte 0 von 19 Kanten, `code_meta op=export` 0 von 15.818
-Symbolen, `overview <dir>` 0 Dateien.
+`fmt_ok` setzte `status: ok`, `fmt_err` `status: error` — Handler, die ihr JSON
+selbst bauen (`duplicates`, `call_hierarchy`, Teile von `search`), ließen das
+Feld weg. Ein Agent, der darauf verzweigt, funktionierte bei Fehlern und brach
+beim Erfolg. Der Dispatcher setzt den Vertrag jetzt zentral durch
+(`_ensure_status`) und vergibt `partial` bei gekürzten Antworten.
 
-Neu: dreistufig (max_items → rekursives Schrumpfen mit binärer Suche → Stub nur
-bei reinen Skalar-Dicts), Strings über 80 Zeichen werden gekürzt statt die
-Antwort zu verwerfen, `_cut` schneidet byteweise. Gemessen danach: dep_graph
-7.662 B mit 240 Dateien, export 7.143 B, overview 7.462 B — jeweils valides JSON.
+Zwei Stellen gaben einen Fehlschlag als Erfolg aus: `workspace_symbols` lieferte
+`fmt_ok({"error": …})` ohne LSP-Bridge und bei unbekannter Sprache.
 
-### R9-03 — leere Antwort bei schema-konformem `direction`
+### `max_results`/`limit`: eine Semantik
 
+- `max_results=0` hieß bei `op=search` "sofort aufhören", bei `op=symbols`
+  "alles" — derselbe dokumentierte Wert, zwei Ergebnisse. Jetzt überall
 
 <!-- END README_AUTO -->
 

@@ -45,3 +45,47 @@ class TestUnusedFinderPath:
         data = _payload(tool(str(tmp_path)))
         assert data["status"] == "ok"
         assert data["total_unused"] == 0
+
+
+class TestInvalidQuery:
+    """R8-16: eine kaputte Query sah aus wie »nichts gefunden«.
+
+    ``code_search op=search pattern="def f([a-z"`` lieferte ``status: ok``,
+    ``message: No matches found in directory.`` und ``files_scanned: 0``.
+    Ein Agent kann Fehler und leeres Ergebnis nicht unterscheiden und sucht
+    weiter, statt die Query zu reparieren.
+    """
+
+    @pytest.fixture(scope="class")
+    def tool(self):
+        from code_intel.tools.search_extractor import code_search_tool
+
+        return code_search_tool
+
+    def test_invalid_tree_sitter_query_is_an_error(self, tool, tmp_path):
+        """`query` ist die echte tree-sitter-Query — Tippfehler dort ist ein Fehler."""
+        (tmp_path / "a.py").write_text("alpha = 1\n", "utf-8")
+        data = _payload(tool(str(tmp_path), query="def f([a-z", max_results=10))
+        assert data["status"] == "error"
+        assert "tree-sitter" in data["error"]
+
+    def test_pattern_mode_explains_that_it_is_not_a_regex(self, tool, tmp_path):
+        """R8-16 richtig gestellt: `pattern` ist Substring, kein Regex.
+
+        Der Befund lautete »ungueltiges Regex meldet No matches«. Falsch — der
+        Aufruf war gueltig, er hat nur nichts gefunden. Was fehlte, war der
+        Hinweis, dass hier gar kein Regex ausgewertet wird.
+        """
+        (tmp_path / "a.py").write_text("alpha = 1\n", "utf-8")
+        data = _payload(tool(str(tmp_path), pattern="def f([a-z", max_results=10))
+        assert data["status"] == "ok"
+        assert data["mode"] == "text-filter"
+        assert "not a regular expression" in data["hint"]
+
+    def test_valid_query_without_hits_stays_ok(self, tool, tmp_path):
+        (tmp_path / "a.py").write_text("alpha = 1\n", "utf-8")
+        data = _payload(
+            tool(str(tmp_path), pattern="(class_definition) @cls", max_results=10)
+        )
+        assert data["status"] == "ok"
+        assert data["match_count"] == 0

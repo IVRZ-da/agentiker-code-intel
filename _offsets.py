@@ -21,6 +21,10 @@ Alle drei sind hier zentral geloest, damit die Handler nur noch
 from __future__ import annotations
 
 import codecs
+import os
+import stat
+import tempfile
+import time
 from pathlib import Path
 from typing import Optional, Tuple
 
@@ -128,7 +132,75 @@ def read_source(path) -> Tuple[str, str]:
     return text, encoding
 
 
-def write_source(path, text: str, encoding: str = "utf-8") -> None:
-    """Schreibt *text* mit *encoding* und unveraenderten Zeilenenden."""
+def write_source(path, text: str, encoding: str = "utf-8", *, backup: bool = False):
+    """Schreibt *text* atomar mit *encoding* und unveraenderten Zeilenenden.
+
+    Atomar heisst: temporaere Datei im Zielverzeichnis, ``fsync``, dann
+    ``os.replace``. Vorher schrieb ``open(..., "w")`` direkt in die Datei — ein
+    Abbruch (Timeout, Kill, voller Datentraeger) liess eine halb geschriebene
+    Quelle zurueck (R9B-05).
+
+    ``backup=True`` legt vorher eine Kopie unter
+    ``~/.hermes/cache/scratch/code_intel_backups`` ab (per
+    ``CODE_INTEL_BACKUP_DIR`` umlenkbar) und gibt deren Pfad zurueck. Bewusst
+    nicht neben der Datei: ``.bak``-Dateien im Repo landen sonst im Commit.
+    """
+    target = Path(path)
     data = text.encode(encoding)
-    Path(path).write_bytes(data)
+
+    try:
+        existing: Optional[bytes] = target.read_bytes()
+    except OSError:
+        existing = None
+
+    if existing == data:
+        return None  # nichts zu tun — kein Schreiben, kein Backup
+
+    backup_path = backup_file(target, existing) if (backup and existing is not None) else None
+
+    mode = 0o644
+    if target.exists():
+        try:
+            mode = stat.S_IMODE(target.stat().st_mode)
+        except OSError:
+            pass
+
+    handle_fd, tmp_name = tempfile.mkstemp(
+        dir=str(target.parent), prefix=f".{target.name}.", suffix=".tmp"
+    )
+    try:
+        with os.fdopen(handle_fd, "wb") as handle:
+            handle.write(data)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.chmod(tmp_name, mode)
+        os.replace(tmp_name, target)
+    except BaseException:
+        try:
+            os.unlink(tmp_name)
+        except OSError:
+            pass
+        raise
+    return backup_path if backup_path else None
+
+
+def backup_file(path, data: Optional[bytes] = None) -> Optional[str]:
+    """Kopie von *path* unter ``code_intel_backups`` ablegen; Pfad zurueckgeben."""
+    try:
+        target = Path(path)
+        payload = data if data is not None else target.read_bytes()
+        root = Path(
+            os.environ.get("CODE_INTEL_BACKUP_DIR")
+            or (Path.home() / ".hermes" / "cache" / "scratch" / "code_intel_backups")
+        )
+        root.mkdir(parents=True, exist_ok=True)
+        stamp = time.strftime("%Y%m%d-%H%M%S")
+        dest = root / f"{stamp}-{target.name}"
+        counter = 1
+        while dest.exists():
+            dest = root / f"{stamp}-{counter}-{target.name}"
+            counter += 1
+        dest.write_bytes(payload)
+        return str(dest)
+    except OSError:
+        return None

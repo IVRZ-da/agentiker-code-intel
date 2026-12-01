@@ -134,6 +134,12 @@ def code_search_tool(
     if not target.exists():
         return fmt_err(f"Path not found: {path}")
 
+    # Eine Semantik fuer alle Ops: 0 = unbegrenzt (R8-17). Vorher bedeutete
+    # max_results=0 bei op=search „sofort aufhoeren“ und bei op=symbols
+    # „alles“ — derselbe dokumentierte Wert, zwei Ergebnisse.
+    if not isinstance(max_results, int) or max_results <= 0:
+        max_results = 10**9
+
     if target.is_file():
         return _code_search_single_file(target, query, preset, pattern, language, max_results, _raw=_raw)
 
@@ -237,7 +243,11 @@ def _code_search_directory(
     """Run code_search across all supported files in a directory."""
     results = []
     files_scanned = 0
-    remaining = max_results
+    # ``0`` heisst ueberall „unbegrenzt“ (R8-17). Vorher brach die Schleife
+    # sofort ab und meldete "No matches", waehrend op=symbols mit demselben
+    # Wert alle Treffer lieferte.
+    remaining = max_results if isinstance(max_results, int) and max_results > 0 else 10**9
+    query_errors: list[str] = []
 
     for ext in _EXT_TO_LANG:
         if remaining <= 0:
@@ -255,10 +265,24 @@ def _code_search_directory(
                                                 pattern, remaining)
             if file_matches is None:
                 continue
+            if file_matches.get("error"):
+                if file_matches["error"] not in query_errors:
+                    query_errors.append(file_matches["error"])
+                continue
 
             files_scanned += 1
             results.extend(file_matches["results"])
             remaining = file_matches["remaining"]
+
+    if not results and query_errors:
+        # Kein einziges file war auswertbar: das ist ein Query-Fehler, kein
+        # leeres Suchergebnis (R8-16).
+        return fmt_err(
+            "code_search: query rejected by tree-sitter — "
+            + query_errors[0]
+            + ". Check the pattern syntax (op=help shows presets), "
+            "or use search_files for plain regex."
+        )
 
     if not results:
         data = {
@@ -268,6 +292,16 @@ def _code_search_directory(
             "files_with_matches": 0,
             "match_count": 0,
         }
+        if pattern:
+            # R8-16: `pattern` ist ein Substring-Filter, keine Regex. Wer hier
+            # `def f([a-z` uebergibt, bekommt "No matches" — wahr, aber
+            # irrefuehrend, weil er einen Regex-Treffer erwartet.
+            data["mode"] = "text-filter"
+            data["hint"] = (
+                "'pattern' is a literal, case-insensitive substring filter, "
+                "not a regular expression. Use 'query' for a tree-sitter "
+                "query or the search_files tool for regex."
+            )
         return json.dumps(data) if _raw else fmt_ok(data)
 
     data = {
@@ -275,6 +309,9 @@ def _code_search_directory(
         "files_scanned": files_scanned,
         "files_with_matches": len({r["file"] for r in results}),
         "match_count": len(results),
+        # Ohne dieses Feld war nicht erkennbar, dass die Liste am Limit
+        # abgeschnitten wurde — der Agent hielt 1 Treffer fuer das Ganze.
+        "truncated": remaining <= 0,
         "results": results,
     }
     return json.dumps(data) if _raw else fmt_ok(data)
@@ -304,9 +341,12 @@ def _search_single_file(
     try:
         from tree_sitter import Query, QueryCursor
         ts_query = Query(lang, query_str)
-    except Exception:
-        logger.debug("search_extractor: page text extraction failed")
-        return None
+    except Exception as exc:
+        # Frueher wurde der Fehler verschluckt: der Aufrufer uebersprang die
+        # Datei und meldete am Ende "No matches found" mit files_scanned 0 —
+        # ein Tippfehler in der Query sah aus wie ein leeres Ergebnis (R8-16).
+        logger.debug("search_extractor: query invalid for %s: %s", file_lang, exc)
+        return {"error": f"{file_lang}: {exc}", "remaining": remaining}
 
     qc = QueryCursor(ts_query)
     file_results = []

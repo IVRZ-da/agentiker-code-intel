@@ -323,6 +323,7 @@ def code_workspace_symbols_tool(
     language: Optional[str] = None,
     kind: Optional[str] = None,
     max_results: int = 50,
+    limit: Optional[int] = None,
 ) -> str:
     """Search symbols across the workspace using LSP workspace/symbol.
 
@@ -353,25 +354,33 @@ def code_workspace_symbols_tool(
 
     anchor = Path(path).expanduser().resolve() if path else Path.cwd().resolve()
     if not anchor.exists():
-        return fmt_err("No type definition found at position")
+        return fmt_err(f"Path not found: {path}")
+
+    # Das Schema nennt das Feld `limit`, der Handler las nur `max_results` —
+    # ein Aufruf mit limit=1 lieferte alle Treffer (R8-19). Beide Namen gelten,
+    # `0` heisst ueberall „unbegrenzt“ (R8-17).
+    effective = limit if limit is not None else max_results
+    if not isinstance(effective, int) or effective <= 0:
+        effective = 10**9
+    max_results = effective
 
     probe_file = _wss_find_anchor_file(anchor)
 
     lang = language or _detect_language_for_lsp(str(probe_file))
     if not lang:
-        return fmt_ok({
-            "error": "Could not auto-detect language. Pass language= explicitly.",
-            "query": query,
-        })
+        return fmt_err(
+            "Could not auto-detect language. Pass language= explicitly.", title="Info"
+        )
 
     manager = get_lsp_manager()
     bridge = manager.get_bridge(lang, str(probe_file))
     if bridge is None or not bridge.ensure_initialized():
-        return fmt_ok({
-            "error": f"No LSP bridge available for language={lang}",
-            "query": query,
-            "hint": "Use search_files (target='content') as fallback",
-        })
+        # Ein fehlender LSP-Server ist ein Fehlschlag, kein Erfolg mit
+        # `error`-Feld: Agenten, die auf `status` verzweigen, uebersahen ihn.
+        return fmt_err(
+            f"No LSP bridge available for language={lang}. "
+            "Use search_files (target='content') as fallback."
+        )
 
     logger.info("code_workspace_symbols: query=%r lang=%s root=%s",
                 query, lang, bridge.root_uri)
@@ -773,8 +782,10 @@ def _try_cli_formatter(path: str, lang: str, dry_run: bool = True) -> Optional[s
         if dry_run:
             payload["hint"] = "Re-run with dry_run=False to apply formatting."
             return fmt_ok(payload)
-        write_source(target, formatted, encoding)
+        _backup = write_source(target, formatted, encoding, backup=True)
         payload["applied"] = True
+        if _backup:
+            payload["backup"] = _backup
         return fmt_ok(payload)
 
     except FileNotFoundError:
@@ -920,7 +931,9 @@ def code_format_tool(
     _denied = guard_write(target)
     if _denied:
         return fmt_err(_denied)
-    write_source(target, formatted, encoding)
+    _backup = write_source(target, formatted, encoding, backup=True)
+    if _backup:
+        result["backup"] = _backup
     result["applied"] = True
     return fmt_ok(result)
 

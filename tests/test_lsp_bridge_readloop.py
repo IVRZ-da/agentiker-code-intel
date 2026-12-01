@@ -1228,9 +1228,10 @@ class TestCodeWorkspaceSymbolsTool:
             mock_mgr.get_bridge.return_value = None
             mock_get_mgr.return_value = mock_mgr
             result = json.loads(code_workspace_symbols_tool(query="myFunc", path=str(f)))
-        # Bridge may be created successfully if pyright is available
-        assert "query" in result
-        assert result.get("status") in ("ok", "error")
+        # Eine fehlende LSP-Bridge ist ein Fehlschlag, kein Erfolg mit
+        # `error`-Feld (Welle 2, R9C-03) — vorher stand status: ok daneben.
+        assert result["status"] == "error"
+        assert "LSP" in result["error"]
 
     def test_workspace_symbol_returns_results(self, tmp_path):
         f = tmp_path / "test.py"

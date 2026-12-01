@@ -179,6 +179,27 @@ def _ast_grep_apply(
     return True
 
 
+def _compile_fallback_pattern(pattern: str) -> Optional[re.Pattern]:
+    """Dieselbe Kompilierung fuer Dry-Run und Apply (R9A-05).
+
+    Vorher kuerzte ``_fallback_scan`` nur ``re.compile``/``re.escape``, waehrend
+    ``_fallback_apply`` zusaetzlich ast-grep-Metavariablen ablehnte und
+    Codefragmente woertlich nahm. Der Dry-Run meldete damit Treffer, die der
+    Apply-Lauf anschliessend verweigerte (oder umgekehrt).
+
+    ``None`` heisst: dieses Muster kann der Text-Fallback nicht auswerten —
+    beide Pfade liefern dann 0 Treffer, statt sich zu widersprechen.
+    """
+    if _astgrep_var_in_pattern(pattern):
+        return None
+    if _is_code_fragment(pattern):
+        return re.compile(re.escape(pattern))
+    try:
+        return re.compile(pattern)
+    except re.error:
+        return re.compile(re.escape(pattern))
+
+
 def _fallback_scan(
     directory: str,
     pattern: str,
@@ -212,10 +233,13 @@ def _fallback_scan(
             logger.debug("_ast_grep_scan: reading file: %s", e)
             continue
 
-        try:
-            compiled = re.compile(pattern)
-        except re.error:
-            compiled = re.compile(re.escape(pattern))
+        compiled = _compile_fallback_pattern(pattern)
+        if compiled is None:
+            logger.debug(
+                "_fallback_scan: Muster %r nutzt ast-grep-Metavariablen — "
+                "der Text-Fallback wertet nichts aus", pattern,
+            )
+            return results
 
         file_matches: List[Dict[str, Any]] = []
         for m in compiled.finditer(text):
@@ -442,15 +466,22 @@ def _fallback_apply(
                 pattern, rewrite,
             )
             return results
-        compiled = re.compile(re.escape(pattern))
+        compiled = _compile_fallback_pattern(pattern)
+        if compiled is None:
+            return results
         # Woertlich einsetzen: unescaped wuerde re.sub Backslashes als
         # Backreferences lesen.
         template = (rewrite or "").replace("\\", "\\\\")
     else:
-        try:
-            compiled = re.compile(pattern)
-        except re.error:
-            compiled = re.compile(re.escape(pattern))
+        # Dieselbe Kompilierung wie der Dry-Run (R9A-05).
+        compiled = _compile_fallback_pattern(pattern)
+        if compiled is None:
+            logger.warning(
+                "_fallback_apply: Muster %r nutzt eine ast-grep-Metavariable — "
+                "der Text-Fallback wertet sie nicht aus, es wurde nichts geaendert",
+                pattern,
+            )
+            return results
 
         # ast-grep-Rewrite ($1 …) in Python-Ersatzsyntax uebersetzen; vorher
         # wurde das Template woertlich eingesetzt und zerstoerte die Datei (R7-03).

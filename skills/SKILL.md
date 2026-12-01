@@ -898,6 +898,11 @@ Katalog-Review zurueck, unabhaengig davon, ob die Tests gruen sind.
   `write_text`/`open(...,"w")`/`shutil`: Import plus Guard vor dem Schreiben.
   `code_batch_refactor` prueft zusaetzlich, dass jeder Treffer im uebergebenen Baum liegt
   (`_ast_grep_scan` vor dem Apply) — ein Apply ohne Vorschau schreibt sonst ueberallhin.
+  **Zusaetzlich `reject_symlink_target` (prueft die ganze Elternkette) und
+  `_offsets.read_source`/`write_source` benutzen** — sonst entstehen die fuenf stillen
+  Schreibfehler (falsche Zeile bei Emoji, CRLF→LF, latin-1→UTF-8, halb geschriebene
+  Datei, Symlink im Elternverzeichnis). Regeln und Testmuster:
+  [references/write-paths.md](references/write-paths.md).
 - **Jede git-Referenz durch `_refs.py`** (`validate_git_ref`, `check_git_refs`) und
   `--end-of-options` vor dem `{base}..{head}`-Argument; ein Ref, der mit `-` beginnt,
   ist sonst eine Option.
@@ -932,11 +937,44 @@ Env-Vererbung. Fuer Einzelproben `env -u PYTHONPATH` benutzen. Nach jeder Schema
 `tests/test_regression_panel_json.py` mitlaufen lassen — es sucht seine Fixture-Zeile
 dynamisch, ein Zeilenpin dort bricht bei jeder Verschiebung.
 
+**🔴 Live-Aufrufe ueber den laufenden Hermes-Prozess beweisen nichts ueber den
+Repo-Stand.** Der Gateway haelt importierte Plugin-Module im Speicher; ein `code_*`-Call
+kann Code von vor dem letzten Fix messen. Folge: ein „Reproduzierbar!“-Befund gegen den
+alten Stand und ein staunender Agent, dem der Fix nichts aendert. Pruefanker ist einer
+von zwei Wegen:
+1. **Anker** — eine Zahl, die sich mit dem Fix zwangslaeufig aendert (Zeilenzahl,
+   neue Signatur, neues Feld), und die im Tool-Ergebnis sichtbar ist.
+2. **Frischprozess-Harness** — Katalog bauen und Handler direkt aufrufen:
+   `build_catalog(code_intel._register_ast_tools, code_intel.lsp_bridge.register_lsp_tools)`
+   plus `namespaces.build_tool_specs(cat)`, dann `specs[name]["handler"]({...})`; mit
+   `env -u PYTHONPATH … python3 harness.py` starten. Nur so ist der Repo-Stand gemeint.
+
+**Verschluckt der Hook die Ursache eines Gate-Fehlers,** liegt es an seiner
+Ausgabekappung: die ersten Zeilen von `assert_audit.py` sind „not registered“-Warnungen,
+die Budget-Zahl stand dahinter. Seit 0.6.56 filtert `check_token_gate` diese Zeilen; wer
+trotzdem nur Prosa sieht, ruft `assert_audit.py` direkt mit `| tail -6` auf.
+
 **🔴 Schema-Gates sind hart, knapp und siebenfach gewichtet.** Der Pre-Commit-Hook
 ruft `scripts/tool_schema_audit.py` (Zeichen: `code_edit` 4200, `code_search` 3600)
-und `scripts/assert_audit.py` (eager 4900 Tokens). Stand 0.6.43: **4.890 von 4.900
-Tokens** — zehn Tokens Luft. Jede neue Property im Dispatcher-Schema kostet siebenmal
-(einmal pro Tool), also vorher rechnen. Genau daran scheiterte der Ausgabe-Modus:
-`format`/`_raw` als Schema-Properties waren 363 Tokens zu viel. Beide sind deshalb
-**nicht** im Schema, werden aber vom Handler weiter akzeptiert (`format="json"|"panel"`,
-`_raw=true`). Wer sie zurück ins Schema holt, muss zuerst 363 Tokens einsparen.
+und `scripts/assert_audit.py` (eager 4900 Tokens). Jede neue Property im
+Dispatcher-Schema kostet siebenmal (einmal pro Tool), also vorher rechnen. Genau daran
+scheiterte der Ausgabe-Modus: `format`/`_raw` als Schema-Properties waren 363 Tokens zu
+viel. Beide sind deshalb **nicht** im Schema, werden aber vom Handler weiter akzeptiert
+(`format="json"|"panel"`, `_raw=true`). Wer sie zurück ins Schema holt, muss zuerst
+363 Tokens einsparen.
+
+**Seit 0.6.57 steht die eager-Summe auf 4.900 von 4.900 — null Luft.** Wer ein
+Schema-Feld ergaenzt, muss im selben Commit kuerzen. Der billigste Weg ist eine
+**Enum-Union nur fuer echte Semantik-Konflikte** (`_ENUM_CONFLICT_FIELDS` in
+`namespaces.py`, aktuell nur `direction`: `LR|TD` fuer Graphen,
+`incoming|outgoing|both` fuer `call_hierarchy`). Eine generelle Union ueber alle
+Felder kostet ~130 Tokens, ohne einen Fehler zu beheben. Die zusammengefuehrte
+Beschreibung dann als `a|b|c` schreiben, nicht als Prosa — die lange Fassung eines
+Einzel-Ops ist fuer den anderen Op ohnehin falsch.
+
+**`assert_audit.py` meldet „0/7 namespace tools registered (name claimed by another
+toolset)", wenn das Arbeitsverzeichnis `code_intel` heisst.** Das ist ein
+Harness-Artefakt (Import von installiertem Plugin und Arbeitskopie unter demselben
+Modulnamen), kein Fehler im Plugin — es tritt bei HEAD genauso auf. Der Token-Zaehler
+rechnet trotzdem richtig; nur die Registrierungspruefung des Audits ist auf diesem Pfad
+wertlos. Nicht in `namespaces.py` nach einer Namenskollision suchen.

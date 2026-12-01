@@ -371,26 +371,65 @@ def _guard_enabled() -> bool:
     return os.environ.get(_ENV_GUARD, "1").strip().lower() not in ("0", "false", "off", "no")
 
 
+def _strip_quoted(command: str) -> str:
+    """Entfernt den Inhalt von Anfuehrungszeichen.
+
+    Ohne das blockte ``python3 -c "…open('hooks.py').read()…" | grep`` als
+    »grep auf Source-Code«: das Wort ``grep`` und die Endung ``.py`` standen
+    beide **im Python-Programm**, nicht im Shell-Aufruf (R9A-06/12).
+    """
+    out: list[str] = []
+    quote: Optional[str] = None
+    i = 0
+    while i < len(command):
+        ch = command[i]
+        if quote:
+            if ch == "\\" and quote == '"' and i + 1 < len(command):
+                i += 2
+                continue
+            if ch == quote:
+                quote = None
+        elif ch in "\"'":
+            quote = ch
+        else:
+            out.append(ch)
+        i += 1
+    return "".join(out)
+
+
 def classify_terminal_command(command: str) -> str:
     """``block`` | ``allow`` — warum eine Shell-Zeile durchgelassen wird.
 
-    Zwei Signale fuer "Source-Suche": eine Source-Endung im Kommando, oder ein
-    rekursiver Lauf (``grep -r``/``rg``) auf ``.`` — das ist immer ein
-    Repo-Scan, nie ein Log-Filter (``/var/log`` steht in der Allow-Liste).
+    Bewertet nur die **grep-Segmente** der Zeile, nicht das ganze Kommando:
+    eine Source-Endung in einem ``cat``/``sed``/``python3``-Teil sagt nichts
+    darueber, ob grep auf Code laeuft. Ein rekursiver Lauf
+    (``grep -r … .``/``rg``) auf ``.`` bleibt ein Repo-Scan und wird geblockt.
     """
-    low = (command or "").lower()
+    stripped = _strip_quoted(command or "")
+    low = stripped.lower()
     if not _GREP.search(low):
         return "allow"
     if _ALLOWED.search(low):
         return "allow"
-    grep_flag = re.search(r"\bgrep\s+(-[a-z]+)", low)
-    recursive_cmd = bool(grep_flag and "r" in grep_flag.group(1)) or bool(
-        re.search(r"\brg\b", low)
-    )
-    recursive = recursive_cmd and bool(re.search(r"(^|\s)(\.|\./)(\s|$)", low))
-    if not _SRC_EXT.search(command or "") and not recursive:
-        return "allow"
-    return "block"
+
+    # Source-Endung irgendwo in der Pipeline — aber nur ausserhalb von
+    # Anfuehrungszeichen: `cat src/app.ts | grep …` ist ein Code-Scan,
+    # `python3 -c "…app.py…" | grep …` nicht (R9A-06).
+    if _SRC_EXT.search(low):
+        return "block"
+
+    for segment in re.split(r"\|\||&&|;|\|", low):
+        if not _GREP.search(segment):
+            continue
+        grep_flag = re.search(r"\bgrep\s+(-[a-z]+)", segment)
+        recursive_cmd = bool(grep_flag and "r" in grep_flag.group(1)) or bool(
+            re.search(r"\brg\b", segment)
+        )
+        # Ein rekursiver Lauf ist immer ein Baum-Scan — `src/` genauso wie `.`.
+        # Ausnahmen (Logs, /etc, git) sind oben schon durch _ALLOWED abgedeckt.
+        if recursive_cmd:
+            return "block"
+    return "allow"
 
 
 def on_grep_guard(**kwargs: Any) -> Optional[dict]:

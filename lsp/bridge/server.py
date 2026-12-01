@@ -925,7 +925,18 @@ class LSPBridge:
         if not self._alive or self._process is None:
             return False
         if self._process.poll() is not None:
+            # Der Prozess ist tot, `_alive` stand aber noch auf True. Vorher
+            # wurde nur das Flag zurueckgesetzt: der Prozess blieb als Zombie
+            # mit offenen Pipes stehen, und der naechste Aufruf startete einen
+            # zweiten Server daneben (R8-09/R8-10).
             self._alive = False
+            self._initialized = False
+            with self._lock:
+                dead, self._process = self._process, None
+            try:
+                dead.wait(timeout=1)  # reapt den Zombie, ohne zu blockieren
+            except Exception as exc:  # noqa: BLE001
+                logger.debug("LSP reap of exited process failed: %s", exc)
             return False
         # Check idle timeout
         if time.monotonic() - self._last_activity > _LSP_IDLE_TIMEOUT:
@@ -1103,6 +1114,13 @@ class LSPBridge:
             elif self._process is proc:
                 self._process = None
         if proc is None or proc.poll() is not None:
+            # Auch ein bereits beendeter Prozess muss gereapt werden, sonst
+            # bleibt er als Zombie stehen (R8-09).
+            if proc is not None:
+                try:
+                    proc.wait(timeout=1)
+                except Exception as exc:  # noqa: BLE001
+                    logger.debug("LSP reap wait failed: %s", exc)
             return
         try:
             proc.terminate()
