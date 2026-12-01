@@ -163,6 +163,14 @@ def _ast_search_references(
         return references
 
     ext_list = [".py", ".ts", ".tsx", ".js", ".jsx", ".go", ".rs", ".java", ".c", ".cpp", ".h"]
+    if language:
+        # R10-11: language wurde angenommen und nie benutzt — eine JS-Referenz
+        # blockierte damit das Loeschen eines Python-Symbols.
+        from ...tools.base import _EXT_TO_LANG as _EXT_MAP
+
+        _lang_exts = [ext for ext, lang in _EXT_MAP.items() if lang == language]
+        if _lang_exts:
+            ext_list = _lang_exts
     include_args = []
     for ext in ext_list:
         include_args.extend(["--include", f"*{ext}"])

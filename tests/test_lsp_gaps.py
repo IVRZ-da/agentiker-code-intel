@@ -470,7 +470,8 @@ class TestTryCliFormatter:
         with patch("subprocess.run", side_effect=FileNotFoundError("ruff not found")):
             result = json.loads(_try_cli_formatter(path=str(f), lang="python"))
 
-        assert result.get("status") == "ok"
+        # R10-7: ein fehlender Formatter ist ein Fehler, kein Erfolg mit error-Feld
+        assert result.get("status") == "error"
         assert "not found" in result.get("error", "").lower()
 
     def test_unknown_language_returns_none(self):

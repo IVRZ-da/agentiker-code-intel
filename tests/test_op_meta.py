@@ -101,7 +101,8 @@ class TestEntries:
 
     def test_caps_are_positive(self):
         for meta in om.OP_META.values():
-            assert meta.max_items > 0, meta.op
+            # max_items=None heisst "keine Item-Kappung" (R10-16) — erlaubt.
+            assert meta.max_items is None or meta.max_items > 0, meta.op
             assert meta.max_tokens > 0, meta.op
 
     def test_caps_dict_shape(self):
@@ -199,7 +200,7 @@ class TestCapsFor:
 def test_as_dict_is_json_ready():
     payload = om.OP_META["capsule"].as_dict()
     assert payload["op"] == "capsule"
-    assert payload["caps"] == {"max_items": 1, "max_tokens": 1500}
+    assert payload["caps"] == {"max_items": None, "max_tokens": 1500}
     assert isinstance(payload["required"], list)
     assert isinstance(payload["next"], list)
     assert set(payload) == {"op", "group", "tier", "required", "optional", "caps", "returns", "next"}

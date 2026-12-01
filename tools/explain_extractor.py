@@ -18,7 +18,6 @@ logger = _setup_code_intel_logger(__name__)
 def code_explain_tool(
     path: str,
     line: int,
-    character: Optional[int] = None,
     language: Optional[str] = None,
 ) -> str:
     """Get a structured explanation of a symbol.
@@ -90,10 +89,6 @@ CODE_EXPLAIN_SCHEMA = {
         "properties": {
             "path": {"type": "string", "description": "Absolute file path containing the symbol"},
             "line": {"type": "integer", "description": "1-based line number where the symbol appears"},
-            "character": {
-                "type": "integer",
-                "description": "1-based column (optional, for disambiguation)",
-            },
             "language": {
                 "type": "string",
                 "description": "Language override. Auto-detected from extension.",
@@ -108,6 +103,5 @@ def _handle_code_explain(args, **kw):
     return code_explain_tool(
         path=args.get("path", ""),
         line=args.get("line", 0),
-        character=args.get("character"),
         language=args.get("language"),
     )

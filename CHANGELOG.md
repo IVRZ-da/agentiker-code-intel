@@ -1,5 +1,82 @@
 # Changelog
 
+## [0.6.61] — 2026-12-01
+
+Bughunt Runde 10, Welle 2 — elf P2. Gemeinsames Thema: Antworten, die „ok"
+sagten, während sie gekürzt, wirkungslos oder falsch zugeordnet waren.
+
+### Formatter-Fehler sind Fehler (R10-7) und CRLF bleibt CRLF (R10-8)
+
+`code_format` meldete einen ruff-Abbruch als `{"status": "ok", "error": …}` — wer
+nur `status` liest, glaubte an eine Formatierung. Drei Pfade antworten jetzt mit
+`fmt_err` (Formatter-Exit ≠ 0, `FileNotFoundError`, Timeout). Ruff gibt LF aus;
+bei einer CRLF-Datei wurden dadurch alle Zeilen umgebaut — die Zeilenenden der
+Quelle werden vor dem Schreiben wiederhergestellt.
+
+### `overview` respektiert MAX_FILE_BYTES (R10-6)
+
+Der Einzeldatei-Pfad las eine 5,5-MB-Datei komplett, während `symbols` sie
+übersprang und `complexity` einen Fehler meldete. Jetzt dieselbe Meldung wie dort:
+`status: error`, „… this is NOT an empty file."
+
+### Drei stille No-Ops (R10-9, R10-20, R10-22)
+
+- `unused_finder kinds=['functions']` auf einer **Datei** lieferte
+  `total_unused: 0` — jetzt `status: error` mit Begründung (die Referenzsuche
+  braucht das Projekt). `kinds=['imports']` auf einer Datei funktioniert weiter.
+- `refactor file_glob='**/*.py'` erzeugte `**/*.py.py` und scannte 0 Dateien,
+  `'*.service'` zählte dieselbe Datei bis zu 14-mal (Muster je Sprache). Jetzt:
+  ein Muster, eine Dateiliste; vollständige Muster, Präfixe (`*.service`) und
+  nackte Endungen (`py`) werden unterschieden.
+- `code_batch_refactor` hatte die Defaults `file_glob="**/*.ts"` und
+  `language="ts"` — in einem Python-Repo ergab das `files_scanned: 0` bei
+  `status: ok`. Der Default ist jetzt „alle Dateien", die Sprache wird aus der
+  Endung der ersten passenden Datei (oder aus `file_glob`) abgeleitet.
+
+### Kürzung wird gemeldet und trifft nur, was gemeint ist (R10-15, R10-16)
+
+`_ensure_status` ließ Handler, die `status: ok` selbst setzten, unangetastet —
+`overview` trug `truncated` und meldete trotzdem `ok`. Jetzt wird `ok` auf
+`partial` gehoben, sobald `truncated` gesetzt ist.
+
+`max_items` kürzte **jede** Liste im Payload auf N Elemente: bei
+`capsule`/`explain` blieb 1 Referenz, bei `workspace_summary` 1 von 4 Apps.
+Diese drei Ops setzen `max_items=None` und begrenzen nur noch über das
+Byte-Budget (`max_tokens`). `symbols` (200) und `search` (50) behalten ihre
+Listenkappung.
+
+### Wirkungslose Felder: wirksam oder weg (R10-11, R10-12, R10-13, R10-21)
+
+- `safe_delete.language` filterte die Referenzsuche nicht — eine JS-Referenz
+  blockierte das Löschen eines Python-Symbols. Die Suche nutzt jetzt die
+  Endungen der verlangten Sprache.
+- `explain.character` wurde angenommen und nie gelesen — aus Schema, Signatur
+  und Handler entfernt; als Parameter wird es jetzt als „does not read" gemeldet.
+- `code_graph: format` wurde bei 11 von 12 Ops als Ausgabemodus geschluckt:
+  `format="tree"` wurde still zu JSON. Nur bekannte Modi (`json`, `panel`, …)
+  gelten noch als Ausgabemodus, alles andere bleibt Parameter der Op.
+- `refactor.language` wirkt jetzt auch im Verzeichnis-Modus.
+
+### `duplicates`: Kappung sichtbar, ein Zeitbudget (R10-19)
+
+`max_files` war unsichtbar — „keine Duplikate" konnte auch „200 von 4000 Dateien
+angesehen" heißen. Das Ergebnis trägt jetzt `files_scanned`, `files_available`,
+`max_files_reached` und `truncated`; der Status wird `partial`. `timeout` galt
+zweimal (Sammelphase + Ähnlichkeitsprüfung, zusammen bis 2×) — die zweite Phase
+bekommt die Restzeit des einen Budgets.
+
+### Tests
+
+`pytest tests -q --no-cov` → **4033 passed, 41 skipped, 4 xfailed**.
+28 neue Regressionstests in `test_r10_format_errors.py`,
+`test_r10_overview_guard.py`, `test_r10_silent_noops.py`,
+`test_r10_truncation_status.py`, `test_r10_noop_fields.py`,
+`test_r10_duplicates_cap.py`.
+
+Neun bestehende Tests hielten alte Verträge (Default `**/*.ts`, `caps.max_items=1`,
+`status: ok` bei gekürzter Antwort, `format` wird immer gepoppt,
+`_collect_function_definitions` 4-Tuple) und wurden umgestellt.
+
 ## [0.6.60] — 2026-12-01
 
 Bughunt Runde 10, Welle 1 — die fünf P1. Drei davon waren Regressionen des

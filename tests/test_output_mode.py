@@ -100,9 +100,11 @@ def test_default_call_has_no_control_fields(search_spec):
 
 
 def test_unknown_format_value_does_not_break_dispatch(search_spec):
+    """R10-13: ein unbekannter Wert bleibt Parameter der Op (und wird gemeldet),
+    statt still als Ausgabemodus zu gelten."""
     spec, seen = search_spec
     out = spec["handler"]({"op": "symbols", "path": "z.py", "format": "yaml"})
-    assert seen == {"path": "z.py"}
+    assert seen == {"path": "z.py", "format": "yaml"}
     assert json.loads(out)["status"] == "ok"
 
 

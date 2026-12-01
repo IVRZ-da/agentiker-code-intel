@@ -742,16 +742,19 @@ def _try_cli_formatter(path: str, lang: str, dry_run: bool = True) -> Optional[s
         )
 
         if result.returncode != 0:
-            return fmt_ok({
-                "path": path,
-                "language": lang,
-                "method": "cli_fallback",
-                "formatter": cmd[0],
-                "error": result.stderr.strip(),
-                "hint": f"{cmd[0]} exited with code {result.returncode}",
-            })
+            # Ein Formatter, der nicht formatieren konnte, ist ein Fehler — nicht
+            # ein Erfolg mit einem error-Feld (R10-7). Vorher las ein Agent, der
+            # nur status prueft, "ok" und glaubte an eine Formatierung.
+            return fmt_err(
+                f"{cmd[0]} konnte '{path}' nicht formatieren "
+                f"(exit {result.returncode}): {result.stderr.strip()[:400]}"
+            )
 
         formatted = result.stdout
+        # Ruff/prettier geben LF aus. Bei einer CRLF-Datei wuerde das Schreiben
+        # jede Zeile umbauen (R10-8) — Zeilenenden der Quelle wiederherstellen.
+        if "\r\n" in original and "\r\n" not in formatted:
+            formatted = formatted.replace("\n", "\r\n")
         if formatted == original:
             return fmt_ok({
                 "path": path,
@@ -790,29 +793,13 @@ def _try_cli_formatter(path: str, lang: str, dry_run: bool = True) -> Optional[s
         return fmt_ok(payload)
 
     except FileNotFoundError:
-        return fmt_ok({
-            "path": path,
-            "language": lang,
-            "method": "cli_fallback",
-            "formatter": cmd[0],
-            "error": f"{cmd[0]} not found — install it to enable CLI formatting fallback",
-        })
+        return fmt_err(
+            f"{cmd[0]} not found — install it to enable CLI formatting fallback"
+        )
     except _sp.TimeoutExpired:
-        return fmt_ok({
-            "path": path,
-            "language": lang,
-            "method": "cli_fallback",
-            "formatter": cmd[0],
-            "error": f"{cmd[0]} timed out",
-        })
+        return fmt_err(f"{cmd[0]} timed out nach 30 s")
     except Exception as e:
-        return fmt_ok({
-            "path": path,
-            "language": lang,
-            "method": "cli_fallback",
-            "formatter": cmd[0],
-            "error": str(e),
-        })
+        return fmt_err(f"{cmd[0]} failed: {e}")
 
 
 def code_format_tool(

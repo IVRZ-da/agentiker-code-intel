@@ -656,6 +656,16 @@ def code_unused_finder_tool(
             "a non-existent path is not a clean project"
         )
 
+    if "functions" in kinds and target.is_file():
+        # R10-9: _find_unused_functions liefert fuer eine einzelne Datei nichts —
+        # "keine unbenutzten Funktionen" ist dort nicht belegbar, weil die
+        # Referenzsuche das Projekt braucht.
+        return fmt_err(
+            "code_unused_finder: kinds=['functions'] needs a directory — a single "
+            "file cannot show whether a function is called anywhere; an empty "
+            "result here would not mean 'clean'"
+        )
+
     results = []
     timed_out = False
 

@@ -97,20 +97,44 @@ def _code_refactor_directory(
     for ext, lang in _EXT_TO_LANG.items():
         ext_lang_map.setdefault(lang, []).append(f"*{ext}")
 
-    for lang_key, globs in ext_lang_map.items():
-        ag_lang = _AST_GREP_LANG_MAP.get(lang_key)
-        if ag_lang is None:
-            continue  # Skip languages ast-grep doesn't support
-        for glob_pat in globs:
-            if file_glob:
-                for f in sorted(target.rglob(f"{file_glob}{glob_pat.lstrip('*')}")):
-                    if f.is_file():
-                        result = _code_refactor_single_file(
-                            f, pattern, rewrite, lang_key, dry_run, context_lines,
-                        )
-                        files_scanned += 1
-                        file_results.append(result)
-            else:
+    if file_glob:
+        # Drei Formen, die alle vorkommen (R10-20):
+        #   "**/*.py"/"*.service.ts"  vollstaendig  -> direkt
+        #   "*.service"               Praefix ohne Endung -> + bekannte Endungen
+        #   "py"                      nackte Endung  -> "*.py"
+        # Vorher wurde immer glob_pat angehaengt: aus "**/*.py" wurde "**/*.py.py"
+        # (0 Dateien, status ok), und "*.service" mehrfach je Sprache gezaehlt.
+        known = set(_EXT_TO_LANG)
+        last = "." + file_glob.rsplit(".", 1)[-1] if "." in file_glob else ""
+        if last and last in known:
+            patterns = [file_glob]                    # "**/*.py", "*.service.ts"
+        else:
+            patterns = [file_glob + ext for ext in sorted(known)]   # "*.service", "*test"
+            if "." not in file_glob and ("." + file_glob) in known:
+                patterns.append(f"*.{file_glob}")     # "py"
+
+        found = sorted({
+            f for pat in patterns for f in target.rglob(pat) if f.is_file()
+        })
+        for f in found:
+            lang_key = _EXT_TO_LANG.get(f.suffix)
+            if lang_key is None or _AST_GREP_LANG_MAP.get(lang_key) is None:
+                continue
+            if language and lang_key != language:
+                continue  # R10-21: language wirkt jetzt auch im Verzeichnis-Modus
+            result = _code_refactor_single_file(
+                f, pattern, rewrite, lang_key, dry_run, context_lines,
+            )
+            files_scanned += 1
+            file_results.append(result)
+    else:
+        for lang_key, globs in ext_lang_map.items():
+            ag_lang = _AST_GREP_LANG_MAP.get(lang_key)
+            if ag_lang is None:
+                continue  # Skip languages ast-grep doesn't support
+            if language and lang_key != language:
+                continue  # R10-21: language wirkt jetzt auch im Verzeichnis-Modus
+            for glob_pat in globs:
                 for f in sorted(target.rglob(glob_pat)):
                     if f.is_file():
                         result = _code_refactor_single_file(

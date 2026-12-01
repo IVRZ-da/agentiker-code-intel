@@ -32,7 +32,8 @@ def test_unused_field_is_reported(dispatch):
         {"op": "symbols", "path": f"{PLUGIN}/_fmt.py", "depth": 3}
     )
     data = json.loads(out)
-    assert data["status"] == "ok"
+    # status kann "partial" sein, wenn die Antwort gekuerzt wurde (R10-15)
+    assert data["status"] in ("ok", "partial")
     assert data.get("ignored_fields") == ["depth"]
     assert "does not read" in data.get("hint", "")
 

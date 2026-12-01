@@ -34,6 +34,14 @@ logger = logging.getLogger(__name__)
 #: Obergrenze fuer ``op="batch"`` — schuetzt vor einer Lawine in einem Call.
 _MAX_BATCH = 10
 
+#: Werte, die ``format`` als Ausgabemodus meint. Alles andere bleibt im Payload
+#: und wird von ``ignored_fields`` gemeldet (R10-13).
+_OUTPUT_MODES = frozenset({
+    "json", "data", "machine", "raw", "structured",
+    "panel", "rich", "text", "human", "pretty", "markdown", "summary",
+    "true", "false", "1", "0", "yes", "no", "on", "off",
+})
+
 TOOLSET = "agentiker_code_intel"
 ENV_FLAG = "CODE_INTEL_NAMESPACES"
 
@@ -356,7 +364,15 @@ def _ensure_status(out: str) -> str:
         data = json.loads(out)
     except (ValueError, TypeError):
         return out
-    if not isinstance(data, dict) or "status" in data:
+    if not isinstance(data, dict):
+        return out
+    if "status" in data:
+        # R10-15: manche Handler setzen status: ok selbst und tragen trotzdem
+        # truncated — dann blieb die Kuerzung unsichtbar (overview). Ein
+        # vorhandenes error/partial wird nicht heruntergestuft.
+        if data.get("truncated") and data.get("status") == "ok":
+            data["status"] = "partial"
+            return json.dumps(data, ensure_ascii=False)
         return out
     if "error" in data:
         data["status"] = "error"
@@ -456,7 +472,13 @@ def _make_handler(group: str, ops: list[str], catalog: dict[str, dict[str, Any]]
         op_name = str(payload.get("op", "") or "").strip()
         mode_flag = None
         if op_name in ("", "help") or not _op_owns_format(op_name):
-            mode_flag = payload.pop("format", None)
+            # R10-13: nur bekannte Ausgabemodi werden geschluckt. Ein Wert wie
+            # format="tree" (Parameter von call_hierarchy) gehoert der Op, nicht
+            # dem Ausgabemodus — vorher wurde er still zu JSON und der Agent
+            # bekam etwas anderes, als er verlangt hatte.
+            candidate = payload.get("format")
+            if candidate is None or str(candidate).strip().lower() in _OUTPUT_MODES:
+                mode_flag = payload.pop("format", None)
         token = set_output_mode(mode_flag if mode_flag not in (None, "") else raw_flag)
         try:
             return _run(payload)

@@ -27,7 +27,7 @@ Der Tier steuert, welche Felder ins Schema kommen (0.6.33) und was ``op=help`` z
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Iterable, Mapping
+from typing import Any, Iterable, Mapping, Optional
 
 __all__ = [
     "OpMeta",
@@ -51,8 +51,8 @@ _ROWS: tuple[tuple[Any, ...], ...] = (
     ("query", "code_search", 1, ("intent",), ("language", "line", "path"), 50, 2000, "Treffer nach Intent (symbols/text/graph), je Fundstelle", ("capsule", "definition")),
     ("search_by_error", "code_search", 2, ("path", "error"), ("language", "max_files", "max_findings", "timeout"), 50, 2000, "Treffer als JSON-Liste", ()),
     ("todo_finder", "code_search", 1, ("path",), ("include_extensions", "include_patterns"), 200, 1500, "Treffer als JSON-Liste", ()),
-    ("capsule", "code_search", 1, ("path", "line"), ("include_tests", "language"), 1, 1500, "Signatur + Docstring + Top-Referenzen", ("explain", "references")),
-    ("explain", "code_search", 1, ("path", "line"), ("character", "language"), 1, 1200, "Symbol mit Kontext: Signatur, Body-Ausschnitt, Aufrufer", ("references", "callers")),
+    ("capsule", "code_search", 1, ("path", "line"), ("include_tests", "language"), None, 1500, "Signatur + Docstring + Top-Referenzen", ("explain", "references")),
+    ("explain", "code_search", 1, ("path", "line"), ("language",), None, 1200, "Symbol mit Kontext: Signatur, Body-Ausschnitt, Aufrufer", ("references", "callers")),
     ("definition", "code_lsp", 1, ("path", "line"), ("character", "language"), 50, 2000, "Definitionsort: path, line, character", ("references", "callers")),
     ("references", "code_lsp", 1, ("path", "line"), ("character", "group_by_file", "include_declaration", "language", "max_results"), 100, 1500, "Referenzliste: path, line, character, group_by_file", ("impact", "callers")),
     ("hover", "code_lsp", 1, ("path", "line"), ("character", "language"), 1, 800, "Hover-Text (Markdown/Plaintext)", ()),
@@ -112,7 +112,7 @@ _ROWS: tuple[tuple[Any, ...], ...] = (
     ("export", "code_meta", 3, ("path",), ("fmt", "kind"), 50, 2000, "Struktur-/Exportdaten als JSON", ()),
     ("dependency_risk", "code_meta", 2, ("path",), (), 50, 2000, "Struktur-/Exportdaten als JSON", ()),
     ("workspace_symbols", "code_meta", 1, ("query",), ("kind", "language", "max_results", "path"), 100, 1500, "Symboltreffer: name, kind, path, line", ()),
-    ("workspace_summary", "code_meta", 1, ("path",), ("depth",), 1, 1500, "Sprachen, Top-Verzeichnisse, Symbolzaehlung", ("workspace_symbols",)),
+    ("workspace_summary", "code_meta", 1, ("path",), ("depth",), None, 1500, "Sprachen, Top-Verzeichnisse, Symbolzaehlung", ("workspace_symbols",)),
     ("docstring_generate", "code_meta", 3, ("path", "line"), ("style",), 50, 2000, "Docstring-Entwurf (Code)", ()),
     ("generate_tests", "code_meta", 3, ("path", "line"), ("framework", "language"), 50, 2000, "Testentwurf (Code) + Zielpfad", ("tests_for_symbol",)),
 
@@ -132,14 +132,14 @@ class OpMeta:
     tier: int
     required: tuple[str, ...]
     optional: tuple[str, ...]
-    max_items: int
+    max_items: Optional[int]
     max_tokens: int
     returns: str
     next_ops: tuple[str, ...] = ()
 
     @property
-    def caps(self) -> dict[str, int]:
-        """Output-Caps, wie 0.6.36 sie liest."""
+    def caps(self) -> dict[str, Optional[int]]:
+        """Output-Caps, wie 0.6.36 sie liest (``max_items=None`` = unbegrenzt)."""
         return {"max_items": self.max_items, "max_tokens": self.max_tokens}
 
     def as_dict(self) -> dict[str, Any]:
@@ -164,7 +164,8 @@ def _build(rows: Iterable[tuple[Any, ...]]) -> dict[str, OpMeta]:
             tier=int(row[2]),
             required=tuple(row[3]),
             optional=tuple(row[4]),
-            max_items=int(row[5]),
+            # None = keine Item-Kappung; die Byte-Grenze max_tokens gilt weiter.
+            max_items=None if row[5] is None else int(row[5]),
             max_tokens=int(row[6]),
             returns=str(row[7]),
             next_ops=tuple(row[8]),
@@ -187,7 +188,7 @@ def get(op: str) -> OpMeta | None:
     return OP_META.get(op)
 
 
-def caps_for(op: str, default: Mapping[str, int] | None = None) -> dict[str, int]:
+def caps_for(op: str, default: Mapping[str, Optional[int]] | None = None) -> dict[str, Optional[int]]:
     """Caps eines op; fuer unbekannte Ops der Default (fail-open fuer Lesepfade)."""
     meta = OP_META.get(op)
     if meta is not None:
@@ -299,7 +300,7 @@ def validate_against(catalog: Mapping[str, Any]) -> list[str]:
     for op, meta in OP_META.items():
         if meta.tier not in (TIER_1, TIER_2, TIER_3):
             problems.append(f"{op}: tier {meta.tier} nicht in (1, 2, 3)")
-        if meta.max_items <= 0 or meta.max_tokens <= 0:
+        if (meta.max_items is not None and meta.max_items <= 0) or meta.max_tokens <= 0:
             problems.append(f"{op}: caps muessen positiv sein ({meta.caps})")
         tool = catalog.get(f"code_{op}")
         if tool is None:

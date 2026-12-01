@@ -89,11 +89,11 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 <!-- README_AUTO -->
 
-[![Version](https://img.shields.io/badge/version-0.6.60-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-4155%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
+[![Version](https://img.shields.io/badge/version-0.6.61-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-4183%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
 
-**Version:** 0.6.60
+**Version:** 0.6.61
 
-**Tests:** 4155 tests
+**Tests:** 4183 tests
 
 **Tools (70):**
 
@@ -184,26 +184,26 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 ### Recent Changelog
 
-## [0.6.60] — 2026-12-01
+## [0.6.61] — 2026-12-01
 
-Bughunt Runde 10, Welle 1 — die fünf P1. Drei davon waren Regressionen des
-Runde-9-Fixcodes: ein Größen-Guard meldete den falschen Grund, ein Fix deckte
-zwei von fünf Schreibpfaden ab, ein BOM-Fix erzeugte ein zweites BOM.
+Bughunt Runde 10, Welle 2 — elf P2. Gemeinsames Thema: Antworten, die „ok"
+sagten, während sie gekürzt, wirkungslos oder falsch zugeordnet waren.
 
-### Drei AST-Schreibpfade erhalten Kodierung und Zeilenenden (R10-1)
+### Formatter-Fehler sind Fehler (R10-7) und CRLF bleibt CRLF (R10-8)
 
-`code_refactor` (`tools/pattern.py`), der Text-Fallback von
-`code_batch_refactor` (`tools/batch.py`) und `code_migration`
-(`tools/migration.py`) lasen mit `errors="replace"` und schrieben unbedingt
-UTF-8 zurück. Aus einer latin-1-Datei wurde `# gr<U+FFFD><U+FFFD>e`, aus CRLF
-wurde LF — jeweils mit `status: ok`. Alle drei laufen jetzt über
-`_offsets.read_source`/`write_source` (erkannte Kodierung, temp + `fsync` +
-`os.replace`).
+`code_format` meldete einen ruff-Abbruch als `{"status": "ok", "error": …}` — wer
+nur `status` liest, glaubte an eine Formatierung. Drei Pfade antworten jetzt mit
+`fmt_err` (Formatter-Exit ≠ 0, `FileNotFoundError`, Timeout). Ruff gibt LF aus;
+bei einer CRLF-Datei wurden dadurch alle Zeilen umgebaut — die Zeilenenden der
+Quelle werden vor dem Schreiben wiederhergestellt.
 
-### `code_edit op=rename` verdoppelt kein BOM mehr (R10-5)
+### `overview` respektiert MAX_FILE_BYTES (R10-6)
 
-`open_document` schickte den Dateitext mit `read_text("utf-8")` an den
-Language-Server: das BOM blieb als U+FEFF im Text, jede Spalte in Zeile 0 war
+Der Einzeldatei-Pfad las eine 5,5-MB-Datei komplett, während `symbols` sie
+übersprang und `complexity` einen Fehler meldete. Jetzt dieselbe Meldung wie dort:
+`status: error`, „… this is NOT an empty file."
+
+### Drei stille No-Ops (R10-9, R10-20, R10-22)
 
 <!-- END README_AUTO -->
 

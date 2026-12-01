@@ -645,6 +645,8 @@ class TestHandleCodeBatchRefactor:
             )
         )
         assert result["status"] == "ok"
-        assert result["file_glob"] == "**/*.ts"
+        # R10-22: der Default ist kein TypeScript-Muster mehr, sondern "alle
+        # Dateien"; die Sprache wird aus der Dateiendung abgeleitet.
+        assert result["file_glob"] == ""
         assert result["dry_run"] is True
-        assert result["language"] == "ts"
+        assert result["language"] in ("ts", "typescript")

@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 import re
+import time
 from pathlib import Path
+from typing import Optional
 
 from .._fmt import fmt_json, fmt_report
 from .._limits import is_too_large
@@ -191,6 +193,7 @@ def _collect_function_definitions(root: Path, max_files: int, timeout: int, min_
     # max_files=0 bedeutet "unbegrenzt" (wie in unused.py). Vorher schnitt
     # [:0] die Liste leer — das Tool meldete dann "keine Duplikate" statt zu
     # arbeiten (Bughunt R7, stiller Ausfall).
+    files_available = len(source_files)
     if max_files > 0:
         source_files = source_files[:max_files]
 
@@ -278,7 +281,7 @@ def _collect_function_definitions(root: Path, max_files: int, timeout: int, min_
         except Exception:
             logger.debug("duplicates_extractor: continue failed")
             continue
-    return functions, start_time, source_files, collect_timed_out
+    return functions, start_time, source_files, files_available, collect_timed_out
 
 
 # ── Helper: normalization ─────────────────────────────────────────
@@ -372,7 +375,9 @@ def _detect_duplicate_groups(normalized: list, similarity_threshold: float,
 
 
 def _format_duplicate_results(all_groups: list, top_n: int, total_functions: int,
-                              path: str, timed_out: bool = False) -> str:
+                              path: str, timed_out: bool = False,
+                              files_available: Optional[int] = None,
+                              files_scanned: Optional[int] = None) -> str:
     """Format duplicate groups into final JSON."""
     all_groups.sort(key=lambda g: len(g), reverse=True)
     grouped_results = []
@@ -401,6 +406,18 @@ def _format_duplicate_results(all_groups: list, top_n: int, total_functions: int
             "Zeitbudget waehrend der Aehnlichkeitspruefung ueberschritten — "
             "die Liste ist unvollstaendig."
         )
+    # R10-19: eine gekappte Dateiliste war unsichtbar — "keine Duplikate" konnte
+    # auch heissen "nur 200 von 4000 Dateien angesehen".
+    if files_available is not None and files_scanned is not None:
+        payload["files_scanned"] = files_scanned
+        if files_available > files_scanned:
+            payload["files_available"] = files_available
+            payload["max_files_reached"] = True
+            payload["truncated"] = {
+                "dropped": files_available - files_scanned,
+                "of": files_available,
+                "hint": "raise max_files= to scan the whole tree",
+            }
     return fmt_report(payload)
 
 
@@ -423,7 +440,7 @@ def code_duplicates_tool(
         return fmt_json({"error": f"Path not found: {path}", "duplicates": [], "total": 0})
 
     # Step 1: Collect all function definitions via AST
-    functions, start_time, source_files, collect_timed_out = _collect_function_definitions(
+    functions, start_time, source_files, files_available, collect_timed_out = _collect_function_definitions(
         root, max_files, timeout, min_lines
     )
 
@@ -434,7 +451,16 @@ def code_duplicates_tool(
             "duplicates": [],
             "total_duplicate_groups": 0,
             "timed_out": collect_timed_out,
+            "files_scanned": len(source_files),
         }
+        if files_available > len(source_files):
+            payload["files_available"] = files_available
+            payload["max_files_reached"] = True
+            payload["truncated"] = {
+                "dropped": files_available - len(source_files),
+                "of": files_available,
+                "hint": "raise max_files= to scan the whole tree",
+            }
         if collect_timed_out:
             payload["hint"] = (
                 "the scan hit its timeout before it could collect enough "
@@ -442,15 +468,19 @@ def code_duplicates_tool(
             )
         return fmt_report(payload)
 
-    # Step 2: Detect duplicate groups
+    # Step 2: Detect duplicate groups — Restzeit des EINEN Budgets (R10-19:
+    # vorher galt timeout zweimal, gesamt also bis 2x).
+    remaining = max(1.0, timeout - (time.time() - start_time))
     all_groups, _timed_out = _detect_duplicate_groups(
-        functions, similarity_threshold, timeout
+        functions, similarity_threshold, remaining
     )
 
     # Step 3: Format and return — Sammel-Timeout zaehlt mit (R8-21)
     return _format_duplicate_results(
         all_groups, top_n, len(functions), path,
         timed_out=_timed_out or collect_timed_out,
+        files_available=files_available,
+        files_scanned=len(source_files),
     )
 
 

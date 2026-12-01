@@ -13,6 +13,7 @@ import json
 from .._dep_hint import install_hint
 from .._fmt import fmt_err, fmt_json, fmt_ok, json_mode
 from .._logging import setup_logger as _setup_code_intel_logger
+from .._limits import MAX_FILE_BYTES, is_too_large
 from .base import (
     _EXT_TO_LANG,
     _classify_symbol_kind,
@@ -324,6 +325,18 @@ def code_overview_tool(
                 f"Supported: {', '.join(sorted(set(_EXT_TO_LANG.values())))}"
             ),
         })
+
+    if is_too_large(target):
+        # Vorher las dieser Pfad eine 5,5-MB-Datei komplett ein, waehrend
+        # symbols/complexity sie uebersprangen (R10-6) — drei Antworten auf
+        # dieselbe Datei.
+        size_mb = target.stat().st_size / 1_000_000
+        return fmt_err(
+            f"{target} is {size_mb:.1f} MB — over MAX_FILE_BYTES "
+            f"({MAX_FILE_BYTES / 1_000_000:.0f} MB). Nothing was parsed; "
+            f"this is NOT an empty file.",
+            title="⚠️ File skipped (too large)",
+        )
 
     try:
         source = target.read_bytes()

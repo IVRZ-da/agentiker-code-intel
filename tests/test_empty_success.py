@@ -82,7 +82,7 @@ class TestDuplicatesReportTimeout:
         )
 
         (tmp_path / "a.py").write_text("def f():\n    return 1\n", "utf-8")
-        functions, _start, _files, timed_out = _collect_function_definitions(
+        functions, _start, _files, _files_available, timed_out = _collect_function_definitions(
             tmp_path, 100, 0, 3
         )
         assert functions == []

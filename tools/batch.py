@@ -587,9 +587,9 @@ def code_batch_refactor_tool(
     path: str,
     pattern: str,
     rewrite: str,
-    file_glob: str = "**/*.ts",
+    file_glob: str = "",
     dry_run: bool = True,
-    language: str = "ts",
+    language: str = "",
 ) -> str:
     """Apply an ast-grep pattern + rewrite across multiple files.
 
@@ -626,13 +626,33 @@ def code_batch_refactor_tool(
     # Determine scan root
     directory = str(target) if target.is_dir() else str(target.parent)
 
+    # R10-22: Sprache ableiten statt per Default "ts" zu unterstellen. Ohne
+    # Sprache kann ast-grep nicht arbeiten, und der Text-Fallback versteht keine
+    # ast-grep-Muster — der Aufruf endete dann in 0 Treffern bei status ok.
+    if not language:
+        from .base import _EXT_TO_LANG as _E2L
+        from .pattern import _AST_GREP_LANG_MAP as _AGL
+
+        if file_glob and "." in file_glob:
+            language = _E2L.get("." + file_glob.rsplit(".", 1)[-1], "")
+        if not language:
+            for _cand in sorted(target.rglob("*")):
+                if _cand.is_file():
+                    _lk = _E2L.get(_cand.suffix)
+                    if _lk and _AGL.get(_lk):
+                        language = _lk
+                        break
+
     # Hermes-Review #157345: kein Schreibzugriff ausserhalb des uebergebenen Baums.
     _denied = guard_write(directory)
     if _denied:
         return fmt_err(_denied)
 
     # --- Try ast-grep first ---
-    sg_path = _find_ast_grep()
+    # Ohne Sprache kann ast-grep nicht arbeiten (-l ist Pflicht); der
+    # sprachfreie Text-Fallback uebernimmt. Vorher stand hier ein Default "ts",
+    # der in einem Python-Repo 0 Treffer bei status ok lieferte (R10-22).
+    sg_path = _find_ast_grep() if language else None
     used_fallback = False
     matches: Any = None
 
@@ -861,9 +881,9 @@ def _handle_code_batch_refactor(args: dict, **kwargs: Any) -> str:
         path=args.get("path", ""),
         pattern=args.get("pattern", ""),
         rewrite=args.get("rewrite", ""),
-        file_glob=args.get("file_glob", "**/*.ts"),
+        file_glob=args.get("file_glob", ""),
         dry_run=args.get("dry_run", True),
-        language=args.get("language", "ts"),
+        language=args.get("language", ""),
     )
 
 
