@@ -101,12 +101,16 @@ def _fallback_denied(resolved: str, path: object, verb: str) -> Optional[str]:
 
 
 def reject_symlink_target(path: object, *, verb: str = "Write") -> Optional[str]:
-    """Ablehnen, wenn ``path`` selbst ein Symlink ist (Bughunt R7-21).
+    """Ablehnen, wenn ``path`` oder ein Verzeichnis darueber ein Symlink ist.
 
     Die Handler rufen ``Path(path).resolve()`` — das folgt dem Link. Der Agent
     editiert dann scheinbar eine Projektdatei (``mod.py``) und schreibt in
     Wahrheit in ``~/.bashrc`` oder ein installiertes Plugin; die Antwort nennt
     den harmlos aussehenden Repo-Pfad, ohne Warnung.
+
+    R7-21 pruefte nur das letzte Pfad-Element. Ein Link im **Elternverzeichnis**
+    (``proj/linkdir/mod.py``) kam damit durch und schrieb in eine fremde Datei
+    (Bughunt Runde 9, R8-07). Deshalb wird die ganze Kette geprueft.
     """
     candidate = as_path(path)
     if candidate.is_symlink():
@@ -114,6 +118,19 @@ def reject_symlink_target(path: object, *, verb: str = "Write") -> Optional[str]
             f"{verb} denied: '{path}' is a symlink to "
             f"'{os.path.realpath(str(candidate))}'. Pass the target path itself."
         )
+
+    parent = candidate.parent
+    visited: set = set()
+    while parent not in visited:
+        visited.add(parent)
+        if parent.is_symlink():
+            return (
+                f"{verb} denied: '{path}' — directory '{parent}' is a symlink to "
+                f"'{os.path.realpath(str(parent))}'. Pass the real path."
+            )
+        if parent == parent.parent:  # Dateisystem-Wurzel
+            break
+        parent = parent.parent
     return None
 
 

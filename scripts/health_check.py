@@ -90,6 +90,13 @@ def check_fast_tools():
 
     from code_intel.code_tools import code_refactor_tool, code_search_tool, code_symbols_tool
 
+    # Seit 0.6.42 ist der Default-Ausgabemodus "panel" (Rich-Box). Dieses Skript
+    # hat die Antwort per json.loads gelesen und ist daran gescheitert, bevor
+    # der erste Check lief (Bughunt Runde 9, R9-05).
+    from code_intel._fmt import set_output_mode
+
+    set_output_mode("json")
+
     # code_symbols on Python
     r, ms = timed("code_symbols(py)",
         lambda: json.loads(code_symbols_tool(str(CODE_INTEL_PY), kind="function")))
@@ -350,7 +357,40 @@ def scan_logs():
 
 
 # ── Main ────────────────────────────────────────────────
-def main():
+ICONS = {"critical": "🔴", "warning": "🟡", "info": "ℹ️ "}
+
+
+def render_report(quiet: bool = False) -> str:
+    """Baut den Report als Text.
+
+    Bis 0.6.54 wurden die Zeilen berechnet und weggeworfen (`icon = …`), der
+    Report erschien nie — der Check endete stumm mit Exit 0 (R9-05).
+    """
+    n_critical = sum(1 for i in _issues if i["severity"] == "critical")
+    n_warning = sum(1 for i in _issues if i["severity"] == "warning")
+    if quiet and n_critical == 0:
+        return ""
+
+    header = f"🔬 code_intel health check — {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}"
+    if n_critical:
+        header += f"\n🔴 DEGRADED — {n_critical} critical, {n_warning} warnings"
+    elif n_warning:
+        header += f"\n🟡 ATTENTION — {n_warning} warnings"
+    else:
+        header += f"\n✅ gesund — {len(_ok)} checks"
+
+    lines = [header]
+    for item in _issues:
+        icon = ICONS.get(item["severity"], "  ")
+        lines.append(f"{icon} {item['component']}: {item['detail']}")
+    if not quiet:
+        for item in _ok:
+            detail = f" — {item['detail']}" if item["detail"] else ""
+            lines.append(f"✅ {item['component']}{detail}")
+    return "\n".join(lines)
+
+
+def main(quiet: bool = False) -> int:
     t0 = time.perf_counter()
 
     check_file_integrity()
@@ -359,32 +399,15 @@ def main():
     check_registry()
     scan_logs()
 
-    total_ms = (time.perf_counter() - t0) * 1000  # noqa: F841
+    elapsed_ms = (time.perf_counter() - t0) * 1000
+    report = render_report(quiet=quiet)
+    if report:
+        print(report)
+        print(f"⏱  {elapsed_ms:.0f} ms")
+
     n_critical = sum(1 for i in _issues if i["severity"] == "critical")
-    n_warning = sum(1 for i in _issues if i["severity"] == "warning")
-    n_info = sum(1 for i in _issues if i["severity"] == "info")  # noqa: F841
-
-    # Silent when fully healthy
-    if n_critical == 0 and n_warning == 0:
-        return 0
-
-    header = f"🔬 code_intel health check — {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n"
-
-    if n_critical > 0:
-        header += f"🔴 DEGRADED — {n_critical} critical, {n_warning} warnings"
-    else:
-        header += f"🟡 ATTENTION — {n_warning} warnings"
-
-    if _issues:
-        for i in _issues:
-            icon = {"critical": "🔴", "warning": "🟡", "info": "ℹ️ "}.get(i["severity"], "  ")  # noqa: F841
-
-    if _ok:
-        pass
-
-
     return 1 if n_critical > 0 else 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main(quiet="--quiet" in sys.argv))

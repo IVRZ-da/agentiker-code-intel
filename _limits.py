@@ -6,6 +6,27 @@ bei 500 MB stirbt der Hermes-Prozess (Bughunt-Runde 7, R7-08).
 
 Die Grenze ist bewusst grosszuegig: Sie soll generierten/minifizierten Code
 abfangen, nicht normale Quelldateien.
+
+Ausgabe-Deckel (Bughunt-Runde 9, R9-01)
+--------------------------------------
+Der erste Deckel (R8-05) kuerzte nur Listen, die direkt unter einem Schluessel
+aus ``_LIST_KEYS`` lagen. Passte ein einzelnes Element nicht ins Budget — oder
+steckte ein grosser Skalar-String (``mermaid``) im selben Dict —, blieb kein
+Kuerzungsschritt uebrig und die **ganze** Antwort wurde durch einen
+Metadaten-Stub ersetzt. ``dependency_graph`` lieferte damit 0 von 19 Kanten,
+``op=export`` 0 von 15.818 Symbolen.
+
+Der Deckel arbeitet jetzt in drei Stufen:
+
+1. ``max_items`` (die op-eigene Zusage aus ``op=help``) auf jede Liste,
+2. rekursives Kuerzen **aller** Listen und langer Strings, wobei der
+   Kuerzungsgrad binaer gesucht wird — es bleibt so viel Nutzlast stehen, wie
+   ins Budget passt,
+3. Metadaten-Stub nur noch, wenn es weder Listen noch lange Strings gibt
+   (z. B. ein Dict aus 200 Skalaren).
+
+Jede Kuerzung wird als ``truncated: {dropped, of, hint}`` in der Antwort
+ausgewiesen, damit ein Agent „gekuerzt" von „leer" unterscheiden kann.
 """
 
 import json
@@ -20,7 +41,16 @@ MAX_FILE_BYTES = 5 * 1024 * 1024
 #: warum der Agent stattdessen ``terminal | grep`` benutzte.
 MAX_OUTPUT_BYTES = 8 * 1024
 
-#: Schluessel, deren Listen gekuerzt werden duerfen (Ergebnis-Container).
+#: Lange Strings werden auf so viele Zeichen gebracht, bevor ein Stub entsteht.
+MIN_STRING_CHARS = 80
+
+#: Platz, den die ``truncated``-Metadaten im Budget belegen duerfen.
+_HEADROOM = 300
+
+_DEFAULT_HINT = "Narrow the query (path=, depth=, limit=) instead of widening."
+
+#: Schluessel, deren Listen frueher allein gekuerzt wurden. Nur noch fuer
+#: Rueckwaertskompatibilitaet von Imports stehen gelassen.
 _LIST_KEYS = (
     "items", "results", "matches", "symbols", "edges", "files", "nodes",
     "callers", "callees", "entries", "data", "ops", "findings", "tests",
@@ -35,9 +65,146 @@ def is_too_large(path, limit: int = MAX_FILE_BYTES) -> bool:
         return True
 
 
+def _utf8_len(text: str) -> int:
+    return len(text.encode("utf-8"))
+
+
+def _render(value) -> str:
+    return json.dumps(value, ensure_ascii=False)
+
+
 def _cut(text: str, limit: int, hint: str) -> str:
-    marker = f"\n… truncated ({len(text) - limit} chars). {hint}".rstrip()
-    return text[:limit] + marker
+    """Schneidet Klartext byteweise auf *limit* und haengt einen Marker an.
+
+    Frueher wurde ``text[:limit]`` geschnitten — das Limit gilt aber in Bytes.
+    Bei Umlauten oder Panel-Rahmen lag das Ergebnis dadurch bis zu doppelt
+    ueber der Grenze (R9A-10).
+    """
+    raw = text.encode("utf-8")
+    if len(raw) <= limit:
+        return text
+    marker = f"\n… truncated ({len(raw) - limit} bytes). {hint}".rstrip()
+    budget = max(0, limit - _utf8_len(marker))
+    head = raw[:budget].decode("utf-8", errors="ignore")
+    return head + marker
+
+
+def _is_data_mapping(node: dict) -> bool:
+    """True, wenn das Dict selbst Nutzlast traegt (Mapping Datei -> Liste).
+
+    ``op=export`` liefert ``symbols_by_file`` mit 300 Schluesseln, jeder eine
+    Liste. Solche Maps muessen wie Listen kuerzbar sein, sonst bleibt selbst
+    bei Kuerzungsgrad 0 ein Element pro Schluessel uebrig und die Antwort
+    passt nie ins Budget. Struktur-Dicts (``status``, ``path``, ``files``)
+    haben dagegen Skalar-Werte und bleiben unangetastet.
+    """
+    return len(node) > 8 and all(
+        isinstance(value, (list, dict)) for value in node.values()
+    )
+
+
+def _walk(node, keep, str_max, lists, strings, path=""):  # noqa: PLR0913
+    """Kuerzt *node* rekursiv und sammelt, was gekuerzt wurde.
+
+    ``keep(n)`` bestimmt, wie viele Elemente einer Liste bleiben,
+    ``str_max`` (oder None) begrenzt die Laenge einzelner Strings.
+    """
+    if isinstance(node, dict):
+        entries = list(node.items())
+        if _is_data_mapping(node):
+            kept = keep(len(entries))
+            if kept < len(entries):
+                lists.append((f"{path}{{}}", kept, len(entries)))
+                entries = entries[: max(0, kept)]
+        return {
+            key: _walk(
+                value,
+                keep,
+                str_max,
+                lists,
+                strings,
+                f"{path}.{key}" if path else str(key),
+            )
+            for key, value in entries
+        }
+    if isinstance(node, list):
+        kept = keep(len(node))
+        if kept < len(node):
+            lists.append((path, kept, len(node)))
+        return [
+            _walk(item, keep, str_max, lists, strings, path)
+            for item in node[: max(0, kept)]
+        ]
+    if isinstance(node, str) and str_max is not None and len(node) > str_max:
+        strings.append((path, len(node)))
+        return node[:str_max] + "…"
+    return node
+
+
+def _keep_fn(ratio: float, max_items):
+    def keep(count: int) -> int:
+        if count <= 0:
+            return 0
+        kept = min(count, int(max_items)) if max_items is not None else count
+        if ratio < 1.0:
+            kept = min(kept, max(1, int(round(kept * ratio))))
+        return kept
+
+    return keep
+
+
+def _shrink(data, ratio: float, max_items=None, str_max=None):
+    lists: list[tuple[str, int, int]] = []
+    strings: list[tuple[str, int]] = []
+    node = _walk(data, _keep_fn(ratio, max_items), str_max, lists, strings)
+    return node, lists, strings
+
+
+def _annotate(data, lists, strings, hint: str):
+    """Haengt ``truncated``-Metadaten an eine bereits gekuerzte Antwort."""
+    if not lists and not strings:
+        return data
+    out = dict(data) if isinstance(data, dict) else {"items": data}
+    if lists:
+        _path, kept, total = max(lists, key=lambda event: event[2])
+        out["truncated"] = {"dropped": total - kept, "of": total, "hint": hint}
+        if len(lists) > 1:
+            out["truncated"]["paths"] = sorted({p for p, _, _ in lists})[:10]
+    if strings:
+        block = out.get("truncated")
+        if not isinstance(block, dict):
+            block = {}
+            out["truncated"] = block
+        block["strings"] = sorted({p for p, _ in strings})[:10]
+    return out
+
+
+def _search(  # noqa: PLR0913
+    data, max_items, str_max, budget: int, hint: str
+) -> str | None:
+    """Sucht den groessten Kuerzungsgrad, dessen Ergebnis ins Budget passt."""
+
+    def build(ratio: float) -> str:
+        node, lists, strings = _shrink(data, ratio, max_items, str_max)
+        return _render(_annotate(node, lists, strings, hint))
+
+    candidate = build(1.0)
+    if _utf8_len(candidate) <= budget:
+        return candidate
+
+    lowest = build(0.0)
+    if _utf8_len(lowest) > budget:
+        return None
+
+    lo, hi, best = 0.0, 1.0, lowest
+    for _ in range(14):
+        mid = (lo + hi) / 2
+        attempt = build(mid)
+        if _utf8_len(attempt) <= budget:
+            lo, best = mid, attempt
+        else:
+            hi = mid
+    return best
 
 
 def cap_output(
@@ -48,55 +215,54 @@ def cap_output(
 ) -> str:
     """Begrenzt eine Tool-Antwort auf *limit* Bytes, ohne JSON zu zerstoeren.
 
-    JSON-Antworten behalten ihre Struktur: Listen werden gekuerzt und mit einem
-    ``truncated``-Feld ergaenzt (``dropped``, ``of``, ``hint``), statt mitten im
-    String abzuschneiden. ``max_items`` setzt zusaetzlich die op-eigene
-    Item-Zusage aus ``op=help`` durch (R8-05) — auch dann, wenn die Antwort
-    klein genug waere.
+    JSON-Antworten werden geschrumpft (Listen und lange Strings), nicht
+    abgeschnitten: die Struktur bleibt parsebar und ``truncated`` nennt, wie
+    viel fehlt. ``max_items`` setzt zusaetzlich die op-eigene Item-Zusage aus
+    ``op=help`` durch (R8-05) — auch dann, wenn die Antwort klein genug waere.
     """
     if not isinstance(text, str):
         return text
 
-    small = len(text.encode("utf-8")) <= limit
-    if small and max_items is None:
+    raw = _utf8_len(text)
+    if raw <= limit and max_items is None:
         return text
 
-    hint = hint or "Narrow the query (path=, depth=, limit=) instead of widening."
+    hint = hint or _DEFAULT_HINT
 
     try:
         data = json.loads(text)
     except (ValueError, TypeError):
-        return text if small else _cut(text, limit, hint)
+        return text if raw <= limit else _cut(text, limit, hint)
 
-    if isinstance(data, dict):
-        for key in _LIST_KEYS:
-            value = data.get(key)
-            if not isinstance(value, list) or not value:
-                continue
-            original = len(value)
-            keep = original if max_items is None else min(original, max_items)
-            while keep > 0:
-                trial = dict(data)
-                trial[key] = value[:keep]
-                if keep < original:
-                    trial["truncated"] = {
-                        "dropped": original - keep,
-                        "of": original,
-                        "hint": hint,
-                    }
-                rendered = json.dumps(trial, ensure_ascii=False)
-                if len(rendered.encode("utf-8")) <= limit:
-                    return rendered
-                keep //= 2
-        if small:
-            # max_items war gesetzt, aber es gibt keine kuerzbare Liste.
-            return text
-        meta = {
-            "truncated": True,
-            "bytes": len(text.encode("utf-8")),
-            "hint": hint,
-            "keys": sorted(data)[:20],
-        }
-        return json.dumps(meta, ensure_ascii=False)[:limit]
+    if isinstance(data, list):
+        data = {"status": "ok", "items": data}
+    if not isinstance(data, dict):
+        return text if raw <= limit else _cut(text, limit, hint)
 
-    return text if small else _cut(text, limit, hint)
+    # Stufe 1: die beworbene Item-Grenze — auch bei kleiner Antwort.
+    node, lists, strings = _shrink(data, 1.0, max_items)
+    if lists or strings:
+        rendered = _render(_annotate(node, lists, strings, hint))
+        if _utf8_len(rendered) <= limit:
+            return rendered
+    elif raw <= limit:
+        # Nichts zu kuerzen und klein genug: Original unveraendert zurueckgeben,
+        # damit Einrueckung/Kodierung nicht durch eine Neuserialisierung
+        # verloren gehen (R9A-13).
+        return text
+
+    # Stufe 2: Nutzlast schrumpfen, statt sie wegzuwerfen.
+    budget = max(256, limit - _HEADROOM)
+    for str_max in (None, MIN_STRING_CHARS):
+        found = _search(data, max_items, str_max, budget, hint)
+        if found is not None:
+            return found
+
+    # Stufe 3: nichts kuerzbar (reine Skalar-Dicts) — Metadaten statt Nutzlast.
+    meta = {
+        "truncated": True,
+        "bytes": raw,
+        "hint": hint,
+        "keys": sorted(data)[:20],
+    }
+    return _cut(_render(meta), limit, hint)

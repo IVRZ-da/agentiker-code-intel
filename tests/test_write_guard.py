@@ -194,3 +194,47 @@ def test_batch_refactor_denied_at_root(deny_all, tmp_path):
     out = code_batch_refactor_tool(str(root), "x = 1", "x = 2", dry_run=False)
     assert "denied" in out
     assert (root / "a.py").read_text(encoding="utf-8") == "x = 1\n"
+
+
+# ─── Symlinks: auch im Elternverzeichnis (Bughunt Runde 9, R8-07/R8-43) ─────
+
+
+class TestSymlinkChain:
+    def test_plain_file_is_allowed(self, tmp_path):
+        target = _src(tmp_path)
+        assert wg.reject_symlink_target(str(target)) is None
+
+    def test_leaf_symlink_is_refused(self, tmp_path):
+        victim = _src(tmp_path, "victim.py")
+        link = tmp_path / "mod.py"
+        link.symlink_to(victim)
+        message = wg.reject_symlink_target(str(link))
+        assert message and "symlink" in message
+
+    def test_symlinked_parent_directory_is_refused(self, tmp_path):
+        """R7-21 pruefte nur das letzte Element — `linkdir/mod.py` kam durch."""
+        real = tmp_path / "real"
+        real.mkdir()
+        (real / "mod.py").write_text("x = 1\n", encoding="utf-8")
+        linkdir = tmp_path / "linkdir"
+        linkdir.symlink_to(real)
+
+        message = wg.reject_symlink_target(str(linkdir / "mod.py"))
+        assert message, "Symlink im Elternverzeichnis wurde nicht erkannt"
+        assert "directory" in message
+
+    def test_insert_into_symlinked_directory_is_refused(self, tmp_path):
+        from code_intel.tools.ast_edit_tools.insert import code_insert_before_tool
+
+        real = tmp_path / "real"
+        real.mkdir()
+        target = real / "mod.py"
+        target.write_text("def a():\n    return 1\n", encoding="utf-8")
+        linkdir = tmp_path / "linkdir"
+        linkdir.symlink_to(real)
+
+        out = code_insert_before_tool(
+            str(linkdir / "mod.py"), "a", "def new():\n    return 2\n"
+        )
+        assert "denied" in out.lower()
+        assert target.read_text(encoding="utf-8") == "def a():\n    return 1\n"

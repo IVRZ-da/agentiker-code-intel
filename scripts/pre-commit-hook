@@ -768,12 +768,12 @@ def check_coverage(staged_files: list[str]) -> bool:
         args.append("--timeout=60")
     r = run_cmd(args, timeout=180)
     if r.returncode == 124:
-        print("⏱️  Timeout — übersprungen")
-        return True
+        print("⏱️  Timeout — Gate nicht messbar, Commit blockiert")
+        return False
     if r.returncode not in (0, 1):
-        # Kein stiller Durchlauf mehr: die Ursache wird benannt.
-        print(f"⚠️  Lauf fehlgeschlagen (exit {r.returncode}) — übersprungen")
-        return True
+        # Fail-closed: ein kaputter Messlauf darf nicht als "bestanden" gelten.
+        print(f"❌ Lauf fehlgeschlagen (exit {r.returncode}) — Gate nicht messbar")
+        return False
 
     # Parse coverage percentage from output
     match = re.search(r"TOTAL\s+\d+\s+\d+\s+(\d+)%", r.stdout)
@@ -782,11 +782,12 @@ def check_coverage(staged_files: list[str]) -> bool:
         if pct >= COVERAGE_THRESHOLD:
             print(f"✅ {pct}%")
         else:
-            print(f"⚠️  {pct}% (unter {COVERAGE_THRESHOLD}%)")
+            print(f"❌ {pct}% (unter {COVERAGE_THRESHOLD}%)")
             print(f"     → Coverage-Schwelle von {COVERAGE_THRESHOLD}% nicht erreicht!")
             return False
     else:
-        print("⚠️  Coverage-Report nicht gefunden")
+        print("❌ Coverage-Report nicht gefunden — Gate nicht messbar")
+        return False
     return True
 
 
@@ -847,8 +848,14 @@ def check_token_gate() -> bool:
         first = (r.stdout or "").strip().splitlines()
         print("  \u2705 Token-Gate: " + (first[0][:90] if first else "ok"))
         return True
+    # Die ersten Zeilen sind oft Registrierungs-Warnungen des Audit-Harness
+    # ("not registered"), die eigentliche Ursache (Budget-Zahl) steht weiter
+    # unten und fiel bei einer 400-Zeichen-Kappung heraus.
+    out = [ln for ln in (r.stdout or "").splitlines() if "not registered" not in ln]
+    err = [ln for ln in (r.stderr or "").splitlines() if "not registered" not in ln]
+    detail = "\n".join(err or out).strip()
     print("  \u274c Token-Gate verletzt:")
-    print((r.stderr or r.stdout).strip()[:400])
+    print(detail[:600])
     return False
 
 
@@ -979,9 +986,12 @@ def main():
     if not run_tests(test_files):
         return 1
 
-    # 13. Coverage Gate (non-blocking — nur Warnung)
+    # 13. Coverage Gate (blocking, fail-closed — Bughunt Runde 9, R9-07)
     print_header("📊 Coverage")
-    check_coverage(staged)
+    if not check_coverage(staged):
+        print("\n❌ Coverage-Gate nicht bestanden — Commit abgebrochen.")
+        print("  (git commit --no-verify überspringt bewusst — nicht als Default)")
+        return 1
 
     print(f"\n✅ Alle {13} Pre-Commit-Checks bestanden")
     elapsed = __import__("time").time() - (start_time if "start_time" in dir() else __import__("time").time())

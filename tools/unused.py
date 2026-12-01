@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from .._fmt import fmt_report
+from .._fmt import fmt_err, fmt_report
 from .._limits import is_too_large
 from .._logging import setup_logger as _setup_code_intel_logger
 
@@ -643,6 +643,19 @@ def code_unused_finder_tool(
     if kinds is None:
         kinds = ["imports"]
 
+    # R9-04: ein Tippfehler im Pfad ergab `total_unused: 0` — ununterscheidbar
+    # von "Projekt ist sauber". Erst pruefen, dann scannen.
+    from pathlib import Path as _Path
+
+    target = _Path(path).expanduser()
+    if not target.exists():
+        # Der Hinweis gehoert in die message: fmt_err verwirft `title` im
+        # JSON-Modus, und dieser Pfad ist der Agenten-Pfad.
+        return fmt_err(
+            f"code_unused_finder: path not found: {path} — check the path; "
+            "a non-existent path is not a clean project"
+        )
+
     results = []
     timed_out = False
 
@@ -690,6 +703,7 @@ def code_unused_finder_tool(
 
     total = len(results)
     result = {
+        "status": "ok",
         "project": str(path),
         "total_unused": total,
         "files": grouped,

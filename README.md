@@ -89,11 +89,11 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 <!-- README_AUTO -->
 
-[![Version](https://img.shields.io/badge/version-0.6.55-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-2974%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
+[![Version](https://img.shields.io/badge/version-0.6.56-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-4040%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
 
-**Version:** 0.6.55
+**Version:** 0.6.56
 
-**Tests:** 2974 tests
+**Tests:** 4040 tests
 
 **Tools (70):**
 
@@ -184,21 +184,26 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 ### Recent Changelog
 
-## [0.6.55] — 2026-12-01
+## [0.6.56] — 2026-12-01
 
-Nachzug zu 0.6.54 — sichtbar geworden, weil die 41 als „skipped" gezählten
-LSP-Integrationstests einmal mit `LSP_TEST=1` liefen: 3 waren rot.
+Bughunt Runde 9, Welle 1 — die P1 aus Session `8ca82eeb-078`. Schwerpunkt:
+Antworten, die wie „nichts gefunden“ aussahen, obwohl etwas kaputt war.
 
-- `code_implementations_tool` hatte die Fehlermeldungen **vertauscht**: Der
-  Existenz-Check meldete „Could not auto-detect language", der Sprach-Check
-  „Path not found". Ein Agent, der dem Hinweis folgt, sucht damit an der
-  falschen Stelle. Der Nachbar `code_type_definition_tool` machte es richtig.
-- Zwei LSP-Tests fragten Zeilen an, die im Fixture leer sind (`line=18`/`23`);
-  `multiply` steht in Zeile 19, `last_result` in 25.
+### R9-01 — `cap_output` zerstörte Nutzlast
 
-Die 4 xfailed (`TestUnreachableErrorHandlers`) bleiben: Sie decken defensive
-`except IndexError`-Zweige ab, die Python-Slicing nie auslöst — der Code ist
-dort unerreichbar, nicht defekt.
+Der Deckel aus 0.6.54 kürzte nur Top-Level-Listen. Passte ein Element nicht ins
+Budget oder lag ein großer Skalar-String (`mermaid`) im Dict, wurde die **ganze**
+Antwort durch `{truncated, bytes, hint, keys}` ersetzt: `dependency_graph
+format=json` lieferte 0 von 19 Kanten, `code_meta op=export` 0 von 15.818
+Symbolen, `overview <dir>` 0 Dateien.
+
+Neu: dreistufig (max_items → rekursives Schrumpfen mit binärer Suche → Stub nur
+bei reinen Skalar-Dicts), Strings über 80 Zeichen werden gekürzt statt die
+Antwort zu verwerfen, `_cut` schneidet byteweise. Gemessen danach: dep_graph
+7.662 B mit 240 Dateien, export 7.143 B, overview 7.462 B — jeweils valides JSON.
+
+### R9-03 — leere Antwort bei schema-konformem `direction`
+
 
 <!-- END README_AUTO -->
 

@@ -1,5 +1,73 @@
 # Changelog
 
+## [0.6.56] — 2026-12-01
+
+Bughunt Runde 9, Welle 1 — die P1 aus Session `8ca82eeb-078`. Schwerpunkt:
+Antworten, die wie „nichts gefunden“ aussahen, obwohl etwas kaputt war.
+
+### R9-01 — `cap_output` zerstörte Nutzlast
+
+Der Deckel aus 0.6.54 kürzte nur Top-Level-Listen. Passte ein Element nicht ins
+Budget oder lag ein großer Skalar-String (`mermaid`) im Dict, wurde die **ganze**
+Antwort durch `{truncated, bytes, hint, keys}` ersetzt: `dependency_graph
+format=json` lieferte 0 von 19 Kanten, `code_meta op=export` 0 von 15.818
+Symbolen, `overview <dir>` 0 Dateien.
+
+Neu: dreistufig (max_items → rekursives Schrumpfen mit binärer Suche → Stub nur
+bei reinen Skalar-Dicts), Strings über 80 Zeichen werden gekürzt statt die
+Antwort zu verwerfen, `_cut` schneidet byteweise. Gemessen danach: dep_graph
+7.662 B mit 240 Dateien, export 7.143 B, overview 7.462 B — jeweils valides JSON.
+
+### R9-03 — leere Antwort bei schema-konformem `direction`
+
+Das Namespace-Schema mergte `code_graph.direction` zu `LR|TD`, `op=call_hierarchy`
+braucht `incoming|outgoing|both`. Ein Wert aus dem Schema fiel durch beide Zweige
+und lieferte `""`. Fix: Enums werden beim Merge vereinigt, der Handler lehnt
+fremde Werte mit Klartext-Fehler ab.
+
+### R9-04 — „Projekt sauber“ bei falschem Pfad
+
+`code_unused_finder` gab für einen nicht existierenden Pfad `total_unused: 0`
+zurück. Jetzt `status: error` mit `path not found`; der Erfolgsfall trägt
+zusätzlich `status: ok` (vorher fehlte das Feld).
+
+### R9-05 / R9-06 — beide CI-Gates waren stumm
+
+`health_check.py` crashte an der eigenen Panel-Ausgabe (`json.loads` auf eine
+Rich-Box) und druckte den Report nie; `version_check.py` baute die Drift-Zeilen
+und verwarf sie (`if not quiet: pass`), prüfte `VERSION` gar nicht. Beide geben
+jetzt aus und liefern Exitcode 1 bei Problemen.
+
+### R9-07 — Coverage-Gate konnte keinen Commit verhindern
+
+`pre-commit-hook:984` rief `check_coverage()` ohne Auswertung auf und druckte
+danach „Alle 13 Checks bestanden“; empirisch mit 24 % Coverage belegt. Jetzt
+blockierend und fail-closed (Timeout, fremder Exitcode, fehlender Report).
+
+### R9-08 — stille Schreiber
+
+- Symlink-Guard prüft die ganze Elternkette, nicht nur das letzte Element
+  (`linkdir/mod.py` schrieb vorher in eine fremde Datei, `success: true`).
+- LSP-Spalten werden als UTF-16-Code-Units umgerechnet (Emoji/Formfeed),
+  Zeilen jenseits des Dateiendes sind ein Fehler statt „ans Ende hängen“.
+- Lesen/Schreiben erhält Kodierung (latin-1, UTF-8-BOM) und Zeilenenden (CRLF).
+  Neues Modul `_offsets.py` bündelt das; `_apply_workspace_edit`,
+  `_apply_edits_by_file`, `code_format` und der CLI-Formatter nutzen es.
+- `code_format` mit `dry_run=False` und CLI-Fallback schreibt jetzt wirklich
+  (vorher `has_changes: true` ohne Write).
+
+### R9C-12 — Cap-Hinweis nannte ein Feld, das es nicht gibt
+
+`narrow with path=, depth=, limit=` war fest verdrahtet; `code_search` kennt
+kein `limit`. Der Hinweis kommt jetzt aus dem Schema des jeweiligen Ops.
+
+### Tests
+
+`test_output_cap_nested.py`, `test_call_hierarchy_contract.py`,
+`test_scripts_gates.py`, `test_coverage_gate.py`, `test_edit_offsets.py`,
+`test_error_contracts.py` neu; `test_write_guard.py` um die Elternkette
+erweitert; `test_code_unused_finder.py` an den neuen Fehlervertrag angepasst.
+
 ## [0.6.55] — 2026-12-01
 
 Nachzug zu 0.6.54 — sichtbar geworden, weil die 41 als „skipped" gezählten

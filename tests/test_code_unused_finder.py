@@ -56,10 +56,10 @@ class TestCodeUnusedFinder:
         assert "Path" in names
 
     def test_invalid_path(self):
-        """Non-existent path returns no findings."""
+        """Non-existent path is an ERROR, not a clean project (R9-04)."""
         result = json.loads(code_unused_finder_tool("/nonexistent/path"))
-        assert result["total_unused"] == 0
-        assert result["files"] == []
+        assert result["status"] == "error"
+        assert "path not found" in result["error"]
 
     def test_empty_file(self):
         """Empty file has no findings."""

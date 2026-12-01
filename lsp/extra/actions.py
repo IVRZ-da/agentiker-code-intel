@@ -5,7 +5,8 @@ from pathlib import Path
 from typing import List, Optional
 
 from ..._fmt import fmt_err, fmt_ok
-from ..._write_guard import guard_write
+from ..._offsets import line_starts, position_to_offset, read_source, write_source
+from ..._write_guard import guard_write, reject_symlink_target
 from ..bridge import (
     _detect_language_for_lsp,
     get_lsp_manager,
@@ -57,33 +58,40 @@ def _apply_workspace_edit(workspace_edit: dict) -> List[dict]:
 
     applied = []
     for fp, tedits in edits_by_file.items():
-        _denied = guard_write(fp)
+        # Symlink-Guard vor jedem Lesen: `resolve()` folgt dem Link, danach ist
+        # nicht mehr feststellbar, dass in eine fremde Datei geschrieben wird
+        # (R8-07 — bisher lief hier nur die Host-Denylist).
+        _denied = reject_symlink_target(fp) or guard_write(fp)
         if _denied:
             applied.append({"file": fp, "edits": len(tedits), "status": f"error: {_denied}"})
             continue
         try:
-            with open(fp, "r", encoding="utf-8") as f:
-                content = f.read()
-            lines_arr = content.splitlines(keepends=True)
+            # Zeilenenden und Kodierung bleiben erhalten (R9B-02/R9B-03).
+            content, encoding = read_source(fp)
+            starts = line_starts(content)
+            positioned = []
+            for edit in tedits:
+                start = edit["range"]["start"]
+                end = edit["range"]["end"]
+                start_off = position_to_offset(
+                    content, start["line"], start["character"], starts=starts
+                )
+                end_off = position_to_offset(
+                    content, end["line"], end["character"], starts=starts
+                )
+                if start_off is None or end_off is None:
+                    raise ValueError(
+                        f"edit range out of file: line {start['line']}..{end['line']} "
+                        f"(file has {max(0, len(starts) - 1)} lines)"
+                    )
+                positioned.append((start_off, end_off, edit["newText"]))
 
-            def _offset(ln: int, ch: int) -> int:
-                return sum(len(line) for line in lines_arr[:ln]) + ch
-
-            edits_sorted = sorted(
-                tedits,
-                key=lambda e: (e["range"]["start"]["line"], e["range"]["start"]["character"]),
-                reverse=True,
-            )
             new_content = content
-            for e in edits_sorted:
-                s = e["range"]["start"]
-                en = e["range"]["end"]
-                start_off = _offset(s["line"], s["character"])
-                end_off = _offset(en["line"], en["character"])
-                new_content = new_content[:start_off] + e["newText"] + new_content[end_off:]
-                lines_arr = new_content.splitlines(keepends=True)
-            with open(fp, "w", encoding="utf-8") as f:
-                f.write(new_content)
+            for start_off, end_off, new_text in sorted(
+                positioned, key=lambda item: item[0], reverse=True
+            ):
+                new_content = new_content[:start_off] + new_text + new_content[end_off:]
+            write_source(fp, new_content, encoding)
             applied.append({"file": fp, "edits": len(tedits), "status": "ok"})
         except Exception as exc:
             applied.append({"file": fp, "edits": len(tedits), "status": f"error: {exc}"})

@@ -219,16 +219,49 @@ def reset_catalog() -> None:
     _CATALOG = None
 
 
+#: Felder, bei denen zwei Ops denselben Namen fuer verschiedene Wertebereiche
+#: benutzen. Nur hier werden die ``enum``-Werte vereinigt: ``code_graph.direction``
+#: ist fuer ``op=dependency_graph`` eine Mermaid-Richtung (LR/TD), fuer
+#: ``op=call_hierarchy`` die Rufrichtung (incoming/outgoing/both). Ohne Union
+#: stand nur ``LR|TD`` im Schema und ein korrekter Aufruf scheiterte (R9-03).
+#: Eine generelle Union fuer jedes Feld wuerde Tokens kosten, ohne einen Fehler
+#: zu beheben.
+_ENUM_CONFLICT_FIELDS = frozenset({"direction"})
+
+
 def _param_meta(catalog: dict[str, dict[str, Any]], ops: list[str]) -> dict[str, dict]:
-    """Union of the real parameter schemas of all ops (first non-empty wins)."""
+    """Union of the real parameter schemas of all ops.
+
+    Bei gleichnamigen Feldern gewinnt die laengste Beschreibung. Fuer Felder aus
+    :data:`_ENUM_CONFLICT_FIELDS` werden die ``enum``-Werte vereinigt und die
+    Beschreibung als Kurzform neu geschrieben — sonst beschreibt sie nur den
+    einen Op und ist fuer den anderen falsch.
+    """
     meta: dict[str, dict] = {}
     for op in ops:
         params = (catalog.get(f"code_{op}", {}).get("schema") or {}).get("parameters") or {}
         for key, spec in (params.get("properties") or {}).items():
             if key == "op":
                 continue
-            if key not in meta or len(str(spec.get("description", ""))) > len(str(meta[key].get("description", ""))):
+            existing = meta.get(key)
+            if existing is None:
                 meta[key] = dict(spec)
+                continue
+            merged = dict(spec)
+            if len(str(existing.get("description", ""))) > len(
+                str(spec.get("description", ""))
+            ):
+                merged = dict(existing)
+            merged_enum = list(dict.fromkeys(
+                list(existing.get("enum") or []) + list(spec.get("enum") or [])
+            ))
+            if merged_enum and key in _ENUM_CONFLICT_FIELDS:
+                merged["enum"] = merged_enum
+                if merged_enum != list(existing.get("enum") or []) and merged_enum != list(
+                    spec.get("enum") or []
+                ):
+                    merged["description"] = "|".join(merged_enum)
+            meta[key] = merged
     return meta
 
 
@@ -290,6 +323,18 @@ def _compact_result(result: Any) -> Any:
     if len(compact) > 6000:
         return compact
     return json.dumps(data, indent=2, ensure_ascii=False)
+
+
+def _narrow_fields(tool: dict) -> str:
+    """Feldnamen, mit denen sich die Antwort dieses Ops verkleinern laesst.
+
+    Der Hinweistext war fest verdrahtet (``path=, depth=, limit=``) und nannte
+    bei ``code_search`` ein Feld, das es dort nicht gibt (R9C-12). Jetzt kommen
+    die Namen aus dem Schema des Ops.
+    """
+    props = ((tool.get("schema") or {}).get("parameters") or {}).get("properties") or {}
+    names = [name for name in props if name not in ("op", "format")]
+    return ", ".join(f"{name}=" for name in names[:4]) or "path="
 
 
 def _make_handler(group: str, ops: list[str], catalog: dict[str, dict[str, Any]]) -> Callable[..., str]:
@@ -420,7 +465,7 @@ def _make_handler(group: str, ops: list[str], catalog: dict[str, dict[str, Any]]
                 out,
                 limit=limit,
                 max_items=max_items,
-                hint=f"{group} op={op}: narrow with path=, depth=, limit=",
+                hint=f"{group} op={op}: narrow with {_narrow_fields(tool)}",
             )
         except Exception as exc:  # a broken op must not kill the whole tool
             logger.warning("code_intel namespaces: op %s failed: %s", op, exc)

@@ -16,7 +16,8 @@ from typing import Any, Dict, List, Optional
 logger = logging.getLogger("agentiker_code_intel")
 
 from ..._logging import setup_logger as _setup_lsp_bridge_logger
-from ..._write_guard import guard_write
+from ..._offsets import read_source, write_source
+from ..._write_guard import guard_write, reject_symlink_target
 
 # Umgebungs-Allowlist fuer Language-Server-Prozesse (Hermes-Review #157345, Punkt 4).
 # Ein LSP-Server ist ein Fremdprozess und bekommt nur, was eine Toolchain braucht --
@@ -285,21 +286,27 @@ def _apply_edits_by_file(edits_by_file: Dict[str, list]) -> List[Dict[str, objec
     """
     applied = []
     for fp, tedits in edits_by_file.items():
-        _denied = guard_write(fp)
+        # Symlink-Guard inkl. Elternkette (R8-07) — bisher lief hier nur die
+        # Host-Denylist, ein `linkdir/mod.py` schrieb in eine fremde Datei.
+        _denied = reject_symlink_target(fp) or guard_write(fp)
         if _denied:
             applied.append({"file": fp, "edits": len(tedits), "status": f"error: {_denied}"})
             continue
         try:
-            with open(fp, "r", encoding="utf-8", newline="") as f:
-                content = f.read()
+            # Kodierung und Zeilenenden bleiben erhalten (R9B-02/R9B-03).
+            content, encoding = read_source(fp)
             starts = _line_starts(content)
             lines_arr = content.split("\n")
 
             def _offset(ln: int, ch: int) -> int:
                 if ln < 0:
-                    return 0
+                    raise ValueError(f"negative line {ln}")
                 if ln >= len(starts):
-                    return len(content)
+                    # Frueher still `len(content)`: der Edit landete am
+                    # Dateiende statt einen Fehler zu erzeugen (R9B-07).
+                    raise ValueError(
+                        f"edit line {ln} out of file (file has {len(starts)} lines)"
+                    )
                 column = _utf16_col_to_index(lines_arr[ln], ch)
                 return starts[ln] + column
 
@@ -319,8 +326,7 @@ def _apply_edits_by_file(edits_by_file: Dict[str, list]) -> List[Dict[str, objec
                 end_off = _offset(en["line"], en["character"])
                 new_content = new_content[:start_off] + e["newText"] + new_content[end_off:]
 
-            with open(fp, "w", encoding="utf-8", newline="") as f:
-                f.write(new_content)
+            write_source(fp, new_content, encoding)
             applied.append({"file": fp, "edits": len(tedits), "status": "ok"})
         except Exception as exc:
             applied.append({"file": fp, "edits": len(tedits), "status": f"error: {exc}"})

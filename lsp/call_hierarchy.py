@@ -270,6 +270,17 @@ def code_call_hierarchy_tool(
     """
     from pathlib import Path
 
+    if direction not in ("incoming", "outgoing", "both"):
+        # R9-03: das Namespace-Schema erlaubt fuer code_graph auch 'LR'/'TD'
+        # (Mermaid-Richtung von op=dependency_graph). Frueher fiel so ein Wert
+        # durch beide Zweige und das Tool lieferte "" — der Agent sah eine
+        # leere Antwort ohne Fehler.
+        return fmt_err(
+            f"code_call_hierarchy: invalid direction '{direction}' — expected one of "
+            "incoming, outgoing, both. 'LR'/'TD' is the Mermaid direction of "
+            "code_graph op=dependency_graph."
+        )
+
     target, lang, col_or_error = _resolve_target_and_lang(path, line, character, language)
     if target is None:
         return str(col_or_error)

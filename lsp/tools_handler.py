@@ -6,7 +6,8 @@ from pathlib import Path
 from typing import Any, List, Optional
 
 from .._fmt import fmt_err, fmt_ok
-from .._write_guard import guard_write
+from .._offsets import line_starts, position_to_offset, read_source, write_source
+from .._write_guard import guard_write, reject_symlink_target
 from .bridge import (
     _apply_edits_by_file,
     _build_rename_preview,
@@ -687,10 +688,14 @@ def _handle_code_hover(args, **kw):
 # ---------------------------------------------------------------------------
 
 
-def _try_cli_formatter(path: str, lang: str) -> Optional[str]:
+def _try_cli_formatter(path: str, lang: str, dry_run: bool = True) -> Optional[str]:
     """Try to format a file using a CLI formatter (ruff/prettier).
 
     Returns a formatted result dict or None if no CLI formatter is available.
+
+    ``dry_run=False`` schreibt das Ergebnis jetzt wirklich. Vorher kehrte die
+    Funktion vor jedem Write zurueck und meldete trotzdem ``has_changes: true``
+    (Bughunt Runde 9, R8-12).
     """
     import subprocess as _sp
 
@@ -712,8 +717,11 @@ def _try_cli_formatter(path: str, lang: str) -> Optional[str]:
     import difflib as _difflib
 
     try:
-        target = Path(path).expanduser().resolve()
-        original = target.read_text(encoding="utf-8")
+        target = Path(path).expanduser()
+        _denied = reject_symlink_target(target) or guard_write(target)
+        if _denied:
+            return fmt_err(_denied)
+        original, encoding = read_source(target)
 
         result = _sp.run(
             cmd,
@@ -741,6 +749,7 @@ def _try_cli_formatter(path: str, lang: str) -> Optional[str]:
                 "method": "cli_fallback",
                 "formatter": cmd[0],
                 "info": "No changes needed",
+                "has_changes": False,
             })
 
         # Generate diff
@@ -752,14 +761,21 @@ def _try_cli_formatter(path: str, lang: str) -> Optional[str]:
             lineterm="",
         ))
 
-        return fmt_ok({
+        payload = {
             "path": path,
             "language": lang,
             "method": "cli_fallback",
             "formatter": cmd[0],
             "diff": diff_lines[:100],
             "has_changes": True,
-        })
+            "dry_run": dry_run,
+        }
+        if dry_run:
+            payload["hint"] = "Re-run with dry_run=False to apply formatting."
+            return fmt_ok(payload)
+        write_source(target, formatted, encoding)
+        payload["applied"] = True
+        return fmt_ok(payload)
 
     except FileNotFoundError:
         return fmt_ok({
@@ -799,6 +815,12 @@ def code_format_tool(
     """
     import difflib as _difflib
 
+    # Symlink-Guard vor dem Auflösen (R8-07): resolve() würde den Link folgen
+    # und die fremde Datei dahinter editieren.
+    _denied = reject_symlink_target(path) or guard_write(path)
+    if _denied:
+        return fmt_err(_denied)
+
     target = Path(path).expanduser().resolve()
     if not target.exists():
         return fmt_err(f"Path not found: {path}")
@@ -807,14 +829,14 @@ def code_format_tool(
     if not lang:
         return fmt_err("Could not auto-detect language")
 
-    # Read original content
-    original = target.read_text(encoding="utf-8")
+    # Lesen ohne Zeilenenden- und Kodierungsverlust (R9B-02/R9B-03).
+    original, encoding = read_source(target)
 
     manager = get_lsp_manager()
     bridge = manager.get_bridge(lang, str(target))
     if bridge is None or not bridge.ensure_initialized():
         # CLI fallback: try ruff for Python, prettier for TS/JS
-        cli_result = _try_cli_formatter(str(target), lang)
+        cli_result = _try_cli_formatter(str(target), lang, dry_run=dry_run)
         if cli_result is not None:
             return cli_result
         return fmt_ok({
@@ -825,7 +847,7 @@ def code_format_tool(
     edits = bridge.format_document(str(target))
     if not edits:
         # CLI fallback: also try if LSP returned no edits
-        cli_result = _try_cli_formatter(str(target), lang)
+        cli_result = _try_cli_formatter(str(target), lang, dry_run=dry_run)
         if cli_result is not None:
             return cli_result
         return fmt_ok({
@@ -839,6 +861,7 @@ def code_format_tool(
         -e.get("range", {}).get("start", {}).get("character", 0)
     ))
 
+    starts = line_starts(original)
     content = list(original)  # character-level list
     edit_info = []
     for edit in sorted_edits:
@@ -849,13 +872,14 @@ def code_format_tool(
         e_line, e_char = end.get("line", 0), end.get("character", 0)
         new_text = edit.get("newText", "")
 
-        # Convert to absolute offsets (simplified: line-based)
-        lines_arr = original.splitlines(keepends=True)
-        def _offset(ln: int, ch: int) -> int:
-            return sum(len(x) for x in lines_arr[:ln]) + ch
-
-        start_off = _offset(s_line, s_char)
-        end_off = _offset(e_line, e_char)
+        # LSP-Spalten sind UTF-16-Code-Units, nicht Zeichen (R8-06).
+        start_off = position_to_offset(original, s_line, s_char, starts=starts)
+        end_off = position_to_offset(original, e_line, e_char, starts=starts)
+        if start_off is None or end_off is None:
+            return fmt_err(
+                f"edit range out of file: line {s_line}..{e_line} "
+                f"(file has {max(0, len(starts) - 1)} lines)"
+            )
 
         edit_info.append({
             "range": f"L{s_line+1}:{s_char}–L{e_line+1}:{e_char}",
@@ -896,7 +920,7 @@ def code_format_tool(
     _denied = guard_write(target)
     if _denied:
         return fmt_err(_denied)
-    target.write_text(formatted, encoding="utf-8")
+    write_source(target, formatted, encoding)
     result["applied"] = True
     return fmt_ok(result)
 
