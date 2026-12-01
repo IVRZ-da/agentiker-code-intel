@@ -86,6 +86,25 @@ werden, damit die nächste Runde nicht wieder auf sie hereinfällt:
 
 ---
 
+## Stand nach Welle 1 (0.6.60, `ff5ee81`)
+
+Die fünf P1 sind gefixt, 22 Regressionstests, Suite **4005 passed**, Pre-Commit 13/13.
+
+Zwei Lehren für die nächsten Wellen:
+
+1. **`write_source` ist atomar (temp + `os.replace`).** Tests, die einen Schreibfehler
+   über `chmod 0444` oder `patch(Path.write_text)` erzeugen, greifen nicht mehr — der
+   Fehler muss an `os.replace` erzeugt werden (`patch("code_intel._offsets.os.replace")`).
+   Ebenso `patch(Path.read_text)` → `read_bytes`. Sechs bestehende Tests mussten umgestellt
+   werden.
+2. **Das Token-Budget ist auf 1 Token genau ausgereizt.** `limit` → `max_results` kostete
+   sechs Zeichen und sprengte die 4.900-Token-Grenze (4.901). Erst nach Kürzen von
+   „Max results (default 50)." auf „Max results (50)." stand die Summe bei 4.899.
+   Jede Schema-Änderung in Welle 2/3 braucht vorher eine Gegenbuchung.
+
+Neu aufgenommen: **R10-22** — `code_batch_refactor` defaultet auf `file_glob="**/*.ts"`
+und `language="ts"`; in einem Python-Repo ergibt das `files_scanned: 0` bei `status: ok`.
+
 ## Aufwand und Reihenfolge
 
 | Welle | Inhalt | Befunde | Aufwand |
