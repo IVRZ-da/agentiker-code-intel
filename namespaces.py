@@ -294,6 +294,10 @@ def _help_payload(text: str) -> str:
 def _group_help(group: str, ops: list[str]) -> str:
     """Kompakte Uebersicht einer Gruppe fuer ``op=help`` (ohne Beispiel-Rauschen)."""
     lines = [f"{group}: {len(ops)} ops — op=help query=<op> zeigt Pflichtfelder, Beispiel und Caps."]
+    lines.append(
+        '  op=batch  {ops: [{"op": "overview"}, {"op": "symbols"}], path: "..."} — '
+        "mehrere Ops dieser Gruppe in einem Call"
+    )
     for op in ops:
         meta = op_meta.get(op)
         if meta is None:  # pragma: no cover - vom Konsistenztest abgedeckt
@@ -622,9 +626,12 @@ def build_tool_specs(catalog: dict[str, dict[str, Any]]) -> list[dict[str, Any]]
         properties: dict[str, dict] = {
             "op": {
                 "type": "string",
-                # "help" gehoert ins Enum: die Description bewirbt es seit
-                # 0.6.32, die Schema-Validierung lehnte den Aufruf aber ab (F18).
-                "enum": ["help", *ops],
+                # "help" und "batch" gehoeren ins Enum: beide sind implementiert
+                # bzw. 0.6.62 implementiert, fehlten aber in der Validierung —
+                # ein Client, der das Enum ernst nimmt, konnte sie nicht senden
+                # (R10-14). `ops` steht bewusst nur in op=help: ein Property pro
+                # Gruppe kostete ~80 Tokens gegen ein Budget von 25.
+                "enum": ["help", "batch", *ops],
                 "description": "Operation to run. Required parameters per op are "
                 "validated at dispatch and reported on error.",
             }

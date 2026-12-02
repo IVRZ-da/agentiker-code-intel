@@ -412,6 +412,15 @@ def classify_terminal_command(command: str) -> str:
     if _ALLOWED.search(low):
         return "allow"
 
+    # R10-18: "find . -name '*.py' | xargs grep foo" — die Source-Endung steht in
+    # Anfuehrungszeichen und wird von _strip_quoted entfernt, grep laeuft
+    # ausserhalb. Bei find/xargs zaehlt deshalb die ungefilterte Zeile.
+    if (
+        _SRC_EXT.search((command or "").lower())
+        and re.search(r"\b(find|xargs|parallel)\b", low)
+    ):
+        return "block"
+
     # Source-Endung irgendwo in der Pipeline — aber nur ausserhalb von
     # Anfuehrungszeichen: `cat src/app.ts | grep …` ist ein Code-Scan,
     # `python3 -c "…app.py…" | grep …` nicht (R9A-06).

@@ -116,7 +116,9 @@ class TestSchemas:
             assert params["type"] == "object"
             assert params["required"] == ["op"]
             props = params["properties"]
-            assert props["op"]["enum"] == ["help", *spec["ops"]], f"{spec['name']}: op-Enum falsch"
+            # R10-14: "batch" steht im Enum, aber nicht in ops (es ist kein
+            # Einzel-Op-Handler, sondern ein Dispatcher-Zweig).
+            assert props["op"]["enum"] == ["help", "batch", *spec["ops"]], f"{spec['name']}: op-Enum falsch"
             assert len(props) > 1, f"{spec['name']}: keine Parameter übernommen"
 
     def test_required_params_of_every_tool_are_available(self, catalog):

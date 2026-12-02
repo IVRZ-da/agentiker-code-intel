@@ -300,6 +300,10 @@ def _find_unused_imports(path: str, depth: int = 5, max_files: int = 0) -> list:
             # Skip common excluded dirs
             rel = f.relative_to(root)
             parts = rel.parts
+            # R10-10: depth war deklariert und nie gelesen. 0 = unbegrenzt;
+            # sonst gilt depth als Anzahl der Verzeichnisebenen unterhalb root.
+            if depth > 0 and len(parts) > depth + 1:
+                continue
             if any(
                 p in ("node_modules", ".git", "__pycache__", "venv", ".venv", "dist", "build", ".next") for p in parts
             ):

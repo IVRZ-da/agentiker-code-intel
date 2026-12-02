@@ -1,5 +1,50 @@
 # Changelog
 
+## [0.6.62] — 2026-12-02
+
+Bughunt Runde 10, Welle 3 — die vier restlichen P2 und die Doku-Schuld.
+
+### `unused_finder.depth` wirkt (R10-10)
+
+`depth` stand im Schema und wurde nie gelesen: `depth=1` und `depth=99` scannten
+dasselbe. Es zählt jetzt die Verzeichnisebenen unterhalb von `path`
+(`0` = unbegrenzt, wie bei `max_files`).
+
+### `op=batch` ist deklariert (R10-14)
+
+Der Dispatcher konnte `op=batch` seit 0.6.32, aber `batch` fehlte in allen
+sieben `op`-Enums — ein Client, der das Schema ernst nimmt, konnte den Aufruf
+nicht senden. `batch` steht jetzt im Enum; das `ops`-Array ist in `op=help`
+dokumentiert (ein Property pro Gruppe kostete ~80 Tokens gegen 25 freie).
+
+### `position_to_offset` kennt die letzte leere Zeile (R10-17)
+
+`split_lines` verwirft die Leerzeile nach dem letzten `\n`, also lieferte
+`position_to_offset(text, <letzte Zeile>, 0)` `None`. Die Position ist
+LSP-konform und wird von jeder Volltext-Ersetzung am Dateiende gebraucht — sie
+liefert jetzt `len(text)`.
+
+### Der Grep-Guard sieht durch `find … | xargs grep` (R10-18)
+
+`_strip_quoted` entfernt Anführungszeichen-Inhalte, damit `python3 -c "…app.py…"`
+nicht als Code-Scan gilt. Damit fiel auch `find . -name "*.py" | xargs grep foo`
+durch: die Endung stand in Quotes, `grep` außerhalb. Bei `find`/`xargs`/`parallel`
+zählt jetzt die ungefilterte Zeile.
+
+### Doku-Schuld
+
+Die Behauptung aus 0.6.56 („die stillen Schreiber sind umgestellt") war zum
+Zeitpunkt des Commits falsch — drei von fünf Schreibpfaden transkodierten
+weiter. Seit 0.6.60 stimmt sie. Die Testzahl im README wird vom Hook aus
+`pytest --collect-only` erzeugt und ist damit self-healing; sie stand bei 4183,
+real sind es 4193.
+
+### Tests
+
+`pytest tests -q --no-cov` → **4043 passed, 41 skipped, 4 xfailed**.
+10 neue Regressionstests in `test_r10_depth.py`; zwei bestehende Tests hielten
+das Enum ohne `batch` fest.
+
 ## [0.6.61] — 2026-12-01
 
 Bughunt Runde 10, Welle 2 — elf P2. Gemeinsames Thema: Antworten, die „ok"

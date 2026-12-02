@@ -93,6 +93,11 @@ def position_to_offset(
         return None
     lines = split_lines(text)
     if line >= len(lines):
+        # R10-17: die Position direkt hinter dem letzten Newline ist die leere
+        # letzte Zeile — LSP-konform und von Editoren genutzt. split_lines
+        # verwirft sie, deshalb hier explizit.
+        if line == len(lines) and text.endswith("\n") and character == 0:
+            return len(text)
         return None
     offsets = starts if starts is not None else line_starts(text)
     return offsets[line] + _utf16_column_to_index(lines[line], character)

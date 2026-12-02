@@ -89,11 +89,11 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 <!-- README_AUTO -->
 
-[![Version](https://img.shields.io/badge/version-0.6.61-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-4183%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
+[![Version](https://img.shields.io/badge/version-0.6.62-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-4193%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
 
-**Version:** 0.6.61
+**Version:** 0.6.62
 
-**Tests:** 4183 tests
+**Tests:** 4193 tests
 
 **Tools (70):**
 
@@ -184,26 +184,26 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 ### Recent Changelog
 
-## [0.6.61] — 2026-12-01
+## [0.6.62] — 2026-12-02
 
-Bughunt Runde 10, Welle 2 — elf P2. Gemeinsames Thema: Antworten, die „ok"
-sagten, während sie gekürzt, wirkungslos oder falsch zugeordnet waren.
+Bughunt Runde 10, Welle 3 — die vier restlichen P2 und die Doku-Schuld.
 
-### Formatter-Fehler sind Fehler (R10-7) und CRLF bleibt CRLF (R10-8)
+### `unused_finder.depth` wirkt (R10-10)
 
-`code_format` meldete einen ruff-Abbruch als `{"status": "ok", "error": …}` — wer
-nur `status` liest, glaubte an eine Formatierung. Drei Pfade antworten jetzt mit
-`fmt_err` (Formatter-Exit ≠ 0, `FileNotFoundError`, Timeout). Ruff gibt LF aus;
-bei einer CRLF-Datei wurden dadurch alle Zeilen umgebaut — die Zeilenenden der
-Quelle werden vor dem Schreiben wiederhergestellt.
+`depth` stand im Schema und wurde nie gelesen: `depth=1` und `depth=99` scannten
+dasselbe. Es zählt jetzt die Verzeichnisebenen unterhalb von `path`
+(`0` = unbegrenzt, wie bei `max_files`).
 
-### `overview` respektiert MAX_FILE_BYTES (R10-6)
+### `op=batch` ist deklariert (R10-14)
 
-Der Einzeldatei-Pfad las eine 5,5-MB-Datei komplett, während `symbols` sie
-übersprang und `complexity` einen Fehler meldete. Jetzt dieselbe Meldung wie dort:
-`status: error`, „… this is NOT an empty file."
+Der Dispatcher konnte `op=batch` seit 0.6.32, aber `batch` fehlte in allen
+sieben `op`-Enums — ein Client, der das Schema ernst nimmt, konnte den Aufruf
+nicht senden. `batch` steht jetzt im Enum; das `ops`-Array ist in `op=help`
+dokumentiert (ein Property pro Gruppe kostete ~80 Tokens gegen 25 freie).
 
-### Drei stille No-Ops (R10-9, R10-20, R10-22)
+### `position_to_offset` kennt die letzte leere Zeile (R10-17)
+
+`split_lines` verwirft die Leerzeile nach dem letzten `\n`, also lieferte
 
 <!-- END README_AUTO -->
 

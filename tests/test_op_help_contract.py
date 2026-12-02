@@ -50,7 +50,8 @@ def test_help_output_is_json_per_group(specs):
 
 def test_help_for_single_op_is_json(specs):
     spec = specs[0]
-    op = [o for o in spec["schema"]["parameters"]["properties"]["op"]["enum"] if o != "help"][0]
+    op = [o for o in spec["schema"]["parameters"]["properties"]["op"]["enum"]
+          if o not in ("help", "batch")][0]
     data = json.loads(spec["handler"]({"op": "help", "query": op}))
     assert data["status"] == "ok"
     assert op in data["help"]
