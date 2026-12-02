@@ -138,6 +138,16 @@ def code_git_blame_tool(
     if not target.is_file():
         return fmt_err(f"Not a file: {path}")
 
+    # R12-08: negative Werte sind keine Kurzform fuer "alles". Frueher fiel
+    # line=-3 in den else-Zweig und lieferte still das ganze File, limit=-1
+    # schnitt nur das letzte Element ab — beides ohne Hinweis an den Aufrufer.
+    # Fail-fast: vor jedem git-Aufruf, damit ungueltige Eingaben nicht erst
+    # ein Repo brauchen.
+    if line < 0:
+        return fmt_err(f"line must be >= 0 (0 = whole file), got {line}")
+    if limit < 0:
+        return fmt_err(f"limit must be >= 0 (0 = no lines), got {limit}")
+
     git_root = _find_git_root(str(target))
     if not git_root:
         return fmt_err(f"Not inside a git repository: {path}")

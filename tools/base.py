@@ -89,6 +89,23 @@ def _project_cache_path(project_root: str = "") -> str:
     return os.path.join(_PERSIST_DIR, f"symidx_{h}.json")
 
 
+def _has_same_payload(path: str, data: dict) -> bool:
+    """R12-09: identische Nutzlast nicht neu schreiben.
+
+    ``on_session_end`` feuert pro Turn. ``atomic_write_json`` schrieb die Datei
+    jedes Mal neu — neue mtime bei unveraendertem Inhalt. Das triggert Watcher
+    und Backups und laesst die LRU-Verdraengung (``_evict_old_cache_files``,
+    sortiert nach mtime) eine unveraenderte Datei als "frisch" gelten. Der
+    dict-Vergleich ist reihenfolgeunabhaengig, kaputte Dateien gelten als
+    "anders" und werden ueberschrieben.
+    """
+    try:
+        with open(path, "r", encoding="utf-8") as fh:
+            return json.load(fh) == data
+    except (OSError, ValueError):
+        return False
+
+
 def persist_symbol_cache() -> int:
     """Save current symbol cache to disk. Returns number of entries saved."""
     with _SYMBOL_LOCK:
@@ -126,6 +143,9 @@ def persist_symbol_cache() -> int:
             "entries": entries,
         }
         try:
+            if _has_same_payload(path, data):
+                total += len(entries)
+                continue
             atomic_write_json(path, data)
             total += len(entries)
             logger.debug("Persisted %d symbol cache entries to %s", len(entries), path)

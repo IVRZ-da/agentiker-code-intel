@@ -89,11 +89,11 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 <!-- README_AUTO -->
 
-[![Version](https://img.shields.io/badge/version-0.6.66-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-4258%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
+[![Version](https://img.shields.io/badge/version-0.6.67-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-3254%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
 
-**Version:** 0.6.66
+**Version:** 0.6.67
 
-**Tests:** 4258 tests
+**Tests:** 3254 tests
 
 **Tools (70):**
 
@@ -184,26 +184,26 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 ### Recent Changelog
 
-## [0.6.66] — 2026-12-02
+## [0.6.67] — 2026-12-02
 
-Bughunt Runde 12, 1,5 Stunden nach der Vorrunde. Deshalb kein Gesamt-Scan, sondern
-Diff-Fokus: halten die sieben R11-Fixes wirklich? Sie halten (alle acht Messungen
-grün, R11-10 erledigt, 99 passed unter `-n1`, Concurrency-Test unter Coverage
-grün). Die neuen Befunde liegen eine Ebene tiefer, im **Vertrag** zwischen
-Dispatcher und Handler.
+Runde 13: die beiden INFO-Befunde aus Runde 12. Dazu ein P1, der waehrend der
+Arbeit im Live-Betrieb auftrat und nicht im Code stand.
 
-### `dependency_graph` liefert wieder JSON (R12-01, P2)
+### Negative `line`/`limit` werden abgewiesen (R12-08)
 
-`code_graph op=dependency_graph` gab im Default-Pfad `'graph LR …'` als
-Roh-Text zurück — kein `status`, nicht parsebar, weil der Handler-Default
-`format="mermaid"` den Ausgabe-Modus gewinnt (R10-13). Alle 69 anderen Ops
-liefern JSON. Jetzt bettet der Dispatcher jede Text-Antwort im JSON-Modus in
-einen Envelope (`status`, `op`, `format`, `text`); `format=panel` bleibt Text,
-weil der Aufrufer ihn ausdrücklich wollte.
+`code_git op=git_blame` mit `line=-3` fiel in den `else`-Zweig und lieferte
+stillschweigend das ganze File; `limit=-1` schnitt nur das letzte Element ab.
+Jetzt `fmt_err` mit dem gueltigen Bereich, geprueft **vor** dem ersten
+git-Aufruf (fail-fast, kein Repo noetig).
 
-### `symbol` funktioniert bei allen Graph-Ops (R12-02, P2)
+### Cache-Datei bleibt bei identischem Inhalt unberuehrt (R12-09)
 
-Die Tool-Beschreibung verspricht `symbol` für `callers`/`callees` — in der
+`persist_symbol_cache()` schrieb immer. Da `on_session_end` pro Turn feuert,
+bekam die Datei bei unveraendertem Inhalt pro Turn eine neue mtime — Watcher und
+Backups sehen Aenderungen, die LRU-Verdraengung haelt sie fuer frisch.
+`_has_same_payload()` vergleicht jetzt die bestehende Datei als dict.
+
+### Live-Env ohne AST-Pakete (R12-10, P1)
 
 <!-- END README_AUTO -->
 

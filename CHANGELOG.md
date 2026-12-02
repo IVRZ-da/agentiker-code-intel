@@ -1,5 +1,63 @@
 # Changelog
 
+## [0.6.67] — 2026-12-02
+
+Runde 13: die beiden INFO-Befunde aus Runde 12. Dazu ein P1, der waehrend der
+Arbeit im Live-Betrieb auftrat und nicht im Code stand.
+
+### Negative `line`/`limit` werden abgewiesen (R12-08)
+
+`code_git op=git_blame` mit `line=-3` fiel in den `else`-Zweig und lieferte
+stillschweigend das ganze File; `limit=-1` schnitt nur das letzte Element ab.
+Jetzt `fmt_err` mit dem gueltigen Bereich, geprueft **vor** dem ersten
+git-Aufruf (fail-fast, kein Repo noetig).
+
+### Cache-Datei bleibt bei identischem Inhalt unberuehrt (R12-09)
+
+`persist_symbol_cache()` schrieb immer. Da `on_session_end` pro Turn feuert,
+bekam die Datei bei unveraendertem Inhalt pro Turn eine neue mtime — Watcher und
+Backups sehen Aenderungen, die LRU-Verdraengung haelt sie fuer frisch.
+`_has_same_payload()` vergleicht jetzt die bestehende Datei als dict.
+
+### Live-Env ohne AST-Pakete (R12-10, P1)
+
+`code_search` antwortete mitten in der Runde mit "Tree-sitter not available":
+die **aktive** Runtime-Env (`~/.hermes/installs/<env>/venv`, Symlink von 15:15)
+hatte tree-sitter und ast-grep-py nicht, die Entwicklungs-venv schon. Nach
+`uv pip install` in die aktive Env laufen die AST-Ops wieder (Import ist lazy,
+kein Gateway-Neustart noetig).
+
+Die Pins in `pyproject.toml` sind **nicht** die Ursache: `tree-sitter==0.26.1`
+und `ast-grep-py==0.51.1` loesen beide auf. Unbekannt bleibt, wer die Env neu
+gebaut hat und warum `dependencies` dabei fehlten — offen dokumentiert in
+`references/bughunt-runde13-abschluss.md`. Achtung: die reparierte Env hat
+tree-sitter 0.27.0 statt 0.26.1, weil ohne Pin installiert wurde.
+
+### Coverage-Gate meldete reproduzierbar falsche 73 % (R12-11, P2)
+
+Der Commit brach zweimal am Coverage-Gate ab: `❌ Coverage (≥90 %)... 73 %`, obwohl
+die Suite 90,62 % liefert. Reproduzierbar, nicht Last.
+
+Ursache: `check_coverage()` rief `run_cmd(args, timeout=300)` **ohne `env`** — pytest
+erbte damit das `PYTHONPATH` der aufrufenden Shell. Das zeigt hier auf ein
+Python-**3.14**-venv; das Plugin läuft unter 3.13, die tree-sitter-Extensions aus
+dem 3.14-venv sind nicht ladbar, die AST-Tests fallen weg, die Coverage fällt auf
+73 %. Runde 5 hatte **denselben** Fehler in `run_tests` gefixt (der Docstring von
+`run_cmd` beschreibt ihn), `check_coverage` blieb dabei außen vor.
+
+Fix: dasselbe `env` wie in `run_tests`
+(`PYTHONPATH=~/.hermes/plugins`). Zusätzlich `--timeout` von 60 auf 180 — wirkt
+erst, wenn `pytest-timeout` installiert ist (aktuell nicht).
+
+Nebenbefund: Der Docstring von `check_coverage()` sagt „Non-blocking", die Funktion
+gibt aber `False` zurück und blockiert den Commit. Kommentar veraltet, Verhalten
+richtig — fail-closed ist gewollt.
+
+### Tests
+
+Sieben neue Regressionstests in `tests/test_r13_fixes.py`. 4119 passed,
+41 skipped, Coverage 90.62 %.
+
 ## [0.6.66] — 2026-12-02
 
 Bughunt Runde 12, 1,5 Stunden nach der Vorrunde. Deshalb kein Gesamt-Scan, sondern
