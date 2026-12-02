@@ -34,6 +34,16 @@ while True:
 _APPLY = """
 import json, resource, sys
 sys.path.insert(0, sys.argv[1])
+# Der Subprozess erbt die rlimits vom pytest-Prozess. Senkt ein anderer Test im
+# selben xdist-Worker das Hard-Limit, kann setrlimit nicht mehr erhoehen und
+# _apply_child_limits() bleibt still unter den Zielwerten — der Test war dann rot,
+# obwohl die Funktion korrekt ist. Deshalb hier best effort zuruecksetzen: geprueft
+# wird die Funktion, nicht der Zustand des Parents.
+for _lim in (resource.RLIMIT_CPU, resource.RLIMIT_AS):
+    try:
+        resource.setrlimit(_lim, (resource.RLIM_INFINITY, resource.RLIM_INFINITY))
+    except (ValueError, OSError):
+        pass
 from code_intel.lsp.bridge.server import _apply_child_limits
 _apply_child_limits()
 print(json.dumps({

@@ -1,5 +1,58 @@
 # Changelog
 
+## [0.6.69] — 2026-12-02
+
+Runde 16: der Pre-Commit-Hook prueft jetzt, ob das Plugin in der Env laeuft, in der
+Hermes tatsaechlich laeuft — nicht nur in der Dev-venv.
+
+### Check 14 — Laufzeit-Smoke (Warnung)
+
+Ermittelt den Interpreter ueber die offizielle Quelle
+(`hermes --print-runtime-command`, JSON-argv) und die site-packages aus dem
+`PYTHONPATH`, den Hermes Tool-Shells mitgibt. Dann: `import code_intel`,
+`tree_sitter`, `ast_grep_py` und die sechs Grammatiken. Fehlt etwas, kommt eine
+Warnung mit Reparaturbefehl — **kein Block**, weil ein kaputter Env-Build kein
+Codefehler ist. Kein fest verdrahteter Pfad: die aktive Env ist prozessabhaengig
+(zwei Shells koennen zwei Envs tragen).
+
+### Check 15 — Release-Suite in der Laufzeit-Env (blockierend)
+
+Nur wenn `VERSION` gestaged ist: `scripts/run_runtime_suite.sh` faehrt die volle
+Suite unter der Laufzeit-Version. Genau der Beweis, der bei R12-10 fehlte.
+
+### Befund R14-02: die Flakiness war ein kaputtes Werkzeug
+
+Der erste Release-Lauf meldete 2 failed, mit gesetztem `PYTHONPATH` 28, seriell 30.
+Alle einzeln gruen. Die Suche nach dem Muster brachte die Wahrheit: **Der
+LSP-Server `~/.local/bin/pylsp` war unvollstaendig installiert** — in
+`~/.local/lib/python3.14/site-packages` fehlte `pluggy`, pylsp brach beim Import ab:
+
+```
+File "~/.local/lib/python3.14/site-packages/pylsp/__init__.py", line 6
+import pluggy -> ModuleNotFoundError: No module named 'pluggy'
+```
+
+Damit waren alle LSP-Tests rot, je nach Worker-Verteilung 2 bis 30 Stueck. Nach
+`uv pip install --target ~/.local/lib/python3.14/site-packages pluggy`:
+**4133 passed, 41 skipped, 0 failed** in 109 s.
+
+`test_apply_child_limits_sets_both_limits` bleibt trotzdem gefixt — sein
+rlimit-Erbe ist eine echte Test-Kopplung, unabhaengig von pylsp.
+
+`test_idempotent_no_second_install` ist mit dem pylsp-Fix ebenfalls gruen; der
+Modul-State-Verdacht bleibt unbelegt und wird nicht weiter verfolgt.
+
+**Lehre:** Wenn N Tests einer Kategorie unter einer Env rot sind und isoliert
+gruen, ist die erste Frage nicht „Flakiness", sondern **„startet das
+Aussenwerkzeug?"**. Die Fehlermeldung stand die ganze Zeit im Log.
+
+### `hermes pm gc` raeumt Environments nicht auf
+
+Ausgefuehrt: entfernt wurde ein npm-Tool und zwei Install-State-Verzeichnisse.
+**Die Environments blieben unberuehrt** — 56 Envs, 12 GB, waehrend der Analyse
+gewachsen. Es gibt keine Retention fuer `environments/`; die 46 unleasten Envs
+belegen den Grossteil.
+
 ## [0.6.68] — 2026-12-02
 
 Runde 14: die Ursache hinter R12-10 geklaert, plus ein Test, der 30 Sekunden auf

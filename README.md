@@ -89,9 +89,9 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 <!-- README_AUTO -->
 
-[![Version](https://img.shields.io/badge/version-0.6.68-blue.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
+[![Version](https://img.shields.io/badge/version-0.6.69-blue.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
 
-**Version:** 0.6.68
+**Version:** 0.6.69
 
 **Tests:** ?
 
@@ -184,26 +184,26 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 ### Recent Changelog
 
-## [0.6.68] — 2026-12-02
+## [0.6.69] — 2026-12-02
 
-Runde 14: die Ursache hinter R12-10 geklaert, plus ein Test, der 30 Sekunden auf
-sich selbst wartete.
+Runde 16: der Pre-Commit-Hook prueft jetzt, ob das Plugin in der Env laeuft, in der
+Hermes tatsaechlich laeuft — nicht nur in der Dev-venv.
 
-### Root Cause von R12-10: Python-Versionswechsel, kein Plugin-Bug
+### Check 14 — Laufzeit-Smoke (Warnung)
 
-Hermes laeuft unter **Python 3.14.9** (Env `f7021eda…`, lease-verwaltet,
-`workspace/` enthaelt den Hermes-Quellcode: `gateway`, `cron`, `agent`, `cli.py`).
-Die Dev- und Hook-venv ist **3.13.5**. `tree_sitter` fehlte in 3.14 — deshalb
-"Tree-sitter not available" bei laufendem Gateway (der Import ist lazy).
+Ermittelt den Interpreter ueber die offizielle Quelle
+(`hermes --print-runtime-command`, JSON-argv) und die site-packages aus dem
+`PYTHONPATH`, den Hermes Tool-Shells mitgibt. Dann: `import code_intel`,
+`tree_sitter`, `ast_grep_py` und die sechs Grammatiken. Fehlt etwas, kommt eine
+Warnung mit Reparaturbefehl — **kein Block**, weil ein kaputter Env-Build kein
+Codefehler ist. Kein fest verdrahteter Pfad: die aktive Env ist prozessabhaengig
+(zwei Shells koennen zwei Envs tragen).
 
-`plugin.yaml` sagt selbst, dass `python_dependencies` „nie automatisch
-installiert" werden: nach einem Versionswechsel baut Hermes eine neue Runtime-Env
-mit den Hermes-Extras, aber ohne die Plugin-Pakete. Die `dependencies` in
-`pyproject.toml` sind korrekt; nur ruft niemand `uv pip install -e .` auf.
+### Check 15 — Release-Suite in der Laufzeit-Env (blockierend)
 
-Gegentest zur Kompatibilitaet: Suite unter 3.14 gestartet (nach Installation von
-pytest/xdist/hypothesis in die Runtime-Env) — **4118 passed**, ein Metatest brach
-(siehe unten). Das Plugin ist 3.14-kompatibel.
+Nur wenn `VERSION` gestaged ist: `scripts/run_runtime_suite.sh` faehrt die volle
+Suite unter der Laufzeit-Version. Genau der Beweis, der bei R12-10 fehlte.
+
 
 <!-- END README_AUTO -->
 

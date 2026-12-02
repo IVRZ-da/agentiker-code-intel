@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+# Volle Suite in der Env, in der Hermes tatsaechlich laeuft (R12-13).
+#
+# Nicht im Commit-Pfad: 2-3 Minuten und abhaengig von einer lease-verwalteten
+# Env. Der Pre-Commit-Hook ruft das Skript nur, wenn VERSION gestaged ist
+# (Release) — dort ist die Aussage genau das, was R12-10 gefehlt hat.
+#
+# Manuell:  scripts/run_runtime_suite.sh
+# Exit:     0 gruen | 2 Interpreter nicht ermittelbar | 3 pytest fehlt | sonst pytest
+set -uo pipefail
+
+REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$REPO" || exit 2
+
+# Die offizielle Quelle: hermes --print-runtime-command liefert die argv als JSON.
+RUNTIME_JSON="$(hermes --print-runtime-command 2>/dev/null | tail -1)"
+PY="$(printf '%s' "$RUNTIME_JSON" | /usr/bin/python3 -c 'import json,sys; print(json.load(sys.stdin)[0])' 2>/dev/null)"
+
+if [ -z "${PY:-}" ] || [ ! -x "$PY" ]; then
+    echo "Runtime-Interpreter nicht ermittelbar (hermes --print-runtime-command)" >&2
+    exit 2
+fi
+
+# Der Bootstrap-Python kennt die Env-Pakete nur ueber PYTHONPATH; das fuehrt zu
+# doppelt aufgeloesten Modulen und 30 Testfehlern, die es mit der Env-Python nicht
+# gibt. Bevorzugt wird deshalb der Interpreter DER ENV (aus dem PYTHONPATH
+# abgeleitet: <env>/venv/lib/python3.X/site-packages -> <env>/venv/bin/python3).
+SITE="$(printf '%s' "${PYTHONPATH:-}" | tr ':' '\n' \
+        | grep -m1 -E '/venv/lib/python3\.[0-9]+/site-packages$' || true)"
+ENV_PY=""
+if [ -n "${SITE:-}" ]; then
+    cand="${SITE%/lib/python3.*/site-packages}/bin/python3"
+    [ -x "$cand" ] && ENV_PY="$cand"
+fi
+if [ -n "$ENV_PY" ]; then
+    PY="$ENV_PY"
+fi
+# PYTHONPATH MUSS die site-packages der Env enthalten: Die LSP-Tests starten
+# ``~/.local/bin/pylsp``, und dieses User-Install (Python 3.14) ist unvollstaendig
+# — ohne pluggy aus der Env bricht pylsp beim Start ab ("No module named 'pluggy'")
+# und 28 LSP-Tests werden rot. ``~/.hermes/plugins`` gehoert NICHT hinein.
+export PYTHONPATH="$SITE"
+
+if ! "$PY" -m pytest --version >/dev/null 2>&1; then
+    echo "pytest fehlt in der Laufzeit-Env: $PY" >&2
+    echo "Reparatur: uv pip install --python $PY pytest pytest-cov pytest-xdist hypothesis" >&2
+    exit 3
+fi
+
+echo "Laufzeit-Env: $PY"
+# xdist wie im normalen Lauf (addopts: -n auto --dist loadfile). Seriell war eine
+# Sackgasse: mit -n0 teilten alle Tests einen Prozess und 30 wurden rot, weil
+# LSP-Bridges, Monkeypatches und Modul-Caches kollidieren.
+exec "$PY" -m pytest tests -q --no-cov

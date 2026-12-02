@@ -33,6 +33,7 @@ Zum Überspringen:
   SKIP_PRECOMMIT=1 git commit -m "..."
 """
 
+import json
 import os
 import re
 import subprocess
@@ -845,6 +846,115 @@ def check_coverage(staged_files: list[str]) -> bool:
     return True
 
 
+# ── 🔌 Laufzeit-Env ───────────────────────────────────
+
+#: Import-Probe fuer die Env, in der Hermes tatsaechlich laeuft. R12-10: dort
+#: fehlten tree-sitter und ast-grep-py, waehrend die Dev-venv gruen war.
+_RUNTIME_PROBE = """
+import importlib, sys
+importlib.import_module("code_intel")
+import tree_sitter, ast_grep_py
+for mod in ("tree_sitter_python", "tree_sitter_typescript", "tree_sitter_javascript",
+            "tree_sitter_go", "tree_sitter_rust", "tree_sitter_java"):
+    importlib.import_module(mod)
+print(sys.version.split()[0])
+"""
+
+
+def runtime_interpreter() -> str | None:
+    """Interpreter, mit dem Hermes laeuft — aus der offiziellen Quelle.
+
+    ``hermes --print-runtime-command`` liefert die argv als JSON. Damit wird
+    gegen die Version geprueft, in der das Plugin laeuft, statt gegen die
+    Dev-venv (hier 3.13 vs. 3.14). Nicht raten ueber ``/proc`` oder feste Pfade:
+    die aktive Env ist prozessabhaengig, zwei Shells koennen zwei Envs tragen.
+    """
+    r = run_cmd(["hermes", "--print-runtime-command"], timeout=30)
+    if r.returncode != 0:
+        return None
+    try:
+        argv = json.loads((r.stdout or "").strip().splitlines()[-1])
+    except (ValueError, IndexError):
+        return None
+    if isinstance(argv, list) and argv and os.path.exists(argv[0]):
+        return argv[0]
+    return None
+
+
+def runtime_site_packages() -> str | None:
+    """site-packages, die Hermes Tool-Shells mitgibt (``PYTHONPATH`` der Shell).
+
+    Der Interpreter aus ``--print-runtime-command`` ist der Bootstrap-Python ohne
+    die Pakete der Env; erst dieser Pfad macht daraus die laufende Installation.
+    """
+    for entry in (os.environ.get("PYTHONPATH") or "").split(os.pathsep):
+        entry = entry.strip()
+        if entry and "/venv/lib/python3." in entry and entry.rstrip("/").endswith("site-packages"):
+            return entry.rstrip("/")
+    return None
+
+
+def _runtime_env() -> dict | None:
+    """Interpreter + env fuer einen Import-Test in der Laufzeit-Env."""
+    python = runtime_interpreter()
+    if not python:
+        return None
+    parts = [os.path.expanduser("~/.hermes/plugins")]
+    site = runtime_site_packages()
+    if site:
+        parts.append(site)
+    return {"python": python, "env": {**os.environ, "PYTHONPATH": os.pathsep.join(parts)}}
+
+
+def check_runtime_smoke() -> bool:
+    """Kann das Plugin in der Laufzeit-Env geladen werden? (R12-10)
+
+    Bewusst **nicht** blockierend: Ein fehlendes Paket in der Env ist kein
+    Codefehler und darf einen Fix nicht aufhalten. Aber es muss laut sein —
+    R12-10 fiel erst auf, als ``code_search`` mitten in der Arbeit ausfiel.
+    """
+    rt = _runtime_env()
+    if not rt:
+        print("  🔌 Laufzeit-Env nicht ermittelbar — Smoke uebersprungen")
+        return True
+    r = run_cmd([rt["python"], "-c", _RUNTIME_PROBE], timeout=90, env=rt["env"])
+    if r.returncode == 0:
+        print(f"  ✅ Python {r.stdout.strip()} — Plugin, Extensions und Grammatiken laden")
+        return True
+    missing = [l.strip() for l in (r.stderr or "").splitlines() if "ModuleNotFoundError" in l]
+    print("  ⚠️  Plugin laedt NICHT in der Laufzeit-Env:")
+    for line in (missing or [(r.stderr or "").strip()[-200:]])[:3]:
+        print(f"     {line}")
+    print("     Reparatur: uv pip install --python " + rt["python"])
+    print("                tree-sitter ast-grep-py tree-sitter-python tree-sitter-typescript")
+    print("                tree-sitter-javascript tree-sitter-go tree-sitter-rust tree-sitter-java")
+    return True
+
+
+def check_runtime_suite() -> bool:
+    """Volle Suite in der Laufzeit-Env — nur beim Release, blockierend.
+
+    110 s und abhaengig von einer lease-verwalteten Env, deshalb nicht bei jedem
+    Commit. Beim Release ist die Aussage dagegen genau das, was fehlte.
+    """
+    script = os.path.join(REPO_ROOT, "scripts", "run_runtime_suite.sh")
+    if not os.path.exists(script):
+        print("  🧪 Release-Suite: Skript fehlt — Gate nicht messbar")
+        return False
+    print("  🧪 Release-Suite in der Laufzeit-Env (2-3 Min)...")
+    r = run_cmd(["/bin/bash", script], timeout=600)
+    out = (r.stdout or "").strip()
+    if out:
+        print("     " + out.splitlines()[-1][:160])
+    if r.returncode != 0:
+        print(f"  ❌ Release-Suite fehlgeschlagen (exit {r.returncode})")
+        if (r.stderr or "").strip():
+            print("     " + (r.stderr or "").strip().splitlines()[-1][:160])
+        return False
+    print("  ✅ Release-Suite gruen")
+    return True
+
+
 # ── Main ──────────────────────────────────────────────
 
 def check_schema_budget() -> bool:
@@ -1095,7 +1205,18 @@ def main():
         print("  (git commit --no-verify überspringt bewusst — nicht als Default)")
         return 1
 
-    print(f"\n✅ Alle {13} Pre-Commit-Checks bestanden")
+    # 14. Laufzeit-Env: laedt das Plugin dort, wo Hermes laeuft? (R12-10)
+    # Warnung, kein Gate: ein kaputter Env-Build ist kein Codefehler.
+    print_header("🔌 Laufzeit-Env")
+    check_runtime_smoke()
+
+    # 15. Release: volle Suite in der Laufzeit-Env (blockierend, R12-13)
+    if "VERSION" in staged:
+        if not check_runtime_suite():
+            print("\n❌ Release ohne bewiesene Laufzeit-Kompatibilitaet — Commit abgebrochen.")
+            return 1
+
+    print(f"\n✅ Alle {15} Pre-Commit-Checks bestanden")
     elapsed = __import__("time").time() - (start_time if "start_time" in dir() else __import__("time").time())
     print(f"⏱️  Dauer: {elapsed:.1f}s")
     return 0
