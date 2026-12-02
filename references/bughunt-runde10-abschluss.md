@@ -29,16 +29,12 @@ self-healing über `pytest --collect-only`.
 
 ## Offen (bewusst)
 
-- **B10** — `_ENUM_CONFLICT_FIELDS` ist handgepflegt. Der einzige reale Konflikt
-  (`direction`) steht drin und ist getestet; der nächste käme still falsch an.
-  Automatische Erkennung beim Merge wäre der Fix, kostet aber einen Umbau von
-  `_param_meta` und Schema-Budget.
-- **C7** — `rename`/`call_hierarchy`/`diagram_symbol` verlangen `line`, obwohl
-  `symbol` eindeutig ist. Korrekt wäre `line` optional plus Kandidatenliste bei
-  Mehrdeutigkeit; das ändert drei Op-Verträge und braucht eigene Tests.
-- **D9** — Pattern-Scan über `tests/`: kein Plugin-Code. Der Aufruf entscheidet
-  (`bughunt op=scan path=<src>` statt `path=.`); als Prozessregel im Skill
-  festgehalten.
+Nichts mehr aus Runde 10. **B10** und **C7** sind in 0.6.64 (`cad9d59`)
+gefixt, **D9** war kein Code: `op=scan path=<src>` statt `path=.`, Regel steht
+in `bug-hunt-ivory-green/references/bughunt-tool-mechanics.md`.
+
+Verbleibende Punkte außerhalb dieses Plugins: `fts5_memory` (Session
+`771ba989-f81`, 2 offen) und `unitos-planer` (Session `4cb071a4-247`, 4 offen).
 
 ## Was die Runde über das Plugin gesagt hat
 
