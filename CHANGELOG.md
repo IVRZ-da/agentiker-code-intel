@@ -1,5 +1,88 @@
 # Changelog
 
+## [0.6.71] — 2026-12-02
+
+Bughunt Runde 17 — die Gates waren der schwaechste Teil, nicht der Code. 23
+Befunde (2 x P1, 13 x P2, 8 x P3); P1 und der P2-Block sind hier gefixt.
+
+### Zwei P1: die Gates logen
+
+* **Coverage-Gate akzeptierte `rc=1`.** Ohne `--cov-fail-under` heisst Exit 1
+  ausschliesslich "Tests fehlgeschlagen"; der Code erlaubte `(0, 1)` und parste
+  danach nur die TOTAL-Zeile. Ein Lauf mit 12 roten Tests und 95 % meldete
+  `✅ 95%`. Jetzt bricht das Gate bei `rc=1` ab und nennt die FAILED-Zeilen.
+* **"alle Tests" waren 7 von 188 Dateien.** `['all']` wurde durch
+  `CORE_TEST_FILES` ersetzt, das Label danach aus dem ersetzten Wert gebildet
+  (immer "alle Tests") und der `!= ["all"]`-Zweig war toter Code. `['all']` laeuft
+  jetzt wirklich `pytest tests/` (Timeout 600 s).
+
+### Laufzeit-Env: nicht mehr raten
+
+* `runtime_site_packages()` liest die site-packages zuerst aus der
+  `/proc`-Karte der Elternprozesse, erst dann aus `PYTHONPATH`. Gemessen:
+  Shell-PYTHONPATH `f7021edf`, laufender Prozess `58ac5c29` — die geerbte
+  Angabe kann nach einer Env-Rotation veraltet sein.
+* Der Smoke misst nur noch, wenn die Env bekannt ist. Sonst: "nicht
+  ermittelbar", kein Import-Test gegen den Bootstrap-Python und **kein**
+  `uv pip install`-Hinweis auf den falschen Interpreter.
+* `run_runtime_suite.sh` nimmt `HERMES_RUNTIME_PY`/`HERMES_RUNTIME_SITE` vom Hook
+  und endet ohne Env-Hinweis mit Exit 2 statt mit `pytest fehlt` in der
+  Bootstrap-Env (das blockierte jeden Release aus einer normalen Shell).
+* `health_check.py`: LSP-Fixture wird per AST aus `namespaces.py` abgeleitet
+  statt hart auf `code_tools.py:889` (Datei hat 548 Zeilen — beide LSP-Checks
+  konnten nie fehlschlagen). LSP-Init-Fehler ist jetzt `critical`. Zusaetzlich
+  meldet der Registry-Check deferred Dispatcher als `info`, statt sie als
+  fehlend zu bestrafen.
+
+### Ops, die `status: ok` mit falschem Inhalt lieferten
+
+* `code_git op=git_diff_file` benutzte `git diff -U 3` (git: "mehrdeutiges
+  Argument '3'", rc 128) und ignorierte den Rueckgabecode — dauerhaft "No
+  uncommitted changes". Jetzt `-U3`, rc wird geprueft.
+* `code_git op=git_log_symbol` kombinierte `-L` mit einem Pathspec (von git
+  abgelehnt) — immer 0 Commits. Jetzt relativer Pfad in `-L`, cwd im Repo-Root,
+  Fallback auf Datei-Historie mit `history_scope: file`.
+* `code_git op=timeline` liess git im Cwd des Aufrufers laufen — lag der
+  ausserhalb des Repos, kam "may be untracked". Jetzt `cwd=repo` und eine
+  ehrliche Diagnose (`tracked`).
+* `code_graph op=blast_radius` hatte keinen Referenz-Fallback und meldete
+  aufgerufene Funktionen als `LOW`/`appears unused`; als `symbol` stand der
+  Dateiname. Jetzt Fallback wie `callers`, Symbolname aus der Position und
+  `direct_callers.method`.
+* `code_graph op=callers` mit `group_by_file=true` warf `NameError` — der Name
+  war nie importiert (zwei `# noqa: F821`); beide `noqa` sind entfernt, damit
+  ein verlorener Import sofort auffaellt.
+* Review-Nachlauf: `git log -L` gibt den Patch mit aus. Der Parser las jede
+  Zeile mit `|` als Commit ("total_commits: 5" bei zwei echten Commits) — jetzt
+  zaehlen nur echte 40-Zeichen-Header. `-L` nutzt `{line},+1` statt
+  `{line},{line+1}`, damit auch ein Symbol in der letzten Zeile Historie hat.
+
+### Kleine Gates fail-closed
+
+* `version_check.py` ist rot, wenn eine Quelle fehlt oder nicht parst (vorher
+  "konsistent" mit Exit 0, auch mit `--quiet` in der CI).
+* `validate_gate.py` bindet die Allowlist an `match=`-Marker; ein neuer
+  Security-Fund ist nicht mehr durch den Namen "security scan" freigegeben.
+* Secret-Scan blockt `sk-`, GitHub-Token, `AKIA`, JWT und DB-URLs (waren
+  Warnungen). Tests/Fixtures bleiben ausgenommen.
+* `scripts/pre-commit-hook` gilt als Code: Ruff ueber `--stdin-filename`,
+  Testzuordnung in `MODULE_TEST_MAP` — vorher war die Datei, die alle Gates
+  definiert, die einzige ohne Pruefung. Ruff laeuft mit `--output-format
+  concise`, sonst ging die Regel-ID verloren; die Zuordnung fuer
+  `tools/timeline.py`, `tools/impact.py`, `lsp/call_hierarchy.py`,
+  `scripts/version_check.py`, `scripts/validate_gate.py` und
+  `scripts/run_runtime_suite.sh` ist ergaenzt.
+* `assert_audit.py` ist rot, wenn 0 Tools registriert sind (Messung
+  fehlgeschlagen) statt "Ergebnis: OK".
+
+### Tests
+
+`tests/test_r17_fixes.py` (35 Tests) je Befund, u. a. ein Repo mit `|` in der
+Symbolzeile (Patch-Zeilen duerfen nicht als Commits zaehlen), ein Symbol in der
+letzten Zeile, die 0-basierte LSP-Spalte und der Referenz-Fallback von
+`blast_radius` ohne LSP. `tests/test_r14_runtime_env.py` auf den korrigierten
+Vertrag gezogen (Env unbekannt != Env kaputt).
+
 ## [0.6.70] — 2026-12-02
 
 Adoption statt Absichtserklaerung. Gemessen in `state.db` (30 Tage, 28.563

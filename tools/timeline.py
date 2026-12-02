@@ -46,13 +46,18 @@ CODE_TIMELINE_SCHEMA = {
 }
 
 
-def _git_log_for_symbol(file_path: str, line: int, max_count: int = 15) -> list:
-    """Get git log entries for a symbol using -L."""
+def _git_log_for_symbol(file_path: str, line: int, max_count: int = 15, cwd: str | None = None) -> list:
+    """Get git log entries for a symbol using -L.
+
+    R17-17: ``cwd`` ist der Repo-Root. Vorher lief git im Cwd des *Aufrufers*;
+    lag der ausserhalb des Ziel-Repos, fand git nichts und der Op meldete
+    "No git history found ... may be untracked", obwohl die Historie existiert.
+    """
     try:
         result = subprocess.run(
-            ["git", "log", "-L", f"{line},{line+1}:{file_path}",
+            ["git", "log", "-L", f"{line},+1:{file_path}",
              f"--max-count={max_count}", "--format=%H|%an|%ai|%s"],
-            capture_output=True, text=True, timeout=30,
+            cwd=cwd, capture_output=True, text=True, timeout=30,
         )
         if result.returncode != 0:
             return []
@@ -61,7 +66,9 @@ def _git_log_for_symbol(file_path: str, line: int, max_count: int = 15) -> list:
             if not entry or "|" not in entry:
                 continue
             parts = entry.split("|", 3)
-            if len(parts) >= 4:
+            # R17-17b: "-L" gibt den Patch mit aus; nur echte Commit-Header
+            # (40-Zeichen-Hash) zaehlen, sonst werden Diff-Zeilen zu Commits.
+            if len(parts) >= 4 and re.fullmatch(r"[0-9a-f]{40}", parts[0]):
                 commits.append({
                     "hash": parts[0][:8],
                     "author": parts[1],
@@ -125,14 +132,29 @@ def code_timeline_tool(
     # Get symbol name
     symbol_name = _get_symbol_name(str(file_path), line)
 
-    # Get commit history
-    commits = _git_log_for_symbol(rel_path, line, max_commits)
+    # Get commit history (im Repo-Root, nicht im Cwd des Aufrufers)
+    commits = _git_log_for_symbol(rel_path, line, max_commits, cwd=repo)
     if not commits:
+        # R17-17c: ls-files kann in Timeout/FileNotFoundError laufen; der Rest
+        # der Funktion faengt beides, dieser Zweig liess es entkommen.
+        try:
+            tracked = subprocess.run(
+                ["git", "ls-files", "--error-unmatch", rel_path],
+                cwd=repo, capture_output=True, text=True, timeout=10,
+            ).returncode == 0
+        except (subprocess.TimeoutExpired, OSError):
+            tracked = None
         return fmt_ok({
             "symbol": symbol_name,
             "file": str(file_path),
             "commits": [],
-            "summary": "No git history found for this symbol (file may be untracked or newly added).",
+            "tracked": tracked,
+            "summary": (
+                "No line history for this symbol (file is tracked, but no commit "
+                "touched this line)."
+                if tracked else
+                "File is not tracked by git — commit it first."
+            ),
         })
 
     # Compute author stats

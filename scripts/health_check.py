@@ -263,19 +263,63 @@ print(json.dumps(result))
         return {"ok": False, "error": str(e)[:200]}
 
 
+def _lsp_fixture_position() -> tuple[str, int, int]:
+    """Aufrufstelle einer im selben Modul definierten Funktion.
+
+    Rueckgabe: (Datei, Zeile 1-basiert, Spalte 0-basiert) — LSP erwartet die
+    Spalte 0-basiert.
+
+    R17-16: Die Position war hart auf ``code_tools.py`` Zeile 889 verdrahtet.
+    Die Datei hat 548 Zeilen und ist ein Re-Export-Hub ohne eigene Aufrufe —
+    goto-definition und references konnten dort nie etwas finden, und der
+    Befund wurde als "expected in subprocess isolation" auf info abgebildet.
+    Beide LSP-Checks waren damit dauerhaft gruen.
+    """
+    import ast
+
+    candidates = (PLUGIN_DIR / "namespaces.py", PLUGIN_DIR / "tools" / "base.py",
+                  PLUGIN_DIR / "tools" / "git.py")
+    for target in candidates:
+        try:
+            tree = ast.parse(target.read_text(encoding="utf-8"))
+        except (OSError, SyntaxError, UnicodeError):
+            continue
+        defined = {
+            node.name for node in ast.walk(tree)
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+        }
+        calls = [
+            node for node in ast.walk(tree)
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+            and node.func.id in defined
+        ]
+        if calls:
+            node = min(calls, key=lambda n: n.lineno)
+            # R17-16b: LSP-Spalten sind 0-basiert (bridge.goto_definition und
+            # find_references reichen den Wert unveraendert weiter). Vorher
+            # stand hier col_offset + 1 — der Zeiger sass ein Zeichen rechts.
+            return str(target), node.lineno, node.func.col_offset
+    return str(CODE_INTEL_PY), 1, 0
+
+
 def check_lsp():
     """Test LSP bridge via isolated standalone subprocess."""
-    # code_definition on a call site of detect_language (line 889)
-    r = _lsp_standalone_test(str(CODE_INTEL_PY), 889)
+    fixture_file, fixture_line, fixture_col = _lsp_fixture_position()
+    r = _lsp_standalone_test(fixture_file, fixture_line, fixture_col)
     elapsed = r.get("elapsed_ms", 0)
     if r.get("ok") and r.get("definition_count", 0) > 0:
         ok("code_definition", f"LSP goto-def OK ({r['definition_count']} defs) in {elapsed}ms")
     elif r.get("ok"):
-        issue("info", "code_definition", f"LSP returned 0 definitions (expected in subprocess isolation) ({elapsed}ms)")
+        issue(
+            "warning",
+            "code_definition",
+            f"LSP fand 0 Definitionen fuer {fixture_file}:{fixture_line} — "
+            f"Bridge antwortet, Position oder Sprache nicht aufloesbar ({elapsed}ms)",
+        )
     elif "TimeoutExpired" in r.get("error", ""):
-        issue("info", "code_definition", f"Timed out after {LSP_TIMEOUT}s")
+        issue("critical", "code_definition", f"LSP-Init Timeout nach {LSP_TIMEOUT}s")
     else:
-        issue("warning", "code_definition", f"LSP failure: {r.get('error', '?')} ({elapsed}ms)")
+        issue("critical", "code_definition", f"LSP failure: {r.get('error', '?')} ({elapsed}ms)")
 
     # code_references
     refs_script = f'''
@@ -286,9 +330,9 @@ sys.path.insert(0, os.path.dirname(PD))
 
 from code_intel.lsp_bridge import LSPBridge, _find_workspace_root, _resolve_command
 
-target = '{CODE_INTEL_PY}'
-line = 889
-col = 16
+target = '{fixture_file}'
+line = {fixture_line}
+col = {fixture_col}
 
 t0 = time.time()
 root = _find_workspace_root(target)
@@ -327,9 +371,13 @@ print(json.dumps(result))
             if r.get("ok") and ref_count > 0:
                 ok("code_references", f"LSP refs OK ({ref_count} refs) in {elapsed}ms")
             elif r.get("ok"):
-                issue("info", "code_references", f"LSP returned 0 refs (expected in subprocess isolation) ({elapsed}ms)")
+                issue(
+                    "warning",
+                    "code_references",
+                    f"LSP fand 0 Referenzen fuer {fixture_file}:{fixture_line} ({elapsed}ms)",
+                )
             else:
-                issue("warning", "code_references", f"LSP refs failure: {r.get('error', '?')}")
+                issue("critical", "code_references", f"LSP refs failure: {r.get('error', '?')}")
         else:
             issue("warning", "code_references", f"Subprocess failed (rc={proc.returncode})")
     except subprocess.TimeoutExpired:
@@ -370,6 +418,27 @@ def check_registry():
     missing = expected - names
 
     ok("registry", f"{len(present)}/{len(expected)} tools active: {', '.join(sorted(present))}")
+    # R17-01: Wenn die Definitions-Abfrage die Dispatcher nicht enthaelt, sind
+    # sie deferred (hinter tool_search) — das ist kein Fehler, aber sichtbar
+    # soll es sein, damit "0/7 in get_tool_definitions" niemanden mehr
+    # verunsichert.
+    try:
+        import model_tools
+
+        direct = {
+            t["function"]["name"]
+            for t in model_tools.get_tool_definitions(enabled_toolsets=["agentiker_code_intel"])
+        }
+        deferred = (expected & names) - direct
+        if deferred:
+            issue(
+                "info",
+                "registry",
+                f"{len(deferred)} Dispatcher deferred hinter tool_search: "
+                f"{', '.join(sorted(deferred))}",
+            )
+    except Exception as exc:
+        issue("info", "registry", f"Definitions-Abfrage nicht moeglich: {exc}")
     if missing:
         issue("critical", "registry", f"MISSING TOOLS: {', '.join(sorted(missing))}")
     if len(present) < len(expected):

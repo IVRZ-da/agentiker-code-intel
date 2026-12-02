@@ -60,6 +60,20 @@ def check(quiet: bool = False) -> int:
         return 2
 
     unique = set(found.values())
+    # R17-13: Eine fehlende oder nicht parsebare Quelle ist kein "konsistent".
+    # Vorher filterte `found` die None-Werte weg; blieb eine Quelle uebrig,
+    # meldete das Skript "konsistent" mit Exit 0 — auch mit --quiet, also im
+    # CI still, waehrend check_version_consistency() im Hook auf demselben
+    # Baum rot meldete.
+    missing_sources = sorted(set(SOURCES) - set(found))
+    if missing_sources:
+        if not quiet:
+            print(
+                "version_check: FEHLER — keine Version gefunden in: "
+                + ", ".join(missing_sources)
+            )
+            print("  Muster in der Datei pruefen; eine fehlende Quelle ist kein 'konsistent'.")
+        return 2
     if len(unique) > 1:
         # Mehrheit als Referenz: die abweichende Datei wird markiert.
         reference = max(unique, key=lambda ver: sum(1 for v in found.values() if v == ver))

@@ -212,8 +212,10 @@ class TestGitLogSymbol:
     def test_happy_path(self, mock_git_root, mock_subprocess, mock_source_file):
         """Normalfall: git log + git blame liefern Commit-Daten."""
         log_out = (
-            "abc123def|Alice|2024-01-15 10:00:00 +0000|Added new feature\n"
-            "def456abc|Bob|2024-01-10 08:30:00 +0000|Initial implementation\n"
+            # R17-08b: echte Header sind 40-stellig; Kurz-Hashes werden (korrekt)
+            # verworfen, seit Patch-Zeilen nicht mehr als Commits zaehlen.
+            "abc123de" + "0" * 32 + "|Alice|2024-01-15 10:00:00 +0000|Added new feature\n"
+            "def456ab" + "1" * 32 + "|Bob|2024-01-10 08:30:00 +0000|Initial implementation\n"
         )
         blame_out = "author Alice\nauthor-time 1705334400\n"
 

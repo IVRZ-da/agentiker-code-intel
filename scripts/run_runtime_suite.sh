@@ -12,28 +12,38 @@ set -uo pipefail
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$REPO" || exit 2
 
-# Die offizielle Quelle: hermes --print-runtime-command liefert die argv als JSON.
+# R17-03: Der Hook uebergibt Interpreter und site-packages der Env direkt.
+# Fehlt beides, wird die Env aus PYTHONPATH abgeleitet — und wenn auch das
+# fehlt, NICHT auf den Bootstrap-Python ausgewichen: der kennt die Pakete nur
+# ueber PYTHONPATH, meldete "pytest fehlt" fuer den falschen Interpreter und
+# schickte den Leser in eine Reparatur, die die Laufzeit nicht erreicht (R17-02).
 RUNTIME_JSON="$(hermes --print-runtime-command 2>/dev/null | tail -1)"
-PY="$(printf '%s' "$RUNTIME_JSON" | /usr/bin/python3 -c 'import json,sys; print(json.load(sys.stdin)[0])' 2>/dev/null)"
-
+PY="${HERMES_RUNTIME_PY:-}"
+SITE="${HERMES_RUNTIME_SITE:-}"
+if [ -z "$SITE" ]; then
+    SITE="$(printf '%s' "${PYTHONPATH:-}" | tr ':' '\n' \
+            | sed 's:/*$::' \
+            | grep -m1 -E '/venv/lib/python3\.[0-9]+/site-packages$' || true)"
+fi
+if [ -z "${SITE:-}" ]; then
+    echo "Laufzeit-Env nicht ermittelbar: kein HERMES_RUNTIME_SITE, kein PYTHONPATH mit env/site-packages." >&2
+    echo "Von einer Hermes-Shell starten (setzt PYTHONPATH) oder 'hermes pm doctor' pruefen." >&2
+    exit 2
+fi
+# Der Bootstrap-Python kennt die Env-Pakete nur ueber PYTHONPATH; das fuehrt zu
+# doppelt aufgeloesten Modulen und 30 Testfehlern, die es mit der Env-Python nicht
+# gibt. Bevorzugt wird deshalb der Interpreter DER ENV
+# (<env>/venv/lib/python3.X/site-packages -> <env>/venv/bin/python3).
+if [ -z "${PY:-}" ]; then
+    cand="${SITE%/lib/python3.*/site-packages}/bin/python3"
+    [ -x "$cand" ] && PY="$cand"
+fi
+if [ -z "${PY:-}" ]; then
+    PY="$(printf '%s' "$RUNTIME_JSON" | /usr/bin/python3 -c 'import json,sys; print(json.load(sys.stdin)[0])' 2>/dev/null)"
+fi
 if [ -z "${PY:-}" ] || [ ! -x "$PY" ]; then
     echo "Runtime-Interpreter nicht ermittelbar (hermes --print-runtime-command)" >&2
     exit 2
-fi
-
-# Der Bootstrap-Python kennt die Env-Pakete nur ueber PYTHONPATH; das fuehrt zu
-# doppelt aufgeloesten Modulen und 30 Testfehlern, die es mit der Env-Python nicht
-# gibt. Bevorzugt wird deshalb der Interpreter DER ENV (aus dem PYTHONPATH
-# abgeleitet: <env>/venv/lib/python3.X/site-packages -> <env>/venv/bin/python3).
-SITE="$(printf '%s' "${PYTHONPATH:-}" | tr ':' '\n' \
-        | grep -m1 -E '/venv/lib/python3\.[0-9]+/site-packages$' || true)"
-ENV_PY=""
-if [ -n "${SITE:-}" ]; then
-    cand="${SITE%/lib/python3.*/site-packages}/bin/python3"
-    [ -x "$cand" ] && ENV_PY="$cand"
-fi
-if [ -n "$ENV_PY" ]; then
-    PY="$ENV_PY"
 fi
 # PYTHONPATH MUSS die site-packages der Env enthalten: Die LSP-Tests starten
 # ``~/.local/bin/pylsp``, und dieses User-Install (Python 3.14) ist unvollstaendig

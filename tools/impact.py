@@ -151,6 +151,34 @@ def _handle_code_impact(args, **kw):
 # ---------------------------------------------------------------------------
 
 
+def _symbol_name_at(target: Path, lang: str | None, line: int) -> Optional[str]:
+    """Name des Symbols, das die Zeile enthaelt (naechste Definition davor).
+
+    R17-09: ``blast_radius`` meldete als ``symbol`` den **Dateinamen**
+    (``target.name``), was bei einer Datei mit mehreren Funktionen irrefuehrt.
+    """
+    try:
+        from .symbols_extractor import _symbols_extract_single
+
+        if not lang:
+            return None
+        symbols, _total, _skip = _symbols_extract_single(target, lang, None, None, False, None)
+    except Exception as exc:  # noqa: BLE001 — Namensermittlung darf nicht kippen
+        logger.debug("code_blast_radius: symbol name lookup failed: %s", exc)
+        return None
+    kinds = {"function", "method", "class", "interface", "struct", "trait", "type", "enum"}
+    best: tuple[int, str] | None = None
+    for sym in symbols:
+        sym_line = sym.get("line")
+        if not isinstance(sym_line, int) or sym_line > line:
+            continue
+        if sym.get("kind") not in kinds:
+            continue
+        if best is None or sym_line > best[0]:
+            best = (sym_line, str(sym.get("name")))
+    return best[1] if best else None
+
+
 def code_blast_radius_tool(
     path: str,
     line: int = 0,
@@ -237,6 +265,25 @@ def code_blast_radius_tool(
         except Exception:
             logger.debug("code_blast_radius: LSP callHierarchy direct callers failed")
 
+    # R17-09: Ohne Fallback blieb direct_callers bei 0 und der Op empfahl
+    # "Low impact — appears unused or private", obwohl die Funktion aufgerufen
+    # wird. callers hat diesen Fallback seit R12; blast_radius hatte ihn nicht.
+    caller_method = "lsp_call_hierarchy" if direct_callers else None
+    if not direct_callers:
+        try:
+            from ..lsp.call_hierarchy import _fallback_reference_callers
+
+            for item in _fallback_reference_callers(target, line, col, lsp_lang) or []:
+                direct_callers.append({
+                    "file": item.get("file"),
+                    "line": item.get("line"),
+                    "text": item.get("text") or "?",
+                })
+            if direct_callers:
+                caller_method = "references"
+        except Exception as exc:  # noqa: BLE001
+            logger.debug("code_blast_radius: reference fallback failed: %s", exc)
+
     # Step 2: Transitive callers via ImportGraph
     transitive = {}
     try:
@@ -280,13 +327,14 @@ def code_blast_radius_tool(
         impact = "LOW"
 
     result = {
-        "symbol": target.name,
+        "symbol": _symbol_name_at(target, lang, line) or target.name,
         "path": str(target),
         "line": line,
         "impact": impact,
         "depth": depth,
         "direct_callers": {
             "count": len(direct_callers),
+            "method": caller_method,
             "items": direct_callers[:50],
         },
         "transitive_callers": {

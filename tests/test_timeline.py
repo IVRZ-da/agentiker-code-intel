@@ -18,13 +18,18 @@ from code_intel.tools.timeline import (
 
 @patch("subprocess.run")
 def test_git_log_with_commits(mock_run):
+    # R17-08b: echte `git log`-Header sind volle 40-Zeichen-Hashes; die
+    # Kurzform "abc123" war unrealistisch und wurde nach dem Parser-Fix
+    # (nur echte Header zaehlen) nicht mehr akzeptiert.
+    h1 = "a1b2c3d4" + "0" * 32
+    h2 = "e5f6a7b8" + "1" * 32
     mock_run.return_value = MagicMock(
-        stdout="abc123|Alice|2024-01-01|Initial commit\ndef456|Bob|2024-01-02|Fix bug\n",
+        stdout=f"{h1}|Alice|2024-01-01|Initial commit\n{h2}|Bob|2024-01-02|Fix bug\n",
         returncode=0,
     )
     result = _git_log_for_symbol("test.py", 10, 5)
     assert len(result) == 2
-    assert result[0]["hash"] == "abc123"
+    assert result[0]["hash"] == h1[:8]
     assert result[1]["author"] == "Bob"
 
 
@@ -84,7 +89,8 @@ def test_basic_timeline(mock_run, tmp_path):
         if "rev-parse" in cmd:
             m.stdout = str(tmp_path) + "\n"
         elif "log -L" in cmd:
-            m.stdout = "abc123|Alice|2024-01-01|Add foo\n"
+            # R17-08b: nur volle 40-Zeichen-Hashes gelten als Commit-Header.
+            m.stdout = ("a1b2c3d4" + "0" * 32) + "|Alice|2024-01-01|Add foo\n"
         else:
             m.stdout = ""
         return m

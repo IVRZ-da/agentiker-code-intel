@@ -70,6 +70,12 @@ def check(result: dict, *, max_eager: int | None = None,
     violations: list[str] = []
     by_name = {row["name"]: row for row in result.get("tools", [])}
 
+    # R17-23: 0 registrierte Tools hiess bisher "alles unter Budget" — das Gate
+    # war damit fail-open, wenn die Messung selbst kaputt war (Plugin nicht
+    # geladen). Der Docstring nennt genau diesen Fall als Fehlerzustand.
+    if not result.get("tools"):
+        return ["keine Tools registriert — Messung fehlgeschlagen (Plugin nicht geladen?)"]
+
     for name, limit in max_tool_tokens:
         row = by_name.get(name)
         if row is None:

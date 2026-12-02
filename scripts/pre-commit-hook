@@ -38,6 +38,7 @@ import os
 import re
 import subprocess
 import sys
+from pathlib import Path
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 VENV_PYTHON = os.environ.get("HERMES_PYTHON") or os.path.expanduser("~/.hermes/hermes-agent/venv/bin/python3")
@@ -77,16 +78,20 @@ def has_any(files: list[str], *suffixes: str) -> bool:
 
 
 def run_cmd(cmd: list[str], timeout: int = 30, cwd: str | None = None,
-            env: dict | None = None) -> subprocess.CompletedProcess:
+            env: dict | None = None, input_text: str | None = None) -> subprocess.CompletedProcess:
     """Run a command and return the CompletedProcess. Handles errors gracefully.
 
     ``env`` muss durchgereicht werden: ohne das Argument erbte pytest das
     PYTHONPATH der aufrufenden Shell (hier: ein fremdes Python-3.14-venv), und
     die AST-Tests scheiterten an nicht ladbaren Extensions (Bughunt-Runde 5).
+
+    ``input_text`` geht nach stdin — gebraucht, um eine Datei ohne ``.py``-Endung
+    ueber ``ruff --stdin-filename`` zu linten (R17-22).
     """
     try:
         return subprocess.run(cmd, capture_output=True, text=True, errors='replace',
-                              timeout=timeout, cwd=cwd or REPO_ROOT, env=env)
+                              timeout=timeout, cwd=cwd or REPO_ROOT, env=env,
+                              input=input_text)
     except FileNotFoundError:
         return subprocess.CompletedProcess(cmd, 127, "", f"Command not found: {cmd[0]}")
     except subprocess.TimeoutExpired:
@@ -201,7 +206,7 @@ def _check_gh_release(version: str) -> None:
     if r.returncode == 0:
         print(f"  ℹ️  GitHub Release v{version} bereit: bash ~/.hermes/scripts/github-release.sh")
     else:
-        log(f"github-release dry-run: {r.stderr.strip()}")
+        print(f"  ℹ️  github-release dry-run: {r.stderr.strip()[:160]}")
 
 
 # ── 🔴 Git Diff (Trailing Whitespace + basic conflicts) ─
@@ -278,11 +283,14 @@ SECRET_PATTERNS: list[tuple[str, str, bool]] = [
     (r'-----BEGIN\s+CERTIFICATE-----', 'Certificate', True),
 
     # 🔴 Medium-confidence (block if not in tests/dummy files)
-    (r'sk-[a-zA-Z0-9]{20,}', 'OpenAI API Key (sk-...)', False),
-    (r'(?i)(?:gh[ps]_|github_pat_)[a-zA-Z0-9]{36,}', 'GitHub Token', False),
-    (r'AKIA[0-9A-Z]{16}', 'AWS Access Key ID', False),
-    (r'(?i)(?:postgres|mysql|redis|mongodb|sqlite)://\w+:\w+@', 'DB connection string with credentials', False),
-    (r'eyJ[a-zA-Z0-9_-]{10,}\.[a-zA-Z0-9_-]{10,}\.[a-zA-Z0-9_-]{10,}', 'JWT Token', False),
+    # R17-15: standen auf False — ein echter Token in einer Source-Datei war
+    # damit nur eine Warnung im Hook-Output, obwohl der Docstring "Blocking for
+    # high-confidence matches" verspricht. Tests/Fixtures bleiben ausgenommen.
+    (r'sk-[a-zA-Z0-9]{20,}', 'OpenAI API Key (sk-...)', True),
+    (r'(?i)(?:gh[ps]_|github_pat_)[a-zA-Z0-9]{36,}', 'GitHub Token', True),
+    (r'AKIA[0-9A-Z]{16}', 'AWS Access Key ID', True),
+    (r'(?i)(?:postgres|mysql|redis|mongodb|sqlite)://\w+:\w+@', 'DB connection string with credentials', True),
+    (r'eyJ[a-zA-Z0-9_-]{10,}\.[a-zA-Z0-9_-]{10,}\.[a-zA-Z0-9_-]{10,}', 'JWT Token', True),
 
     # Dynamic credential assignments (could be false-positive)
     (r'(?i)(?:password|passwd|pwd|secret|token|api[_-]?key)\s*[:=]\s*["\'][A-Za-z0-9_@#$%^&+=!]{12,}', 'Credential assignment', False),
@@ -374,18 +382,37 @@ def ruff_check(py_files: list[str]) -> bool:
         is_script = pf.startswith("scripts/")
         select_rules = "F,E,W" if is_script else "F,E,T,W"
 
-        r = run_cmd(
-            [VENV_PYTHON, "-m", "ruff", "check",
-             "--select", select_rules,
-             "--ignore", "E501,F403,F405",
-             "--no-cache",
-             full_path],
-            timeout=30,
-        )
+        # R17-22: Der Hook selbst hat keine .py-Endung; ruff ignoriert solche
+        # Dateien stillschweigend ("No files found"), deshalb lief auf genau
+        # der Datei, die alle Gates definiert, nie ein Lint.
+        if pf == "scripts/pre-commit-hook":
+            r = run_cmd(
+                [VENV_PYTHON, "-m", "ruff", "check",
+                 "--select", select_rules,
+                 "--ignore", "E501,F403,F405",
+                 "--no-cache",
+                 "--output-format", "concise",
+                 "--stdin-filename", pf + ".py", "-"],
+                timeout=30,
+                input_text=Path(full_path).read_text(encoding="utf-8"),
+            )
+        else:
+            r = run_cmd(
+                [VENV_PYTHON, "-m", "ruff", "check",
+                 "--select", select_rules,
+                 "--ignore", "E501,F403,F405",
+                 "--no-cache",
+                 # R17-22b: "concise" haelt Pfad, Regel und Meldung in EINER
+                 # Zeile; das Default-Format schreibt die Regel in eine eigene
+                 # Zeile, die der Filter unten verwarf.
+                 "--output-format", "concise",
+                 full_path],
+                timeout=30,
+            )
 
         if r.returncode != 0:
             all_ok = False
-            issues = [l for l in r.stdout.strip().split('\n') if l.strip() and pf in l]
+            issues = [ln for ln in r.stdout.strip().split('\n') if ln.strip() and pf in ln]
             if issues:
                 print(f"\n  ❌ {pf}:")
                 for issue in issues[:10]:
@@ -622,12 +649,15 @@ MODULE_TEST_MAP = {
         "test_lsp_manager", "test_lsp_bridge_gaps",
         "test_reconcile_suppression", "test_lsp_fuzzing",
     ],
+    # R17-22: hatte keinen Eintrag — Aenderungen an callers/call_hierarchy
+    # liefen ohne Test (der NameError aus R17-06 kam genau so durch).
+    "lsp/call_hierarchy.py": ["test_lsp_bridge_ops", "test_r17_fixes"],
     # tools/ subpackage
     "tools/analysis.py": ["test_code_intel", "test_code_intel_tools"],
     "tools/base.py": ["test_code_intel", "test_helpers"],
     "tools/capsule.py": ["test_code_intel", "test_code_intel_tools"],
     "tools/edit.py": ["test_code_intel", "test_code_edit_tools"],
-    "tools/git.py": ["test_git", "test_code_intel"],
+    "tools/git.py": ["test_git", "test_code_intel", "test_r17_fixes"],
     "tools/overview.py": ["test_code_overview", "test_code_intel"],
     "tools/query.py": ["test_code_query_new_intents", "test_code_intel"],
     "tools/search.py": ["test_code_intel", "test_code_intel_tools"],
@@ -653,19 +683,25 @@ MODULE_TEST_MAP = {
     "_import_graph.py": ["test_import_graph"],
     "_logging.py": [],
     # Scripts / config
-    "scripts/health_check.py": [],
+    # R17-22: Der Hook selbst ist Python ohne .py-Endung und war aus der
+    # Testzuordnung ausgenommen — Aenderungen daran liefen ohne Tests durch.
+    "scripts/pre-commit-hook": [
+        "test_coverage_gate", "test_scripts_gates",
+        "test_r14_runtime_env", "test_r17_fixes",
+    ],
+    "scripts/health_check.py": ["test_r11_health_check"],
+    "scripts/version_check.py": ["test_r17_fixes", "test_scripts_gates"],
+    "scripts/validate_gate.py": ["test_r17_fixes"],
+    "scripts/run_runtime_suite.sh": ["test_r14_runtime_env", "test_r17_fixes"],
+    "tools/timeline.py": ["test_r17_fixes"],
+    "tools/impact.py": ["test_r17_fixes"],
     "conftest.py": [],
     "pyproject.toml": ["all"],
 }
 
 # Core test files for default runs (instead of full "all" suite)
-CORE_TEST_FILES = [
-    "tests/test_code_intel.py", "tests/test_code_intel_tools.py",
-    "tests/test_tool_profiles.py", "tests/test_plugin_init.py",
-    "tests/test_namespaces.py", "tests/test_op_meta.py",
-    # 0.6.33: register()-Pfad + Token-Gate — deckte die top-level "tools"-Kollision auf
-    "tests/test_assert_audit.py",
-]
+# R17-05: bleibt als dokumentierte Konstante entfernt — ['all'] laeuft jetzt
+# wirklich tests/. Wer hier wieder eine Teilmenge einbaut, baut den Befund neu.
 
 # Threshold: wenn mehr als N Module geändert, Core-Test-Suite
 # Erhöht von 2 auf 6
@@ -741,25 +777,32 @@ def run_tests(test_files: list[str]) -> bool:
         return True
 
     if test_files == ["all"]:
-        test_files = CORE_TEST_FILES
-    label = "alle Tests" if test_files == CORE_TEST_FILES else f"{len(test_files)} Testdateien"
-    print(f"  🧪 {label}...")
-
-    args = [VENV_PYTHON, "-m", "pytest", "-q", "--tb=line", "-x"]
-    if test_files != ["all"]:
-        args.extend(test_files)
+        # R17-05: ['all'] heisst die ganze Suite. Vorher wurde es durch
+        # CORE_TEST_FILES (7 von 188 Dateien) ersetzt, das Label "alle Tests"
+        # danach aus dem ersetzten Wert gebildet (also immer wahr) und der
+        # folgende `test_files != ["all"]`-Zweig war nach der Ersetzung immer
+        # wahr — toter Code. Ein roter Test ausserhalb der sieben Kerndateien
+        # kam so durch den Hook. Die volle Suite braucht auf diesem Host ~130 s,
+        # unter Last mehr; deshalb ein eigenes, grosszuegiges Timeout.
+        print("  🧪 alle Tests (tests/)...")
+        args = [VENV_PYTHON, "-m", "pytest", "-q", "--tb=line", "-x", "tests/"]
+        timeout = 600
+    else:
+        print(f"  🧪 {len(test_files)} Testdateien...")
+        args = [VENV_PYTHON, "-m", "pytest", "-q", "--tb=line", "-x", *test_files]
+        timeout = 180
 
     env = {**os.environ, "PYTHONPATH": os.path.expanduser("~/.hermes/plugins")}
-    r = run_cmd(args, timeout=120, cwd=REPO_ROOT, env=env)
+    r = run_cmd(args, timeout=timeout, cwd=REPO_ROOT, env=env)
 
     if r.returncode == 0:
-        summary = [l for l in r.stdout.strip().split("\n") if "passed" in l]
+        summary = [ln for ln in r.stdout.strip().split("\n") if "passed" in ln]
         print(f"  ✅ Tests bestanden ({summary[-1] if summary else 'OK'})")
         return True
     else:
         # pytest schreibt FAILED-Zeilen nach stdout, nicht nach stderr.
         combined = f"{r.stdout or ''}\n{r.stderr or ''}"
-        failures = [l for l in combined.strip().split("\n") if "FAILED" in l or "ERROR" in l]
+        failures = [ln for ln in combined.strip().split("\n") if "FAILED" in ln or "ERROR" in ln]
         print(f"  ❌ {len(failures)} Test(s) fehlgeschlagen:")
         for f in failures[:10]:
             print(f"     {f.strip()}")
@@ -825,6 +868,18 @@ def check_coverage(staged_files: list[str]) -> bool:
     if r.returncode == 124:
         print("⏱️  Timeout — Gate nicht messbar, Commit blockiert")
         return False
+    if r.returncode == 1:
+        # R17-04: Ohne --cov-fail-under bedeutet rc=1 ausschliesslich
+        # "Tests fehlgeschlagen". Vorher wurde 1 als "messbar" akzeptiert und
+        # danach nur die TOTAL-Zeile geparst — ein Lauf mit 12 roten Tests und
+        # 95 % meldete "✅ 95%". Damit war dieses Gate der einzige Voll-Suite-
+        # Lauf im Hook und gleichzeitig blind fuer rote Tests.
+        combined = f"{r.stdout or ''}\n{r.stderr or ''}"
+        failed = [ln for ln in combined.splitlines() if ln.startswith("FAILED") or " failed" in ln]
+        print("❌ Tests fehlgeschlagen — Coverage-Gate nicht bestanden")
+        for line in failed[-3:]:
+            print(f"     {line.strip()[:160]}")
+        return False
     if r.returncode not in (0, 1):
         # Fail-closed: ein kaputter Messlauf darf nicht als "bestanden" gelten.
         print(f"❌ Lauf fehlgeschlagen (exit {r.returncode}) — Gate nicht messbar")
@@ -882,16 +937,63 @@ def runtime_interpreter() -> str | None:
 
 
 def runtime_site_packages() -> str | None:
-    """site-packages, die Hermes Tool-Shells mitgibt (``PYTHONPATH`` der Shell).
+    """site-packages, in denen die Pakete der laufenden Env liegen.
 
-    Der Interpreter aus ``--print-runtime-command`` ist der Bootstrap-Python ohne
-    die Pakete der Env; erst dieser Pfad macht daraus die laufende Installation.
+    Reihenfolge ist bewusst so herum: die ``/proc``-Spur der Elternprozesse ist
+    die Wahrheit, ``PYTHONPATH`` nur der Rueckfall. R17-02: ``PYTHONPATH`` wird
+    beim Start des Gateways an Kinder vererbt und kann nach einer Env-Rotation
+    auf eine *alte* Env zeigen — gemessen am 2026-12-02: Shell-PYTHONPATH
+    f7021edf, laufender Prozess 58ac5c29. Vorher wurde genau diese veraltete
+    Angabe gemessen und dazu der Bootstrap-Python; der Check meldete
+    "Plugin laedt NICHT", obwohl es laedt.
     """
+    site = _site_packages_from_ancestors()
+    if site:
+        return site
     for entry in (os.environ.get("PYTHONPATH") or "").split(os.pathsep):
         entry = entry.strip()
         if entry and "/venv/lib/python3." in entry and entry.rstrip("/").endswith("site-packages"):
             return entry.rstrip("/")
     return None
+
+
+def _site_packages_from_ancestors() -> str | None:
+    """Env-site-packages aus den Prozessen der Elternkette lesen.
+
+    Die geladenen Extension-Module tauchen in ``/proc/<pid>/maps`` mit vollem
+    Pfad auf. Damit ist die Env belegbar, in der der Gateway wirklich laeuft —
+    statt sie aus einem geerbten ``PYTHONPATH`` zu raten. Findet sich nichts,
+    bleibt das Ergebnis ``None``; geraten wird nicht.
+    """
+    pattern = re.compile(r"(\S+/venv/lib/python3\.\d+/site-packages)/")
+    pid = os.getppid()
+    for _ in range(6):
+        if pid <= 1:
+            break
+        try:
+            with open(f"/proc/{pid}/maps", "r", encoding="utf-8", errors="replace") as fh:
+                for line in fh:
+                    match = pattern.search(line)
+                    if match and os.path.isdir(match.group(1)):
+                        return match.group(1)
+        except OSError:
+            pass
+        try:
+            with open(f"/proc/{pid}/stat", "r", encoding="utf-8", errors="replace") as fh:
+                pid = int(fh.read().split(") ", 1)[1].split()[1])
+        except (OSError, IndexError, ValueError):
+            break
+    return None
+
+
+def venv_python_for(site_packages: str) -> str | None:
+    """``<venv>/lib/python3.X/site-packages`` -> ``<venv>/bin/python3``."""
+    try:
+        venv = Path(site_packages).parent.parent.parent
+    except (IndexError, ValueError):
+        return None
+    exe = venv / "bin" / "python3"
+    return str(exe) if os.access(str(exe), os.X_OK) else None
 
 
 def _runtime_env() -> dict | None:
@@ -903,7 +1005,11 @@ def _runtime_env() -> dict | None:
     site = runtime_site_packages()
     if site:
         parts.append(site)
-    return {"python": python, "env": {**os.environ, "PYTHONPATH": os.pathsep.join(parts)}}
+    return {
+        "python": (venv_python_for(site) or python) if site else python,
+        "site": site,
+        "env": {**os.environ, "PYTHONPATH": os.pathsep.join(parts)},
+    }
 
 
 def check_runtime_smoke() -> bool:
@@ -912,19 +1018,29 @@ def check_runtime_smoke() -> bool:
     Bewusst **nicht** blockierend: Ein fehlendes Paket in der Env ist kein
     Codefehler und darf einen Fix nicht aufhalten. Aber es muss laut sein —
     R12-10 fiel erst auf, als ``code_search`` mitten in der Arbeit ausfiel.
+
+    R17-02: Ist die Env selbst nicht ermittelbar (kein PYTHONPATH, keine
+    /proc-Spur), wird der Smoke uebersprungen statt den Bootstrap-Python zu
+    messen. Ein Reparaturbefehl wird nur genannt, wenn er den Interpreter
+    nennt, in dem das Plugin wirklich laeuft.
     """
     rt = _runtime_env()
     if not rt:
         print("  🔌 Laufzeit-Env nicht ermittelbar — Smoke uebersprungen")
         return True
+    if not rt["site"]:
+        print("  🔌 Laufzeit-Env nicht ermittelbar (kein PYTHONPATH, keine /proc-Spur)")
+        print("     → aus einer Hermes-Shell committen oder PYTHONPATH der Env setzen")
+        return True
     r = run_cmd([rt["python"], "-c", _RUNTIME_PROBE], timeout=90, env=rt["env"])
     if r.returncode == 0:
         print(f"  ✅ Python {r.stdout.strip()} — Plugin, Extensions und Grammatiken laden")
         return True
-    missing = [l.strip() for l in (r.stderr or "").splitlines() if "ModuleNotFoundError" in l]
+    missing = [ln.strip() for ln in (r.stderr or "").splitlines() if "ModuleNotFoundError" in ln]
     print("  ⚠️  Plugin laedt NICHT in der Laufzeit-Env:")
     for line in (missing or [(r.stderr or "").strip()[-200:]])[:3]:
         print(f"     {line}")
+    print(f"     Env: {rt['site']}")
     print("     Reparatur: uv pip install --python " + rt["python"])
     print("                tree-sitter ast-grep-py tree-sitter-python tree-sitter-typescript")
     print("                tree-sitter-javascript tree-sitter-go tree-sitter-rust tree-sitter-java")
@@ -942,7 +1058,18 @@ def check_runtime_suite() -> bool:
         print("  🧪 Release-Suite: Skript fehlt — Gate nicht messbar")
         return False
     print("  🧪 Release-Suite in der Laufzeit-Env (2-3 Min)...")
-    r = run_cmd(["/bin/bash", script], timeout=600)
+    # R17-03: Env-Interpreter explizit uebergeben. Vorher hing die Suite an
+    # einem geerbten PYTHONPATH und fiel ohne ihn auf den Bootstrap-Python
+    # zurueck (exit 3, mit einem Reparaturbefehl fuer den falschen Interpreter).
+    run_env = dict(os.environ)
+    rt = _runtime_env()
+    if rt and rt.get("site"):
+        run_env["HERMES_RUNTIME_PY"] = rt["python"]
+        run_env["HERMES_RUNTIME_SITE"] = rt["site"]
+    else:
+        run_env.pop("HERMES_RUNTIME_PY", None)
+        run_env.pop("HERMES_RUNTIME_SITE", None)
+    r = run_cmd(["/bin/bash", script], timeout=600, env=run_env)
     out = (r.stdout or "").strip()
     if out:
         print("     " + out.splitlines()[-1][:160])
@@ -1119,8 +1246,12 @@ def main():
           + ("aus HEAD" if head_mode else "staged")
           + (" (dry-run)" if dry_run else ""))
 
-    only_docs = not has_any(staged, ".py")
-    py_files = [f for f in staged if f.endswith(".py")]
+    # R17-22: Der Hook ist Python ohne .py-Endung. Vorher galt eine Aenderung an
+    # genau der Datei, die alle Gates definiert, als "nur Dokumentation" —
+    # keine Tests, keine Coverage, kein Ruff.
+    code_files = [f for f in staged if f.endswith(".py") or f == "scripts/pre-commit-hook"]
+    only_docs = not code_files
+    py_files = code_files
 
     print_header("⚠️  Warnings (non-blocking)")
 
@@ -1243,7 +1374,7 @@ def _check_readme_tools(staged: list[str], repo_root: str) -> bool:
             return False
         if "aktualisiert" in result.stdout:
             _sp.run(["git", "add", "README.md"], cwd=repo_root, capture_output=True)
-            print(f"  📝 README.md aktualisiert (Tool-Tabelle) + gestaged")
+            print("  📝 README.md aktualisiert (Tool-Tabelle) + gestaged")
         return True
     except Exception as e:
         print(f"  ⚠️  README-Generator Exception: {e}")

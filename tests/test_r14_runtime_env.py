@@ -37,15 +37,26 @@ def hook():
 class TestRuntimeSitePackages:
     def test_erkennt_venv_site_packages(self, hook, monkeypatch):
         path = "/home/x/.hermes/installs/abc/environments/def/venv/lib/python3.14/site-packages"
+        monkeypatch.setattr(hook, "_site_packages_from_ancestors", lambda: None)
         monkeypatch.setenv("PYTHONPATH", f"/some/plugins:{path}")
         assert hook.runtime_site_packages() == path
 
+    def test_proc_spur_schlaegt_pythonpath(self, hook, monkeypatch):
+        """R17-02: PYTHONPATH kann nach einer Env-Rotation veraltet sein."""
+        alt = "/home/x/old/venv/lib/python3.14/site-packages"
+        neu = "/home/x/neu/venv/lib/python3.14/site-packages"
+        monkeypatch.setenv("PYTHONPATH", alt)
+        monkeypatch.setattr(hook, "_site_packages_from_ancestors", lambda: neu)
+        assert hook.runtime_site_packages() == neu
+
     def test_ignoriert_fremde_pfade(self, hook, monkeypatch):
         monkeypatch.setenv("PYTHONPATH", "/home/jo/.hermes/hermes-agent:/tmp/kram")
+        monkeypatch.setattr(hook, "_site_packages_from_ancestors", lambda: None)
         assert hook.runtime_site_packages() is None
 
     def test_ohne_pythonpath(self, hook, monkeypatch):
         monkeypatch.delenv("PYTHONPATH", raising=False)
+        monkeypatch.setattr(hook, "_site_packages_from_ancestors", lambda: None)
         assert hook.runtime_site_packages() is None
 
 
@@ -93,20 +104,39 @@ class TestSmokeIsNotAGate:
         assert hook.check_runtime_smoke() is True
         assert "uebersprungen" in capsys.readouterr().out
 
+    def test_ohne_env_pfad_kein_falscher_alarm(self, hook, monkeypatch, capsys):
+        """R17-02: Ohne site-packages ist die Env unbekannt, nicht kaputt.
+
+        Vorher lief der Import gegen den Bootstrap-Python und meldete
+        "Plugin laedt NICHT" samt Reparaturbefehl fuer den falschen Interpreter.
+        """
+        monkeypatch.setattr(hook, "runtime_interpreter", lambda: "/usr/bin/python3")
+        monkeypatch.setattr(hook, "runtime_site_packages", lambda: None)
+        monkeypatch.setattr(hook, "run_cmd", lambda *a, **k: (_ for _ in ()).throw(
+            AssertionError("ohne bekannte Env darf kein Import-Test laufen")))
+        assert hook.check_runtime_smoke() is True
+        out = capsys.readouterr().out
+        assert "nicht ermittelbar" in out
+        assert "laedt NICHT" not in out
+        assert "uv pip install" not in out
+
     def test_fehlende_pakete_warnen_aber_blockieren_nicht(self, hook, monkeypatch, capsys):
         class R:
             returncode = 1
             stdout = ""
             stderr = 'ModuleNotFoundError: No module named "tree_sitter"\n'
 
+        site = "/tmp/env/venv/lib/python3.14/site-packages"
         monkeypatch.setattr(hook, "runtime_interpreter", lambda: "/usr/bin/python3")
         monkeypatch.setattr(hook, "run_cmd", lambda *a, **k: R())
-        monkeypatch.setattr(hook, "runtime_site_packages", lambda: None)
+        monkeypatch.setattr(hook, "runtime_site_packages", lambda: site)
+        monkeypatch.setattr(hook, "venv_python_for", lambda s: "/tmp/env/venv/bin/python3")
 
         assert hook.check_runtime_smoke() is True, "Warnung darf kein Gate sein"
         out = capsys.readouterr().out
         assert "laedt NICHT" in out
-        assert "uv pip install" in out, "der Reparaturbefehl muss genannt werden"
+        assert "uv pip install --python /tmp/env/venv/bin/python3" in out, \
+            "R17-02: der Reparaturbefehl muss den Env-Interpreter nennen"
 
     def test_gruener_smoke_meldet_die_version(self, hook, monkeypatch, capsys):
         class R:
@@ -116,7 +146,9 @@ class TestSmokeIsNotAGate:
 
         monkeypatch.setattr(hook, "runtime_interpreter", lambda: "/usr/bin/python3")
         monkeypatch.setattr(hook, "run_cmd", lambda *a, **k: R())
-        monkeypatch.setattr(hook, "runtime_site_packages", lambda: None)
+        monkeypatch.setattr(hook, "runtime_site_packages",
+                            lambda: "/tmp/env/venv/lib/python3.14/site-packages")
+        monkeypatch.setattr(hook, "venv_python_for", lambda s: "/tmp/env/venv/bin/python3")
 
         assert hook.check_runtime_smoke() is True
         assert "3.14.9" in capsys.readouterr().out

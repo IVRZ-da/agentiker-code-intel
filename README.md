@@ -89,11 +89,11 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 <!-- README_AUTO -->
 
-[![Version](https://img.shields.io/badge/version-0.6.70-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-4353%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
+[![Version](https://img.shields.io/badge/version-0.6.71-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-4390%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
 
-**Version:** 0.6.70
+**Version:** 0.6.71
 
-**Tests:** 4353 tests
+**Tests:** 4390 tests
 
 **Tools (70):**
 
@@ -184,26 +184,26 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 ### Recent Changelog
 
-## [0.6.70] — 2026-12-02
+## [0.6.71] — 2026-12-02
 
-Adoption statt Absichtserklaerung. Gemessen in `state.db` (30 Tage, 28.563
-Tool-Calls): 231 code_*-Calls gegen 5.923 `cat`/`sed` und 2.965 `read_file` auf
-Source — Verhaeltnis 1:44. 71 von 118 Code-Sessions (60 %) ohne einen einzigen
-code_*-Call. Die Ursachen waren nicht Formulierungen, sondern Mechanik.
+Bughunt Runde 17 — die Gates waren der schwaechste Teil, nicht der Code. 23
+Befunde (2 x P1, 13 x P2, 8 x P3); P1 und der P2-Block sind hier gefixt.
 
-### Intent-Hint liefert jetzt einen ausfuehrbaren Aufruf
+### Zwei P1: die Gates logen
 
-`_code_intent_hint` brach bei jedem Dateipfad ab (`if _find_file_references(msg):
-return None`) — also genau im haeufigsten Fall ("analysiere src/auth.ts"). Folge:
-11 Injektionen in 30 Tagen gegen 36 des Konkurrenten scout, der einen fertigen
-`tool_call`-Block mitschickt (852 Calls). Der Hint enthaelt jetzt den konkreten
-Pfad, nennt `code_search` (eager) und den Bridge-Aufruf fuer die sechs
-deferred Dispatcher, und erkennt Analyse-Verben (`analysiere`, `warum`, `prüfe`)
-zusammen mit einem Pfad. Laenge unter 800 Zeichen (`test_intent_hint_is_short`).
+* **Coverage-Gate akzeptierte `rc=1`.** Ohne `--cov-fail-under` heisst Exit 1
+  ausschliesslich "Tests fehlgeschlagen"; der Code erlaubte `(0, 1)` und parste
+  danach nur die TOTAL-Zeile. Ein Lauf mit 12 roten Tests und 95 % meldete
+  `✅ 95%`. Jetzt bricht das Gate bei `rc=1` ab und nennt die FAILED-Zeilen.
+* **"alle Tests" waren 7 von 188 Dateien.** `['all']` wurde durch
+  `CORE_TEST_FILES` ersetzt, das Label danach aus dem ersetzten Wert gebildet
+  (immer "alle Tests") und der `!= ["all"]`-Zweig war toter Code. `['all']` laeuft
+  jetzt wirklich `pytest tests/` (Timeout 600 s).
 
-### `_find_file_references` schnitt Endungen ab
+### Laufzeit-Env: nicht mehr raten
 
-`app/page.tsx` wurde als `app/page.ts` gematcht (Alternation `ts` vor `tsx`) —
+* `runtime_site_packages()` liest die site-packages zuerst aus der
+  `/proc`-Karte der Elternprozesse, erst dann aus `PYTHONPATH`. Gemessen:
 
 <!-- END README_AUTO -->
 

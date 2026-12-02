@@ -9,6 +9,7 @@ Tools in this module:
 
 from __future__ import annotations
 
+import os
 import re
 import subprocess
 from pathlib import Path
@@ -363,16 +364,33 @@ def code_git_log_symbol_tool(
     def_line = _find_symbol_line(str(target), line)
 
     try:
-        # Git log for this function (using -L)
+        # R17-08: '-L' zusammen mit einem Pathspec lehnt git ab ("-L<range>:<file>
+        # cannot be used with pathspec", rc 128). Der Rueckgabecode wurde nicht
+        # geprueft, commits blieb immer leer und nur der Blame-Zweig fuellte
+        # Daten — die Antwort sah plausibel aus. Der Pfad gehoert in die
+        # -L-Angabe, relativ zum Repo, und git laeuft im Repo-Root.
+        rel_path = os.path.relpath(str(target), git_root)
         log_result = subprocess.run(
             ["git", "log", "-n", str(max_count), "--format=%H|%an|%ai|%s",
-             "-L", f"{def_line},{def_line}:{target.name}",
-             "--", str(target)],
+             "-L", f"{def_line},{def_line}:{rel_path}"],
             cwd=git_root,
             capture_output=True,
             text=True,
             timeout=30,
         )
+        history_scope = "line"
+        if log_result.returncode != 0:
+            # -L scheitert z.B. bei Dateien ohne Historie an dieser Zeile.
+            # Statt still nichts zu liefern: Datei-Historie, klar benannt.
+            log_result = subprocess.run(
+                ["git", "log", "-n", str(max_count), "--format=%H|%an|%ai|%s",
+                 "--", rel_path],
+                cwd=git_root,
+                capture_output=True,
+                text=True,
+                timeout=30,
+            )
+            history_scope = "file"
 
         # Git blame for the line
         blame_result = subprocess.run(
@@ -390,7 +408,10 @@ def code_git_log_symbol_tool(
     if log_result.returncode == 0 and log_result.stdout.strip():
         for entry in log_result.stdout.strip().split("\n"):
             parts = entry.split("|", 3)
-            if len(parts) >= 4:
+            # R17-08b: `git log -L` gibt den Patch mit aus; jede Zeile mit
+            # genug "|" wurde vorher als Commit gelesen (aus "d|e" wurde
+            # message "d|e"). Nur echte Header (voller 40-Zeichen-Hash) zaehlen.
+            if len(parts) >= 4 and re.fullmatch(r"[0-9a-f]{40}", parts[0]):
                 commits.append({
                     "hash": parts[0][:8],
                     "author": parts[1],
@@ -413,6 +434,7 @@ def code_git_log_symbol_tool(
     return fmt_ok({
         "path": str(target),
         "symbol_line": def_line,
+        "history_scope": history_scope,
         "total_commits": len(commits),
         "commits": commits,
         "last_modified_by": blame_author,
@@ -476,7 +498,13 @@ def code_git_diff_file_tool(
         cmd = ["git", "diff"]
         if staged:
             cmd.append("--cached")
-        cmd.extend(["-U", str(context_lines)])
+        # R17-07: 'git diff -U 3' ist fuer git ein Pfad/Commit ("mehrdeutiges
+        # Argument '3'", rc 128). Der Rueckgabecode wurde nicht geprueft, stdout
+        # war leer — der Op meldete dauerhaft "No uncommitted changes" und
+        # context_lines/staged waren unerreichbar.
+        # R17-07b: ein explizites JSON-null in context_lines ergab int(None)
+        # -> TypeError (der except-Block faengt nur TimeoutExpired/OSError).
+        cmd.append(f"-U{int(context_lines or 3)}")
         # If path is a file, limit diff to that file
         if target.is_file():
             cmd.extend(["--", str(target)])
@@ -484,6 +512,10 @@ def code_git_diff_file_tool(
         result = subprocess.run(
             cmd, cwd=git_root, capture_output=True, text=True, timeout=30,
         )
+        if result.returncode != 0:
+            return fmt_err(
+                f"Git diff failed (exit {result.returncode}): {(result.stderr or '').strip()[:160]}"
+            )
     except (subprocess.TimeoutExpired, OSError) as e:
         return fmt_err(f"Git diff failed: {e}")
 

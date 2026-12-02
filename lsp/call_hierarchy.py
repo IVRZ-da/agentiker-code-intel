@@ -14,6 +14,7 @@ from .bridge import (
     LSPBridge,
     _cached_read_lines,
     _find_workspace_root,
+    _group_by_file,
     _location_to_dict,
     _read_context_lines,
     get_lsp_manager,
@@ -146,7 +147,7 @@ def code_callers_tool(
             "callers": callers,
         }
         if group_by_file:
-            result["by_file"] = _group_by_file(callers)  # noqa: F821
+            result["by_file"] = _group_by_file(callers)
         return fmt_ok(result)
 
     # ── Fallback: reference-based heuristic ──
@@ -167,7 +168,7 @@ def code_callers_tool(
         "callers": fallback,
     }
     if group_by_file:
-        result["by_file"] = _group_by_file(fallback)  # noqa: F821
+        result["by_file"] = _group_by_file(fallback)
     return fmt_ok(result)
 
 
