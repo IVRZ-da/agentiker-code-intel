@@ -8,6 +8,7 @@ from typing import Any, List, Optional
 from .._fmt import fmt_err, fmt_ok
 from .._offsets import line_starts, position_to_offset, read_source, write_source
 from .._write_guard import guard_write, reject_symlink_target
+from ..tools.symbols_extractor import resolve_symbol_position
 from .bridge import (
     _apply_edits_by_file,
     _build_rename_preview,
@@ -51,7 +52,8 @@ def _handle_code_type_hierarchy(args, **kw):
 def _handle_code_call_hierarchy(args, **kw):
     return code_call_hierarchy_tool(
         path=args.get("path", ""),
-        line=int(args.get("line", 0)),
+        line=args.get("line"),
+        symbol=args.get("symbol"),
         character=args.get("character"),
         direction=args.get("direction", "both"),
         max_depth=args.get("max_depth", 3),
@@ -473,11 +475,12 @@ def _handle_code_workspace_symbols(args, **kw):
 
 def code_rename_tool(
     path: str,
-    line: int,
-    new_name: str,
+    line: Optional[int] = None,
+    new_name: str = "",
     character: Optional[int] = None,
     language: Optional[str] = None,
     dry_run: bool = True,
+    symbol: Optional[str] = None,
 ) -> str:
     """Semantically rename a symbol across all files using LSP textDocument/rename.
 
@@ -487,7 +490,9 @@ def code_rename_tool(
 
     Args:
         path: Absolute file path where the symbol appears.
-        line: 1-based line number.
+        line: 1-based line number. Optional since 0.6.64 — mit ``symbol`` allein
+            wird die Position aufgeloest (R10-C7).
+        symbol: Symbolname; wird nur gebraucht, wenn ``line`` fehlt.
         new_name: New symbol name.
         character: 1-based column (auto-detected if omitted).
         language: Language override.
@@ -500,6 +505,20 @@ def code_rename_tool(
     target = Path(path).expanduser().resolve()
     if not target.exists():
         return fmt_err(f"Path not found: {path}")
+
+    if not line:
+        if not symbol:
+            return fmt_err(
+                "code_edit op=rename needs line= (position) or symbol= (name)."
+            )
+        line, detected_char, resolve_error = resolve_symbol_position(
+            str(target), symbol, language
+        )
+        if resolve_error:
+            return fmt_err(resolve_error)
+        if character is None:
+            character = detected_char
+    line = int(line)
 
     lang = language or _detect_language_for_lsp(str(target))
     if not lang:
@@ -566,8 +585,9 @@ CODE_RENAME_SCHEMA = {
             "character": {"type": "integer", "description": "1-based column (auto-detected if omitted)."},
             "language": {"type": "string", "description": "Language override."},
             "dry_run": {"type": "boolean", "description": "Preview without writing. Default: true."},
+            "symbol": {"type": "string", "description": "Symbol name — resolves line= when omitted."},
         },
-        "required": ["path", "line", "new_name"],
+"required": ["path", "new_name"],
     },
 }
 
@@ -575,7 +595,8 @@ CODE_RENAME_SCHEMA = {
 def _handle_code_rename(args, **kw):
     return code_rename_tool(
         path=args.get("path", ""),
-        line=int(args.get("line", 0)),
+        line=args.get("line"),
+        symbol=args.get("symbol"),
         new_name=args.get("new_name", ""),
         character=args.get("character"),
         language=args.get("language"),

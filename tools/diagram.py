@@ -199,10 +199,11 @@ def _node_id_static(name: str) -> str:
 
 def code_diagram_symbol_tool(
     path: str,
-    line: int,
+    line: Optional[int] = None,
     character: Optional[int] = None,
     depth: int = 2,
     language: Optional[str] = None,
+    symbol: Optional[str] = None,
 ) -> str:
     """Generate a Mermaid call graph diagram for a symbol.
 
@@ -232,6 +233,22 @@ def code_diagram_symbol_tool(
     lang = _resolve_diagram_language(target, language, path)
     if not lang:
         return fmt_err(f"Could not detect language for: {path}")
+
+    if not line:
+        if not symbol:
+            return fmt_err(
+                "code_graph op=diagram_symbol needs line= (position) or symbol= (name)."
+            )
+        from .symbols_extractor import resolve_symbol_position
+
+        resolved, detected_char, resolve_error = resolve_symbol_position(
+            str(target), symbol, language
+        )
+        if resolve_error:
+            return fmt_err(resolve_error)
+        line = int(resolved or 1)
+        if character is None:
+            character = detected_char
 
     lsp_line = int(line) - 1
     resolved_char = _resolve_diagram_character(character, lsp_line, _src_lines)
@@ -295,8 +312,9 @@ CODE_DIAGRAM_SYMBOL_SCHEMA = {
                 "description": "Max call chain depth (default: 2, max: 5)",
             },
             "language": {"type": "string", "description": "Language override"},
+            "symbol": {"type": "string", "description": "Symbol name — resolves line= when omitted."},
         },
-        "required": ["path", "line"],
+"required": ["path"],
     },
 }
 
@@ -304,7 +322,8 @@ CODE_DIAGRAM_SYMBOL_SCHEMA = {
 def _handle_code_diagram_symbol(args, **kw):
     return code_diagram_symbol_tool(
         path=args.get("path", ""),
-        line=args.get("line", 1),
+        line=args.get("line"),
+        symbol=args.get("symbol"),
         character=args.get("character"),
         depth=args.get("depth", 2),
         language=args.get("language"),

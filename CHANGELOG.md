@@ -1,5 +1,51 @@
 # Changelog
 
+## [0.6.64] — 2026-12-02
+
+Die zwei Punkte, die Runde 10 bewusst offen liess: B10 und C7.
+
+### Enum-Konflikte werden erkannt (R10-B10)
+
+`_param_meta` vereinigte Enums nur für die handgepflegte Whitelist
+`_ENUM_CONFLICT_FIELDS`. Der nächste Konflikt wäre still falsch angekommen: der
+Merge behielt das Enum des Feldes mit der längeren Beschreibung, alle anderen
+Werte wurden abgelehnt — exakt der Fehler R9-03, nur unbemerkt.
+
+Jetzt erkennt der Merge den Konflikt selbst (beide Seiten haben ein `enum`, die
+Listen unterscheiden sich) und vereinigt die Werte mit neutraler
+`a|b|c`-Beschreibung. Kosten: null Tokens, weil heute nur `direction` betroffen
+ist. Die Menge bleibt als Dokumentation und Testanker stehen.
+
+Bewusste Grenze: Hat nur **eine** Seite ein Enum, gewinnt die längere
+Beschreibung — ein Enum von Op A auf Op B zu übertragen würde gültige Werte von
+B ablehnen. Die Lösung ist beidseitige Deklaration (so bei `kind` geschehen);
+der Test hält beides fest.
+
+### `line` ist optional, wenn `symbol` eindeutig ist (R10-C7)
+
+`rename`, `call_hierarchy` und `diagram_symbol` verlangten `line`, obwohl das im
+Schema beworbene `symbol` genügt — der Aufruf scheiterte mit „requires line" und
+der Agent brauchte einen zweiten Versuch. Neu:
+
+- `line` und `symbol` sind beide optional; fehlt `line`, wird die Position über
+  `resolve_symbol_position()` aus den Tree-sitter-Symbolen der Datei geholt.
+- Bei Mehrdeutigkeit kommt **kein** blinder Treffer, sondern
+  `Symbol 'dup' is ambiguous in a.py: line 2 (method); line 7 (method) — pass line=`.
+- Unbekannter Name: `Symbol 'zzz' not found in a.py — pass line=`.
+- `new_name` bleibt Pflicht bei `rename`.
+
+Die Wrapper reichten `line=int(args.get("line", 0))` weiter — `0` ist keine
+Position, also wurde die Auflösung nie erreicht. `line` geht jetzt als `None`
+durch, und die Guards prüfen `if not line`.
+
+### Tests
+
+`pytest tests -q --no-cov` → **4082 passed, 41 skipped, 0 xfailed**.
+14 neue in `test_r10_enum_conflict.py` (5) und `test_r10_line_optional.py` (9).
+
+Schema-Budget: 4.899 / 4.900 Tokens — die drei neuen `symbol`-Properties
+kosteten 2 Tokens, eine gekürzte Beschreibung gab sie zurück.
+
 ## [0.6.63] — 2026-12-02
 
 Bughunt Runde 10, P3-Rest — 15 Punkte aus den Tracks A bis D.

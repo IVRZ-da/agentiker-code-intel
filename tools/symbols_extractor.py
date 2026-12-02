@@ -302,6 +302,49 @@ def code_symbols_tool(
     return _format_symbols_output(str(target), symbols, total_lines, lang_key, _raw=_raw)
 
 
+def resolve_symbol_position(
+    path: str, symbol: str, language: Optional[str] = None,
+) -> tuple[Optional[int], Optional[int], Optional[str]]:
+    """Position eines Symbols per Name — ``(line, character, error)``.
+
+    R10-C7: ``rename``, ``call_hierarchy`` und ``diagram_symbol`` verlangten
+    ``line``, obwohl das Symbol ueber den Namen eindeutig ist; der im Schema
+    beworbene Aufruf scheiterte und kostete einen zweiten Versuch. ``line`` ist
+    jetzt optional, und bei Mehrdeutigkeit kommt eine Kandidatenliste zurueck
+    statt eines blinden Treffers.
+
+    ``line`` ist 1-basiert, ``character`` bleibt ``None`` (Auto-Detect), weil
+    die Spalte je nach Aufrufer anders gebraucht wird.
+    """
+    target = Path(path)
+    if not target.is_file():
+        return None, None, f"Not a file: {path}"
+    lang = language
+    if not lang:
+        ext = target.suffix.lower()
+        lang = next((lk for e, lk in _EXT_TO_LANG.items() if e == ext), None)
+    if not lang:
+        return None, None, f"Could not detect language for {target.name} — pass language="
+    try:
+        symbols, _total, skip = _symbols_extract_single(target, lang, None, None, False, None)
+    except Exception as exc:  # noqa: BLE001 — Aufloesung darf nicht kippen
+        return None, None, f"Could not parse {target.name}: {exc}"
+    if skip == "too_large":
+        return None, None, f"{target.name} is too large for symbol extraction — pass line="
+    matches = [s for s in symbols if s.get("name") == symbol]
+    if not matches:
+        return None, None, f"Symbol '{symbol}' not found in {target.name} — pass line="
+    if len(matches) > 1:
+        listing = "; ".join(
+            f"line {m.get('line')} ({m.get('kind')})" for m in matches[:8]
+        )
+        more = "" if len(matches) <= 8 else f" (+{len(matches) - 8} more)"
+        return None, None, (
+            f"Symbol '{symbol}' is ambiguous in {target.name}: {listing}{more} — pass line="
+        )
+    return int(matches[0].get("line") or 1), None, None
+
+
 def _symbols_extract_single(
     target: Path, lang_key: str,
     pattern: Optional[str], kind: Optional[str], include_body: bool,

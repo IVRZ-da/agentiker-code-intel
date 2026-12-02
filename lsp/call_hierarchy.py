@@ -21,6 +21,7 @@ from .bridge import (
 )
 from .heuristics import _auto_detect_identifier_column
 from .tools_core import _detect_language_for_lsp, _resolve_target_and_lang, code_references_tool
+from ..tools.symbols_extractor import resolve_symbol_position
 
 
 def _try_lsp_callers(target, lang, line, col):
@@ -115,6 +116,7 @@ def code_callers_tool(
     available, falls back to reference-based heuristic filtering.
     """
 
+    line = int(line)
     target, lang, col_or_error = _resolve_target_and_lang(path, line, character, language)
     if target is None:
         return str(col_or_error)  # error JSON
@@ -261,17 +263,21 @@ def _walk_calls(
 
 def code_call_hierarchy_tool(
     path: str,
-    line: int,
+    line: Optional[int] = None,
     character: Optional[int] = None,
     direction: str = "both",
     max_depth: int = 3,
     max_callers_per_level: int = 20,
     language: Optional[str] = None,
+    symbol: Optional[str] = None,
 ) -> str:
     """Find call hierarchy — incoming calls (who calls this) and outgoing calls (what this calls).
 
     Uses LSP callHierarchy with configurable transitive depth.
     Returns a formatted tree.
+
+    ``line`` ist seit 0.6.64 optional: mit ``symbol`` allein wird die Position
+    aufgeloest, bei Mehrdeutigkeit kommt eine Kandidatenliste (R10-C7).
     """
     from pathlib import Path
 
@@ -286,10 +292,25 @@ def code_call_hierarchy_tool(
             "code_graph op=dependency_graph."
         )
 
+    # R10-C7: line ist optional — mit symbol allein wird die Position aufgeloest.
+    if not line:
+        if not symbol:
+            return fmt_err(
+                "code_graph op=call_hierarchy needs line= (position) or symbol= (name)."
+            )
+        resolved_line, detected_char, resolve_error = resolve_symbol_position(
+            path, symbol, language
+        )
+        if resolve_error:
+            return fmt_err(resolve_error)
+        line = int(resolved_line or 1)
+        if character is None:
+            character = detected_char
+
+    line = int(line)
     target, lang, col_or_error = _resolve_target_and_lang(path, line, character, language)
     if target is None:
         return str(col_or_error)
-
     col = int(col_or_error)
     max_depth = min(max_depth, 5)
 
@@ -366,8 +387,9 @@ CODE_CALL_HIERARCHY_SCHEMA = {
             "max_depth": {"type": "integer", "description": "Maximum transitive depth (default: 3, max: 5)"},
             "max_callers_per_level": {"type": "integer", "description": "Max callers shown per level (default: 20)"},
             "language": {"type": "string", "description": "Language override"},
+            "symbol": {"type": "string", "description": "Symbol name — resolves line= when omitted."},
         },
-        "required": ["path", "line"],
+"required": ["path"],
     },
 }
 

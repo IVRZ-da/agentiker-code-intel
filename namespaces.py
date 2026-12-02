@@ -228,22 +228,27 @@ def reset_catalog() -> None:
 
 
 #: Felder, bei denen zwei Ops denselben Namen fuer verschiedene Wertebereiche
-#: benutzen. Nur hier werden die ``enum``-Werte vereinigt: ``code_graph.direction``
-#: ist fuer ``op=dependency_graph`` eine Mermaid-Richtung (LR/TD), fuer
-#: ``op=call_hierarchy`` die Rufrichtung (incoming/outgoing/both). Ohne Union
-#: stand nur ``LR|TD`` im Schema und ein korrekter Aufruf scheiterte (R9-03).
-#: Eine generelle Union fuer jedes Feld wuerde Tokens kosten, ohne einen Fehler
-#: zu beheben.
+#: benutzen. Seit 0.6.64 ist das **keine Whitelist mehr**: :func:`_param_meta`
+#: erkennt den Konflikt selbst (beide Seiten haben ein ``enum`` und die Listen
+#: sind verschieden). ``code_graph.direction`` ist fuer ``op=dependency_graph``
+#: eine Mermaid-Richtung (LR/TD), fuer ``op=call_hierarchy`` die Rufrichtung
+#: (incoming/outgoing/both). Ohne Union stand nur ``LR|TD`` im Schema und ein
+#: korrekter Aufruf scheiterte (R9-03). Die Menge bleibt als Dokumentation
+#: bestehender Konflikte und als Testanker.
 _ENUM_CONFLICT_FIELDS = frozenset({"direction"})
 
 
 def _param_meta(catalog: dict[str, dict[str, Any]], ops: list[str]) -> dict[str, dict]:
     """Union of the real parameter schemas of all ops.
 
-    Bei gleichnamigen Feldern gewinnt die laengste Beschreibung. Fuer Felder aus
-    :data:`_ENUM_CONFLICT_FIELDS` werden die ``enum``-Werte vereinigt und die
-    Beschreibung als Kurzform neu geschrieben — sonst beschreibt sie nur den
-    einen Op und ist fuer den anderen falsch.
+    Bei gleichnamigen Feldern gewinnt die laengste Beschreibung. Haben beide
+    Seiten ein ``enum`` und unterscheiden sich die Listen, wird vereinigt und
+    die Beschreibung als Kurzform neu geschrieben — sonst beschreibt sie nur
+    den einen Op und ist fuer den anderen falsch.
+
+    Die Erkennung ist generisch (R10-B10): vorher galt das nur fuer die
+    handgepflegte Whitelist :data:`_ENUM_CONFLICT_FIELDS`, jeder neue Konflikt
+    kam still als falsches Enum an und lehnte gueltige Werte ab.
     """
     meta: dict[str, dict] = {}
     for op in ops:
@@ -260,14 +265,13 @@ def _param_meta(catalog: dict[str, dict[str, Any]], ops: list[str]) -> dict[str,
                 str(spec.get("description", ""))
             ):
                 merged = dict(existing)
-            merged_enum = list(dict.fromkeys(
-                list(existing.get("enum") or []) + list(spec.get("enum") or [])
-            ))
-            if merged_enum and key in _ENUM_CONFLICT_FIELDS:
+            ex_enum = list(existing.get("enum") or [])
+            sp_enum = list(spec.get("enum") or [])
+            merged_enum = list(dict.fromkeys(ex_enum + sp_enum))
+            conflict = bool(ex_enum and sp_enum and ex_enum != sp_enum)
+            if merged_enum and (conflict or key in _ENUM_CONFLICT_FIELDS):
                 merged["enum"] = merged_enum
-                if merged_enum != list(existing.get("enum") or []) and merged_enum != list(
-                    spec.get("enum") or []
-                ):
+                if conflict:
                     merged["description"] = "|".join(merged_enum)
             meta[key] = merged
     return meta

@@ -89,11 +89,11 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 <!-- README_AUTO -->
 
-[![Version](https://img.shields.io/badge/version-0.6.63-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-4214%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
+[![Version](https://img.shields.io/badge/version-0.6.64-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-4228%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
 
-**Version:** 0.6.63
+**Version:** 0.6.64
 
-**Tests:** 4214 tests
+**Tests:** 4228 tests
 
 **Tools (70):**
 
@@ -184,26 +184,26 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 ### Recent Changelog
 
-## [0.6.63] — 2026-12-02
+## [0.6.64] — 2026-12-02
 
-Bughunt Runde 10, P3-Rest — 15 Punkte aus den Tracks A bis D.
+Die zwei Punkte, die Runde 10 bewusst offen liess: B10 und C7.
 
-### Schema und Handler sagen dasselbe (B8, B11, D6-Nachbar)
+### Enum-Konflikte werden erkannt (R10-B10)
 
-- `highlight` liest `language` (LSP-Bridge-Lookup), das Schema nannte es nicht —
-  die Antwort meldete das Feld als „wird nicht gelesen", obwohl es wirkt.
-- `kind` verlor sein Enum im Gruppen-Merge: `export` deklarierte nur
-  `all|function|class|method`, `workspace_symbols` hatte die Werte als Prosa.
-  Ohne Enum gewann der längere Beschreibungstext und `kind=interface` lief in
-  „No symbols found". Beide Schemas deklarieren jetzt dasselbe Enum.
-- `callers.character` wurde im Fallback ignoriert und die Spalte neu geraten —
-  bei mehreren Symbolen in einer Zeile traf der Fallback ein anderes.
+`_param_meta` vereinigte Enums nur für die handgepflegte Whitelist
+`_ENUM_CONFLICT_FIELDS`. Der nächste Konflikt wäre still falsch angekommen: der
+Merge behielt das Enum des Feldes mit der längeren Beschreibung, alle anderen
+Werte wurden abgelehnt — exakt der Fehler R9-03, nur unbemerkt.
 
-### Schreiben und Diffen (C8, C9, A10)
+Jetzt erkennt der Merge den Konflikt selbst (beide Seiten haben ein `enum`, die
+Listen unterscheiden sich) und vereinigt die Werte mit neutraler
+`a|b|c`-Beschreibung. Kosten: null Tokens, weil heute nur `direction` betroffen
+ist. Die Menge bleibt als Dokumentation und Testanker stehen.
 
-- `refactor` zeigte bei einzeiligen Treffern den Originaltext doppelt
-  (`"original": "return 1    return 1"`): der Match wurde ab `start_col` bis
-  Zeilenende **und** noch einmal bis `end_col` angehängt.
+Bewusste Grenze: Hat nur **eine** Seite ein Enum, gewinnt die längere
+Beschreibung — ein Enum von Op A auf Op B zu übertragen würde gültige Werte von
+B ablehnen. Die Lösung ist beidseitige Deklaration (so bei `kind` geschehen);
+der Test hält beides fest.
 
 <!-- END README_AUTO -->
 
