@@ -618,6 +618,19 @@ def _validate_params(op: str, payload: dict, props: dict[str, Any]) -> Optional[
                     f"op '{op}' does not accept {key}={str(value)[:40]!r} "
                     f"(valid: {', '.join(str(a) for a in allowed)})"
                 )
+        # R17-10: Enum-Werte in Listen wurden gar nicht geprueft — `kinds`
+        # deklariert sein enum unter ``items``, `spec.get("enum")` war dort
+        # leer. `unused_finder kinds=['banana']` antwortete `status: ok` mit
+        # 0 Treffern, also mit einer falschen Diagnose.
+        item_enum = (spec.get("items") or {}).get("enum")
+        if item_enum and isinstance(value, (list, tuple)):
+            valid_items = {str(a) for a in item_enum}
+            for element in value:
+                if str(element) not in valid_items:
+                    return (
+                        f"op '{op}' does not accept {key}={str(element)[:40]!r} "
+                        f"(valid: {', '.join(str(a) for a in item_enum)})"
+                    )
     return None
 
 
@@ -655,6 +668,13 @@ def _make_handler(group: str, ops: list[str], catalog: dict[str, dict[str, Any]]
             candidate = payload.get("format")
             if candidate is None or str(candidate).strip().lower() in _OUTPUT_MODES:
                 mode_flag = payload.pop("format", None)
+        else:
+            # R17-18: Das Op deklariert ``format`` selbst (dependency_graph:
+            # mermaid|tree). ``panel`` ist trotzdem ein Ausgabemodus; vorher
+            # lehnte die Enum-Pruefung ihn ab, obwohl der Handler ihn kann.
+            candidate = payload.get("format")
+            if candidate is not None and str(candidate).strip().lower() == "panel":
+                mode_flag = payload.pop("format")
         token = set_output_mode(mode_flag if mode_flag not in (None, "") else raw_flag)
         try:
             return _run(payload)

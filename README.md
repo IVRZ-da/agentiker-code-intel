@@ -89,11 +89,11 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 <!-- README_AUTO -->
 
-[![Version](https://img.shields.io/badge/version-0.6.71-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-4390%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
+[![Version](https://img.shields.io/badge/version-0.6.72-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-4404%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
 
-**Version:** 0.6.71
+**Version:** 0.6.72
 
-**Tests:** 4390 tests
+**Tests:** 4404 tests
 
 **Tools (70):**
 
@@ -184,26 +184,26 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 ### Recent Changelog
 
-## [0.6.71] — 2026-12-02
+## [0.6.72] — 2026-12-02
 
-Bughunt Runde 17 — die Gates waren der schwaechste Teil, nicht der Code. 23
-Befunde (2 x P1, 13 x P2, 8 x P3); P1 und der P2-Block sind hier gefixt.
+Bughunt Runde 17, Rest: die sieben P3-Befunde, die 0.6.71 offen liess.
 
-### Zwei P1: die Gates logen
+### LSP-Lebenszyklus
 
-* **Coverage-Gate akzeptierte `rc=1`.** Ohne `--cov-fail-under` heisst Exit 1
-  ausschliesslich "Tests fehlgeschlagen"; der Code erlaubte `(0, 1)` und parste
-  danach nur die TOTAL-Zeile. Ein Lauf mit 12 roten Tests und 95 % meldete
-  `✅ 95%`. Jetzt bricht das Gate bei `rc=1` ab und nennt die FAILED-Zeilen.
-* **"alle Tests" waren 7 von 188 Dateien.** `['all']` wurde durch
-  `CORE_TEST_FILES` ersetzt, das Label danach aus dem ersetzten Wert gebildet
-  (immer "alle Tests") und der `!= ["all"]`-Zweig war toter Code. `['all']` laeuft
-  jetzt wirklich `pytest tests/` (Timeout 600 s).
+* **R17-12 — hängender Server wurde nie erkannt.** `_LSP_HEARTBEAT_TIMEOUT`
+  stand als Konstante da und wurde nirgends gelesen; der Heartbeat prüfte nur
+  `proc.poll()`. Ein Prozess, der lebt aber nicht antwortet, blieb dauerhaft
+  "alive" und jeder Request verbrannte den vollen Timeout, ohne dass der
+  Circuit Breaker davon erfuhr. Jetzt eskaliert `_send_request`: nach zwei
+  aufeinanderfolgenden Timeouts gilt der Server als tot, der Prozess wird
+  beendet und der nächste Aufruf startet frisch (oder fällt auf die
+  Text-Heuristik zurück). Eine Antwort setzt den Zähler zurück.
+* **R17-20 — Writer-Thread überlebte `shutdown()`.** Der Loop kannte das
+  `None`-Sentinel seit Runde 5, nur `shutdown()` schickte es nie; pro
+  init/shutdown-Zyklus blieb ein Thread zurück. Jetzt Sentinel + `join(1.0)`
+  und `_writer_thread`/`_write_queue` werden zurückgesetzt.
 
-### Laufzeit-Env: nicht mehr raten
-
-* `runtime_site_packages()` liest die site-packages zuerst aus der
-  `/proc`-Karte der Elternprozesse, erst dann aus `PYTHONPATH`. Gemessen:
+### Falsche Ergebnisse in Ops
 
 <!-- END README_AUTO -->
 

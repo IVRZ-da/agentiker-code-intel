@@ -130,10 +130,16 @@ Skripte liegen unter `~/.hermes/cache/scratch/bughunt-r17/`; die Subagenten-Beri
 | R17-04, R17-05 | gefixt: `rc=1` bricht ab, `['all']` läuft `tests/` |
 | R17-06, R17-07, R17-08, R17-09, R17-17 | gefixt, je mit Test |
 | R17-13, R17-14, R17-15, R17-16, R17-22, R17-23 | gefixt, je mit Test |
-| R17-10, R17-11, R17-12, R17-18, R17-19, R17-20, R17-21 | **offen** — LSP-Trio und P3-Sammelrunde für Runde 18 |
+| R17-10, R17-18, R17-19 | gefixt in 0.6.72: Listen-Enum geprüft, `panel` auch bei op-eigenem `format`, `required+`/Beispiele lauffähig |
+| R17-11, R17-21 | gefixt in 0.6.72: Callees-Spalte 0-basiert, Highlight-Text aus der Trefferzeile |
+| R17-12, R17-20 | gefixt in 0.6.72: Timeout-Eskalation (`_mark_unresponsive`) beendet hängende Server, Writer-Thread bekommt das Sentinel |
 
-Tests: `tests/test_r17_fixes.py` (31), `tests/test_r14_runtime_env.py` auf den
-korrigierten Vertrag gezogen.
+**Alle 23 Befunde der Runde sind damit geschlossen** (0.6.71: P1/P2-Block + Gates,
+0.6.72: die sieben P3).
+
+Tests: `tests/test_r17_fixes.py` (48), `tests/test_r14_runtime_env.py` auf den
+korrigierten Vertrag gezogen, `tests/test_output_mode.py` auf den R17-18-Vertrag
+(panel wird konsumiert, unbekannte Werte bleiben Fehler).
 
 ## Vorschlag für die Fix-Reihenfolge (Historie)
 

@@ -209,6 +209,28 @@ def _fmt_values(values: tuple[str, ...] = ()) -> str:
     return ", ".join(values) if values else "-"
 
 
+#: R17-19: ``required`` spiegelt das Handler-Schema (``validate_against`` prueft
+#: genau das) — und das Schema kann eine ODER-Bedingung nicht ausdruecken. Bei
+#: diesen Ops ist das echte Minimum aber „path + (line oder symbol)"; ohne den
+#: Hinweis sagte ``op=help`` „required: path" und lieferte ein Beispiel, das mit
+#: „line or symbol required" abbrach.
+_REQUIRED_ANY: dict[str, str] = {
+    "capsule": "line or symbol",
+    "explain": "line or symbol",
+    "definition": "line (und character, sonst geraten)",
+    "references": "line (und character, sonst geraten)",
+    "callers": "line or symbol",
+    "callees": "line or symbol",
+    "call_hierarchy": "line or symbol",
+    "blast_radius": "line or symbol",
+    "impact": "line or symbol",
+    "diagram_symbol": "line or symbol",
+    "git_log_symbol": "line",
+    "timeline": "line",
+    "search": "query, preset or pattern",
+}
+
+
 def help_text(op: str, *, include_caps: bool = True) -> str:
     """Kurztext fuer ``op=help`` — genau ein kopierbares Beispiel plus Grenzen."""
     meta = OP_META.get(op)
@@ -218,6 +240,10 @@ def help_text(op: str, *, include_caps: bool = True) -> str:
     lines = [
         f"op={meta.op}  (tool {meta.group}, tier {meta.tier})",
         f"  required: {_fmt_values(meta.required)}",
+    ]
+    if op in _REQUIRED_ANY:
+        lines.append(f"  required+: {_REQUIRED_ANY[op]}")
+    lines += [
         f"  optional: {_fmt_values(meta.optional)}",
         f"  example:  {example_for(meta.op)}",
         f"  returns:  {meta.returns}",
@@ -279,6 +305,14 @@ def example_for(op: str) -> dict[str, Any]:
     example: dict[str, Any] = {"op": op}
     for field in meta.required:
         example[field] = _FIELD_DEFAULTS.get(field, f"<{field}>")
+    # R17-19: Beispiele fuer Ops mit ODER-Bedingung liefen nicht („line or
+    # symbol required"). Den fehlenden Pflichtwert mitschicken, damit das
+    # gezeigte Beispiel kopierbar bleibt.
+    if op in _REQUIRED_ANY and not ({"line", "symbol"} & set(example)):
+        if op == "search":
+            example["query"] = _FIELD_DEFAULTS["query"]
+        else:
+            example["line"] = _FIELD_DEFAULTS["line"]
     return example
 
 

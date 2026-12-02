@@ -255,15 +255,27 @@ def test_schema_description_does_not_promise_panel_for_that_group(graph_spec):
 
 def test_op_own_format_is_not_mistaken_for_an_output_mode(graph_spec):
     spec, seen = graph_spec
-    # 'panel' ist hier kein gültiger Op-Wert — er darf nicht als Ausgabemodus
-    # verschluckt werden. Seit R12-03 weist ihn der Dispatcher mit den gültigen
-    # Werten ab, statt ihn an den Handler zu reichen; beides verhindert, dass
-    # der Aufruf still im Standardformat landet.
-    out = json.loads(spec["handler"](
+    # R17-18 hat den Vertrag geaendert: 'panel' ist der Ausgabemodus und wird
+    # konsumiert, auch wenn das Op selbst ein `format` deklariert. Der Handler
+    # sieht kein format und die Ausgabe geht als Panel-Text raus.
+    # (Frueher warf der Dispatcher hier einen Enum-Fehler — die Op-Werte
+    # mermaid|tree galten als die einzige Wahrheit, obwohl der Aufrufer
+    # sichtbar den Menschen-Modus wollte.)
+    out = spec["handler"](
         {"op": "dependency_graph", "path": "/tmp", "format": "panel"}
+    )
+    assert "does not accept" not in out, out
+    assert "format" not in seen, "der Ausgabemodus darf den Handler nicht erreichen"
+    assert seen.get("path") == "/tmp", seen
+    assert "graph LR" in out, out
+
+
+def test_op_own_format_still_rejects_unknown_values(graph_spec):
+    spec, seen = graph_spec
+    out = json.loads(spec["handler"](
+        {"op": "dependency_graph", "path": "/tmp", "format": "svg"}
     ))
     assert out["status"] == "error", out
-    assert "format" in out["error"]
     assert "mermaid" in out["error"], "die gueltigen Op-Werte muessen genannt werden"
     assert seen == {}, "der Handler darf diesen Wert nicht sehen"
 

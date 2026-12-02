@@ -183,6 +183,16 @@ def code_highlight_tool(
                     end = rng.get("end", {})
                     hl_line = start.get("line", 0)
                     context_lines = _read_context_lines(str(target), hl_line, context=2)
+                    # R17-21: ``context_lines[1]`` ist nur die Trefferzeile, wenn
+                    # mindestens zwei Zeilen davor existieren. In den ersten
+                    # beiden Dateizeilen (und bei kurzen Fenstern) stand dort
+                    # eine Nachbarzeile — der Text gehoerte zu einer anderen
+                    # Zeile als ``line``. Direkt auf die Trefferzeile zugreifen.
+                    src_lines = _cached_read_lines(str(target))
+                    text = (
+                        src_lines[hl_line].strip()[:200]
+                        if 0 <= hl_line < len(src_lines) else ""
+                    )
                     fmt = {
                         "line": hl_line + 1,
                         "start_column": start.get("character", 0) + 1,
@@ -190,7 +200,7 @@ def code_highlight_tool(
                         "end_column": end.get("character", 0) + 1,
                         "kind": h.get("kind", 0),
                         "kind_label": {1: "text", 2: "read", 3: "write"}.get(h.get("kind", 0), "unknown"),
-                        "text": context_lines[1].strip()[:200] if len(context_lines) > 1 else "",
+                        "text": text,
                         "context": context_lines,
                     }
                     formatted.append(fmt)

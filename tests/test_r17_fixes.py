@@ -488,6 +488,74 @@ class TestR1709bBlastRadiusFallback:
         assert out["direct_callers"]["items"][0]["text"].strip() == "return target(1)"
 
 
+class TestR1711CalleesSpalte:
+    def test_spalte_kommt_aus_der_richtigen_zeile(self, tmp_path, monkeypatch):
+        import code_intel.lsp.call_hierarchy as ch
+
+        f = tmp_path / "c.py"
+        f.write_text("def target(x):\n    return x\n\n\ndef caller():\n    return target(1)\n",
+                     encoding="utf-8")
+        seen: dict = {}
+
+        def fake_col(path, line0):
+            seen["line0"] = line0
+            return 5
+
+        class _Bridge:
+            command = "fake"
+
+            def ensure_initialized(self):
+                return True
+
+            def outgoing_calls(self, path, line0, char0):
+                seen["out_line"], seen["out_char"] = line0, char0
+                return []
+
+        class _Manager:
+            def get_bridge(self, *_a, **_k):
+                return _Bridge()
+
+        monkeypatch.setattr(ch, "_auto_detect_identifier_column", fake_col)
+        monkeypatch.setattr(ch, "get_lsp_manager", lambda *a, **k: _Manager())
+
+        ch.code_callees_tool(str(f), line=1, language="python")
+
+        # R17-11: die Spaltenerkennung erwartet die Zeile 0-basiert.
+        assert seen["line0"] == 0, seen
+        assert (seen["out_line"], seen["out_char"]) == (0, 4), seen
+
+
+class TestR1721HighlightText:
+    def test_text_gehoert_zur_trefferzeile(self, tmp_path, monkeypatch):
+        import code_intel.lsp.tools_core as tc
+
+        f = tmp_path / "h.py"
+        f.write_text("x = 1\ny = 2\nz = x + 1\n", encoding="utf-8")
+
+        class _Bridge:
+            command = "fake"
+            root_uri = "file:///tmp"
+
+            def ensure_initialized(self):
+                return True
+
+            def document_highlight(self, path, line0, char0):
+                # Treffer in der ERSTEN Zeile: context_lines[1] waere "y = 2".
+                return [{"range": {"start": {"line": 0, "character": 0},
+                                   "end": {"line": 0, "character": 1}}, "kind": 3}]
+
+        class _Manager:
+            def get_bridge(self, *_a, **_k):
+                return _Bridge()
+
+        monkeypatch.setattr(tc, "get_lsp_manager", lambda *a, **k: _Manager())
+
+        out = json.loads(tc.code_highlight_tool(str(f), line=1, language="python"))
+        assert out["highlight_count"] == 1, out
+        assert out["highlights"][0]["text"] == "x = 1", out
+        assert out["highlights"][0]["line"] == 1, out
+
+
 class TestR1722HookIsCode:
     def test_hook_datei_wird_getestet(self, hook):
         files = hook.determine_test_files(["scripts/pre-commit-hook"])
@@ -511,3 +579,166 @@ class TestR1723AssertAudit:
         result = {"tools": [{"name": "code_search", "tokens": 100}],
                   "eager_tokens": 100, "total_tokens": 100, "tool_count": 1}
         assert audit.check(result, max_eager=4900) == []
+
+
+# ── R17-12/17-20: LSP-Lebenszyklus ─────────────────────────────────────────
+
+
+class _FakeProc:
+    """Minimaler LSP-Prozess: lebt (poll() -> None), merkt terminate/kill."""
+
+    def __init__(self):
+        self.returncode = None
+        self.stdin = SimpleNamespace(write=lambda _b: None, flush=lambda: None)
+        self.terminated = False
+        self.killed = False
+
+    def poll(self):
+        return None
+
+    def terminate(self):
+        self.terminated = True
+
+    def wait(self, timeout=None):
+        return 0
+
+    def kill(self):
+        self.killed = True
+
+
+def _bridge_with_fake_proc():
+    from code_intel.lsp_bridge import LSPBridge
+
+    bridge = LSPBridge(command="", args=[], root_uri="/tmp", language_id="python")
+    proc = _FakeProc()
+    bridge._process = proc
+    bridge._alive = True
+    bridge._initialized = True
+    bridge._write_message = lambda _msg: None  # kein Writer-Thread im Test
+    return bridge, proc
+
+
+class TestR1712HaengenderServer:
+    def test_ein_timeout_toetet_noch_nicht(self):
+        bridge, _proc = _bridge_with_fake_proc()
+        assert bridge._send_request("textDocument/x", None, timeout=0.01) is None
+        assert bridge._alive is True
+        assert bridge._consecutive_timeouts == 1
+
+    def test_zwei_timeouts_beenden_und_reapen_den_server(self):
+        bridge, proc = _bridge_with_fake_proc()
+        bridge._send_request("textDocument/x", None, timeout=0.01)
+        bridge._send_request("textDocument/x", None, timeout=0.01)
+        assert bridge._alive is False, "haengender Server muss als tot gelten"
+        assert bridge._process is None, "Prozess muss freigegeben werden"
+        assert proc.terminated or proc.killed, "Prozess muss beendet werden"
+        assert bridge._failure_count >= 1, "Circuit Breaker muss es erfahren"
+
+    def test_antwort_setzt_den_zaehler_zurueck(self):
+        bridge, _proc = _bridge_with_fake_proc()
+
+        def fake_write(msg):
+            with bridge._lock:
+                bridge._responses[msg["id"]] = {"result": None}
+                event = bridge._pending.get(msg["id"])
+            if event is not None:
+                event.set()
+
+        bridge._write_message = fake_write
+        bridge._consecutive_timeouts = 1
+        assert bridge._send_request("textDocument/x", None, timeout=1) == {"result": None}
+        assert bridge._consecutive_timeouts == 0
+
+
+class TestR1720WriterThread:
+    def test_shutdown_beendet_den_writer(self):
+        from code_intel.lsp_bridge import LSPBridge
+
+        bridge = LSPBridge(command="", args=[], root_uri="/tmp", language_id="python")
+        bridge._ensure_writer()
+        writer = bridge._writer_thread
+        assert writer is not None and writer.is_alive()
+
+        bridge.shutdown()  # _alive False, kein Prozess -> nur Zustand aufraeumen
+
+        assert bridge._writer_thread is None
+        assert bridge._write_queue is None
+        assert not writer.is_alive(), "Writer-Thread muss das Sentinel sehen"
+
+    def test_zyklus_startet_neuen_writer(self):
+        from code_intel.lsp_bridge import LSPBridge
+
+        bridge = LSPBridge(command="", args=[], root_uri="/tmp", language_id="python")
+        bridge._ensure_writer()
+        first = bridge._writer_thread
+        bridge.shutdown()
+        bridge._ensure_writer()
+        second = bridge._writer_thread
+        assert second is not None and second.is_alive()
+        assert second is not first
+        bridge.shutdown()
+
+
+# ── R17-10/17-18/17-19: Param- und Help-Vertrag ────────────────────────────
+
+
+class TestR1710ArrayEnums:
+    PROPS = {"kinds": {"type": "array", "items": {"enum": ["functions", "imports"]}}}
+
+    def test_unbekannter_listenwert_wird_abgelehnt(self):
+        from code_intel import namespaces as ns
+
+        problem = ns._validate_params("unused_finder", {"kinds": ["banana"]}, self.PROPS)
+        assert problem is not None, "kinds=['banana'] muss ein Fehler sein"
+        assert "banana" in problem
+
+    def test_gueltiger_listenwert_geht_durch(self):
+        from code_intel import namespaces as ns
+
+        assert ns._validate_params("unused_finder", {"kinds": ["imports"]}, self.PROPS) is None
+
+
+class TestR1718PanelFuerEigeneFormate:
+    def _handler(self):
+        from code_intel import namespaces as ns
+
+        cat = {
+            "code_dependency_graph": {
+                "description": "graph",
+                "handler": lambda args: json.dumps({"status": "ok", "echo": args}),
+                "schema": {"parameters": {
+                    "type": "object",
+                    "properties": {
+                        "path": {"type": "string"},
+                        "format": {"type": "string", "enum": ["mermaid", "tree"]},
+                    },
+                    "required": ["path"],
+                }},
+            },
+        }
+        return ns._make_handler("code_graph", ["dependency_graph"], cat)
+
+    def test_panel_wird_als_ausgabemodus_akzeptiert(self, capsys):
+        out = self._handler()({"op": "dependency_graph", "path": ".", "format": "panel"})
+        assert "does not accept" not in out, out
+
+    def test_op_eigenes_format_bleibt_beim_op(self):
+        out = self._handler()({"op": "dependency_graph", "path": ".", "format": "tree"})
+        assert "does not accept" not in out, out
+        assert '"tree"' in out, out
+
+
+class TestR1719BeispieleSindLauffaehig:
+    def test_jede_bedingung_zeigt_einen_wert(self):
+        from code_intel.tools import op_meta as om
+
+        for op in om._REQUIRED_ANY:
+            assert op in om.OP_META, f"{op} fehlt in op_meta"
+            example = om.example_for(op)
+            assert ({"line", "symbol", "query", "pattern_ids"} & set(example)), (op, example)
+
+    def test_help_nennt_die_oder_bedingung(self):
+        from code_intel.tools import op_meta as om
+
+        text = om.help_text("callers")
+        assert "required+:" in text and "line or symbol" in text, text

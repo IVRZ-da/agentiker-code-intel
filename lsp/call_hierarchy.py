@@ -203,7 +203,11 @@ def code_callees_tool(
     lang = language or _dl(str(target))
 
     # ── Try LSP callHierarchy first ──
-    col = _auto_detect_identifier_column(str(target), line) or 1
+    # R17-11: ``_auto_detect_identifier_column`` erwartet eine 0-basierte Zeile
+    # (wie alle anderen Aufrufer: ``lsp_line = int(line) - 1``). Hier stand die
+    # 1-basierte — die Spalte kam damit aus der Folgezeile, und bei TS/JS ohne
+    # ``def``-Praefix landete outgoing_calls auf dem falschen Token.
+    col = _auto_detect_identifier_column(str(target), line - 1) or 1
     manager = get_lsp_manager()
     bridge = manager.get_bridge(lang, str(target)) if lang else None
     if bridge and bridge.ensure_initialized():

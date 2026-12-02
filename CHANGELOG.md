@@ -1,5 +1,59 @@
 # Changelog
 
+## [0.6.72] — 2026-12-02
+
+Bughunt Runde 17, Rest: die sieben P3-Befunde, die 0.6.71 offen liess.
+
+### LSP-Lebenszyklus
+
+* **R17-12 — hängender Server wurde nie erkannt.** `_LSP_HEARTBEAT_TIMEOUT`
+  stand als Konstante da und wurde nirgends gelesen; der Heartbeat prüfte nur
+  `proc.poll()`. Ein Prozess, der lebt aber nicht antwortet, blieb dauerhaft
+  "alive" und jeder Request verbrannte den vollen Timeout, ohne dass der
+  Circuit Breaker davon erfuhr. Jetzt eskaliert `_send_request`: nach zwei
+  aufeinanderfolgenden Timeouts gilt der Server als tot, der Prozess wird
+  beendet und der nächste Aufruf startet frisch (oder fällt auf die
+  Text-Heuristik zurück). Eine Antwort setzt den Zähler zurück.
+* **R17-20 — Writer-Thread überlebte `shutdown()`.** Der Loop kannte das
+  `None`-Sentinel seit Runde 5, nur `shutdown()` schickte es nie; pro
+  init/shutdown-Zyklus blieb ein Thread zurück. Jetzt Sentinel + `join(1.0)`
+  und `_writer_thread`/`_write_queue` werden zurückgesetzt.
+
+### Falsche Ergebnisse in Ops
+
+* **R17-11 — `callees` fragte die Spalte der Folgezeile ab.** Die
+  Spaltenerkennung erwartet die Zeile 0-basiert (alle anderen Aufrufer
+  übergeben `line - 1`), `callees` gab die 1-basierte weiter. Bei TS/JS ohne
+  `def`-Präfix landete `outgoing_calls` damit auf dem falschen Token.
+* **R17-21 — `highlight` lieferte Text aus einer Nachbarzeile.** `context_lines[1]`
+  ist nur dann die Trefferzeile, wenn zwei Zeilen davor existieren; in den
+  ersten Dateizeilen stand dort die nächste Zeile. Der Text kommt jetzt
+  direkt aus der Trefferzeile.
+
+### Vertrag
+
+* **R17-10 — Listen-Enums wurden nicht validiert.** `enum` steht bei
+  Array-Parametern unter `items`; `unused_finder kinds=['banana']` antwortete
+  `status: ok` mit 0 Treffern statt mit einem Fehler. Jetzt wird jedes Element
+  gegen das Enum geprüft.
+* **R17-18 — `format=panel` bei `dependency_graph` abgewiesen**, obwohl der
+  Handler es kann: das Op deklariert `format` selbst (mermaid|tree), also fiel
+  `panel` in die Enum-Prüfung. `panel` gilt jetzt auch dort als Ausgabemodus,
+  `mermaid`/`tree` bleiben beim Op.
+* **R17-19 — `required` sagte die halbe Wahrheit.** Das Schema kann eine
+  ODER-Bedingung nicht ausdrücken; `callers` verlangt real `path` + (`line`
+  oder `symbol`). `op=help` zeigt jetzt `required+: …`, und die Beispiele
+  enthalten den fehlenden Pflichtwert — sie brechen nicht mehr mit
+  „line or symbol required" ab.
+
+### Tests
+
+`tests/test_r17_fixes.py` (+12 Tests): zwei Timeouts beenden den Server,
+Antwort setzt den Zähler zurück, Sentinel beendet den Writer und ein neuer
+Zyklus startet einen frischen, Spalte aus der richtigen Zeile, Highlight-Text
+aus der Trefferzeile, Listen-Enum, `panel` vs. `mermaid|tree`, lauffähige
+Beispiele für alle ODER-Bedingungen.
+
 ## [0.6.71] — 2026-12-02
 
 Bughunt Runde 17 — die Gates waren der schwaechste Teil, nicht der Code. 23

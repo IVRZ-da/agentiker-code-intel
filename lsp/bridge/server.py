@@ -541,8 +541,15 @@ class LSPBridge:
     _CACHE_TTL: float = field(default=5.0, init=False, repr=False)  # Seconds before cache entry expires
 
     # Heartbeat — periodic health checks
-    _LSP_HEARTBEAT_INTERVAL: int = field(default=60, init=False, repr=False)   # seconds between keepalive pings
-    _LSP_HEARTBEAT_TIMEOUT: int = field(default=10, init=False, repr=False)   # seconds to wait for a response
+    _LSP_HEARTBEAT_INTERVAL: int = field(default=60, init=False, repr=False)   # seconds between keepalive checks
+    # R17-12: Ein haengender Server wurde nie erkannt. Der Docstring von
+    # ``_send_heartbeat`` versprach ``_LSP_HEARTBEAT_TIMEOUT``, aber die
+    # Konstante wurde nirgends gelesen: der Heartbeat prueft nur ``poll()``,
+    # also den Prozess, nicht die Antwort. Jetzt eskaliert der Request-Timeout
+    # selbst — nach dieser Anzahl aufeinanderfolgender Timeouts gilt der Server
+    # als tot, der Prozess wird beendet und der naechste Aufruf startet neu.
+    _TIMEOUT_CIRCUIT_THRESHOLD: int = field(default=2, init=False, repr=False)
+    _consecutive_timeouts: int = field(default=0, init=False, repr=False)
 
     # -- lifecycle -----------------------------------------------------------
 
@@ -665,6 +672,31 @@ class LSPBridge:
                 self.command, self._failure_count, min(backoff, 600),
             )
 
+    def _mark_unresponsive(self, method: str) -> None:
+        """Haengenden Server als tot behandeln (R17-12).
+
+        Der Prozess lebt, antwortet aber nicht mehr: ``poll()`` bleibt ``None``,
+        der Heartbeat sieht nichts, und jeder Request verbrennt den vollen
+        Timeout. Nach ``_TIMEOUT_CIRCUIT_THRESHOLD`` aufeinanderfolgenden
+        Timeouts wird der Prozess beendet, der Circuit Breaker geoeffnet und der
+        naechste Aufruf startet einen frischen Server (oder faellt auf die
+        Text-Heuristik zurueck).
+        """
+        logger.error(
+            "LSP server %s antwortet nicht (%d Timeouts in Folge, zuletzt %s) — "
+            "wird beendet und beim naechsten Aufruf neu gestartet",
+            self.command, self._consecutive_timeouts, method,
+        )
+        self._alive = False
+        self._initialized = False
+        self._consecutive_timeouts = 0
+        self._record_lsp_failure()
+        with self._lock:
+            self._pending.clear()
+            self._responses.clear()
+            self._errors.clear()
+        self._reap_process()
+
     def _lsp_circuit_open(self) -> bool:
         """Check if circuit breaker is open (too many recent failures)."""
         if time.monotonic() < self._circuit_open_until:
@@ -682,8 +714,11 @@ class LSPBridge:
         hat nur das Plugin-Log auf ``debug`` gestellt, der Server schrieb aber
         bei jedem Heartbeat einen Traceback ins LSP-stderr. Ein standardisierter
         Ping existiert in LSP nicht. Der Prozessstatus ist die einzige Aussage,
-        die kein Fehlerprotokoll erzeugt; ein haengender Prozess wird weiterhin
-        vom Request-Timeout (``_LSP_HEARTBEAT_TIMEOUT``) erkannt.
+        die kein Fehlerprotokoll erzeugt.
+        Ein haengender Prozess (lebt, antwortet nicht) wird nicht hier erkannt,
+        sondern ueber den Request-Timeout: nach
+        ``_TIMEOUT_CIRCUIT_THRESHOLD`` aufeinanderfolgenden Timeouts laeuft
+        ``_mark_unresponsive()`` und der Server wird neu gestartet (R17-12).
         """
         if not self._alive:
             return False
@@ -920,6 +955,20 @@ class LSPBridge:
                     pass
                 self._stderr_file = None
             self._diagnostics_cache.clear()
+            # R17-20: Der Writer-Thread wartete auf ``q.get()`` und bekam nie
+            # ein Sentinel — pro shutdown/init-Zyklus blieb ein Thread zurueck
+            # (der Loop kennt ``None`` seit Runde 5, nur shutdown schickte es
+            # nie). Jetzt: Sentinel, kurzer Join, Zustand zuruecksetzen.
+            writer, q = self._writer_thread, self._write_queue
+            self._writer_thread = None
+            self._write_queue = None
+            if q is not None:
+                try:
+                    q.put_nowait(None)
+                except (queue.Full, ValueError) as e:
+                    logger.debug("LSP writer sentinel not delivered: %s", e)
+            if writer is not None and writer.is_alive():
+                writer.join(timeout=1.0)
             try:
                 logger.info("LSP server stopped: %s", self.command)
             except ValueError as e:
@@ -1036,6 +1085,8 @@ class LSPBridge:
                     logger.debug("LSP << %s (id=%d) %s", method, req_id, resp_str)
                 except ValueError as e:
                     logger.debug("LSP response logging failed: %s", e)  # stderr already closed during Python shutdown
+                # R17-12: eine Antwort beweist, dass der Server lebt.
+                self._consecutive_timeouts = 0
                 return resp
             else:
                 with self._lock:
@@ -1049,6 +1100,15 @@ class LSPBridge:
                     "process died during" if died else "timed out:",
                     method, req_id, timeout,
                 )
+                # R17-12: Ein Prozess, der lebt aber nicht antwortet, blieb
+                # unbegrenzt "alive" — jeder Aufruf verbrannte den vollen
+                # Timeout, der Circuit Breaker erfuhr davon nichts.
+                if died:
+                    self._consecutive_timeouts = 0
+                else:
+                    self._consecutive_timeouts += 1
+                    if self._consecutive_timeouts >= self._TIMEOUT_CIRCUIT_THRESHOLD:
+                        self._mark_unresponsive(method)
                 if strict:
                     if died and proc is not None:
                         raise LspServerDied(
