@@ -19,7 +19,8 @@ vier Repo-Scripts, die keine Testabdeckung haben.
 | Dispatcher im Frischprozess | 7/7 antworten | 7/7 antworten |
 | Befunde | — | 13 — 1 P1, 6 P2, 5 P3, 1 INFO |
 
-12 gefixt und verifiziert, 1 offen (Betrieb, ohne Repro).
+Alle 13 Befunde geschlossen — zwölf im Code, einer im Betrieb (R11-10: fehlende
+AST-Pakete in der aktiven Runtime-venv nachinstalliert).
 
 ## Befunde
 
@@ -37,7 +38,7 @@ vier Repo-Scripts, die keine Testabdeckung haben.
 | R11-08 | P3 | `capsule` verlangt `line`, Doku verspricht `symbol` | gefixt |
 | R11-09 | P3 | LSP-Heartbeat loggt pro Ping eine WARNING (`-32601`) | gefixt |
 | R11-13 | P3 | Concurrency-Test joint mit 10 s bei 10,9 s Laufzeit | gefixt |
-| R11-10 | INFO | AST-Deps fehlen in der aktiven Runtime-venv | offen |
+| R11-10 | INFO | AST-Deps fehlten in der aktiven Runtime-venv | gelöst (installiert) |
 
 ## Der P1 im Detail
 
@@ -117,19 +118,28 @@ Offen für eine eigene Runde: `validate_gate.py` läuft in **keiner** Pipeline
 (nicht im Pre-Commit mit seinen 12 Checks, nicht in `.woodpecker.yml`, das
 `ruff check --select S` nutzt). Ein Gate, das nie läuft, liefert keinen Schutz.
 
-## Offen
+## R11-10 — gelöst
 
-**R11-10** — Die aktive Runtime-venv des Agenten hat keine AST-Pakete, deshalb
-liefern `code_search`/`code_edit`/`code_review` im Gateway nur
-`Tree-sitter not available`. Das Plugin erkennt es und gibt den richtigen
-Reparaturbefehl. Verwirrend: Load-Warnung (`68cfcaee…`) und Tool-Fehler
-(`aabbed2e…`) nennen verschiedene venv-Pfade, beide ohne Pakete — obwohl drei
-venvs im selben Baum die Pakete haben. Ohne Repro im fremden Prozess keine
-Ursache belegbar, deshalb nicht gefixt.
+Die aktive Runtime-venv
+(`~/.hermes/installs/33896eb758177f1b/environments/aabbed2e…/venv`, Python 3.14.9)
+hatte keine AST-Pakete, deshalb lieferten `code_search`/`code_edit`/`code_review`
+im Gateway nur `Tree-sitter not available`. Reparatur mit dem Weg, den
+`_dep_hint.install_hint()` selbst nennt:
 
-R11-02 hat die *Ursache* im Health-Check behoben (der prüfte gegen die falsche
-venv und war deshalb grün, während der Agent kaputt war). Der Betriebszustand
-selbst bleibt: es fehlt ein `hermes pm repair` in die *aktive* venv.
+```
+uv pip install --python <aktive-venv>/bin/python3 \
+  'tree-sitter==0.26.1' 'ast-grep-py==0.51.1' 'tree-sitter-python==0.25.0' \
+  'tree-sitter-typescript==0.23.2' 'tree-sitter-javascript==0.25.0' \
+  'tree-sitter-go==0.25.0' 'tree-sitter-rust==0.24.2' 'tree-sitter-java==0.23.5'
+```
+
+Alle acht Pakete haben Wheels für 3.14 (kein Build). Verifikation im
+**laufenden** Agenten ohne Gateway-Neustart, weil das Plugin lazy importiert:
+`code_search op=symbols` auf `_dep_hint.py` → 11 Symbole, `status: ok`.
+
+Offen bleibt die Ursache: warum die Warnung beim Plugin-Load eine andere venv
+(`68cfcaee…`) nennt als der Tool-Aufruf (`aabbed2e…`), und warum `hermes pm
+repair` nicht in die aktive venv schreibt. Beides ist Hermes-Seite, nicht Plugin.
 
 Nebenwirkung, die beim Review auffiel: `plan_auto_review` konnte die Coverage
 nicht messen (`pytest-cov nicht installiert`) — `pytest-cov 7.1.0` liegt aber im

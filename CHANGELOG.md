@@ -56,7 +56,8 @@ Gemessen vorher `🔴 DEGRADED — 2 critical, 1/5 tools`, nachher
   zurück, was `namespaces.py` als Ablehnung durch den Host wertet (R11-06)
 - `validate_gate` ist grün: der einzige rote Check (`security scan`) ist ein
   False-Positive des Hermes-Validators und steht mit Begründung in der Allowlist
-  (R11-07)
+  (R11-07). Das Gate hängt jetzt zusätzlich als blockierender Check 13 im
+  Pre-Commit-Hook — vorher lief es in keiner Pipeline und schützte nichts.
 - `capsule` nennt unbekannte Parameter im Fehlertext, und die Doku sagt jetzt,
   dass `path`+`line` gebraucht werden (R11-08)
 - Der LSP-Heartbeat loggt `-32601 Method Not Found` als `debug` statt `WARNING` —
