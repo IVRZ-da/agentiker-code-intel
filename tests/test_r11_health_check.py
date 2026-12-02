@@ -14,6 +14,7 @@ misst die Umgebung, in der es laeuft.
 
 from __future__ import annotations
 
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -55,4 +56,9 @@ def test_symbol_check_nutzt_datei_mit_funktionen():
     proc = _run()
     out = proc.stdout + proc.stderr
     assert "code_symbols: FAILED" not in out, out[-2000:]
-    assert "code_symbols — 19 symbols" in out, out[-2000:]
+    # Die exakte Symbolzahl haengt an der Dateigroesse von code_tools.py und
+    # wurde hier frueher auf 19 festgenagelt — sie ist damit bei jeder neuen
+    # Funktion rot, ohne dass der Check kaputt waere (R12: 22).
+    match = re.search(r"code_symbols — (\d+) symbols", out)
+    assert match, out[-2000:]
+    assert int(match.group(1)) > 0

@@ -508,7 +508,8 @@ class TestCodeBlastRadiusTool:
             )
         _load(result)
         mock_tool.assert_called_once_with(
-            path="/p", line=5, character=3, depth=2, language="python", test_coverage=False
+            path="/p", line=5, character=3, depth=2, language="python",
+            test_coverage=False, symbol="",
         )
 
     def test_handler_defaults(self):
@@ -516,7 +517,12 @@ class TestCodeBlastRadiusTool:
         with patch("code_intel.tools.impact.code_blast_radius_tool") as mock_tool:
             mock_tool.return_value = json.dumps({"status": "ok"})
             _handle_code_blast_radius({})
-        mock_tool.assert_called_once_with(path="", line=1, character=0, depth=3, language="", test_coverage=True)
+        # R12-02: line-Default ist 0 (nicht 1) — ohne line muss symbol aufgeloest
+        # werden oder ein Fehler kommen, statt still Zeile 1 zu analysieren.
+        mock_tool.assert_called_once_with(
+            path="", line=0, character=0, depth=3, language="",
+            test_coverage=True, symbol="",
+        )
 
 
 # ═══════════════════════════════════════════════════════════════════════════

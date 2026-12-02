@@ -108,6 +108,7 @@ def _handle_code_callers(args, **kw):
         character=args.get("character"),
         language=args.get("language"),
         group_by_file=args.get("group_by_file", False),
+        symbol=args.get("symbol"),
     )
 
 
@@ -116,6 +117,7 @@ def _handle_code_callees(args, **kw):
         path=args.get("path", ""),
         line=int(args.get("line", 0)),
         language=args.get("language"),
+        symbol=args.get("symbol"),
     )
 
 

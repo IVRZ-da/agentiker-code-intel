@@ -105,17 +105,29 @@ def _fallback_reference_callers(target, line, character, lang):
 
 def code_callers_tool(
     path: str,
-    line: int,
+    line: Optional[int] = None,
     character: Optional[int] = None,
     language: Optional[str] = None,
     group_by_file: bool = False,
+    symbol: Optional[str] = None,
 ) -> str:
     """Find call sites of a symbol (where it is invoked).
 
     Uses LSP ``callHierarchy/incomingCalls`` when a language server is
     available, falls back to reference-based heuristic filtering.
+
+    ``symbol`` ist eine Alternative zu ``line`` (R12-02): das Tool bewirbt den
+    symbolbasierten Aufruf, der Dispatcher verlangte aber ``line``.
     """
 
+    from ..tools.symbols_extractor import resolve_target_line
+
+    target_path, line, symbol_problem = resolve_target_line(path, line, symbol, language)
+    if symbol_problem:
+        return fmt_err(symbol_problem)
+    if not line:
+        return fmt_err("code_callers: line or symbol required — pass symbol= or line=")
+    path = target_path or path
     line = int(line)
     target, lang, col_or_error = _resolve_target_and_lang(path, line, character, language)
     if target is None:
@@ -161,17 +173,30 @@ def code_callers_tool(
 
 def code_callees_tool(
     path: str,
-    line: int,
+    line: Optional[int] = None,
     language: Optional[str] = None,
+    symbol: Optional[str] = None,
 ) -> str:
     """Find symbols CALLED BY a specific function/method.
 
     Uses LSP ``callHierarchy/outgoingCalls`` when available, falls back
     to AST extraction (call expressions inside the function body).
+
+    ``symbol`` ist eine Alternative zu ``line`` (R12-02).
     """
     target = Path(path).expanduser().resolve()
     if not target.exists():
         return fmt_err(f"Path not found: {path}")
+
+    from ..tools.symbols_extractor import resolve_target_line
+
+    target_path, line, symbol_problem = resolve_target_line(path, line, symbol, language)
+    if symbol_problem:
+        return fmt_err(symbol_problem)
+    if not line:
+        return fmt_err("code_callees: line or symbol required — pass symbol= or line=")
+    path = target_path or path
+    line = int(line)
 
     from .bridge import _detect_language_for_lsp as _dl
     lang = language or _dl(str(target))
@@ -298,14 +323,19 @@ def code_call_hierarchy_tool(
             return fmt_err(
                 "code_graph op=call_hierarchy needs line= (position) or symbol= (name)."
             )
-        resolved_line, detected_char, resolve_error = resolve_symbol_position(
+        from ..tools.symbols_extractor import locate_symbol
+
+        # R12-02: locate_symbol liefert die *Datei* mit. Ohne sie blieb ``path``
+        # das Verzeichnis, die LSP-Bridge fand keinen Server und der Aufruf
+        # endete mit dem irrefuehrenden "Path not found: <verzeichnis>".
+        resolved_file, resolved_line, resolve_error = locate_symbol(
             path, symbol, language
         )
         if resolve_error:
             return fmt_err(resolve_error)
         line = int(resolved_line or 1)
-        if character is None:
-            character = detected_char
+        if resolved_file:
+            path = resolved_file
 
     line = int(line)
     target, lang, col_or_error = _resolve_target_and_lang(path, line, character, language)
@@ -397,7 +427,7 @@ CODE_CALLERS_SCHEMA = {
     "name": "code_callers",
     "description": (
         "Find call sites of a symbol — files and lines WHERE it is invoked. "
-        "Requires a file path and line where the callee is defined. Uses LSP references with heuristics."
+        "Requires a file or directory path plus line or symbol. Uses LSP references with heuristics."
     ),
     "parameters": {
         "type": "object",
@@ -407,8 +437,9 @@ CODE_CALLERS_SCHEMA = {
             "character": {"type": "integer", "description": "1-based column position (optional, auto-detected)"},
             "language": {"type": "string", "description": "Language override (e.g. 'python'). Auto-detected from extension."},
             "group_by_file": {"type": "boolean", "description": "Group results by file to save tokens (default: False)"},
+            "symbol": {"type": "string", "description": "Symbol name — resolves line= when omitted."},
         },
-        "required": ["path", "line"],
+        "required": ["path"],
     },
 }
 
@@ -416,7 +447,7 @@ CODE_CALLEES_SCHEMA = {
     "name": "code_callees",
     "description": (
         "Find symbols CALLED BY a specific function or method. "
-        "Requires a file path and the line where the function is defined. "
+        "Requires a file or directory path plus line or symbol. "
         "Uses AST-based extraction for Python/TS/JS; LSP fallback if available."
     ),
     "parameters": {
@@ -425,8 +456,9 @@ CODE_CALLEES_SCHEMA = {
             "path": {"type": "string", "description": "Absolute file or directory path"},
             "line": {"type": "integer", "description": "1-based line number where the function is defined"},
             "language": {"type": "string", "description": "Language override (e.g. 'python'). Auto-detected from extension."},
+            "symbol": {"type": "string", "description": "Symbol name — resolves line= when omitted."},
         },
-        "required": ["path", "line"],
+        "required": ["path"],
     },
 }
 

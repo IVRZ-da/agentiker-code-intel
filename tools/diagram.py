@@ -229,26 +229,34 @@ def code_diagram_symbol_tool(
         return fmt_err(f"Path not found: {path}")
 
     # Read file content early for symbol extraction
-    _src_lines = _read_source_lines(target)
-    lang = _resolve_diagram_language(target, language, path)
-    if not lang:
-        return fmt_err(f"Could not detect language for: {path}")
-
     if not line:
         if not symbol:
             return fmt_err(
                 "code_graph op=diagram_symbol needs line= (position) or symbol= (name)."
             )
-        from .symbols_extractor import resolve_symbol_position
+        from pathlib import Path as _Path
 
-        resolved, detected_char, resolve_error = resolve_symbol_position(
-            str(target), symbol, language
+        from .symbols_extractor import locate_symbol
+
+        # R12-02: Symbol zuerst aufloesen — sonst scheitert die Sprach-
+        # erkennung am Verzeichnis ("Could not detect language for: <dir>"),
+        # bevor das Symbol ueberhaupt gesucht wurde. locate_symbol liefert die
+        # Datei mit, in der der Treffer liegt.
+        resolved_file, resolved, resolve_error = locate_symbol(
+            path, symbol, language
         )
         if resolve_error:
             return fmt_err(resolve_error)
         line = int(resolved or 1)
-        if character is None:
-            character = detected_char
+        if resolved_file:
+            path = resolved_file
+            target = _Path(resolved_file)
+
+    lang = _resolve_diagram_language(target, language, path)
+    if not lang:
+        return fmt_err(f"Could not detect language for: {path}")
+
+    _src_lines = _read_source_lines(target)
 
     lsp_line = int(line) - 1
     resolved_char = _resolve_diagram_character(character, lsp_line, _src_lines)

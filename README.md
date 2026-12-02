@@ -89,11 +89,11 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 <!-- README_AUTO -->
 
-[![Version](https://img.shields.io/badge/version-0.6.65-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-4239%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
+[![Version](https://img.shields.io/badge/version-0.6.66-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-4258%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
 
-**Version:** 0.6.65
+**Version:** 0.6.66
 
-**Tests:** 4239 tests
+**Tests:** 4258 tests
 
 **Tools (70):**
 
@@ -184,26 +184,26 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 ### Recent Changelog
 
-## [0.6.65] — 2026-12-02
+## [0.6.66] — 2026-12-02
 
-Bughunt Runde 11. Nicht der Gesamtcode wurde gelesen, sondern live gemessen:
-Frischprozess-Dispatch aller sieben Dispatcher gegen echte Dateien, plus die vier
-Repo-Scripts, die keine Testabdeckung haben. 13 Befunde, davon ein P1.
+Bughunt Runde 12, 1,5 Stunden nach der Vorrunde. Deshalb kein Gesamt-Scan, sondern
+Diff-Fokus: halten die sieben R11-Fixes wirklich? Sie halten (alle acht Messungen
+grün, R11-10 erledigt, 99 passed unter `-n1`, Concurrency-Test unter Coverage
+grün). Die neuen Befunde liegen eine Ebene tiefer, im **Vertrag** zwischen
+Dispatcher und Handler.
 
-### `batch_refactor` überspringt nicht-UTF-8-Dateien nicht mehr still (R11-11, P1)
+### `dependency_graph` liefert wieder JSON (R12-01, P2)
 
-`files_scanned` und `files_changed` füllten sich aus den ast-grep-**Treffern**,
-nicht aus den gelesenen Dateien. Eine latin-1-Datei erscheint dort nicht, weil
-ast-grep als UTF-8 liest — der Aufruf meldete dann `status: ok`,
-`files_scanned: 0`, `changes_applied: 0` und hatte nichts geschrieben. Bei
-deutschen Legacy-Dateien ist das der Normalfall, nicht der Randfall.
+`code_graph op=dependency_graph` gab im Default-Pfad `'graph LR …'` als
+Roh-Text zurück — kein `status`, nicht parsebar, weil der Handler-Default
+`format="mermaid"` den Ausgabe-Modus gewinnt (R10-13). Alle 69 anderen Ops
+liefern JSON. Jetzt bettet der Dispatcher jede Text-Antwort im JSON-Modus in
+einen Envelope (`status`, `op`, `format`, `text`); `format=panel` bleibt Text,
+weil der Aufrufer ihn ausdrücklich wollte.
 
-Jetzt gleicht `_probe_candidate_files()` den ast-grep-Pfad an den Text-Fallback
-an: `files_scanned` zählt aus dem Dateisystem, übersprungene Dateien stehen als
-`skipped_files` mit Grund im Ergebnis, und der Status ist `partial` statt `ok`.
-Neu ist `CODE_INTEL_NO_AST_GREP=1` als Prozess-Schalter für den Text-Fallback.
+### `symbol` funktioniert bei allen Graph-Ops (R12-02, P2)
 
-### `comment_ratio` ist ein Anteil (R11-01, P2)
+Die Tool-Beschreibung verspricht `symbol` für `callers`/`callees` — in der
 
 <!-- END README_AUTO -->
 

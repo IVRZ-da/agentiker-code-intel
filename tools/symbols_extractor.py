@@ -306,6 +306,123 @@ def code_symbols_tool(
     return _format_symbols_output(str(target), symbols, total_lines, lang_key, _raw=_raw)
 
 
+#: Deckel fuer die Symbolsuche im Baum: verhindert, dass ein Aufruf auf einem
+#: Monorepo alle Dateien parst. Der Symbol-Cache greift fuer bereits gelesene.
+_MAX_TREE_FILES = 300
+
+
+def _resolve_symbol_in_tree(
+    target: Path, symbol: str, language: Optional[str] = None,
+) -> tuple[Optional[Path], Optional[int], Optional[str]]:
+    """Symbol ueber einen Projektbaum aufloesen — ``(datei, line, error)``.
+
+    R12-02: Die Graph-Ops bekommen als ``path`` das Projektverzeichnis. Ohne
+    diesen Zweig scheiterte ``symbol`` dort zwangslaeufig an ``is_file()``.
+    Mehrdeutigkeit wird wie im Datei-Pfad als Kandidatenliste gemeldet, nicht
+    als blinder erster Treffer.
+    """
+    matches: list[tuple[Path, dict]] = []
+    seen = 0
+    for ext, lang_key in _EXT_TO_LANG.items():
+        if language and lang_key != language:
+            continue
+        for file in sorted(target.rglob(f"*{ext}")):
+            if not file.is_file():
+                continue
+            seen += 1
+            if seen > _MAX_TREE_FILES:
+                break
+            try:
+                symbols, _total, _skip = _symbols_extract_single(
+                    file, lang_key, None, None, False, None,
+                )
+            except Exception:  # noqa: BLE001 — eine kaputte Datei stoppt die Suche nicht
+                continue
+            for sym in symbols or []:
+                if sym.get("name") == symbol:
+                    matches.append((file, sym))
+    if not matches:
+        return None, None, f"Symbol '{symbol}' not found under {target} — pass line="
+    if len(matches) > 1:
+        listing = "; ".join(
+            f"{f.relative_to(target)}:{m.get('line')} ({m.get('kind')})"
+            for f, m in matches[:8]
+        )
+        more = "" if len(matches) <= 8 else f" (+{len(matches) - 8} more)"
+        return None, None, (
+            f"Symbol '{symbol}' is ambiguous under {target}: {listing}{more} — pass line="
+        )
+    return matches[0][0], int(matches[0][1].get("line") or 1), None
+
+
+def locate_symbol(
+    path: str, symbol: str, language: Optional[str] = None,
+) -> tuple[Optional[str], Optional[int], Optional[str]]:
+    """Symbol zu ``(datei, line, error)`` aufloesen — Datei oder Projektbaum.
+
+    Anders als ``resolve_symbol_position`` liefert das auch die *Datei*: bei
+    einem Verzeichnis als ``path`` liegt der Treffer in einer anderen Datei als
+    der uebergebene Pfad (R12-02).
+    """
+    target = Path(path).expanduser()
+    if not target.exists():
+        return None, None, f"Path not found: {path}"
+    if target.is_dir():
+        file, line, problem = _resolve_symbol_in_tree(target, symbol, language)
+        return (str(file) if file is not None else None), line, problem
+    lang = language
+    if not lang:
+        ext = target.suffix.lower()
+        lang = next((lk for e, lk in _EXT_TO_LANG.items() if e == ext), None)
+    if not lang:
+        return None, None, f"Could not detect language for {target.name} — pass language="
+    try:
+        symbols, _total, skip = _symbols_extract_single(target, lang, None, None, False, None)
+    except Exception as exc:  # noqa: BLE001
+        return None, None, f"Could not parse {target.name}: {exc}"
+    if skip == "too_large":
+        return None, None, f"{target.name} is too large for symbol extraction — pass line="
+    hits = [s for s in symbols if s.get("name") == symbol]
+    if not hits:
+        return None, None, f"Symbol '{symbol}' not found in {target.name} — pass line="
+    if len(hits) > 1:
+        listing = "; ".join(f"line {h.get('line')} ({h.get('kind')})" for h in hits[:8])
+        more = "" if len(hits) <= 8 else f" (+{len(hits) - 8} more)"
+        return None, None, (
+            f"Symbol '{symbol}' is ambiguous in {target.name}: {listing}{more} — pass line="
+        )
+    return str(target), int(hits[0].get("line") or 1), None
+
+
+def resolve_target_line(
+    path: str, line: Optional[int], symbol: Optional[str], language: Optional[str] = None,
+) -> tuple[Optional[str], Optional[int], Optional[str]]:
+    """Ziel für eine Graph-Abfrage bestimmen — ``(datei, line, error)``.
+
+    ``line`` hat Vorrang (dann bleibt ``path`` wie uebergeben), sonst wird
+    ``symbol`` aufgeloest. R12-02: ``callers``, ``callees`` und ``blast_radius``
+    verlangten ``line``, obwohl das Tool ``symbol`` bewirbt.
+    """
+    if line not in (None, "", 0):
+        try:
+            return path, int(line), None
+        except (TypeError, ValueError):
+            return None, None, f"line must be an integer — got {line!r}"
+    if not symbol:
+        return None, None, None
+    return locate_symbol(path, symbol, language)
+
+
+def line_from_symbol(
+    path: str, line: Optional[int], symbol: Optional[str], language: Optional[str] = None,
+) -> tuple[Optional[int], Optional[str]]:
+    """Nur die Zeile — Bequemlichkeit fuer Aufrufer, die den Pfad schon haben."""
+    _file, resolved, problem = resolve_target_line(path, line, symbol, language)
+    if problem:
+        return None, problem
+    return resolved, None
+
+
 def resolve_symbol_position(
     path: str, symbol: str, language: Optional[str] = None,
 ) -> tuple[Optional[int], Optional[int], Optional[str]]:
@@ -320,7 +437,12 @@ def resolve_symbol_position(
     ``line`` ist 1-basiert, ``character`` bleibt ``None`` (Auto-Detect), weil
     die Spalte je nach Aufrufer anders gebraucht wird.
     """
-    target = Path(path)
+    target = Path(path).expanduser()
+    if target.is_dir():
+        # R12-02: Der normale ``path`` der Graph-Ops ist das Projektverzeichnis.
+        # Vorher endete jeder symbolbasierte Aufruf hier mit "Not a file".
+        _file, line, problem = _resolve_symbol_in_tree(target, symbol, language)
+        return line, None, problem
     if not target.is_file():
         return None, None, f"Not a file: {path}"
     lang = language

@@ -54,6 +54,22 @@ def get_staged_files() -> list[str]:
     return [s for s in staged if s]
 
 
+def get_head_files() -> list[str]:
+    """Alle Dateien im letzten Commit (R12-06).
+
+    Ein ``--dry-run`` auf sauberem Arbeitsbaum hatte keine staged Dateien, fiel
+    damit in den ``only_docs``-Zweig und meldete Erfolg fuer Checks, die nie
+    liefen (keine Tests, keine Coverage, kein Ruff, kein Secret-Scan). Fuer den
+    Dry-Run wird deshalb gegen den HEAD-Baum geprueft.
+    """
+    result = subprocess.run(
+        ["git", "ls-tree", "-r", "--name-only", "HEAD"],
+        capture_output=True, text=True, timeout=15,
+    )
+    files = result.stdout.strip().split("\n") if result.stdout.strip() else []
+    return [f for f in files if f]
+
+
 def has_any(files: list[str], *suffixes: str) -> bool:
     """Check if any file ends with any of the given suffixes."""
     return any(f.endswith(suf) for f in files for suf in suffixes)
@@ -959,6 +975,14 @@ def main():
         print("🔍 Keine staged Dateien — überspringe Pre-Commit-Checks")
         return 0
 
+    head_mode = False
+    if not staged and dry_run:
+        # R12-06: ohne staged Dateien war only_docs True — der Hook meldete
+        # "alles gruen" fuer Pruefungen, die er nie ausgefuehrt hat. Der Dry-Run
+        # prueft deshalb den HEAD-Baum.
+        staged = get_head_files()
+        head_mode = bool(staged)
+
     # Allow override via SKIP_PRECOMMIT env var
     if os.environ.get("SKIP_PRECOMMIT"):
         print("🔍 SKIP_PRECOMMIT gesetzt — überspringe Pre-Commit-Checks")
@@ -967,7 +991,9 @@ def main():
     start_time = __import__("time").time()
 
     n_staged = len(staged)
-    print(f"🔍 Pre-Commit-Check: {n_staged} Datei{'en' if n_staged != 1 else ''} staged" + (" (dry-run)" if dry_run else ""))
+    print(f"🔍 Pre-Commit-Check: {n_staged} Datei{'en' if n_staged != 1 else ''} "
+          + ("aus HEAD" if head_mode else "staged")
+          + (" (dry-run)" if dry_run else ""))
 
     only_docs = not has_any(staged, ".py")
     py_files = [f for f in staged if f.endswith(".py")]

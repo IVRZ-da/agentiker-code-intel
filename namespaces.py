@@ -23,7 +23,7 @@ from __future__ import annotations
 import json
 import logging
 import os
-from typing import Any, Callable
+from typing import Any, Callable, Optional
 
 from ._fmt import json_mode, reset_output_mode, set_output_mode
 from ._limits import MAX_OUTPUT_BYTES, cap_output
@@ -487,7 +487,93 @@ def _add_ignored(payload: str, ignored: list[str]) -> str:
     return json.dumps(data, ensure_ascii=False)
 
 
+def _is_json_object(payload: str) -> bool:
+    """True, wenn ``payload`` ein JSON-Objekt ist (kein Text, kein Skalar)."""
+    try:
+        return isinstance(json.loads(payload), dict)
+    except (TypeError, ValueError):
+        return False
+
+
+def _wrap_text(payload: str, op: str, fmt: Any = None) -> str:
+    """Bettet eine Text-Antwort in den Envelope ein (R12-01).
+
+    ``dependency_graph`` liefert mit seinem Handler-Default ``format="mermaid"``
+    Diagrammtext. Weil eine Op, die ``format`` selbst deklariert, den
+    Ausgabe-Modus gewinnt (R10-13), kam dieser Text roh beim Aufrufer an — ohne
+    ``status``, nicht parsebar. Jeder andere Op liefert JSON; ein Agent, der
+    ``status`` prueft, sah hier ``None``.
+    """
+    data: dict[str, Any] = {"status": "ok", "op": op, "text": payload}
+    if isinstance(fmt, str) and fmt:
+        data["format"] = fmt
+    return json.dumps(data, ensure_ascii=False)
+
+
+#: Typ-Erwartungen aus dem Schema. ``bool`` ist in Python ein ``int`` — deshalb
+#: die Sonderbehandlung, sonst ginge ``max_results=True`` als Zahl durch (R12-04).
+#:
+#: Bewusst nur Zahlen und Booleans: dort entstehen die Python-Interna aus
+#: Vergleichen und Arithmetik (``'>' not supported between 'str' and 'int'``).
+#: Bei ``string``/``array``/``object`` sind die Handler tolerant — ``code_edit
+#: op=migration`` nimmt ``rules`` als JSON-String *und* als Liste, das Schema
+#: deklariert aber nur ``string``. Eine generische Pruefung wies den gueltigen
+#: Aufruf ab (Test ``test_migration_keeps_latin1``).
+_TYPE_CHECKS: dict[str, Callable[[Any], bool]] = {
+    "integer": lambda v: isinstance(v, int) and not isinstance(v, bool),
+    "number": lambda v: isinstance(v, (int, float)) and not isinstance(v, bool),
+    "boolean": lambda v: isinstance(v, bool),
+}
+
+#: Felder, die ein Pfad sein *muessen*: jeder Handler geht damit aufs Dateisystem,
+#: ein dict/list erzeugt sonst ``argument should be a str or os.PathLike`` (R12-04).
+_PATH_FIELDS = frozenset({"path", "target", "base", "head"})
+
+
+def _validate_params(op: str, payload: dict, props: dict[str, Any]) -> Optional[str]:
+    """Prueft Typ und Enum-Werte gegen das Gruppen-Schema (R12-03, R12-04).
+
+    Vorher wurde nur ``op`` validiert. Ein Tippfehler in ``kind`` lieferte
+    ``status: ok``, ``symbol_count: 0`` und die Meldung „Datei ist leer" — eine
+    falsche Diagnose. Ein falscher Typ lief bis in den Handler und kam als
+    Python-Interna zurueck (``'>' not supported between 'str' and 'int'``).
+
+    Geprueft wird gegen die Properties der **Gruppe** (das Schema, das der
+    Aufrufer sieht), nicht gegen das Ziel-Op: dort hat ``kind`` nur 5 statt 12
+    Werte, und ein erlaubter Wert waere sonst ploetzlich ungueltig.
+    """
+    for key, value in payload.items():
+        if value is None or key in _CONTEXT_FIELDS or key in ("op", "_raw"):
+            continue
+        spec = props.get(key) or {}
+        if key in _PATH_FIELDS and not isinstance(value, str):
+            return (
+                f"op '{op}' expects {key} to be a path string — got "
+                f"{type(value).__name__} {str(value)[:40]!r}"
+            )
+        expected = spec.get("type")
+        check = _TYPE_CHECKS.get(str(expected))
+        if check is not None and not check(value):
+            return (
+                f"op '{op}' expects {key} to be {expected} — got "
+                f"{type(value).__name__} {str(value)[:40]!r}"
+            )
+        allowed = spec.get("enum")
+        if allowed:
+            valid = {str(a) for a in allowed}
+            if str(value) not in valid:
+                return (
+                    f"op '{op}' does not accept {key}={str(value)[:40]!r} "
+                    f"(valid: {', '.join(str(a) for a in allowed)})"
+                )
+    return None
+
+
 def _make_handler(group: str, ops: list[str], catalog: dict[str, dict[str, Any]]) -> Callable[..., str]:
+    # Einmal beim Bau (nicht pro Call): die Properties, die der Aufrufer im
+    # Namespace-Schema sieht. Grundlage fuer Typ- und Enum-Pruefung (R12-03/04).
+    group_props: dict[str, Any] = _param_meta(catalog, ops)
+
     def _op_owns_format(op_name: str) -> bool:
         """True, wenn das Ziel-Op selbst einen Parameter ``format`` deklariert.
 
@@ -611,13 +697,24 @@ def _make_handler(group: str, ops: list[str], catalog: dict[str, dict[str, Any]]
             props = ((tool.get("schema") or {}).get("parameters") or {}).get("properties") or {}
             known_control = {"op", "format", "_raw"}
             unknown = sorted(k for k in payload if k not in props and k not in known_control)
-            got = ", ".join(sorted(payload)) or "nothing"
+            # R12-07: ein leerer Pflichtwert taucht nicht zusaetzlich als
+            # "uebergeben" auf — vorher stand da "requires path (got: path)".
+            got = ", ".join(sorted(
+                k for k in payload if payload[k] not in (None, "")
+            )) or "nothing"
             if unknown:
                 got += f"; unbekannt: {', '.join(unknown)}"
             return _error(
                 f"{group}: op '{op}' requires {', '.join(missing)} (got: {got})",
                 hint=op_meta.help_text(op),
             )
+
+        # R12-03/R12-04: Typ und Enum vor dem Handler pruefen. Vorher kam ein
+        # Tippfehler als "status ok + 0 Symbole" an und ein falscher Typ als
+        # Python-Interna ("'>' not supported between 'str' and 'int'").
+        problem = _validate_params(op, payload, group_props)
+        if problem:
+            return _error(f"{group}: {problem}", hint=op_meta.help_text(op))
 
         # R10-2: gemeldet wird, was der Handler TATSAECHLICH nicht liest.
         # Vorher wurde gegen die Properties des eigenen Op-Schemas geprueft —
@@ -631,6 +728,12 @@ def _make_handler(group: str, ops: list[str], catalog: dict[str, dict[str, Any]]
                        if k not in tracked.read_keys and k not in _CONTEXT_FIELDS]
             out = _compact_result(result) if json_mode() else result
             out = _add_ignored(out, ignored)
+            # R12-01: eine Op, die ihren eigenen ``format``-Parameter besitzt
+            # (dependency_graph: mermaid|tree|json), liefert Text. Im JSON-Modus
+            # kam der roh beim Aufrufer an — ohne ``status``, nicht parsebar.
+            # Der Panel-Modus bleibt absichtlich Text (der Nutzer hat ihn gewollt).
+            if json_mode() and not _is_json_object(out):
+                out = _wrap_text(out, op, clean.get("format"))
             # Op-eigene Zusagen aus op=help durchsetzen (R8-05): max_items
             # kuerzt Listen, max_tokens begrenzt die Bytes (1 Token ~ 4 Zeichen).
             # Vorher wurde caps_for nur von Tests und help_text gelesen — die

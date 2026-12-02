@@ -675,35 +675,25 @@ class LSPBridge:
         return False
 
     def _send_heartbeat(self) -> bool:
-        """Send a health-check ping to see if the LSP server is still alive.
+        """Pruefen, ob der LSP-Server noch laeuft (R12-05).
 
-        Uses textDocument/documentLink as a lightweight query. If the server
-        doesn't respond within _LSP_HEARTBEAT_TIMEOUT seconds, marks it as
-        dead so the next request triggers reconnection.
-        Returns True if the server responded, False otherwise.
+        Frueher wurde ``textDocument/documentLink`` mit leerer URI als Ping
+        gesendet. pylsp bietet die Methode nicht an und antwortet -32601; R11-09
+        hat nur das Plugin-Log auf ``debug`` gestellt, der Server schrieb aber
+        bei jedem Heartbeat einen Traceback ins LSP-stderr. Ein standardisierter
+        Ping existiert in LSP nicht. Der Prozessstatus ist die einzige Aussage,
+        die kein Fehlerprotokoll erzeugt; ein haengender Prozess wird weiterhin
+        vom Request-Timeout (``_LSP_HEARTBEAT_TIMEOUT``) erkannt.
         """
         if not self._alive:
             return False
-        try:
-            self._send_request(
-                "textDocument/documentLink",
-                {"textDocument": {"uri": ""}},
-                timeout=self._LSP_HEARTBEAT_TIMEOUT,
-                strict=True,
-            )
-        except LspRpcError as exc:
-            # Der Server hat geantwortet — er lebt. Dass ihm diese Query nicht
-            # passt (leere URI), ist kein Ausfall. Ohne diese Unterscheidung
-            # hätte der erste strikte Heartbeat den Server fälschlich getötet.
-            logger.debug("LSP heartbeat: server answered with error %s — alive", exc.code)
-            self._last_activity = time.monotonic()
-            return True
-        except LspRequestError as exc:
+        proc = getattr(self, "_process", None)
+        if proc is not None and proc.poll() is not None:
             self._alive = False
             self._initialized = False
             logger.warning(
-                "LSP server %s heartbeat failed (%s) — marking as dead",
-                self.command, exc,
+                "LSP server %s is gone (rc=%s) — marking as dead",
+                self.command, proc.returncode,
             )
             return False
         self._last_activity = time.monotonic()

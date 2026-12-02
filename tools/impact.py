@@ -153,11 +153,12 @@ def _handle_code_impact(args, **kw):
 
 def code_blast_radius_tool(
     path: str,
-    line: int,
+    line: int = 0,
     character: int = 0,
     depth: int = 3,
     language: str = "",
     test_coverage: bool = True,
+    symbol: str = "",
 ) -> str:
     """Analyze blast radius of a symbol — what breaks if you change it.
 
@@ -165,11 +166,12 @@ def code_blast_radius_tool(
     + test coverage analysis to provide a complete impact report.
 
     Args:
-        path: Absolute file path.
-        line: 1-based line number.
+        path: Absolute file path or project directory.
+        line: 1-based line number (optional, siehe symbol).
         character: 1-based column (auto-detected if omitted).
         depth: Maximum transitive depth (default: 3, max: 5).
         language: Language override.
+        symbol: Symbolname — Alternative zu line (R12-02).
 
     Returns:
         Formatted impact report.
@@ -181,6 +183,19 @@ def code_blast_radius_tool(
     target = _Path(path).expanduser().resolve()
     if not target.exists():
         return fmt_err(f"Path not found: {path}")
+
+    from .symbols_extractor import resolve_target_line
+
+    resolved_path, resolved_line, symbol_problem = resolve_target_line(
+        path, line, symbol or None, language or None,
+    )
+    if symbol_problem:
+        return fmt_err(symbol_problem)
+    if not resolved_line:
+        return fmt_err("code_blast_radius: line or symbol required — pass symbol= or line=")
+    path = resolved_path or path
+    target = _Path(path).expanduser().resolve()
+    line = int(resolved_line)
 
     lang = language
     if not lang:
@@ -309,8 +324,9 @@ CODE_BLAST_RADIUS_SCHEMA = {
             "depth": {"type": "integer", "description": "Max transitive depth (default: 3, max: 5)"},
             "language": {"type": "string", "description": "Language override"},
             "test_coverage": {"type": "boolean", "description": "Include test coverage analysis (default: true)"},
+            "symbol": {"type": "string", "description": "Symbol name — resolves line= when omitted."},
         },
-        "required": ["path", "line"],
+        "required": ["path"],
     },
 }
 
@@ -318,11 +334,14 @@ CODE_BLAST_RADIUS_SCHEMA = {
 def _handle_code_blast_radius(args, **kw):
     return code_blast_radius_tool(
         path=args.get("path", ""),
-        line=args.get("line", 1),
+        # R12-02: Default war 1 — ohne line wurde still Zeile 1 analysiert,
+        # statt symbol aufzuloesen oder line zu verlangen.
+        line=args.get("line", 0),
         character=args.get("character", 0),
         depth=args.get("depth", 3),
         language=args.get("language", ""),
         test_coverage=args.get("test_coverage", True),
+        symbol=args.get("symbol", ""),
     )
 
 

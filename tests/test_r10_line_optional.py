@@ -67,11 +67,26 @@ class TestResolveSymbolPosition:
         assert "ambiguous" in err
         assert "line 2" in err and "line 7" in err, err
 
-    def test_directory_is_rejected(self, tmp_path):
+    def test_directory_is_resolved_instead_of_rejected(self, tmp_path):
+        """R12-02: Ein Projektverzeichnis ist der normale ``path`` der Graph-Ops.
+
+        Vorher endete jeder symbolbasierte Aufruf hier mit "Not a file" — der
+        beworbene Aufruf war damit unmoeglich. Jetzt wird der Baum durchsucht;
+        ein unbekanntes Symbol meldet "not found under".
+        """
         from code_intel.tools.symbols_extractor import resolve_symbol_position
 
         line, _char, err = resolve_symbol_position(str(tmp_path), "x")
-        assert line is None and "Not a file" in err
+        assert line is None
+        assert "not found under" in err
+
+    def test_directory_finds_the_symbol(self, tmp_path):
+        from code_intel.tools.symbols_extractor import resolve_symbol_position
+
+        (tmp_path / "mod.py").write_text("def tree_marker():\n    return 1\n")
+        line, _char, err = resolve_symbol_position(str(tmp_path), "tree_marker")
+        assert err is None, err
+        assert line == 1
 
 
 class TestOpsAcceptSymbolOnly:

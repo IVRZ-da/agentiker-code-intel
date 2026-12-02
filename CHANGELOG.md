@@ -1,5 +1,67 @@
 # Changelog
 
+## [0.6.66] — 2026-12-02
+
+Bughunt Runde 12, 1,5 Stunden nach der Vorrunde. Deshalb kein Gesamt-Scan, sondern
+Diff-Fokus: halten die sieben R11-Fixes wirklich? Sie halten (alle acht Messungen
+grün, R11-10 erledigt, 99 passed unter `-n1`, Concurrency-Test unter Coverage
+grün). Die neuen Befunde liegen eine Ebene tiefer, im **Vertrag** zwischen
+Dispatcher und Handler.
+
+### `dependency_graph` liefert wieder JSON (R12-01, P2)
+
+`code_graph op=dependency_graph` gab im Default-Pfad `'graph LR …'` als
+Roh-Text zurück — kein `status`, nicht parsebar, weil der Handler-Default
+`format="mermaid"` den Ausgabe-Modus gewinnt (R10-13). Alle 69 anderen Ops
+liefern JSON. Jetzt bettet der Dispatcher jede Text-Antwort im JSON-Modus in
+einen Envelope (`status`, `op`, `format`, `text`); `format=panel` bleibt Text,
+weil der Aufrufer ihn ausdrücklich wollte.
+
+### `symbol` funktioniert bei allen Graph-Ops (R12-02, P2)
+
+Die Tool-Beschreibung verspricht `symbol` für `callers`/`callees` — in der
+Praxis ging es bei fünf von sechs Ops nicht. `callers`, `callees` und
+`blast_radius` verlangten im Schema weiterhin `line` und kannten `symbol` nicht;
+`call_hierarchy` und `diagram_symbol` lösten das Symbol auf, behielten aber den
+Verzeichnispfad, sodass die LSP-Bridge keinen Server fand („Path not found: <dir>").
+
+Neu ist `locate_symbol()`/`resolve_target_line()` in `tools/symbols_extractor.py`:
+Symbol über den Projektbaum auflösen, **Datei mitliefern**, Mehrdeutigkeit als
+Kandidatenliste melden. Alle fünf Ops nutzen das jetzt; `line` bleibt gültig und
+hat Vorrang. Nebenbei behoben: `_handle_code_blast_radius` defaultete auf
+`line=1` und analysierte ohne `line` still die erste Zeile.
+
+### Enum und Typ werden beim Dispatch geprüft (R12-03/R12-04, P3)
+
+`code_search op=symbols kind=quatsch` lieferte `status: ok`,
+`symbol_count: 0` und die Meldung „File may be empty" — eine falsche Diagnose
+für eine Datei mit 117 Symbolen. Ein falscher Typ (`max_results="viele"`) kam als
+Python-Interna zurück (`'>' not supported between 'str' and 'int'`). Der
+Dispatcher prüft jetzt Typ und Enum gegen das **Gruppen**-Schema (nicht das
+Ziel-Op, sonst würde `kind=type` abgewiesen, obwohl das Namespace-Schema es
+anbietet) und nennt die gültigen Werte. Das Schema-Budget bleibt unverändert
+bei 4.899 Tokens — die Validierung ist Code, kein Schema-Text.
+
+### LSP-Heartbeat ohne RPC (R12-05, P3)
+
+R11-09 hatte nur das Plugin-Log auf `debug` gestellt. Der Heartbeat pingte
+weiter `textDocument/documentLink`, das pylsp nicht anbietet — der Server
+schrieb pro Ping einen Traceback ins LSP-stderr. Jetzt prüft `proc.poll()` die
+Lebendigkeit; hängende Prozesse fängt weiterhin der Request-Timeout.
+
+### Pre-Commit `--dry-run` prüft wirklich (R12-06, P3)
+
+Ohne staged Dateien war `only_docs` True, der Hook beendete nach vier Checks mit
+„Nur Dokumentation geändert" und `exit 0` — Tests, Coverage, Ruff und
+Secret-Scan liefen nie. Der Dry-Run prüft jetzt den HEAD-Baum
+(`get_head_files()`).
+
+### Kleinigkeiten
+
+`requires path (got: path)` bei leerem Pflichtwert heißt jetzt
+`requires path (got: nothing)` (R12-07). Achtzehn Regressionstests in
+`tests/test_r12_fixes.py`.
+
 ## [0.6.65] — 2026-12-02
 
 Bughunt Runde 11. Nicht der Gesamtcode wurde gelesen, sondern live gemessen:

@@ -137,35 +137,50 @@ def test_successful_response_is_returned():
 # =============================================================================
 
 
-def test_heartbeat_reports_dead_on_timeout():
+def test_heartbeat_reports_dead_when_process_exited():
+    """R12-05: Der Heartbeat fragt den Prozessstatus, nicht den Server per RPC.
+
+    Frueher war der Ping ``textDocument/documentLink`` mit leerer URI. pylsp
+    kennt die Methode nicht (-32601) und schrieb pro Heartbeat einen Traceback
+    ins LSP-stderr; R11-09 hatte nur das Plugin-Log auf debug gestellt.
+    """
     bridge = _bridge()
-    bridge._send_request = MagicMock(side_effect=LspTimeout("keine Antwort"))
+    bridge._process = MagicMock()
+    bridge._process.poll.return_value = -9
+    bridge._process.returncode = -9
+    bridge._send_request = MagicMock()
 
     assert bridge._send_heartbeat() is False
     assert bridge._alive is False
     assert bridge._initialized is False
+    bridge._send_request.assert_not_called()
 
 
-def test_heartbeat_reports_dead_when_process_exited():
+def test_heartbeat_is_alive_while_the_process_runs():
     bridge = _bridge()
-    bridge._send_request = MagicMock(side_effect=LspServerDied("rc=-9"))
-
-    assert bridge._send_heartbeat() is False
-    assert bridge._alive is False
-
-
-def test_heartbeat_keeps_server_alive_on_rpc_error():
-    """Ein JSON-RPC-Fehler beweist, dass der Server antwortet — die leere URI
-    in der Heartbeat-Query ist für die meisten Server ein Fehler."""
-    bridge = _bridge()
-    bridge._send_request = MagicMock(side_effect=LspRpcError(-32602, "bad uri", "documentLink"))
+    bridge._process = MagicMock()
+    bridge._process.poll.return_value = None
+    bridge._send_request = MagicMock()
 
     assert bridge._send_heartbeat() is True
     assert bridge._alive is True
+    bridge._send_request.assert_not_called()
+
+
+def test_heartbeat_sends_no_rpc_at_all():
+    """Kein standardisierter LSP-Ping existiert — jeder RPC erzeugt Log-Rauschen."""
+    bridge = _bridge()
+    bridge._process = MagicMock()
+    bridge._process.poll.return_value = None
+    bridge._send_request = MagicMock(side_effect=AssertionError("kein RPC erwartet"))
+
+    assert bridge._send_heartbeat() is True
 
 
 def test_heartbeat_returns_true_on_success():
     bridge = _bridge()
+    bridge._process = MagicMock()
+    bridge._process.poll.return_value = None
     bridge._send_request = MagicMock(return_value=[])
     assert bridge._send_heartbeat() is True
     assert bridge._alive is True
