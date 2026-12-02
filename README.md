@@ -89,11 +89,11 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 <!-- README_AUTO -->
 
-[![Version](https://img.shields.io/badge/version-0.6.69-blue.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
+[![Version](https://img.shields.io/badge/version-0.6.70-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-4353%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
 
-**Version:** 0.6.69
+**Version:** 0.6.70
 
-**Tests:** ?
+**Tests:** 4353 tests
 
 **Tools (70):**
 
@@ -184,26 +184,26 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 ### Recent Changelog
 
-## [0.6.69] — 2026-12-02
+## [0.6.70] — 2026-12-02
 
-Runde 16: der Pre-Commit-Hook prueft jetzt, ob das Plugin in der Env laeuft, in der
-Hermes tatsaechlich laeuft — nicht nur in der Dev-venv.
+Adoption statt Absichtserklaerung. Gemessen in `state.db` (30 Tage, 28.563
+Tool-Calls): 231 code_*-Calls gegen 5.923 `cat`/`sed` und 2.965 `read_file` auf
+Source — Verhaeltnis 1:44. 71 von 118 Code-Sessions (60 %) ohne einen einzigen
+code_*-Call. Die Ursachen waren nicht Formulierungen, sondern Mechanik.
 
-### Check 14 — Laufzeit-Smoke (Warnung)
+### Intent-Hint liefert jetzt einen ausfuehrbaren Aufruf
 
-Ermittelt den Interpreter ueber die offizielle Quelle
-(`hermes --print-runtime-command`, JSON-argv) und die site-packages aus dem
-`PYTHONPATH`, den Hermes Tool-Shells mitgibt. Dann: `import code_intel`,
-`tree_sitter`, `ast_grep_py` und die sechs Grammatiken. Fehlt etwas, kommt eine
-Warnung mit Reparaturbefehl — **kein Block**, weil ein kaputter Env-Build kein
-Codefehler ist. Kein fest verdrahteter Pfad: die aktive Env ist prozessabhaengig
-(zwei Shells koennen zwei Envs tragen).
+`_code_intent_hint` brach bei jedem Dateipfad ab (`if _find_file_references(msg):
+return None`) — also genau im haeufigsten Fall ("analysiere src/auth.ts"). Folge:
+11 Injektionen in 30 Tagen gegen 36 des Konkurrenten scout, der einen fertigen
+`tool_call`-Block mitschickt (852 Calls). Der Hint enthaelt jetzt den konkreten
+Pfad, nennt `code_search` (eager) und den Bridge-Aufruf fuer die sechs
+deferred Dispatcher, und erkennt Analyse-Verben (`analysiere`, `warum`, `prüfe`)
+zusammen mit einem Pfad. Laenge unter 800 Zeichen (`test_intent_hint_is_short`).
 
-### Check 15 — Release-Suite in der Laufzeit-Env (blockierend)
+### `_find_file_references` schnitt Endungen ab
 
-Nur wenn `VERSION` gestaged ist: `scripts/run_runtime_suite.sh` faehrt die volle
-Suite unter der Laufzeit-Version. Genau der Beweis, der bei R12-10 fehlte.
-
+`app/page.tsx` wurde als `app/page.ts` gematcht (Alternation `ts` vor `tsx`) —
 
 <!-- END README_AUTO -->
 

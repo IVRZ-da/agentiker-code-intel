@@ -1,5 +1,91 @@
 # Changelog
 
+## [0.6.70] — 2026-12-02
+
+Adoption statt Absichtserklaerung. Gemessen in `state.db` (30 Tage, 28.563
+Tool-Calls): 231 code_*-Calls gegen 5.923 `cat`/`sed` und 2.965 `read_file` auf
+Source — Verhaeltnis 1:44. 71 von 118 Code-Sessions (60 %) ohne einen einzigen
+code_*-Call. Die Ursachen waren nicht Formulierungen, sondern Mechanik.
+
+### Intent-Hint liefert jetzt einen ausfuehrbaren Aufruf
+
+`_code_intent_hint` brach bei jedem Dateipfad ab (`if _find_file_references(msg):
+return None`) — also genau im haeufigsten Fall ("analysiere src/auth.ts"). Folge:
+11 Injektionen in 30 Tagen gegen 36 des Konkurrenten scout, der einen fertigen
+`tool_call`-Block mitschickt (852 Calls). Der Hint enthaelt jetzt den konkreten
+Pfad, nennt `code_search` (eager) und den Bridge-Aufruf fuer die sechs
+deferred Dispatcher, und erkennt Analyse-Verben (`analysiere`, `warum`, `prüfe`)
+zusammen mit einem Pfad. Laenge unter 800 Zeichen (`test_intent_hint_is_short`).
+
+### `_find_file_references` schnitt Endungen ab
+
+`app/page.tsx` wurde als `app/page.ts` gematcht (Alternation `ts` vor `tsx`) —
+der Pfad existierte nicht, also injizierte der Symbol-Kontext-Hook nichts und
+`code_search path=…` antwortete "Path not found". Laengste Endung zuerst,
+`(?!\w)` am Ende, eine gemeinsame Konstante `_SRC_EXTS` fuer Intent-Regex und
+Pfad-Erkennung.
+
+### Fehlerpfade enden nicht mehr in Sackgassen
+
+* `code_search op=capsule` verlangte `line`, obwohl das Schema `symbol` bewarb
+  (6 Fehlversuche). Jetzt: `line` optional, `symbol` wird ueber
+  `resolve_symbol_position` aufgeloest; fehlt beides, nennt der Fehler den
+  naechsten Aufruf.
+* Fehlende Pflichtfelder liefern den fertigen Aufruf:
+  `Fertig: code_search op="capsule" path=<pfad>` (`_example_call`, alle Ops).
+* `code_search op=search query="createTask"` — ein Bezeichner ist kein
+  tree-sitter-Pattern und scheiterte immer. Jetzt Fallback auf eine Wortsuche
+  mit `mode: identifier-fallback`; echte Patterns laufen unveraendert.
+* "Path not found" nennt Kandidaten mit gleichem Dateinamen
+  (`tools/path_hints.py`).
+
+### Guard kennt jetzt alle Ausweichwege, und liefert das Ergebnis mit
+
+Bisher nur `terminal | grep`. Neu auch `cat`/`sed -n`/`head`/`tail`/`awk`/`nl`
+auf Source-Dateien (5.923 Calls in 30 Tagen). `sed -i`, `cat > datei`, Git,
+Logs, `/etc` und Nicht-Code-Dateien bleiben frei. Der Block enthaelt die
+Overview des betroffenen Files (gecacht, gecappt, Fehlerantworten werden
+verworfen) — der falsche Call kostet damit keinen Turn.
+
+### health_check sah 0 von 7 Dispatchern
+
+`check_registry` fragte `get_tool_definitions()`; bei deferred Plugin-Tools
+liefert das nur die Bridge. Folge: `critical: MISSING TOOLS` bei gesundem
+Plugin. Jetzt `model_tools.get_all_tool_names()` → `7/7 tools active`.
+
+### Adoption-Report misst den echten Weg
+
+Neu: `cat`/`sed` auf Source, `read_file` voll vs. `offset/limit`,
+`search_files`, code-naher Nenner (`code_near_share_pct`) und Sessions mit
+Source-Patch ohne code_*. Ehrliche Ausgangslage: **3,4 %** code-nahe Quote
+(7 Tage), nicht 73 %.
+
+### Tests
+
+`tests/test_intent_hint.py` (17), `tests/test_param_errors.py` (18),
+`tests/test_adoption_review_findings.py` (20) neu;
+`test_grep_guard.py` um Lese-Kommandos und Ersatzleistung erweitert (37 gesamt).
+Drei Bestandstests hielten den alten Vertrag fest und wurden umgestellt
+(`test_steering_has_no_deferral_detour` behauptete `tool_search: off`).
+
+### Nachbesserung nach dem Gesamt-Review (vor dem Commit)
+
+Der Reviewer hat drei Blocker gefunden, alle bestaetigt und behoben:
+
+* `suggest_paths` lief im Fehlerfall per `rglob` durch `/home/jo`: **27,7 s**
+  blockierend, Treffer aus `~/.cache/uv`. Jetzt `walk_files` (BFS, Skip-Dirs,
+  Tiefe 4, 2500 Eintraege, 150 ms Budget) — gemessen 5 ms.
+* `_identifier_search` war unbegrenzt (`sorted(rglob)` pro Endung, jede Datei
+  komplett gelesen): auf `/home/jo` >150 s. Jetzt derselbe bounded Walk.
+* Der Intent-Hint nannte im Legacy-Modus (`CODE_INTEL_NAMESPACES=0`)
+  `code_search`/`code_lsp`, die es dort nicht gibt. Jetzt eigene Legacy-Fassung.
+* `op=search` auf einer EINZELNEN Datei hatte keinen Fallback — genau der
+  Aufruf, den der Hint bewirbt. Jetzt `_identifier_search_in_file`.
+* Guard-Auswege geschlossen: `2>/dev/null`, Quotes, Globs (`src/*.ts`,
+  `src/{a,b}.ts`), `find … | xargs cat`; Fehlblockaden behoben:
+  Build-Artefakte (`dist/`, `node_modules`, `.min.`, `.next/`) und
+  `sed -E -i` bleiben frei.
+
 ## [0.6.69] — 2026-12-02
 
 Runde 16: der Pre-Commit-Hook prueft jetzt, ob das Plugin in der Env laeuft, in der

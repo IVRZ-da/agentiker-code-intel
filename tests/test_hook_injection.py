@@ -68,15 +68,20 @@ def test_dict_user_message(fake_fetch):
 
 def test_intent_hint_for_code_question_without_path(fake_fetch):
     out = hooks.on_pre_llm_call(user_message="wo ist die funktion resolve_tool_call?")
-    assert out and "code_search op=overview" in out
+    assert out and 'code_search op="overview"' in out
     assert fake_fetch == []  # kein Dateipfad -> kein Symbol-Fetch
 
 
 def test_intent_hint_for_py_extension(fake_fetch):
+    """0.6.70: Der Hinweis kommt JETZT AUCH mit Dateipfad.
+
+    Vorher brach er genau dann ab (11 Injektionen in 30 Tagen); "analysiere
+    src/x.ts" ist aber der haeufigste Code-Auftrag. Der Pfad steht jetzt im
+    fertigen Aufruf, zusaetzlich liefert der Hook Symbolkontext.
+    """
     out = hooks.on_pre_llm_call(user_message="wird tools/symbols.py irgendwo benutzt?")
-    # Dateipfad vorhanden -> Kontext statt Hinweis (der Hint waere redundant)
     assert out and "tools/symbols.py" in out
-    assert "code_search op=overview" not in out
+    assert 'code_search op="overview"' in out
 
 
 def test_no_intent_hint_for_smalltalk(fake_fetch):
@@ -90,7 +95,7 @@ def test_no_intent_hint_for_subagents(fake_fetch):
     # Subagenten bekommen die (laengere) Subagent-Steering, aber nicht den
     # Kurzhinweis des Haupt-Agenten.
     assert out and "## Code Intelligence" in out
-    assert hooks._CODE_INTENT_HINT not in out
+    assert "## code_intel (Code-Frage)" not in out
 
 
 def test_intent_hint_is_short(fake_fetch):

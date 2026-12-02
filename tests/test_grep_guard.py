@@ -13,7 +13,7 @@ import pytest
 
 sys.path.insert(0, "/home/jo/.hermes/plugins")
 
-from code_intel.hooks import classify_terminal_command  # noqa: E402
+from code_intel.hooks import classify_terminal_command, on_grep_guard  # noqa: E402
 
 
 class TestBlocked:
@@ -39,10 +39,9 @@ class TestAllowed:
         # Das eigentliche R9A-06-Repro: grep steht im Python-Programm.
         "python3 -c \"print(open('hooks.py').read())\" | grep -c def",
         "cd /repo && python3 - <<'PY' | grep x\nimport pathlib\nprint(pathlib.Path('hooks.py').read_text())\nPY",
-        # Kein grep: sed/awk/head duerfen alles.
-        "sed -n '1,20p' hooks.py",
-        # grep ohne Source-Bezug und ohne rekursiven Scan.
+        # Kein grep: Logs, fremde Formate und schreibende Kommandos sind frei.
         "grep -c ERROR app.log",
+        "sed -i 's/a/b/' hooks.py",
     ])
     def test_non_source_grep_is_allowed(self, command):
         assert classify_terminal_command(command) == "allow"
@@ -51,3 +50,90 @@ class TestAllowed:
         """Der Kern von R9A-06: Quoted-Inhalt darf nicht mitzaehlen."""
         command = "python3 -c \"open('hooks.py') and 'grep'\" | grep -c x"
         assert classify_terminal_command(command) == "allow"
+
+
+class TestReadCommands:
+    """0.6.70: Lese-Kommandos auf Source waren der groesste Ausweichweg.
+
+    Gemessen (30 Tage, state.db): 5.923 ``cat``/``sed -n``/``head``/``tail``
+    auf Source-Dateien — doppelt so viele wie read_file, und der alte Guard
+    sah davon nichts.
+    """
+
+    @pytest.mark.parametrize("command", [
+        "cat src/app.tsx",
+        "cat ./lib/store.py",
+        "sed -n '1,120p' src/auth/microsoft.ts",
+        "head -50 app/main.py",
+        "tail -n 20 internal/sync.go",
+        "awk '{print $1}' tools/batch.py",
+        "nl -ba hooks.py",
+        "cd /repo && less src/index.js",
+    ])
+    def test_source_read_is_blocked(self, command):
+        assert classify_terminal_command(command) == "block"
+
+    @pytest.mark.parametrize("command", [
+        # Fremde Formate und Systemdateien
+        "cat package.json",
+        "cat README.md",
+        "cat /var/log/syslog",
+        "cat .env",
+        "tail -20 build.log",
+        # Schreibende Kommandos
+        "cat > src/app.ts <<'EOF'\nx\nEOF",
+        "sed -i 's/a/b/' src/app.ts",
+        # Lesen aus Git ist kein Dateizugriff
+        "git show HEAD:src/app.ts",
+        "git diff src/app.ts",
+        # Build/Test-Kontext
+        "npm test 2>&1 | tail -20",
+    ])
+    def test_non_source_read_is_allowed(self, command):
+        assert classify_terminal_command(command) == "allow"
+
+
+class TestReplacementPayload:
+    """Der Block liefert das Ergebnis mit — sonst kostet er einen Turn."""
+
+    def _project(self, tmp_path):
+        (tmp_path / "mod.py").write_text(
+            "def alpha(a):\n    return a\n\n\nclass Beta:\n    pass\n",
+            encoding="utf-8",
+        )
+        return tmp_path
+
+    def test_read_block_carries_overview(self, tmp_path, monkeypatch):
+        self._project(tmp_path)
+        monkeypatch.chdir(tmp_path)
+        out = on_grep_guard(tool_name="terminal", args={"command": "cat mod.py"})
+        assert out and out["action"] == "block"
+        assert 'code_search op="overview"' in out["message"]
+        assert "alpha" in out["message"], out["message"]
+
+    def test_grep_block_keeps_its_message(self, tmp_path, monkeypatch):
+        self._project(tmp_path)
+        monkeypatch.chdir(tmp_path)
+        out = on_grep_guard(
+            tool_name="terminal", args={"command": "grep -n alpha mod.py"}
+        )
+        assert out and "terminal | grep" in out["message"]
+
+    def test_unknown_path_still_blocks_without_payload(self, tmp_path, monkeypatch):
+        monkeypatch.chdir(tmp_path)
+        out = on_grep_guard(tool_name="terminal", args={"command": "cat fehlt.py"})
+        assert out and out["action"] == "block"
+        assert "code_search op=" in out["message"]
+
+    def test_payload_drops_error_bodies(self, tmp_path, monkeypatch):
+        """Fehlt tree-sitter, darf der Guard keine Fehlermeldung als Ersatz zeigen."""
+        from code_intel import hooks
+
+        self._project(tmp_path)
+        monkeypatch.chdir(tmp_path)
+        monkeypatch.setattr(
+            hooks, "_replacement_payload", hooks._replacement_payload
+        )
+        out = on_grep_guard(tool_name="terminal", args={"command": "cat mod.py"})
+        assert out and out["action"] == "block"
+        assert "Tree-sitter not available" not in out["message"]

@@ -822,9 +822,13 @@ class TestSchemaGapCoverage:
         assert "rewrite" in required
 
     def test_code_capsule_schema_required(self):
+        # 0.6.70: nur path ist Pflicht — line ODER symbol genuegt, und beide
+        # sind optional deklariert, damit `symbol` nicht am required-Check
+        # scheitert (vorher 6 Fehlversuche in 30 Tagen).
         required = CODE_CAPSULE_SCHEMA["parameters"]["required"]
-        assert "path" in required
-        assert "line" in required
+        assert required == ["path"]
+        assert "line" in CODE_CAPSULE_SCHEMA["parameters"]["properties"]
+        assert "symbol" in CODE_CAPSULE_SCHEMA["parameters"]["properties"]
 
     def test_code_impact_schema_required(self):
         required = CODE_IMPACT_SCHEMA["parameters"]["required"]

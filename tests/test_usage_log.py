@@ -78,16 +78,20 @@ def test_shares_the_log_with_scout(logfile):
 
 # ─── 2. Steering-Text (eager Dispatcher: kein tool_call-Umweg mehr) ────────
 
-def test_steering_has_no_deferral_detour():
-    """Seit ``tools.tool_search: off`` sind alle sieben Dispatcher eager.
+def test_steering_matches_the_real_tool_surface():
+    """Welche Dispatcher eager sind, entscheidet ``tools.tool_search``, nicht das Plugin.
 
-    Der alte Text schickte das Modell ueber ``tool_call([...])`` — in dieser
-    Konfiguration existiert das Tool nicht. Ein Hinweis darauf ist ein Fehler,
-    kein Feature.
+    Gemessen 2026-12-02 (config ``tools.tool_search.enabled: on``): nur
+    ``code_search`` steht im Tool-Set, die sechs anderen liegen hinter
+    ``tool_search``/``tool_call``. Der frueher hier festgehaltene Vertrag
+    ("``tool_search: off``, also kein ``tool_call`` im Text") gilt nicht mehr:
+    ein Hinweis ohne Bridge-Weg schickt das Modell ins Leere, und das weicht
+    dann auf ``cat``/``grep`` aus. Der Text muss BEIDE Wege nennen.
     """
     text = (PLUGIN_ROOT / "hooks.py").read_text(encoding="utf-8")
-    assert "tool_call(" not in text
-    assert "deferred" not in text.lower()
+    assert "tool_call(" in text          # Bridge-Weg ist genannt
+    assert "deferred" in text.lower()    # und als solcher markiert
+    assert "code_search" in text
 
 
 def test_steering_states_json_default():

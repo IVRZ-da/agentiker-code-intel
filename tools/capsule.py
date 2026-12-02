@@ -12,6 +12,7 @@ from typing import Dict, Optional
 
 from .._fmt import fmt_err, fmt_json
 from .._logging import setup_logger as _setup_code_intel_logger
+from .path_hints import path_error
 
 logger = _setup_code_intel_logger(__name__)
 
@@ -151,18 +152,50 @@ def _capsule_find_tests(
 
 def code_capsule_tool(
     path: str,
-    line: int,
+    line: Optional[int] = None,
     language: Optional[str] = None,
     include_tests: bool = False,
+    symbol: Optional[str] = None,
 ) -> str:
     """One-shot compact symbol capsule: signature, docs, definition, top refs, imports.
 
     Reduces multiple tool calls (code_symbols + code_definition + code_references
     + read_file) into a single token-efficient JSON block.
+
+    ``line`` oder ``symbol``: die Zeile ist der direkte Weg, der Name der
+    beworbene. Vorher war ``line`` Pflicht, obwohl das Schema ``symbol`` in der
+    Beschreibung fuehrte — jeder Aufruf mit Namen scheiterte an
+    "requires line". Der Name wird ueber ``resolve_symbol_position`` aufgeloest
+    (SKILL-Regel 15).
     """
     target = Path(path).expanduser().resolve()
     if not target.exists():
-        return fmt_err(f"Path not found: {path}")
+        return fmt_err(path_error(path))
+
+    if line in (None, "", 0):
+        if not symbol:
+            return fmt_err(
+                f"code_capsule: 'line' oder 'symbol' fehlt. "
+                f'Fertig: code_search op="symbols" path="{path}" liefert die '
+                f'Zeilennummern, dann op="capsule" path="{path}" line=<N>.'
+            )
+        from .symbols_extractor import resolve_symbol_position
+
+        resolved, _char, err = resolve_symbol_position(
+            str(target), symbol, language
+        )
+        if resolved is None:
+            return fmt_err(
+                f"code_capsule: Symbol '{symbol}' nicht aufgeloest"
+                + (f" ({err})" if err else "")
+                + f'. Fertig: code_search op="symbols" path="{path}" '
+                'pattern="<name>" zeigt die Treffer samt Zeile.'
+            )
+        line = resolved
+    try:
+        line = int(line)
+    except (TypeError, ValueError):
+        return fmt_err(f"code_capsule: 'line' muss eine Zahl sein (got: {line!r})")
 
     # Lazy import to avoid circular dependency: tools.symbols loads via tools.__init__
     # and tools.__init__ imports from tools.capsule.
@@ -209,32 +242,36 @@ def code_capsule_tool(
 CODE_CAPSULE_SCHEMA = {
     "name": "code_capsule",
     "description": (
-        "One-shot compact symbol capsule: returns signature, short doc, "
+        "One-shot compact symbol capsule: signature, short doc, "
         "definition location, top references, and imports for a symbol. "
         "Use this INSTEAD of multiple separate calls to code_symbols, code_definition, "
-        "and code_references when you need a quick understanding of a symbol."
+        "and code_references for a quick understanding of a symbol."
     ),
     "parameters": {
         "type": "object",
         "properties": {
             "path": {
                 "type": "string",
-                "description": "Absolute file path containing the symbol",
+                "description": "File path containing the symbol",
             },
             "line": {
                 "type": "integer",
-                "description": "1-based line number where the symbol appears",
+                "description": "1-based line (optional if symbol given)",
+            },
+            "symbol": {
+                "type": "string",
+                "description": "Symbol name (resolves the line)",
             },
             "language": {
                 "type": "string",
-                "description": "Language override. Auto-detected from extension.",
+                "description": "Language override (auto-detected)",
             },
             "include_tests": {
                 "type": "boolean",
-                "description": "Include test files referencing this symbol (default: False)",
+                "description": "Include test files referencing it (default: false)",
             },
         },
-        "required": ["path", "line"],
+        "required": ["path"],
     },
 }
 
@@ -242,9 +279,12 @@ CODE_CAPSULE_SCHEMA = {
 def _handle_code_capsule(args, **kw):
     return code_capsule_tool(
         path=args.get("path", ""),
-        line=args.get("line", 0),
+        # Kein int()-Cast auf 0: "weggelassen" muss "weggelassen" bleiben,
+        # sonst greift die symbol-Aufloesung nie (SKILL-Regel 14).
+        line=args.get("line"),
         language=args.get("language"),
         include_tests=args.get("include_tests", False),
+        symbol=args.get("symbol"),
     )
 
 

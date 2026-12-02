@@ -340,14 +340,21 @@ print(json.dumps(result))
 
 
 def check_registry():
-    """Verify code_intel tools are in the tool registry."""
+    """Verify code_intel tools are in the tool registry.
+
+    Gemessen wird die LIVE-Registry (``get_all_tool_names``), nicht
+    ``get_tool_definitions``: seit die Plugin-Tools als Tier-1-deferred hinter
+    ``tool_search`` liegen, liefert letzteres fuer das Plugin-Toolset nur noch
+    ``tool_search``/``tool_describe``/``tool_call``. Der Check meldete damit
+    "0/7 aktiv" plus ``critical: MISSING TOOLS`` bei voellig gesundem Plugin.
+    """
     os.chdir(str(HERMES_AGENT))
     sys.path.insert(0, str(HERMES_AGENT))
 
     try:
-        from model_tools import get_tool_definitions
-        tools = get_tool_definitions(enabled_toolsets=["agentiker_code_intel"])
-        names = {t["function"]["name"] for t in tools}
+        from model_tools import get_all_tool_names
+
+        names = set(get_all_tool_names())
     except Exception as e:
         issue("warning", "registry", f"Cannot query registry: {e}")
         return

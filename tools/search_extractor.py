@@ -2,12 +2,14 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 from typing import Optional
 
 from .._dep_hint import missing_message
 from .._fmt import fmt_err, fmt_ok
 from .._logging import setup_logger as _setup_code_intel_logger
+from .path_hints import path_error
 from .base import (
     _EXT_TO_LANG,
     _get_language,
@@ -132,7 +134,7 @@ def code_search_tool(
     target = Path(path).expanduser().resolve()
 
     if not target.exists():
-        return fmt_err(f"Path not found: {path}")
+        return fmt_err(path_error(path))
 
     # Eine Semantik fuer alle Ops: 0 = unbegrenzt (R8-17). Vorher bedeutete
     # max_results=0 bei op=search „sofort aufhoeren“ und bei op=symbols
@@ -179,7 +181,17 @@ def _code_search_single_file(
         from tree_sitter import Query, QueryCursor
         ts_query = Query(lang, query_str)
     except Exception as e:
-        return fmt_err(f"Invalid tree-sitter query: {e}")
+        # Ein Bezeichner ist kein tree-sitter-Pattern. Auf einer EINZELNEN
+        # Datei war das bis 0.6.70 eine Sackgasse ("Invalid tree-sitter
+        # query") — genau der Aufruf, den der Intent-Hint mit path=<datei>
+        # bewirbt. Deshalb derselbe Fallback wie im Verzeichnis-Zweig.
+        ident = (query or "").strip()
+        if re.fullmatch(r"[A-Za-z_][\w.]*", ident):
+            return _identifier_search_in_file(target, ident, max_results, _raw, lang_key)
+        return fmt_err(
+            f"Invalid tree-sitter query: {e}. Fuer einen Symbolnamen in dieser "
+            f'Datei: op="symbols" path="{target}" pattern="{ident[:40]}"'
+        )
 
     qc = QueryCursor(ts_query)
     results = []
@@ -231,6 +243,104 @@ def _code_search_single_file(
     return json.dumps(data) if _raw else fmt_ok(data)
 
 
+def _identifier_search_in_file(
+    target: Path,
+    symbol: str,
+    max_results: int,
+    _raw: bool,
+    language: Optional[str] = None,
+) -> str:
+    """Wortsuche in EINER Datei — Fallback fuer ``op=search`` auf einer Datei."""
+    rx = re.compile(rf"(?<![\w]){re.escape(symbol)}(?![\w])")
+    limit = max_results if isinstance(max_results, int) and max_results > 0 else 10**9
+    hits: list[dict] = []
+    try:
+        lines = target.read_text(encoding="utf-8", errors="ignore").splitlines()
+    except OSError as exc:
+        return fmt_err(f"Cannot read {target}: {exc}")
+    for row, line in enumerate(lines, 1):
+        if rx.search(line):
+            hits.append({"path": str(target), "line": row, "text": line.strip()[:200]})
+            if len(hits) >= limit:
+                break
+    data = {
+        "path": str(target),
+        "query": symbol,
+        "language": language,
+        "mode": "identifier-fallback",
+        "note": "query war kein tree-sitter-Pattern — als Bezeichner gesucht",
+        "match_count": len(hits),
+        "truncated": len(hits) >= limit,
+        "results": hits,
+    }
+    return json.dumps(data) if _raw else fmt_ok(data)
+
+
+def _identifier_search(
+    target: Path,
+    symbol: str,
+    max_results: int,
+    _raw: bool,
+    language: Optional[str] = None,
+) -> str:
+    """Wortsuche nach einem Bezeichner — Fallback fuer ``op=search``.
+
+    ``op=search query="createTask"`` ist der naheliegendste Aufruf ("wo ist X?")
+    und war bis 0.6.69 der einzige, der ausnahmslos scheiterte: ein Identifier
+    ist kein tree-sitter-Pattern, also kam "query rejected by tree-sitter" —
+    und das Modell wechselte zu grep/cat. Gemessen: 2 Fehlversuche in 30 Tagen,
+    dazu jeder erste Kontakt mit dem Tool.
+    """
+    rx = re.compile(rf"(?<![\w]){re.escape(symbol)}(?![\w])")
+    limit = max_results if isinstance(max_results, int) and max_results > 0 else 10**9
+    hits: list[dict] = []
+    scanned = 0
+    truncated = False
+
+    # Kein sorted(rglob) pro Endung: das materialisierte den ganzen Baum und
+    # lief in /home/jo nicht durch. walk_files hat Tiefe, Dateizahl, Zeit und
+    # Skip-Dirs (node_modules, .git, venvs) als harte Schranken.
+    from .path_hints import walk_files
+
+    for file_path in walk_files(
+        str(target), tuple(_EXT_TO_LANG), max_files=5000, time_budget_s=1.5
+    ):
+        if detect_language(file_path, language) is None:
+            continue
+        scanned += 1
+        try:
+            lines = open(
+                file_path, encoding="utf-8", errors="ignore"
+            ).read().splitlines()
+        except OSError:
+            continue
+        for row, line in enumerate(lines, 1):
+            if not rx.search(line):
+                continue
+            hits.append({
+                "path": file_path,
+                "line": row,
+                "text": line.strip()[:200],
+            })
+            if len(hits) >= limit:
+                truncated = True
+                break
+        if truncated:
+            break
+
+    data = {
+        "path": str(target),
+        "query": symbol,
+        "mode": "identifier-fallback",
+        "note": "query war kein tree-sitter-Pattern — als Bezeichner gesucht",
+        "files_scanned": scanned,
+        "match_count": len(hits),
+        "truncated": truncated,
+        "results": hits,
+    }
+    return json.dumps(data) if _raw else fmt_ok(data)
+
+
 def _code_search_directory(
     target: Path,
     query: Optional[str] = None,
@@ -277,11 +387,19 @@ def _code_search_directory(
     if not results and query_errors:
         # Kein einziges file war auswertbar: das ist ein Query-Fehler, kein
         # leeres Suchergebnis (R8-16).
+        #
+        # 0.6.70: Ein Bezeichner ist kein tree-sitter-Pattern. Statt einer
+        # Belehrung die Wortsuche — 'wo ist X?' ist der haeufigste Aufruf.
+        ident = (query or "").strip()
+        if ident and re.fullmatch(r"[A-Za-z_][\w.]*", ident):
+            return _identifier_search(target, ident, max_results, _raw, language)
         return fmt_err(
             "code_search: query rejected by tree-sitter — "
             + query_errors[0]
             + ". Check the pattern syntax (op=help shows presets), "
-            "or use search_files for plain regex."
+            'or use search_files for plain regex. Fuer einen Symbolnamen: '
+            'code_search op="symbols" path=<datei> oder op="search" query=<name> '
+            "(wird automatisch als Bezeichner gesucht)."
         )
 
     if not results:

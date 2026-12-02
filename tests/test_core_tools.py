@@ -786,7 +786,7 @@ class TestSchemaDefinitions:
         assert CODE_REFACTOR_SCHEMA["name"] == "code_refactor"
 
     def test_code_capsule_schema(self):
-        self._check_schema(CODE_CAPSULE_SCHEMA, ["path", "line"])
+        self._check_schema(CODE_CAPSULE_SCHEMA, ["path"])
         assert CODE_CAPSULE_SCHEMA["name"] == "code_capsule"
 
     def test_code_workspace_summary_schema(self):
@@ -1487,7 +1487,7 @@ class TestAllSchemaParamsCoverage:
 
     def test_code_capsule_handler_args_match_schema(self):
         params = set(CODE_CAPSULE_SCHEMA["parameters"]["properties"].keys())
-        handler_params = {"path", "line", "language", "include_tests"}
+        handler_params = {"path", "line", "symbol", "language", "include_tests"}
         assert params == handler_params
 
     def test_code_workspace_summary_handler_args_match_schema(self):

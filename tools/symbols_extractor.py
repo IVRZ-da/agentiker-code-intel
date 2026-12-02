@@ -4,6 +4,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import List, Optional
 
+from .path_hints import path_error
 from .._dep_hint import missing_message
 from .._fmt import fmt_err, fmt_result
 from .._logging import setup_logger as _setup_code_intel_logger
@@ -280,7 +281,7 @@ def code_symbols_tool(
 
     target = Path(path).expanduser().resolve()
     if not target.exists():
-        return fmt_err(f"Path not found: {path}")
+        return fmt_err(path_error(path))
 
     if target.is_dir():
         return _symbols_scan_directory(target, language, pattern, kind, max_results, _raw=_raw)
@@ -366,7 +367,7 @@ def locate_symbol(
     """
     target = Path(path).expanduser()
     if not target.exists():
-        return None, None, f"Path not found: {path}"
+        return None, None, path_error(path)
     if target.is_dir():
         file, line, problem = _resolve_symbol_in_tree(target, symbol, language)
         return (str(file) if file is not None else None), line, problem

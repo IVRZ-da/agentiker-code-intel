@@ -39,22 +39,72 @@ _code_keywords = (
 
 # Strenger als _code_keywords: loest den Kurzhinweis im Haupt-Agenten aus.
 # Bewusst konservativ — der Text landet in JEDEM passenden Turn im Prompt.
+_SRC_EXTS = "tsx|jsx|mjs|cjs|py|ts|js|go|rs|java|vue|svelte|css|scss|rb|php|sql"
+
 _CODE_INTENT_RE = re.compile(
     r"(?i)(code[ _-]?intel|codebasis|codebase|quellcode"
     r"|\bdatei\b|\bfunktion\b|\bklasse\b|\bmethode\b|\bsymbol\b"
     r"|refactor|umbenenn|rename|callers?|callees?|referenzen"
     r"|dead ?code|ungenutzt|testabdeckung|coverage"
-    r"|\.(py|ts|tsx|js|jsx|go|rs|java|rb|php|sql)\b)"
+    r"|\.(" + _SRC_EXTS + r")\b)"
 )
 
-_CODE_INTENT_HINT = (
-    "code_intel (geladen, JSON): `code_search op=overview` sagt in ~300 Zeichen, "
-    "was in einer Datei steckt — vor jedem read_file einer ganzen Datei. "
-    "`op=capsule` gibt Signatur + Top-Referenzen, `code_lsp op=references` ersetzt grep, "
-    "`code_graph op=impact` zeigt den Blast-Radius vor Aenderungen, "
-    "`code_lsp op=diagnostics` prueft direkt nach dem Edit. "
-    "read_file nur fuer exakte Zeilenbereiche und Nicht-Code-Dateien."
+# Analyse-Verben allein sind zu breit ("analysiere den Mietvertrag"). Sie
+# loesen den Hinweis deshalb nur zusammen mit einem Dateipfad aus.
+# Genau dieser Fall schwieg bis 0.6.69: _CODE_INTENT_RE traf die Endung,
+# danach brach `if _find_file_references(msg): return None` ab — 11 Injektionen
+# in 30 Tagen. "analysiere src/auth.ts" ist aber der haeufigste Code-Auftrag.
+_ANALYSIS_INTENT_RE = re.compile(
+    r"(?i)(analysier|debugg|untersuch|nachvollzieh|prüfe|pruefe"
+    r"|warum|weshalb|funktioniert nicht|schlägt fehl|schlaegt fehl)"
 )
+
+
+def _build_intent_hint(paths: list[str]) -> str:
+    """Kopierfertiger Aufrufplan statt Prosa.
+
+    Scout gewinnt den Wettbewerb um Aufmerksamkeit, weil sein Hinweis den
+    fertigen ``tool_call``-Block enthaelt (852 Calls gegen 166). Hier dasselbe:
+    ``code_search`` ist eager und steht mit Pfad da, die sechs deferred
+    Dispatcher stehen als ausfuehrbarer Bridge-Aufruf — sonst kostet jeder von
+    ihnen erst ``tool_search``/``tool_describe``, und das Modell nimmt
+    stattdessen ``cat``.
+    """
+    try:
+        from .namespaces import namespaces_enabled
+
+        if not namespaces_enabled():
+            # Legacy-Modus: 70 Einzeltools, kein Dispatcher. Ein Hint, der
+            # code_search/code_lsp nennt, zeigt dort ins Leere.
+            legacy_path = paths[0] if paths else "<datei>"
+            return (
+                "## code_intel (Code-Frage, Legacy-Tools)\n"
+                f'code_symbols(path="{legacy_path}")      Symbole + Zeilennummern\n'
+                f'code_definition(path="{legacy_path}", line=N)\n'
+                f'code_references(path="{legacy_path}", line=N)   wer nutzt das\n'
+                f'code_capsule(path="{legacy_path}", line=N)      Signatur + Top-Referenzen\n'
+                "read_file nur fuer exakte Zeilenbereiche. Fehlerursache nennen, "
+                "nicht auf grep ausweichen."
+            )
+    except Exception:  # noqa: BLE001 — Hinweis darf nie brechen
+        pass
+    path = paths[0] if paths else "<datei>"
+    extra = ""
+    if len(paths) > 1:
+        extra = "\n  weitere Pfade: " + ", ".join(paths[1:])
+    return (
+        "## code_intel (Code-Frage)\n"
+        f'code_search op="overview" path="{path}"   # was steckt drin (eager)\n'
+        f'code_search op="symbols"  path="{path}"   # Symbole + Zeilennummern\n'
+        "deferred (nicht im Tool-Set) — EIN Schritt:\n"
+        '  tool_call({"calls":[{"name":"code_lsp","arguments":'
+        f'{{"op":"diagnostics","path":"{path}"}}}}]}})\n'
+        "  analog: code_graph op=impact, code_edit op=rename|replace_body (dry_run), "
+        "code_review, code_git, code_meta\n"
+        "read_file nur fuer exakte Zeilenbereiche. Fehlerursache nennen, "
+        "nicht auf grep ausweichen."
+        + extra
+    )
 
 
 _logger = logging.getLogger("agentiker_code_intel")
@@ -75,17 +125,33 @@ def _has_code_keywords(text: str) -> bool:
     return any(kw in text.lower() for kw in _code_keywords)
 
 
+# Pfad-Muster einmal definiert: Intent-Regex und Pfad-Erkennung muessen
+# dieselben Endungen kennen, sonst erkennt der eine Teil, was der andere
+# verwirft (.css/.scss fehlten in _CODE_INTENT_RE).
+_REF_PATTERN = (
+    r'(?:^|[\s"\'`({])((?:@/|\./|/)?[\w/_.-]+\.(?:'
+    + _SRC_EXTS
+    + r'))(?!\w)'
+)
+_REF_PATTERN_DIR = (
+    r'(?:^|[\s"\'`({])((?:@/|\./)?[\w/_.-]+/(?:[\w/_.-]+\.(?:'
+    + _SRC_EXTS
+    + r")))" +
+    r'(?!\w)'
+)
+
+
 def _find_file_references(text: str) -> list[str]:
-    """Extract file references from text using regex patterns."""
-    refs = re.findall(
-        r'(?:^|[\s"\'`({])((?:@/|\./|/)?[\w/_.-]+\.(?:py|ts|tsx|js|jsx|rs|go|java|css|scss))',
-        text
-    )
+    """Dateipfade aus dem Text, laengste Endung zuerst.
+
+    Mit ``ts`` vor ``tsx`` machte die Alternation aus ``app/page.tsx`` das
+    Fragment ``app/page.ts`` — der Pfad existiert nicht, also injizierte der
+    Hook keinen Symbolkontext und ``code_search path=…`` antwortete
+    "Path not found".
+    """
+    refs = re.findall(_REF_PATTERN, text)
     if not refs:
-        refs = re.findall(
-            r'(?:^|[\s"\'`({])((?:@/|\./)?[\w/_.-]+/(?:[\w/_.-]+\.(?:py|ts|tsx|js|jsx|rs|go|java)))',
-            text
-        )
+        refs = re.findall(_REF_PATTERN_DIR, text)
     return refs[:3]
 
 
@@ -232,25 +298,38 @@ def _pre_llm_call_inject_context(**kwargs: Any) -> Optional[str]:
 
 
 def _code_intent_hint(kwargs: dict) -> Optional[str]:
-    """Kurzhinweis fuer eine Code-Frage im Haupt-Agenten (ohne Dateipfad).
+    """Kopierfertiger Hinweis fuer eine Code-Frage im Haupt-Agenten.
 
     Zweck: Die Steering-Sektion steht einmal im System-Prompt und wird im
     Turn-Rauschen uebersehen. Scout injiziert seinen Hinweis bei jedem Turn —
     deshalb gewinnt es den Wettbewerb um Aufmerksamkeit. Dieser Hook zieht
-    nach: nur bei erkanntem Code-Intent, nur ohne Dateipfad (sonst gibt es
-    schon konkreten Symbolkontext) und nie in Subagenten (die haben ihre
+    nach: nur bei erkanntem Code-Intent und nie in Subagenten (die haben ihre
     eigene Steering).
+
+    Bis 0.6.69 brach der Hinweis ab, sobald ein Dateipfad im Text stand
+    (``if _find_file_references(msg): return None``) — also genau im
+    haeufigsten Fall. Ergebnis: 11 Injektionen in 30 Tagen gegen 36 des
+    Konkurrenten. Jetzt wird der Pfad stattdessen in den fertigen Aufruf
+    eingesetzt.
     """
     if kwargs.get("parent_session_id"):
         return None
     msg = _last_user_text(kwargs)
     if not msg or len(msg) > 4000:
         return None
-    if not _CODE_INTENT_RE.search(msg):
+    paths = _find_file_references(msg)
+    if not _CODE_INTENT_RE.search(msg) and not (
+        paths and _ANALYSIS_INTENT_RE.search(msg)
+    ):
         return None
-    if _find_file_references(msg):
-        return None
-    return _CODE_INTENT_HINT
+    # Absolute Pfade muessen existieren, sonst zeigt der Hinweis ins Leere
+    # ("Path not found"). Relative Pfade bleiben stehen: sie werden erst im
+    # Projektkontext des Tools aufgeloest, nicht im cwd des Hooks.
+    usable = [
+        p for p in paths
+        if not os.path.isabs(p) or _resolve_file_path(p) is not None
+    ]
+    return _build_intent_hint(usable)
 
 
 def on_pre_llm_call(**kwargs: Any) -> Optional[str]:
@@ -282,8 +361,11 @@ def on_pre_llm_call(**kwargs: Any) -> Optional[str]:
 
 _STEERING_NAMESPACED = (
     "## Code Intelligence (code_intel) — use before read_file/grep/patch\n"
-    "Seven dispatchers, all in the tool set, each with an `op` argument (AST/LSP-based, "
-    "no false positives). Output is JSON unless `format=\"panel\"`.\n"
+    "Seven dispatchers, each with an `op` argument (AST/LSP-based, no false positives). "
+    "Output is JSON unless `format=\"panel\"`.\n"
+    "`code_search` is in the tool set. If another dispatcher is NOT listed there, "
+    "`tool_search` is active and hides it — call it in one step:\n"
+    '  tool_call({"calls":[{"name":"code_lsp","arguments":{"op":"references","path":"…","line":N}}]})\n'
     "- `code_search op=overview` — 'what is in this file' for ~300 chars instead of a "
     "full read_file; `op=symbols|search|capsule|todo_finder|explain` for the rest\n"
     "- `code_lsp op=definition|references|hover|diagnostics` — navigation; run "
@@ -352,6 +434,27 @@ _ALLOWED = re.compile(
 )
 _GREP = re.compile(r"\b(grep|rg|ripgrep)\b")
 
+# Lese-Kommandos, die eine ganze Datei in den Kontext ziehen. Gemessen (30 Tage):
+# 5.923 solcher Aufrufe auf Source-Dateien — doppelt so viele wie read_file.
+# Der Guard sah davon nichts, weil er nur grep/rg kannte.
+_READ_CMD = re.compile(r"\b(cat|bat|less|more|nl|head|tail|sed|awk|tac|strings)\b")
+# `sed -i` aendert Dateien; das ist kein Lesevorgang und wird nicht geblockt.
+# Mehrere Flags davor (`sed -E -i`) muessen mit: sonst Fehlblockade.
+_SED_EDIT = re.compile(r"\bsed\s+(?:-[a-zA-Z]+\s+)*-[a-zA-Z]*i\b|--in-place")
+# `cat > datei` schreibt. Ein Block waere hier falsch. `2>/dev/null` ist
+# dagegen KEIN Schreiben — ohne den Lookbehind war das ein freier Ausweg.
+_REDIRECT_OUT = re.compile(r"\b(cat|tee)\s+[^|]*?(?<![0-9&])>")
+# Source-Pfad im Original (nicht lowercased: er wird im Hinweis eingesetzt).
+# `*` und `{}` gehoeren dazu: `cat src/*.ts` war sonst frei.
+_SRC_PATH_RE = re.compile(
+    r"(?i)[\w./@~*{},-]+\.(?:tsx|jsx|mjs|cjs|py|ts|js|go|rs|java|vue|svelte|css|scss|rb|php|sql)\b"
+)
+# Build-Artefakte sind per AST nicht rekonstruierbar und bleiben frei — sonst
+# muesste man den Guard abschalten, um `cat dist/bundle.js` zu lesen.
+_BUILD_ARTIFACTS = re.compile(
+    r"node_modules|\bdist/|\.next/|\bbuild/|vendor/|\.min\.|\btarget/|\.bundle\."
+)
+
 _GUARD_MESSAGE = (
     "🚫 code_intel Guard: `terminal | grep` auf Source-Code ist gesperrt.\n"
     "Nutze stattdessen — ein Aufruf, praeziser, gleiche Kosten:\n"
@@ -400,45 +503,126 @@ def _strip_quoted(command: str) -> str:
 def classify_terminal_command(command: str) -> str:
     """``block`` | ``allow`` — warum eine Shell-Zeile durchgelassen wird.
 
-    Bewertet nur die **grep-Segmente** der Zeile, nicht das ganze Kommando:
-    eine Source-Endung in einem ``cat``/``sed``/``python3``-Teil sagt nichts
-    darueber, ob grep auf Code laeuft. Ein rekursiver Lauf
-    (``grep -r … .``/``rg``) auf ``.`` bleibt ein Repo-Scan und wird geblockt.
+    Zwei Wege fuehren an code_intel vorbei, beide werden hier bewertet:
+
+    1. **grep/rg** auf Source-Code. Nur die grep-Segmente zaehlen, nicht das
+       ganze Kommando: eine Source-Endung in einem ``cat``/``python3``-Teil
+       sagt nichts darueber, ob grep auf Code laeuft. Ein rekursiver Lauf
+       (``grep -r … .``/``rg``) auf ``.`` bleibt ein Repo-Scan.
+    2. **Lese-Kommandos** (``cat``/``sed -n``/``head``/``tail``/``awk``/``nl``)
+       auf einer Source-Datei. Gemessen 2026-12-02: 5.923 solche Aufrufe in
+       30 Tagen — der groesste Einzelblock, den der alte Guard nicht sah.
     """
-    stripped = _strip_quoted(command or "")
+    command = command or ""
+    stripped = _strip_quoted(command)
     low = stripped.lower()
-    if not _GREP.search(low):
-        return "allow"
+    # Ausnahmen gelten fuer beide Wege: Logs, Git, Build/Test, Systemstatus.
     if _ALLOWED.search(low):
         return "allow"
 
-    # R10-18: "find . -name '*.py' | xargs grep foo" — die Source-Endung steht in
-    # Anfuehrungszeichen und wird von _strip_quoted entfernt, grep laeuft
-    # ausserhalb. Bei find/xargs zaehlt deshalb die ungefilterte Zeile.
-    if (
-        _SRC_EXT.search((command or "").lower())
-        and re.search(r"\b(find|xargs|parallel)\b", low)
-    ):
-        return "block"
+    if _GREP.search(low):
+        # R10-18: "find . -name '*.py' | xargs grep foo" — die Source-Endung
+        # steht in Anfuehrungszeichen und wird von _strip_quoted entfernt,
+        # grep laeuft ausserhalb. Bei find/xargs zaehlt die ungefilterte Zeile.
+        if _SRC_EXT.search(command.lower()) and re.search(r"\b(find|xargs|parallel)\b", low):
+            return "block"
+        # Source-Endung irgendwo in der Pipeline — aber nur ausserhalb von
+        # Anfuehrungszeichen: `cat src/app.ts | grep …` ist ein Code-Scan,
+        # `python3 -c "…app.py…" | grep …` nicht (R9A-06).
+        if _SRC_EXT.search(low):
+            return "block"
+        for segment in re.split(r"\|\||&&|;|\|", low):
+            if not _GREP.search(segment):
+                continue
+            grep_flag = re.search(r"\bgrep\s+(-[a-z]+)", segment)
+            recursive_cmd = bool(grep_flag and "r" in grep_flag.group(1)) or bool(
+                re.search(r"\brg\b", segment)
+            )
+            # Ein rekursiver Lauf ist immer ein Baum-Scan — `src/` wie `.`.
+            if recursive_cmd:
+                return "block"
+        return "allow"
 
-    # Source-Endung irgendwo in der Pipeline — aber nur ausserhalb von
-    # Anfuehrungszeichen: `cat src/app.ts | grep …` ist ein Code-Scan,
-    # `python3 -c "…app.py…" | grep …` nicht (R9A-06).
-    if _SRC_EXT.search(low):
-        return "block"
-
-    for segment in re.split(r"\|\||&&|;|\|", low):
-        if not _GREP.search(segment):
-            continue
-        grep_flag = re.search(r"\bgrep\s+(-[a-z]+)", segment)
-        recursive_cmd = bool(grep_flag and "r" in grep_flag.group(1)) or bool(
-            re.search(r"\brg\b", segment)
-        )
-        # Ein rekursiver Lauf ist immer ein Baum-Scan — `src/` genauso wie `.`.
-        # Ausnahmen (Logs, /etc, git) sind oben schon durch _ALLOWED abgedeckt.
-        if recursive_cmd:
+    # Lese-Kommando auf einer Source-Datei. `sed -i` (aendert) und
+    # `cat > datei` (schreibt) bleiben erlaubt.
+    if _READ_CMD.search(low) and not _SED_EDIT.search(low) and not _REDIRECT_OUT.search(low):
+        if _BUILD_ARTIFACTS.search(low):
+            return "allow"
+        # Pfad auch in Quotes/Globs finden: `cat 'src/app.ts'`,
+        # `cat src/*.ts`, `cat src/{a,b}.ts` — _strip_quoted entfernte ihn.
+        if _SRC_PATH_RE.search(stripped) or _SRC_PATH_RE.search(command):
+            return "block"
+        # `find … -name '*.ts' | xargs cat` — Endung steht im Quote, cat laeuft
+        # ausserhalb. Gleiche Regel wie im grep-Zweig (R10-18).
+        if re.search(r"\b(find|xargs|parallel)\b", low) and _SRC_EXT.search(command.lower()):
             return "block"
     return "allow"
+
+
+_READ_GUARD_MESSAGE = (
+    "🚫 code_intel Guard: Source-Datei per Shell lesen ist gesperrt.\n"
+    "Nimm den Aufruf, der dasselbe liefert, nur kuerzer:\n"
+    '  code_search op="overview" path="<datei>"            was steckt drin (~300 Zeichen)\n'
+    '  code_search op="symbols"  path="<datei>"            Symbole + Zeilennummern\n'
+    '  code_search op="capsule"  path="<datei>" symbol="<name>"   Signatur + Referenzen\n'
+    '  code_lsp op="references"  path="<datei>" line=<N>   wer nutzt das\n'
+    "Ganze Dateien nur ueber read_file, wenn exakte Zeilenbereiche gebraucht werden "
+    "(offset/limit). Nicht-Code-Dateien (JSON, MD, Logs) und Configs ausserhalb "
+    "eines Repos bleiben frei. Abschalten: CODE_INTEL_GREP_GUARD=0"
+)
+
+# Ersatzleistung: der Block liefert das Ergebnis gleich mit, damit der falsche
+# Aufruf keinen Turn kostet (Scout-Prinzip: ein Turn statt drei).
+_REPLACEMENT_CACHE: dict = {}
+_REPLACEMENT_CACHE_MAX = 32
+_REPLACEMENT_MAX_CHARS = 1800
+
+
+def _replacement_payload(command: str) -> str:
+    """Symboluebersicht der betroffenen Datei, gecappt — oder ``""``.
+
+    Nur best effort: ein Fehler hier darf den Guard nie aufhalten.
+    """
+    m = _SRC_PATH_RE.search(_strip_quoted(command or ""))
+    if not m:
+        return ""
+    path = m.group(0)
+    resolved = _resolve_file_path(path)
+    if resolved is None:
+        return ""
+    try:
+        st = os.stat(resolved)
+        stamp = (st.st_mtime_ns, st.st_size)
+    except OSError:
+        return ""
+    if st.st_size > 400_000:
+        return ""
+    cached = _REPLACEMENT_CACHE.get(resolved)
+    if cached and cached[0] == stamp:
+        return cached[1]
+    try:
+        from .tools.overview import code_overview_tool
+
+        body = code_overview_tool(path=resolved, depth=1)
+        if not isinstance(body, str):
+            body = str(body)
+        # Keine Fehlermeldung als "Ersatz" ausliefern: fehlt tree-sitter oder
+        # ist die Datei unlesbar, bleibt es beim reinen Hinweis.
+        if not body or "❌ Error" in body or "Tree-sitter not available" in body:
+            return ""
+        if '"status": "error"' in body or '"status":"error"' in body:
+            return ""
+        text = (
+            f'--- code_search op="overview" path="{path}" '
+            "(Ergebnis schon hier, kein Turn noetig) ---\n"
+            + body[: _REPLACEMENT_MAX_CHARS]
+        )
+    except Exception:  # noqa: BLE001 — Guard darf nie brechen
+        return ""
+    _REPLACEMENT_CACHE[resolved] = (stamp, text)
+    if len(_REPLACEMENT_CACHE) > _REPLACEMENT_CACHE_MAX:
+        _REPLACEMENT_CACHE.pop(next(iter(_REPLACEMENT_CACHE)), None)
+    return text
 
 
 def on_grep_guard(**kwargs: Any) -> Optional[dict]:
@@ -460,6 +644,11 @@ def on_grep_guard(**kwargs: Any) -> Optional[dict]:
     if classify_terminal_command(command) != "block":
         return None
     logging.getLogger("agentiker_code_intel").info(
-        "grep guard blocked: %s", command[:160]
+        "guard blocked: %s", command[:160]
     )
-    return {"action": "block", "message": _GUARD_MESSAGE}
+    is_grep = bool(_GREP.search(_strip_quoted(command).lower()))
+    message = _GUARD_MESSAGE if is_grep else _READ_GUARD_MESSAGE
+    payload = _replacement_payload(command)
+    if payload:
+        message = message + "\n\n" + payload
+    return {"action": "block", "message": message}

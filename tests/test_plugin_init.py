@@ -136,11 +136,17 @@ class TestPreLlmCall:
         assert result is None
 
     def test_file_ref_found_but_not_exists(self, tmp_path):
-        """If file path is mentioned but doesn't exist on disk, skip gracefully."""
+        """Fehlende Datei: kein Symbol-Kontext, aber der Aufrufhinweis.
+
+        0.6.70 — vorher galt "Datei fehlt -> alles ueberspringen". Der Hinweis
+        zeigt jetzt den Aufruf, bevor das Tool die Existenz prueft; das Tool
+        meldet "Path not found" mit Kandidaten (tools/path_hints.py).
+        """
         hook = self._extract_hook()
         msg = f"check {tmp_path}/nonexistent/file.ts please"
         result = hook(messages=[{"role": "user", "content": msg}])
-        assert result is None  # file not found → skip
+        assert result and 'code_search op="overview"' in result
+        assert "[auto-context]" not in result  # kein erfundener Symbolkontext
 
     def test_file_ref_with_existing_file(self, tmp_path):
         """When a referenced file exists, inject its symbols."""

@@ -49,9 +49,9 @@ ENV_FLAG = "CODE_INTEL_NAMESPACES"
 GROUPS: dict[str, dict[str, Any]] = {
     "code_search": {
         "description": (
-            "Search and understand code: AST-aware search, symbol indexes, overviews, "
-            "capsules, workspace summaries. Start here for 'where is X / what does this "
-            "file contain' questions. Prefer over terminal grep."
+            "Search and understand code: AST search, symbol indexes, overviews, "
+            "capsules. Start here for 'where is X / what does this file contain'. "
+            "Prefer over terminal grep."
         ),
         "ops": ["search", "symbols", "overview", "query", "search_by_error", "todo_finder", "capsule", "explain"],
     },
@@ -529,6 +529,58 @@ _TYPE_CHECKS: dict[str, Callable[[Any], bool]] = {
 #: ein dict/list erzeugt sonst ``argument should be a str or os.PathLike`` (R12-04).
 _PATH_FIELDS = frozenset({"path", "target", "base", "head"})
 
+# Platzhalter je Parameter: der Fehlertext soll einen Aufruf zeigen, den man
+# unveraendert abschicken kann (Pfad und Name sind die 90 %).
+_ARG_PLACEHOLDERS = {
+    "path": "<pfad>",
+    "target": "<pfad>",
+    "symbol": "<name>",
+    "query": "<name>",
+    "error": "<fehlertext>",
+    "pattern": "<muster>",
+}
+
+
+def _fmt_example_arg(value: Any) -> str:
+    """Platzhalter ohne Quotes, echte Werte als JSON."""
+    if isinstance(value, str) and (value.startswith("<") and value.endswith(">")):
+        return value
+    if isinstance(value, str) and value == "[...]":
+        return value
+    return json.dumps(value, ensure_ascii=False)
+
+
+def _example_call(
+    group: str, op: str, payload: dict, missing: list[str], props: dict
+) -> str:
+    """Fertiger Aufruf: uebergebene Argumente plus Platzhalter fuer das Fehlende.
+
+    Vorher nannte der Fehler nur den Grund ("requires line") — das Modell
+    probierte denselben Aufruf erneut oder wechselte zu ``cat``. Gemessen: 6
+    Fehlversuche auf ``capsule`` in 30 Tagen.
+    """
+    args: dict[str, Any] = {
+        k: v
+        for k, v in payload.items()
+        if k not in ("op", "format", "_raw") and v not in (None, "")
+    }
+    for name in missing:
+        ptype = str((props.get(name) or {}).get("type") or "string")
+        if ptype in ("integer", "number"):
+            args[name] = "<N>"
+        elif ptype == "boolean":
+            args[name] = True
+        elif ptype == "array":
+            args[name] = "[...]"
+        elif ptype == "object":
+            args[name] = "{...}"
+        else:
+            args[name] = _ARG_PLACEHOLDERS.get(name, "<wert>")
+    rendered = [f'op="{op}"'] + [
+        f"{k}={_fmt_example_arg(v)}" for k, v in args.items()
+    ]
+    return f"{group} " + " ".join(rendered)
+
 
 def _validate_params(op: str, payload: dict, props: dict[str, Any]) -> Optional[str]:
     """Prueft Typ und Enum-Werte gegen das Gruppen-Schema (R12-03, R12-04).
@@ -705,7 +757,8 @@ def _make_handler(group: str, ops: list[str], catalog: dict[str, dict[str, Any]]
             if unknown:
                 got += f"; unbekannt: {', '.join(unknown)}"
             return _error(
-                f"{group}: op '{op}' requires {', '.join(missing)} (got: {got})",
+                f"{group}: op '{op}' requires {', '.join(missing)} (got: {got}). "
+                f"Fertig: {_example_call(group, op, payload, missing, props)}",
                 hint=op_meta.help_text(op),
             )
 

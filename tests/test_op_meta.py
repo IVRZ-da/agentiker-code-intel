@@ -72,7 +72,7 @@ class TestCatalogDrift:
 
     def test_required_drift_is_reported(self, catalog):
         broken = copy.deepcopy(catalog)
-        broken["code_capsule"]["schema"]["parameters"]["required"] = ["path"]
+        broken["code_capsule"]["schema"]["parameters"]["required"] = ["path", "line"]
         problems = om.validate_against(broken)
         assert any("capsule" in p and "required-Drift" in p for p in problems)
 
