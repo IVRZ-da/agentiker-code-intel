@@ -75,6 +75,35 @@ für aktuellen Stand.
 
 **LSP-Subprozess:** pyright braucht `["--stdio"]` args; goto_definition column ≥ 16.
 
+**🔴 Ein Health-Check, der ueber das System redet statt es zu messen, luegt in beide
+Richtungen.** `scripts/health_check.py` erwartete die fuenf Einzeltools
+(`code_symbols`, `code_refactor`, `code_definition`, `code_references`, `code_search`),
+die es seit der Namespace-Fusion nicht mehr gibt → dauerhaft
+`🔴 DEGRADED — 2 critical` samt `MISSING TOOLS` bei voellig gesundem Plugin. Gleichzeitig
+war er **gruen, waehrend im Agenten alle AST-Pakete fehlten**, weil er fest gegen
+`hermes-agent/venv` prueft statt gegen die aktive Runtime-venv.
+
+Drei Regeln fuer jedes Diagnose-Script:
+
+1. **Erwartungslisten aus der Live-Registry ableiten, nie hartkodieren.** Nach einer
+   Fusion/Umbenennung ist die Hartkodierung die einzige Stelle, die noch die alten Namen
+   kennt — und sie meldet dann das Gegenteil des echten Zustands. Hier: die sieben
+   Dispatcher `code_search/lsp/graph/edit/review/git/meta`.
+2. **Den Interpreter proben, nicht annehmen.** Kandidaten `sys.executable`,
+   `_dep_hint.active_venv()` und `hermes-agent/venv` durchgehen und jeden mit
+   `python -c "import tree_sitter"` teste; der erste erfolgreiche gewinnt. Jeden
+   Fehlkandidaten einzeln als Warning melden — sonst ist unklar, *welche* venv gemeint ist.
+   Genau derselbe Wurzelirrtum trifft Werkzeuge, die `pytest-cov` pruefen: es kann
+   "nicht installiert" melden, waehrend es im Agent-venv liegt.
+3. **Die Fixture muss den Filter bedienen koennen.** `code_symbols_tool(kind="function")`
+   auf `code_tools.py` muss 0 Treffer liefern — das ist ein Re-Export-Hub, alle 19 Symbole
+   dort sind `kind=variable`. Eine korrekte Leerantwort als `critical` zu werten ist der
+   Bug, nicht die Datei.
+
+Gegenprobe vor dem Glauben: die Zahlen im Script gegen einen Frischprozess-Aufruf
+stellen (`7/7 tools`, `19 symbols`) — wenn beide abweichen, misst das Script etwas
+anderes als den Agenten.
+
 ## Pattern 2: Fehlende LSP-Server-Konfiguration ergänzen
 
 **Trigger:** `code_definition`/`code_references` fallen für Sprache auf AST-Fallback.
@@ -288,6 +317,17 @@ content = open('file.py').read()
 content = content.replace(old, new, 1)  # count==1 vorher prüfen!
 open('file.py', 'w').write(content)
 ```
+
+**🔴 `replace(old, new, 1)` trifft den ERSTEN Treffer im ganzen Modul — nicht den, den du
+meinst.** Identische Aufrufzeilen stehen in mehreren Funktionen derselben Datei:
+`target, lang, col_or_error = _resolve_target_and_lang(path, line, character, language)`
+gibt es in `code_callers_tool` **und** `code_call_hierarchy_tool`. Ein Block, der eigentlich
+in die zweite Funktion gehoert, landet in der ersten, die die neuen Variablen gar nicht
+kennt. Die Tests bleiben gruen, weil die andere Funktion ueber einen anderen Pfad laeuft;
+**Ruff findet es** (`F821 Undefined name 'symbol'`) — also `ruff check <datei>` direkt nach
+dem Replace, nicht erst im Pre-Commit-Hook. Sauberer: den Patch-Werkzeugkasten mit
+Kontextzeilen nehmen (er meldet „Found 2 matches“) oder `content.count(old) == 1`
+asserten und erst dann ersetzen.
 
 **🔴 @dataclass Orphaned:** Neue Funktion zwischen `@dataclass` und `class LSPBridge:` → 280+ Failures. Fix: `@dataclass` zur Class zurückverschieben.
 
@@ -528,6 +568,24 @@ auf **Modulebene** — die Referenz ist im tools-Namespace, nicht in der Facade.
 
 **Skip-Liste:** `{"typing", "TYPE_CHECKING", "Any", "Optional", "List", "Dict", "Set", "Tuple"}`
 **Details:** `references/symbol-editing-tools-detailed.md`
+
+**🔴 `# noqa: F401` muss respektiert werden — und zwar an ZWEI Stellen.** `code_tools.py`
+ist ein Re-Export-Hub mit ~30 Bloecken `from .tools.x import (...)  # noqa: E402, F401`;
+ohne noqa-Auswertung meldet der Lauf dort 159 unbenutzte Importe fuer eine Datei mit 19
+Symbolen — das Op ist dann durch Rauschen wertlos.
+
+- **Mehrzeilige Bloecke:** der aus `stmt_node` geschnittene Statement-Text enthaelt den
+  Kommentar (er steht auf der `from`-Zeile) → hier reicht `statement`.
+- **Einzeilige Imports:** `import sys  # noqa: F401` — der tree-sitter-Knoten endet
+  **vor** dem Kommentar, im Statement fehlt er. Zusaetzlich die Quellzeile pruefen
+  (`source_text.splitlines()[line - 1]`).
+
+Nur den Statement-Text zu pruefen laesst genau den Einzeiler-Fall durch.
+
+**Ein Code-Liste ist bindend, nicht dekorativ:** `# noqa: E402` unterdrueckt **F401
+nicht**. Wer jede beliebige `noqa` als Freibrief behandelt, verschluckt echte Funde.
+Regex-Vorschlag: `#\s*noqa(?::\s*(?P<codes>[A-Za-z0-9]+(?:[,\s]+[A-Za-z0-9]+)*))?` —
+leeres `codes` = alles unterdrueckt, sonst `F401` in der Zerlegung verlangen.
 
 ## Pattern 36: TTL-Guard für Lock-Release-Races (close_document/open_document)
 
@@ -798,6 +856,68 @@ with patch.dict(code_workspace_symbols_tool.__globals__, {"get_lsp_manager": fak
 `patch("code_intel.lsp.tools_handler.get_lsp_manager")` greift nach einem Re-Import nicht
 mehr zuverlaessig.
 
+## Zaehler, die „gescannt" heissen, muessen aus der Aufzaehlung kommen
+
+`code_batch_refactor` fuellte `files_scanned` aus den **ast-grep-Treffern**. Eine Datei,
+die der Scanner nicht parsen kann (latin-1), erscheint dort nicht — der Lauf meldete
+`status: ok`, `files_scanned: 0`, `changes_applied: 0` und hatte **nichts geschrieben**.
+Der Text-Fallback zaehlte gleichzeitig korrekt aus dem Dateisystem, die beiden Pfade
+liefen auseinander.
+
+**Regel:** Ein Feld, dessen Name „gescannt/gelesen/geprueft" behauptet, wird aus der
+Kandidatenaufzaehlung (Glob + Extension + Groessenfilter) gefuellt, **nie** aus dem
+Ergebnis der Verarbeitung. Sonst verschwindet uebersprungene Arbeit spurlos — und bei
+unlesbarer Kodierung ist das der Normalfall, nicht der Randfall.
+
+**Fix-Muster (drei Teile, alle noetig):**
+1. Kandidaten enumerieren und pro Datei die Lesbarkeit probieren
+   (`read_text(encoding="utf-8")`); nicht dekodierbare und zu grosse getrennt sammeln.
+2. `skipped_files: [{"file", "reason"}]` plus `skipped_count` ins Ergebnis.
+3. `status: "partial"`, wenn die Liste nicht leer ist. `fmt_ok` laesst ein mitgebrachtes
+   `status` gewinnen (`{"status": "ok", **data}`), ein `result["status"] = "partial"`
+   vor dem Aufruf genuegt also.
+
+Dasselbe Muster gilt fuer jeden `errors`/`skipped`-Pfad in Schreib-Ops: „konnte nicht
+lesen" von „nichts gefunden" trennen. Ein `status: ok` bei `files_scanned: 0` ist die
+gefaehrlichste Form von Antwort.
+
+## Test-Ehrlichkeit: gruen nur in der VOLLEN Suite ist kein Regressionsschutz
+
+**Diagnose in drei Laeufen** — jedes Ergebnispaar sagt etwas anderes:
+
+```bash
+pytest tests -q -k "<gruppe>" -n0     # ein Prozess, Dateireihenfolge
+pytest tests -q -k "<gruppe>" -n1     # xdist, ein Worker
+pytest tests -q -k "<gruppe>"         # xdist auto
+```
+
+- `-n0` gruen, `-n1`/auto rot → der Test haengt an Runner-Zustand, nicht am Verhalten.
+  In der vollen Suite gruen zu sein beweist dann nichts; er misst je nach Aufruf etwas
+  anderes.
+- `-n1` gruen, auto rot → Verteilung (siehe Pattern 41, `--dist loadfile`).
+- Alle rot, einzeln gruen → globaler Zustand aus einem anderen Test im selben Modul.
+
+**Haeufigste Ursache: ein Monkeypatch, der unter xdist nicht greift.**
+`monkeypatch.setattr(batch_mod, "_find_ast_grep", lambda: None)` wirkt isoliert, im
+xdist-Worker aber nicht zuverlaessig — der Test laeuft dann in den ungewollten Pfad.
+**Nicht am Test herumdoktern: einen Prozess-Schalter in den Produktivcode legen.**
+
+```python
+def _find_ast_grep() -> Optional[str]:
+    if os.environ.get("CODE_INTEL_NO_AST_GREP"):
+        return None
+    ...
+```
+
+Test: `monkeypatch.setenv("CODE_INTEL_NO_AST_GREP", "1")`. Zwei Vorteile: es wirkt
+prozessweit (also auch im Worker), und der Schalter ist gleichzeitig ein dokumentiertes
+Nutzer-Feature — der Hinweistext eines `partial`-Ergebnisses darf ihn dann auch nennen,
+statt auf eine nicht existierende Variable zu verweisen.
+
+**Ein Test, dessen Aussage vom Runner abhaengt, ist formal gruen und inhaltlich leer.**
+`_ok(out)` zu schreiben, das `status: ok`-und-`partial` akzeptiert, war der Grund, warum
+der Fallback-Test den P1 nicht gefangen hat.
+
 ---
 
 ## Pattern 30: Namespace-Tool-Fusion (70 Tools → 7)
@@ -858,6 +978,24 @@ gewinnt). Effekt: ~4.500 Tok, −67 %.
     Treffer“ und in `op=symbols` „alles“; `limit` war bei `workspace_symbols` deklariert,
     aber nicht gelesen. Bei solchen Befunden zuerst die Semantik vereinheitlichen
     (`0 = unbegrenzt`), dann Alias und `truncated`-Flag in der Antwort nachziehen.
+13. **Ein Parameter lebt in vier Schichten — alle vier anfassen.** (a) Op-Schema in der
+    Tool-Datei (`CODE_<OP>_SCHEMA`: `properties` **und** `required`), (b) die Zeile in
+    `tools/op_meta.py` (required/optional + `help_text`), (c) der `_handle_<op>`-Wrapper
+    in derselben Datei, (d) die Tool-Funktion. Der Dispatcher prueft `required` gegen das
+    **echte Op-Schema** aus dem Katalog, nicht gegen `op_meta` — wer nur `op_meta`
+    aendert, bekommt weiter „requires line“. Wer nur die Funktion aendert, sieht
+    ueberhaupt keinen Effekt, weil der Parameter im Wrapper verloren geht.
+14. **Der Wrapper darf nie auf einen Wert casten, der wie „vorhanden“ aussieht.**
+    `line=int(args.get("line", 0))` macht aus „weggelassen“ eine gueltige Position 0; der
+    Guard `if line is None` greift dann nie und `line - 1 = -1` laeuft durch bis in die
+    Auto-Erkennung. Optional heisst: `line=args.get("line")` durchreichen und im Tool
+    `if not line:` pruefen. Das gilt fuer jeden 1-basierten Index (Zeile, Spalte, depth).
+15. **Position aus dem Namen aufloesen, statt sie zu verlangen.** Wo ein Op `symbol`
+    bewirbt, aber `line` verlangt, ist der beworbene Aufruf kaputt. `
+    resolve_symbol_position()` in `tools/symbols_extractor.py` liefert
+    `(line, character, error)`: eindeutig → Zeile, mehrdeutig → Kandidatenliste mit
+    Zeile/Kind, unbekannt → „not found — pass line=“. Nutzen statt einen blinden ersten
+    Treffer zu nehmen; `character=None` heisst Auto-Erkennung.
 
 → Diagnose-Snippet, betroffene Handler und die Gegenstelle in Scout:
 [references/handler-raw-contract.md](references/handler-raw-contract.md)
@@ -998,6 +1136,25 @@ von zwei Wegen:
    plus `namespaces.build_tool_specs(cat)`, dann `specs[name]["handler"]({...})`; mit
    `env -u PYTHONPATH … python3 harness.py` starten. Nur so ist der Repo-Stand gemeint.
 
+   Wenn der Harness ueber `__init__.register(ctx)` geht statt ueber `build_tool_specs`,
+   braucht er drei Dinge, sonst scheitert er an Stellen, die wie Plugin-Fehler aussehen:
+
+   - **`sys.path` mit ZWEI Eintraegen:** `str(PLUGIN.parent)` (fuer `code_intel`) **und**
+     `~/.hermes/hermes-agent` (der lazy Import in `register()` zieht `hermes_cli.plugins`
+     → `utils` → `hermes_yaml`; ohne den zweiten Pfad: `ModuleNotFoundError: hermes_yaml`).
+   - **Der `ctx` braucht `register_command` und `register_hook`** als Attrappen —
+     `__init__._register_command_and_hooks()` ruft sie unbedingt auf.
+   - **Mock-Eintraege als Instanzattribute setzen, nicht als Klassenattribute.**
+     `type("E", (), {"name": …, "handler": handler})()` macht `handler` zur
+     **gebundenen Methode**: `entry.handler(args)` uebergibt `self` als erstes Argument
+     → `TypeError: _handler() takes from 0 to 1 positional arguments but 2 were given`.
+     Richtig ist `e = _Entry(); e.handler = handler`, also `setattr` auf der Instanz.
+
+   Reihenfolge der Fehlerbilder ist ein brauchbarer Indikator: `hermes_yaml` → sys.path;
+   `'Ctx' object has no attribute 'register_command'` → ctx-Attrappen;
+   `… but 2 were given` → Klassen- statt Instanzattribut; `0/7 registered` →
+   `register_tool` gibt `None` zurueck (siehe die `assert_audit`-Notiz unten).
+
 **Verschluckt der Hook die Ursache eines Gate-Fehlers,** liegt es an seiner
 Ausgabekappung: die ersten Zeilen von `assert_audit.py` sind „not registered“-Warnungen,
 die Budget-Zahl stand dahinter. Seit 0.6.56 filtert `check_token_gate` diese Zeilen; wer
@@ -1012,18 +1169,37 @@ viel. Beide sind deshalb **nicht** im Schema, werden aber vom Handler weiter akz
 (`format="json"|"panel"`, `_raw=true`). Wer sie zurück ins Schema holt, muss zuerst
 363 Tokens einsparen.
 
-**Seit 0.6.57 steht die eager-Summe auf 4.900 von 4.900 — null Luft.** Wer ein
-Schema-Feld ergaenzt, muss im selben Commit kuerzen. Der billigste Weg ist eine
-**Enum-Union nur fuer echte Semantik-Konflikte** (`_ENUM_CONFLICT_FIELDS` in
-`namespaces.py`, aktuell nur `direction`: `LR|TD` fuer Graphen,
-`incoming|outgoing|both` fuer `call_hierarchy`). Eine generelle Union ueber alle
-Felder kostet ~130 Tokens, ohne einen Fehler zu beheben. Die zusammengefuehrte
-Beschreibung dann als `a|b|c` schreiben, nicht als Prosa — die lange Fassung eines
-Einzel-Ops ist fuer den anderen Op ohnehin falsch.
+**Seit 0.6.64 erkennt `_param_meta` Enum-Konflikte selbst** — beide Seiten haben ein
+`enum` und die Listen unterscheiden sich ⇒ Union plus `a|b|c`-Beschreibung.
+`_ENUM_CONFLICT_FIELDS` ist damit **keine Whitelist mehr**, sondern nur noch
+Dokumentation und Testanker; ein neuer Konflikt faellt auf, statt still als falsches Enum
+anzukommen (exakt der R9-03-Fehler, nur unbemerkt).
 
-**`assert_audit.py` meldet „0/7 namespace tools registered (name claimed by another
-toolset)", wenn das Arbeitsverzeichnis `code_intel` heisst.** Das ist ein
-Harness-Artefakt (Import von installiertem Plugin und Arbeitskopie unter demselben
-Modulnamen), kein Fehler im Plugin — es tritt bei HEAD genauso auf. Der Token-Zaehler
-rechnet trotzdem richtig; nur die Registrierungspruefung des Audits ist auf diesem Pfad
-wertlos. Nicht in `namespaces.py` nach einer Namenskollision suchen.
+**Grenze, nicht wegoptimieren:** hat nur EINE Seite ein Enum, gewinnt die laengere
+Beschreibung. Ein Enum von Op A auf Op B zu uebertragen wuerde gueltige Werte von B
+ablehnen — die Loesung ist beidseitige Deklaration (so bei `kind` in `export` +
+`workspace_symbols` geschehen), nicht Raten im Merge.
+
+**Budget:** eager-Summe 4.899 von 4.900. Wer ein Schema-Feld ergaenzt, muss im selben
+Commit kuerzen. Eine Konflikt-Union kostet nichts, solange es nur einen echten Konflikt
+gibt; eine generelle Union ueber alle Felder kostet ~130 Tokens, ohne einen Fehler zu
+beheben. Die zusammengefuehrte Beschreibung dann als `a|b|c` schreiben, nicht als Prosa —
+die lange Fassung eines Einzel-Ops ist fuer den anderen Op ohnehin falsch.
+
+**`assert_audit.py`/`tool_schema_audit.py` melden „0/7 namespace tools registered (name
+claimed by another toolset)" — zwei verschiedene Ursachen, nicht verwechseln.**
+
+1. **Eigenes Harness: der Stub-Host gibt `None` zurueck.** `namespaces.py` wertet ein
+   `None` aus `ctx.register_tool()` als „Host hat den Namen abgelehnt" und zaehlt nicht
+   hoch. Ein `StubContext.register_tool()`, das nur `self.tools.append(...)` macht und
+   nichts zurueckgibt, erzeugt genau diese Meldung fuer alle sieben Dispatcher — im
+   selben Lauf, in dem der Token-Zaehler danach korrekt `7 Tools, 4.899 Tokens` ausgibt.
+   Fix: `return entry`. Ein `__getattr__`, der `_noop` liefert, ist NICHT die Ursache —
+   er greift nur fuer Attribute, die es nicht gibt.
+2. **Arbeitsverzeichnis `code_intel`:** Import von installiertem Plugin und Arbeitskopie
+   unter demselben Modulnamen. Ebenfalls Harness-Artefakt, bei HEAD genauso.
+
+Unterscheidung: Tritt es auch auf, wenn das Script mit `cwd=/tmp` und frischem
+`sys.path` laeuft, ist es (1). Der Token-Zaehler rechnet in beiden Faellen richtig; nur
+die Registrierungspruefung ist wertlos. Nicht in `namespaces.py` nach einer
+Namenskollision suchen.
