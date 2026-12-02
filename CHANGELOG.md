@@ -1,5 +1,87 @@
 # Changelog
 
+## [0.6.65] — 2026-12-02
+
+Bughunt Runde 11. Nicht der Gesamtcode wurde gelesen, sondern live gemessen:
+Frischprozess-Dispatch aller sieben Dispatcher gegen echte Dateien, plus die vier
+Repo-Scripts, die keine Testabdeckung haben. 13 Befunde, davon ein P1.
+
+### `batch_refactor` überspringt nicht-UTF-8-Dateien nicht mehr still (R11-11, P1)
+
+`files_scanned` und `files_changed` füllten sich aus den ast-grep-**Treffern**,
+nicht aus den gelesenen Dateien. Eine latin-1-Datei erscheint dort nicht, weil
+ast-grep als UTF-8 liest — der Aufruf meldete dann `status: ok`,
+`files_scanned: 0`, `changes_applied: 0` und hatte nichts geschrieben. Bei
+deutschen Legacy-Dateien ist das der Normalfall, nicht der Randfall.
+
+Jetzt gleicht `_probe_candidate_files()` den ast-grep-Pfad an den Text-Fallback
+an: `files_scanned` zählt aus dem Dateisystem, übersprungene Dateien stehen als
+`skipped_files` mit Grund im Ergebnis, und der Status ist `partial` statt `ok`.
+Neu ist `CODE_INTEL_NO_AST_GREP=1` als Prozess-Schalter für den Text-Fallback.
+
+### `comment_ratio` ist ein Anteil (R11-01, P2)
+
+`comment_lines / code_lines` ergab auf diesem Repo 11.9518 statt 0.7576 — wer den
+Wert als Prozent anzeigt, zeigte 1195 %. Die Antwort widersprach sich ausserdem
+selbst: comment+code+blank ergibt exakt `total_lines`, der Anteil bezog sich aber
+auf `code_lines`. Jetzt `comment_lines / total_lines`.
+
+### `unused_finder` respektiert `# noqa: F401` (R11-03, P2)
+
+Re-Export-Hubs wie `code_tools.py` führen ~30 Blöcke `from .tools.x import (...)
+# noqa: E402, F401`. Ohne noqa-Auswertung meldete der Lauf dort 159 unbenutzte
+Importe für eine Datei mit 19 Symbolen. Mehrzeilige Blöcke werden über den
+Statement-Text erkannt, einzeilige über die Quellzeile — tree-sitter schneidet
+den Trailing-Kommentar ab. `# noqa: E402` unterdrückt F401 weiterhin nicht.
+
+### `health_check` alarmiert ein gesundes Plugin nicht mehr (R11-02/R11-04, P2)
+
+Der Registry-Check erwartete die fünf Einzeltools, die es seit der
+Namespace-Fusion nicht mehr gibt, und der Symbol-Check lief mit
+`kind="function"` auf einem Re-Export-Hub ohne eigene Funktionen. Ergebnis war
+ein dauerhaftes `🔴 DEGRADED — 2 critical`. Zusätzlich prüfte das Script fest
+gegen `hermes-agent/venv`, während der Agent in
+`~/.hermes/installs/<id>/environments/<id>/venv` läuft — es war also grün,
+während im Agenten alle AST-Pakete fehlten.
+
+Jetzt: sieben Dispatcher als Erwartung, `_resolve_venv_python()` probiert alle
+Kandidaten auf `import tree_sitter`, Symbol-Fixture ist `namespaces.py`.
+Gemessen vorher `🔴 DEGRADED — 2 critical, 1/5 tools`, nachher
+`🟡 ATTENTION — 2 warnings, 7/7 tools, 19 symbols`.
+
+### Kleinere Punkte (P3)
+
+- `symbol_count` steht auch im Leerfall im Envelope (R11-05)
+- `tool_schema_audit` meldet nicht mehr `0/7 registriert`; sein Mock gab `None`
+  zurück, was `namespaces.py` als Ablehnung durch den Host wertet (R11-06)
+- `validate_gate` ist grün: der einzige rote Check (`security scan`) ist ein
+  False-Positive des Hermes-Validators und steht mit Begründung in der Allowlist
+  (R11-07)
+- `capsule` nennt unbekannte Parameter im Fehlertext, und die Doku sagt jetzt,
+  dass `path`+`line` gebraucht werden (R11-08)
+- Der LSP-Heartbeat loggt `-32601 Method Not Found` als `debug` statt `WARNING` —
+  pylsp implementiert `textDocument/documentLink` nicht (R11-09)
+
+### Tests
+
+`test_batch_fallback_keeps_latin1` war unter xdist deterministisch rot und mit
+`-n0` grün: der Monkeypatch auf `_find_ast_grep` greift unter xdist nicht, der
+Test lief dann in den ast-grep-Pfad. Er nutzt jetzt den Prozess-Schalter
+(R11-12). `test_symbol_cache_survives_concurrent_clear_and_invalidate` jointe
+mit 10 s, obwohl er isoliert schon 10,9 s brauchte — unter `--cov` riss das
+Timeout (R11-13).
+
+4082 → **4093 passed**, 41 skipped, 0 failed. Coverage 90.63 %.
+Neue Dateien: `test_r11_batch_encoding.py`, `test_r11_metrics_ratio.py`,
+`test_r11_unused_noqa.py`, `test_r11_health_check.py`.
+
+### Was die Runde über das Plugin sagt
+
+Von 4228 Tests prüft **genau einer** ein Repo-Script. Vier der 13 Befunde lagen
+in `scripts/`. Die Dispatcher sind exzellent abgedeckt, die Werkzeugschicht
+darum herum war es nie — und der Health-Check log über den Plugin-Zustand,
+statt ihn zu messen.
+
 ## [0.6.64] — 2026-12-02
 
 Die zwei Punkte, die Runde 10 bewusst offen liess: B10 und C7.

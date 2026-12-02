@@ -37,7 +37,14 @@ def _find_ast_grep() -> Optional[str]:
     ``--version`` mit rc=0 und wurde bisher als ast-grep verwendet — der Scan
     scheiterte danach still und der Aufruf meldete „success" mit 0 Treffern
     (Bughunt-Runde 5, F4).
+
+    ``CODE_INTEL_NO_AST_GREP=1`` erzwingt den Text-Fallback. Den braucht, wer
+    Dateien ausserhalb von UTF-8 bearbeiten will — der AST-Pfad ueberspringt
+    sie (R11-11). Ein Prozess-Schalter statt eines Monkeypatch-Attributs, weil
+    der Patch unter xdist nicht zuverlaessig greift (R11-12).
     """
+    if os.environ.get("CODE_INTEL_NO_AST_GREP"):
+        return None
     candidates: List[str] = []
     for name in ("ast-grep", "sg"):
         exe = shutil.which(name)
@@ -588,6 +595,45 @@ def _glob_to_extensions(file_glob: str) -> set:
 # ---------------------------------------------------------------------------
 
 
+def _probe_candidate_files(directory: str, file_glob: str) -> tuple[set, List[Dict[str, str]]]:
+    """Kandidatendateien zaehlen und nicht-dekodierbare einzeln benennen.
+
+    ``ast-grep`` liest UTF-8. Eine Datei in anderer Kodierung erscheint in
+    seiner Trefferliste nicht — ohne diese Probe meldet der Aufruf dann
+    ``files_scanned: 0`` samt ``status: ok``, obwohl Kandidaten vorhanden waren
+    und nichts geschrieben wurde (Bughunt Runde 11, R11-11). Der Text-Fallback
+    zaehlt dagegen aus dem Dateisystem; die beiden Pfade liefen auseinander.
+
+    Rueckgabe: (lesbare Pfade, Liste ``{"file", "reason"}`` der uebersprungenen).
+    """
+    root = Path(directory)
+    if not root.is_dir():
+        return set(), []
+    valid_extensions = _glob_to_extensions(file_glob)
+    readable: set = set()
+    skipped: List[Dict[str, str]] = []
+    for filepath in sorted(root.rglob("*")):
+        if not filepath.is_file():
+            continue
+        if valid_extensions and filepath.suffix not in valid_extensions:
+            continue
+        if is_too_large(filepath):
+            skipped.append({"file": str(filepath), "reason": "file too large"})
+            continue
+        try:
+            filepath.read_text(encoding="utf-8")
+        except UnicodeDecodeError:
+            skipped.append(
+                {"file": str(filepath), "reason": "not utf-8 decodable — ast-grep skipped it"}
+            )
+            continue
+        except OSError as exc:
+            skipped.append({"file": str(filepath), "reason": f"unreadable: {exc}"})
+            continue
+        readable.add(str(filepath))
+    return readable, skipped
+
+
 def code_batch_refactor_tool(
     path: str,
     pattern: str,
@@ -758,6 +804,16 @@ def code_batch_refactor_tool(
             })
             total_matches += 1
 
+    # --- Ehrlichkeit ueber nicht gelesene Dateien (R11-11) ---
+    # ast-grep liefert nur Dateien mit Treffern zurueck. Eine Datei, die es
+    # nicht parsen kann (z. B. latin-1), fehlt damit still und der Lauf meldete
+    # "0 gescannt, status ok". Der Text-Fallback zaehlt dagegen aus dem
+    # Dateisystem — hier wird der ast-grep-Pfad an ihn angeglichen.
+    skipped_files: List[Dict[str, str]] = []
+    if sg_path and not used_fallback:
+        readable, skipped_files = _probe_candidate_files(directory, file_glob)
+        files_scanned = readable
+
     # --- Apply changes (non-dry-run, fallback path) ---
     changes_applied = 0
     files_actually_changed = 0
@@ -807,6 +863,19 @@ def code_batch_refactor_tool(
         "total_matches": total_matches,
         "changes": changes[:200],  # cap at 200 individual changes
     }
+
+    # Ein Lauf, der Kandidaten uebersprungen hat, ist kein voller Erfolg.
+    # ``fmt_ok`` laesst ein mitgebrachtes ``status`` gewinnen.
+    if skipped_files:
+        result["status"] = "partial"
+        result["skipped_files"] = skipped_files[:50]
+        result["skipped_count"] = len(skipped_files)
+        result["hint"] = (
+            f"{len(skipped_files)} Datei(en) wurden nicht gelesen und daher nicht "
+            "bearbeitet — siehe skipped_files. Meist liegt es an einer Kodierung "
+            "ausserhalb von UTF-8; fuer diese Dateien den Text-Fallback nutzen "
+            "(ast-grep deaktivieren oder die Datei nach UTF-8 wandeln)."
+        )
 
     if not dry_run:
         result["files_actually_changed"] = files_actually_changed

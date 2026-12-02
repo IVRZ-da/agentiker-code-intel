@@ -18,3 +18,6 @@
 # Aendert ein Hermes-Update diese Bewertung, schlaegt das Gate fehl und (c) muss
 # hier mit Begruendung eingetragen oder durch eine dokumentierte Config-Empfehlung
 # (`toolsets: [hermes-cli, agentiker_code_intel]`) ersetzt werden.
+#
+# Stand v0.6.65 (Bughunt Runde 11, R11-07): ein Eintrag.
+security scan: False-Positive des Hermes-Validators, kein Plugin-Befund. Der Check meldet ssh_backdoor (bughunt-runde8-a-fixes.md:140) und sudo_usage (SKILL.md:994) aus Markdown-Dokumentation sowie sudoers_mod und system_passwd_access (_write_guard.py:43) aus _FALLBACK_DENY_PATHS — das ist die Schutzliste gegen Schreiben nach /etc/passwd, /etc/sudoers, /etc/shadow, /etc/gshadow. Der Scanner haelt den Schutz fuer den Angriff. Alle uebrigen 14 Checks sind gruen (manifest, loadable, capability probe, declared tools/hooks/middleware, built-in tool collisions, no core override). Eintrag entfernen, sobald der Validator Doku und Deny-Listen ausnimmt.

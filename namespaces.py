@@ -605,8 +605,17 @@ def _make_handler(group: str, ops: list[str], catalog: dict[str, dict[str, Any]]
         required = ((tool.get("schema") or {}).get("parameters") or {}).get("required") or []
         missing = [r for r in required if payload.get(r) in (None, "")]
         if missing:
+            # Unbekannte Parameter eigens nennen: der required-Check bricht vor
+            # dem ignored_fields-Pfad ab, sonst erfaehrt der Aufrufer nie, dass
+            # z. B. 'symbol' fuer capsule gar kein Parameter ist (R11-08).
+            props = ((tool.get("schema") or {}).get("parameters") or {}).get("properties") or {}
+            known_control = {"op", "format", "_raw"}
+            unknown = sorted(k for k in payload if k not in props and k not in known_control)
+            got = ", ".join(sorted(payload)) or "nothing"
+            if unknown:
+                got += f"; unbekannt: {', '.join(unknown)}"
             return _error(
-                f"{group}: op '{op}' requires {', '.join(missing)} (got: {', '.join(sorted(payload)) or 'nothing'})",
+                f"{group}: op '{op}' requires {', '.join(missing)} (got: {got})",
                 hint=op_meta.help_text(op),
             )
 

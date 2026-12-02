@@ -1,0 +1,58 @@
+"""R11-02/R11-04: ``scripts/health_check.py`` darf ein gesundes Plugin nicht alarmieren.
+
+Vorher erwartete der Registry-Check die fuenf Einzeltools
+(``code_symbols``/``code_refactor``/``code_definition``/``code_references``/
+``code_search``), die es seit der Namespace-Fusion nicht mehr gibt. Ergebnis war
+ein dauerhaftes ``🔴 DEGRADED — 2 critical`` samt ``MISSING TOOLS``, obwohl alle
+sieben Dispatcher aktiv waren. Zusaetzlich lief der Symbol-Check mit
+``kind="function"`` auf ``code_tools.py`` — einem Re-Export-Hub ohne eigene
+Funktionen — und wertete die korrekte Leerantwort als ``critical``.
+
+Der Test startet das Script als eigenen Prozess: es hat Modul-Seiteneffekte und
+misst die Umgebung, in der es laeuft.
+"""
+
+from __future__ import annotations
+
+import subprocess
+import sys
+from pathlib import Path
+
+PLUGIN = Path("/home/jo/.hermes/plugins/code_intel")
+SCRIPT = PLUGIN / "scripts" / "health_check.py"
+
+DISPATCHERS = (
+    "code_search", "code_lsp", "code_graph", "code_edit",
+    "code_review", "code_git", "code_meta",
+)
+
+
+def _run():
+    return subprocess.run(
+        [sys.executable, str(SCRIPT)],
+        capture_output=True,
+        text=True,
+        cwd=str(PLUGIN),
+        timeout=180,
+    )
+
+
+def test_registry_alarmiert_nicht_mehr():
+    proc = _run()
+    out = proc.stdout + proc.stderr
+
+    # Die alten Namen duerfen nirgends mehr als Erwartung auftauchen.
+    assert "MISSING TOOLS" not in out, out[-2000:]
+    assert "DEGRADED" not in out, out[-2000:]
+
+    # Alle sieben Dispatcher werden als aktiv gemeldet.
+    for name in DISPATCHERS:
+        assert f"registry — {name}" in out or name in out, out[-2000:]
+    assert "7/7 tools active" in out, out[-2000:]
+
+
+def test_symbol_check_nutzt_datei_mit_funktionen():
+    proc = _run()
+    out = proc.stdout + proc.stderr
+    assert "code_symbols: FAILED" not in out, out[-2000:]
+    assert "code_symbols — 19 symbols" in out, out[-2000:]

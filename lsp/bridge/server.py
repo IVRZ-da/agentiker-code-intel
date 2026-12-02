@@ -1023,10 +1023,15 @@ class LSPBridge:
                     self._pending.pop(req_id, None)
                 if err is not None:
                     # Der Server hat geantwortet — er lebt, nur diese Anfrage
-                    # war ihm nicht recht. Laut loggen, nicht verschweigen.
-                    logger.warning(
+                    # war ihm nicht recht. -32601 (MethodNotFound) ist erwartbar:
+                    # der Heartbeat fragt textDocument/documentLink, das pylsp
+                    # nicht implementiert. Als debug statt WARNING, sonst steht
+                    # pro Heartbeat eine Warnung im Log (Runde 11, R11-09).
+                    err_code = err.get("code")
+                    log = logger.debug if err_code == -32601 else logger.warning
+                    log(
                         "LSP << %s (id=%d) JSON-RPC error %s: %s",
-                        method, req_id, err.get("code"), err.get("message"),
+                        method, req_id, err_code, err.get("message"),
                     )
                     if strict:
                         raise LspRpcError(

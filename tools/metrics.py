@@ -134,7 +134,11 @@ def _compute_file_complexities(source_bytes: bytes, lang_key: str, entry_path: s
 def _format_metrics_result(target, total_files, files_by_language, total_lines,
                            code_lines, blank_lines, comment_lines, all_complexities):
     """Build the final metrics result dict."""
-    comment_ratio = round(comment_lines / code_lines, 4) if code_lines > 0 else 0.0
+    # Anteil der Kommentarzeilen an ALLEN Zeilen. Vorher stand hier
+    # comment_lines / code_lines — bei diesem Repo 61743/5166 = 11.9518, also
+    # ein Vielfaches statt eines Anteils (der echte Anteil ist 0.7576). Wer den
+    # Wert als Prozent anzeigt, zeigte 1195 % (Bughunt Runde 11, R11-01).
+    comment_ratio = round(comment_lines / total_lines, 4) if total_lines > 0 else 0.0
     avg_complexity = round(sum(c["total"] for c in all_complexities) / len(all_complexities), 2) if all_complexities else 0.0
     all_complexities.sort(key=lambda c: c["total"], reverse=True)
     top_complexity = all_complexities[:5]

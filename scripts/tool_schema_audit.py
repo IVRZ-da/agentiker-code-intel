@@ -47,7 +47,12 @@ class StubContext:
     def register_tool(
         self, name, toolset=None, schema=None, handler=None, description=None, **kwargs
     ):  # noqa: ANN001
-        self.tools.append((name or "", schema or {}, description or ""))
+        # Rueckgabe ist Pflicht: namespaces.py wertet None als "Host hat die
+        # Registrierung abgelehnt" und meldet dann "0/7 registered", obwohl der
+        # Katalog vollstaendig ist (Bughunt Runde 11, R11-06).
+        entry = (name or "", schema or {}, description or "")
+        self.tools.append(entry)
+        return entry
 
     def register_hook(self, hook_name, callback=None, **kwargs):  # noqa: ANN001
         self.hooks.append(hook_name)

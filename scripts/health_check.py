@@ -49,7 +49,60 @@ _PLUGIN_DIR_STR = str(PLUGIN_DIR)
 LOG_FILE = Path(os.path.expanduser("~/.hermes/logs/errors.log"))
 CUTOFF = datetime.now() - timedelta(hours=6)
 LSP_TIMEOUT = 15
-VENV_PYTHON = HERMES_AGENT / "venv" / "bin" / "python3"
+
+
+def _resolve_venv_python() -> Path:
+    """Interpreter, in dem die AST-Pakete tatsaechlich liegen.
+
+    Fest auf ``hermes-agent/venv`` zu zeigen war falsch: Der Agent laeuft in
+    ``~/.hermes/installs/<id>/environments/<id>/venv``. Ein Check gegen die
+    falsche venv war gruen, waehrend im Agenten alle AST-Pakete fehlten, und
+    umgekehrt (Bughunt Runde 11, R11-02). Geprueft werden deshalb alle
+    plausible Kandidaten; der erste mit ``tree_sitter`` gewinnt.
+    """
+    candidates: list[Path] = []
+    for raw in (sys.executable, None, str(HERMES_AGENT / "venv" / "bin" / "python3")):
+        if raw is None:
+            try:
+                sys.path.insert(0, str(PLUGIN_DIR.parent))
+                from code_intel._dep_hint import active_venv
+
+                venv = active_venv()
+                raw = str(Path(venv) / "bin" / "python3") if venv else None
+            except Exception:
+                raw = None
+        if not raw:
+            continue
+        candidate = Path(raw)
+        if candidate in candidates or not candidate.exists():
+            continue
+        candidates.append(candidate)
+
+    for candidate in candidates:
+        try:
+            probe = subprocess.run(
+                [str(candidate), "-c", "import tree_sitter"],
+                capture_output=True, text=True, timeout=10,
+            )
+        except (OSError, subprocess.SubprocessError):
+            continue
+        if probe.returncode == 0:
+            return candidate
+        issue(
+            "warning",
+            "venv",
+            f"{candidate} hat keine AST-Pakete (tree_sitter fehlt)",
+        )
+
+    fallback = candidates[0] if candidates else Path(sys.executable)
+    issue(
+        "critical",
+        "venv",
+        "Kein Interpreter mit tree_sitter gefunden - AST-Tools liefern im "
+        f"Agenten nichts. Reparatur: hermes pm repair (geprueft: {len(candidates)} Kandidaten)",
+    )
+    return fallback
+
 
 # ── Results ──────────────────────────────────────────────
 _issues = []
@@ -60,6 +113,10 @@ def issue(severity: str, component: str, detail: str):
 
 def ok(component: str, detail: str = ""):
     _ok.append({"component": component, "detail": detail})
+
+
+# Erst nach ``issue()`` aufloesen: die Ermittlung meldet fehlende Pakete.
+VENV_PYTHON = _resolve_venv_python()
 
 
 def timed(label: str, fn):
@@ -98,8 +155,12 @@ def check_fast_tools():
     set_output_mode("json")
 
     # code_symbols on Python
+    # Fixture mit echten Funktionen: code_tools.py ist ein Re-Export-Hub, alle
+    # 19 Symbole dort sind kind=variable. Der Filter kind="function" muss dort
+    # 0 liefern und wurde als "critical FAILED" gewertet (Runde 11, R11-04).
+    SYMBOLS_FIXTURE = PLUGIN_DIR / "namespaces.py"
     r, ms = timed("code_symbols(py)",
-        lambda: json.loads(code_symbols_tool(str(CODE_INTEL_PY), kind="function")))
+        lambda: json.loads(code_symbols_tool(str(SYMBOLS_FIXTURE), kind="function")))
     if isinstance(r, dict) and "error" not in r and r.get("symbol_count", 0) > 0:
         ok("code_symbols", f"{r['symbol_count']} symbols in {ms:.0f}ms (Python)")
     else:
@@ -291,15 +352,25 @@ def check_registry():
         issue("warning", "registry", f"Cannot query registry: {e}")
         return
 
-    expected = {"code_symbols", "code_search", "code_refactor", "code_definition", "code_references"}
+    # Seit der Namespace-Fusion registriert das Plugin sieben Dispatcher statt
+    # der fuenf Einzeltools. Die alten Namen zu erwarten meldete dauerhaft
+    # "MISSING TOOLS" bei voellig gesundem Plugin (Bughunt Runde 11, R11-02).
+    expected = {
+        "code_search", "code_lsp", "code_graph", "code_edit",
+        "code_review", "code_git", "code_meta",
+    }
     present = expected & names
     missing = expected - names
 
     ok("registry", f"{len(present)}/{len(expected)} tools active: {', '.join(sorted(present))}")
     if missing:
         issue("critical", "registry", f"MISSING TOOLS: {', '.join(sorted(missing))}")
-    if len(present) < 5:
-        issue("warning", "registry", f"Expected 5 tools, found {len(present)}")
+    if len(present) < len(expected):
+        issue(
+            "warning",
+            "registry",
+            f"Erwartet {len(expected)} Dispatcher, gefunden {len(present)}",
+        )
 
 
 ERROR_PATTERNS = [

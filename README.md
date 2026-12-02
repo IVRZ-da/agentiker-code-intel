@@ -89,11 +89,11 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 <!-- README_AUTO -->
 
-[![Version](https://img.shields.io/badge/version-0.6.64-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-4228%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
+[![Version](https://img.shields.io/badge/version-0.6.65-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-4239%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
 
-**Version:** 0.6.64
+**Version:** 0.6.65
 
-**Tests:** 4228 tests
+**Tests:** 4239 tests
 
 **Tools (70):**
 
@@ -184,26 +184,26 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 ### Recent Changelog
 
-## [0.6.64] — 2026-12-02
+## [0.6.65] — 2026-12-02
 
-Die zwei Punkte, die Runde 10 bewusst offen liess: B10 und C7.
+Bughunt Runde 11. Nicht der Gesamtcode wurde gelesen, sondern live gemessen:
+Frischprozess-Dispatch aller sieben Dispatcher gegen echte Dateien, plus die vier
+Repo-Scripts, die keine Testabdeckung haben. 13 Befunde, davon ein P1.
 
-### Enum-Konflikte werden erkannt (R10-B10)
+### `batch_refactor` überspringt nicht-UTF-8-Dateien nicht mehr still (R11-11, P1)
 
-`_param_meta` vereinigte Enums nur für die handgepflegte Whitelist
-`_ENUM_CONFLICT_FIELDS`. Der nächste Konflikt wäre still falsch angekommen: der
-Merge behielt das Enum des Feldes mit der längeren Beschreibung, alle anderen
-Werte wurden abgelehnt — exakt der Fehler R9-03, nur unbemerkt.
+`files_scanned` und `files_changed` füllten sich aus den ast-grep-**Treffern**,
+nicht aus den gelesenen Dateien. Eine latin-1-Datei erscheint dort nicht, weil
+ast-grep als UTF-8 liest — der Aufruf meldete dann `status: ok`,
+`files_scanned: 0`, `changes_applied: 0` und hatte nichts geschrieben. Bei
+deutschen Legacy-Dateien ist das der Normalfall, nicht der Randfall.
 
-Jetzt erkennt der Merge den Konflikt selbst (beide Seiten haben ein `enum`, die
-Listen unterscheiden sich) und vereinigt die Werte mit neutraler
-`a|b|c`-Beschreibung. Kosten: null Tokens, weil heute nur `direction` betroffen
-ist. Die Menge bleibt als Dokumentation und Testanker stehen.
+Jetzt gleicht `_probe_candidate_files()` den ast-grep-Pfad an den Text-Fallback
+an: `files_scanned` zählt aus dem Dateisystem, übersprungene Dateien stehen als
+`skipped_files` mit Grund im Ergebnis, und der Status ist `partial` statt `ok`.
+Neu ist `CODE_INTEL_NO_AST_GREP=1` als Prozess-Schalter für den Text-Fallback.
 
-Bewusste Grenze: Hat nur **eine** Seite ein Enum, gewinnt die längere
-Beschreibung — ein Enum von Op A auf Op B zu übertragen würde gültige Werte von
-B ablehnen. Die Lösung ist beidseitige Deklaration (so bei `kind` geschehen);
-der Test hält beides fest.
+### `comment_ratio` ist ein Anteil (R11-01, P2)
 
 <!-- END README_AUTO -->
 

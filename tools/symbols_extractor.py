@@ -220,10 +220,14 @@ def _format_symbols_output(
 ) -> str:
     """Format extracted symbols into a compact, token-efficient string."""
     if not symbols:
+        # symbol_count gehoert auch in den Leerfall: sonst fehlt der Schluessel
+        # mal und ist mal da, und Consumer koennen sich nicht auf ihn verlassen
+        # (Bughunt Runde 11, R11-05).
         return fmt_result({
             "path": file_path,
             "language": lang_key,
             "total_lines": total_lines,
+            "symbol_count": 0,
             "symbols": [],
             "message": "No symbols found. File may be empty or language not supported.",
             **_syntax_note(file_path, lang_key, total_lines),

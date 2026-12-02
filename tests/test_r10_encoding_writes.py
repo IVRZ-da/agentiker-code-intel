@@ -96,10 +96,11 @@ class TestMigration:
 
 class TestBatchFallback:
     def test_batch_fallback_keeps_latin1(self, dispatch, tmp_path, monkeypatch):
-        from code_intel.tools import batch as batch_mod
-
-        # ast-grep abschalten -> der Text-Fallback schreibt die Datei
-        monkeypatch.setattr(batch_mod, "_find_ast_grep", lambda: None)
+        # ast-grep per Prozess-Schalter abschalten -> der Text-Fallback schreibt.
+        # Frueher per monkeypatch.setattr(batch_mod, "_find_ast_grep", ...): der
+        # Attribut-Patch greift unter xdist nicht, der Test lief dann in den
+        # ast-grep-Pfad und war runnerabhaengig (Bughunt Runde 11, R11-12).
+        monkeypatch.setenv("CODE_INTEL_NO_AST_GREP", "1")
         path = tmp_path / "legacy.py"
         path.write_bytes("# gr\u00fc\u00dfe\ndef foo():\n    return 1\n".encode("latin-1"))
 

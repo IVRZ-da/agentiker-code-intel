@@ -9,6 +9,7 @@ helper functions defined inline.
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 from .._fmt import fmt_err, fmt_report
@@ -150,6 +151,47 @@ _SKIP_IMPORT_NAMES = frozenset(
 )
 
 
+_NOQA_RE = re.compile(
+    r"#\s*noqa(?::\s*(?P<codes>[A-Za-z0-9]+(?:[,\s]+[A-Za-z0-9]+)*))?", re.IGNORECASE
+)
+
+
+def _has_noqa_f401(statement: str) -> bool:
+    """True, wenn die Import-Anweisung ``F401`` per ``# noqa`` unterdrueckt.
+
+    Ruff und Flake8 respektieren das; ein Werkzeug, das "unused imports"
+    meldet, muss es ebenfalls tun — sonst gelten bewusst behaltene Re-Exports
+    als Befund. In ``code_tools.py`` sind das ~30 Bloecke der Form
+    ``from .tools.x import (...)  # noqa: E402, F401``; ohne diese Pruefung
+    meldet der Lauf dort 159 Treffer (Bughunt Runde 11, R11-03).
+
+    Ein blankes ``# noqa`` unterdrueckt ebenfalls alles.
+    """
+    match = _NOQA_RE.search(statement or "")
+    if not match:
+        return False
+    codes = match.group("codes")
+    if not codes:
+        return True
+    return "F401" in {part.strip().upper() for part in re.split(r"[,\s]+", codes) if part.strip()}
+
+
+def _import_is_noqa_suppressed(statement: str, source_text: str, line: int) -> bool:
+    """Prueft Anweisung UND Quellzeile.
+
+    Bei mehrzeiligen Bloecken (``from x import (`` ... ``)``) traegt das
+    ``statement`` den Kommentar mit, bei einzeiligen (``import sys  # noqa:
+    F401``) endet der tree-sitter-Knoten vor dem Kommentar — dort hilft nur
+    die Quellzeile.
+    """
+    if _has_noqa_f401(statement):
+        return True
+    lines = source_text.splitlines()
+    if 0 < line <= len(lines):
+        return _has_noqa_f401(lines[line - 1])
+    return False
+
+
 def _determine_unused_imports(
     imported_names: dict,
     file_path: str,
@@ -167,6 +209,10 @@ def _determine_unused_imports(
         num_imports = len(occurrences)
         if ref_count <= num_imports:
             for occ in occurrences:
+                if _import_is_noqa_suppressed(
+                    occ.get("statement", ""), source_text, occ.get("line", 0)
+                ):
+                    continue
                 unused.append(
                     {
                         "name": occ["name"],

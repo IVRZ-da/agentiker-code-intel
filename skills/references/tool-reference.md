@@ -103,6 +103,8 @@ Structural search & replace via ast-grep. Guaranteed syntactically valid output.
 
 ### `code_capsule` — One-Shot Symbol Summary
 Replaces calling code_symbols → code_definition → code_references → read_file.
+- **Requires `path` + `line`** (the line where the symbol sits). `symbol` is *not*
+  a parameter — use `code_graph op=callers symbol=…` if you only have a name.
 - Returns: signature, short doc, definition location, top references, imports, optional tests
 - Use when you need a quick understanding of a symbol without multiple tool calls
 

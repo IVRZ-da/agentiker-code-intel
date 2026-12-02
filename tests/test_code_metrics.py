@@ -246,7 +246,9 @@ class TestFormatMetricsResult:
         assert result["code_lines"] == 70
         assert result["blank_lines"] == 20
         assert result["comment_lines"] == 10
-        assert result["comment_ratio"] == pytest.approx(0.1429, 0.001)
+        # R11-01: comment_ratio ist der Anteil an ALLEN Zeilen (10/100),
+        # nicht das Verhaeltnis zu den Codezeilen (10/70 = 0.1429).
+        assert result["comment_ratio"] == pytest.approx(0.1, 0.001)
         assert result["avg_complexity"] == 4.0
         assert result["functions_analyzed"] == 2
         assert len(result["top_complexity"]) == 2
