@@ -89,11 +89,11 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 <!-- README_AUTO -->
 
-[![Version](https://img.shields.io/badge/version-0.6.62-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-4193%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
+[![Version](https://img.shields.io/badge/version-0.6.63-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-4214%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
 
-**Version:** 0.6.62
+**Version:** 0.6.63
 
-**Tests:** 4193 tests
+**Tests:** 4214 tests
 
 **Tools (70):**
 
@@ -184,26 +184,26 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 ### Recent Changelog
 
-## [0.6.62] — 2026-12-02
+## [0.6.63] — 2026-12-02
 
-Bughunt Runde 10, Welle 3 — die vier restlichen P2 und die Doku-Schuld.
+Bughunt Runde 10, P3-Rest — 15 Punkte aus den Tracks A bis D.
 
-### `unused_finder.depth` wirkt (R10-10)
+### Schema und Handler sagen dasselbe (B8, B11, D6-Nachbar)
 
-`depth` stand im Schema und wurde nie gelesen: `depth=1` und `depth=99` scannten
-dasselbe. Es zählt jetzt die Verzeichnisebenen unterhalb von `path`
-(`0` = unbegrenzt, wie bei `max_files`).
+- `highlight` liest `language` (LSP-Bridge-Lookup), das Schema nannte es nicht —
+  die Antwort meldete das Feld als „wird nicht gelesen", obwohl es wirkt.
+- `kind` verlor sein Enum im Gruppen-Merge: `export` deklarierte nur
+  `all|function|class|method`, `workspace_symbols` hatte die Werte als Prosa.
+  Ohne Enum gewann der längere Beschreibungstext und `kind=interface` lief in
+  „No symbols found". Beide Schemas deklarieren jetzt dasselbe Enum.
+- `callers.character` wurde im Fallback ignoriert und die Spalte neu geraten —
+  bei mehreren Symbolen in einer Zeile traf der Fallback ein anderes.
 
-### `op=batch` ist deklariert (R10-14)
+### Schreiben und Diffen (C8, C9, A10)
 
-Der Dispatcher konnte `op=batch` seit 0.6.32, aber `batch` fehlte in allen
-sieben `op`-Enums — ein Client, der das Schema ernst nimmt, konnte den Aufruf
-nicht senden. `batch` steht jetzt im Enum; das `ops`-Array ist in `op=help`
-dokumentiert (ein Property pro Gruppe kostete ~80 Tokens gegen 25 freie).
-
-### `position_to_offset` kennt die letzte leere Zeile (R10-17)
-
-`split_lines` verwirft die Leerzeile nach dem letzten `\n`, also lieferte
+- `refactor` zeigte bei einzeiligen Treffern den Originaltext doppelt
+  (`"original": "return 1    return 1"`): der Match wurde ab `start_col` bis
+  Zeilenende **und** noch einmal bis `end_col` angehängt.
 
 <!-- END README_AUTO -->
 

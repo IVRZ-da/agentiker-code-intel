@@ -64,7 +64,7 @@ _ROWS: tuple[tuple[Any, ...], ...] = (
     ("document_links", "code_lsp", 3, ("path",), ("language",), 50, 2000, "LSP-Ergebnis: position/range/contents als JSON", ()),
     ("completion", "code_lsp", 3, ("path", "line"), ("character", "language"), 50, 2000, "LSP-Ergebnis: position/range/contents als JSON", ()),
     ("signatures", "code_lsp", 3, ("path", "line"), ("character", "language"), 50, 2000, "LSP-Ergebnis: position/range/contents als JSON", ()),
-    ("highlight", "code_lsp", 3, ("path", "line"), ("character",), 50, 2000, "LSP-Ergebnis: position/range/contents als JSON", ()),
+    ("highlight", "code_lsp", 3, ("path", "line"), ("character", "language"), 50, 2000, "LSP-Ergebnis: position/range/contents als JSON", ()),
     ("inlay_hints", "code_lsp", 3, ("path",), ("end_line", "start_line"), 50, 2000, "LSP-Ergebnis: position/range/contents als JSON", ()),
     ("inline_values", "code_lsp", 3, ("path",), ("language",), 50, 2000, "LSP-Ergebnis: position/range/contents als JSON", ()),
     ("selection_range", "code_lsp", 3, ("path", "line"), ("character", "language"), 50, 2000, "LSP-Ergebnis: position/range/contents als JSON", ()),

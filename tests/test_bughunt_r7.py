@@ -270,20 +270,32 @@ def test_symbol_cache_survives_concurrent_clear_and_invalidate():
     stop = threading.Event()
 
     def churn():
-        i = 0
-        while not stop.is_set():
-            _SYMBOL_CACHE[f"/tmp/x{i}.py|1|python|||False"] = [i]
-            i += 1
-            if i > 500:
-                i = 0
+        # R10-D7: ohne try/except landete eine Exception im stderr von
+        # threading, `assert not errors` blieb gruen — der Test konnte nicht
+        # rot werden, egal wie der Cache kaputtging.
+        try:
+            i = 0
+            while not stop.is_set():
+                _SYMBOL_CACHE[f"/tmp/x{i}.py|1|python|||False"] = [i]
+                i += 1
+                if i > 500:
+                    i = 0
+        except BaseException as exc:  # noqa: BLE001 — Test sammelt alles
+            errors.append(exc)
 
     def wipe():
-        for _ in range(400):
-            clear_symbol_cache()
+        try:
+            for _ in range(400):
+                clear_symbol_cache()
+        except BaseException as exc:  # noqa: BLE001
+            errors.append(exc)
 
     def invalidate():
-        for i in range(400):
-            _invalidate_cache(f"/tmp/x{i % 50}.py")
+        try:
+            for i in range(400):
+                _invalidate_cache(f"/tmp/x{i % 50}.py")
+        except BaseException as exc:  # noqa: BLE001
+            errors.append(exc)
 
     threads = [threading.Thread(target=churn), threading.Thread(target=wipe),
                threading.Thread(target=invalidate)]
@@ -295,6 +307,9 @@ def test_symbol_cache_survives_concurrent_clear_and_invalidate():
     threads[0].join(timeout=10)
     threads[2].join(timeout=10)
 
+    alive = [t.name for t in threads if t.is_alive()]
+    assert not alive, f"thread did not finish: {alive}"
     assert not errors, errors
+
     with _SYMBOL_LOCK:
         _SYMBOL_CACHE.clear()

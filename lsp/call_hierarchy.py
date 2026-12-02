@@ -59,7 +59,12 @@ def _fallback_reference_callers(target, line, character, lang):
     locations = []
     if bridge and bridge.ensure_initialized():
         try:
-            col = _auto_detect_identifier_column(str(target), int(line) - 1) or 1
+            # R10-B12: die Spalte wurde immer neu geraten, obwohl der Aufrufer
+            # sie kennt — bei mehreren Symbolen in einer Zeile traf der
+            # Fallback dann ein anderes als das angefragte.
+            col = int(character) if character else (
+                _auto_detect_identifier_column(str(target), int(line) - 1) or 1
+            )
             locations = bridge.find_references(
                 str(target), line - 1, col - 1, include_declaration=False
             ) or []
@@ -296,13 +301,17 @@ def code_call_hierarchy_tool(
     seen: set = set()
     warnings: list[str] = []
     sym_name = Path(str(target)).name
-    result_lines = []
+    result_lines: list[str] = []
+    incoming: list[str] = []
+    outgoing: list[str] = []
 
     if direction in ("incoming", "both"):
         result_lines.append(f"Incoming Calls ({sym_name}:{line}):")
-        incoming = _walk_calls(bridge, seen, warnings, str(target), line - 1, col - 1,
-                              max_depth, max_depth, max_callers_per_level,
-                              bridge.incoming_calls, "in:")
+        incoming = _walk_calls(
+            bridge, seen, warnings, str(target), line - 1, col - 1,
+            max_depth, max_depth, max_callers_per_level,
+            bridge.incoming_calls, "in:",
+        )
         result_lines.extend(incoming if incoming else ["  (none)"])
 
     if direction == "both":
@@ -310,9 +319,11 @@ def code_call_hierarchy_tool(
 
     if direction in ("outgoing", "both"):
         result_lines.append(f"Outgoing Calls ({sym_name}:{line}):")
-        outgoing = _walk_calls(bridge, seen, warnings, str(target), line - 1, col - 1,
-                              max_depth, max_depth, max_callers_per_level,
-                              bridge.outgoing_calls, "out:")
+        outgoing = _walk_calls(
+            bridge, seen, warnings, str(target), line - 1, col - 1,
+            max_depth, max_depth, max_callers_per_level,
+            bridge.outgoing_calls, "out:",
+        )
         result_lines.extend(outgoing if outgoing else ["  (none)"])
 
     if warnings:
@@ -320,7 +331,20 @@ def code_call_hierarchy_tool(
         for w in warnings:
             result_lines.append(f"⚠️ {w}")
 
-    return "\n".join(result_lines)
+    # R10-D5: war das einzige Op der Gruppe ohne Envelope — `format=json`
+    # lieferte Prosa und `json.loads` scheiterte. `rendered` bleibt die
+    # Baumdarstellung fuer Menschen, die Listen sind der Agenten-Pfad.
+    payload = {
+        "path": str(target),
+        "line": line,
+        "direction": direction,
+        "incoming": incoming,
+        "outgoing": outgoing,
+        "rendered": "\n".join(result_lines),
+    }
+    if warnings:
+        payload["warnings"] = warnings
+    return fmt_ok(payload)
 
 
 # ---------------------------------------------------------------------------

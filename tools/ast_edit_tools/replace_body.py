@@ -73,6 +73,12 @@ def code_replace_body_tool(
 
     start_byte = symbol_info["start_byte"]
     end_byte = symbol_info["end_byte"]
+    # R10-C9: new_body wurde roh als UTF-8 angehaengt — in einer CRLF-Datei
+    # ergab das gemischte Zeilenenden (2 LF-only zwischen CRLF-Zeilen).
+    # Die Zeilenenden der Datei gewinnen; fehlt am Ende ein Umbruch, bleibt es so.
+    _newline = "\r\n" if b"\r\n" in source_bytes else "\n"
+    if _newline == "\r\n":
+        new_body = new_body.replace("\r\n", "\n").replace("\n", "\r\n")
     new_body_bytes = new_body.encode("utf-8")
 
     if not include_decorators:

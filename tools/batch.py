@@ -318,7 +318,12 @@ _ASTGREP_PATTERN_VAR_RE = re.compile(
 #: Regex-Metazeichen, die ein Muster eindeutig als Regex kennzeichnen.
 #: Klammern fehlen absichtlich: ``old_fn()`` ist ein Codefragment im
 #: ast-grep-Stil, kein Regex.
-_REGEX_HINT_RE = re.compile(r"[\\^$.|*+?\[\]]")
+# Ein Punkt allein ist kein Regex-Hinweis: "console.log(x)" ist ein
+# Methodenaufruf, kein Muster. Als Regex gelesen matchte er "console.logx"
+# und fand nichts (R10-A7). Regex-Absicht zeigt sich an Quantoren,
+# Zeichenklassen, Ankern, an ".*"/".+" und am Backslash von
+# "console\.log".
+_REGEX_HINT_RE = re.compile(r"[\\^$|*+?\[\]]|\.\s*[*+?]")
 
 
 def _is_code_fragment(pattern: str) -> bool:

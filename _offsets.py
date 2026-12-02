@@ -107,10 +107,14 @@ def detect_encoding(raw: bytes) -> str:
     """Encoding einer Datei bestimmen, ohne sie zu veraendern."""
     for bom, encoding in (
         (codecs.BOM_UTF8, "utf-8-sig"),
-        (codecs.BOM_UTF32_LE, "utf-32-le"),
-        (codecs.BOM_UTF32_BE, "utf-32-be"),
-        (codecs.BOM_UTF16_LE, "utf-16-le"),
-        (codecs.BOM_UTF16_BE, "utf-16-be"),
+        # R10-A10: "utf-32"/"utf-16" statt "-le"/"-be". Die LE/BE-Codecs lassen
+        # das BOM als U+FEFF im Text stehen; ein Edit in Zeile 0 schob es dann
+        # in die Dateimitte. Die Basis-Codecs entfernen es beim Lesen und
+        # setzen es beim Schreiben wieder davor.
+        (codecs.BOM_UTF32_LE, "utf-32"),
+        (codecs.BOM_UTF32_BE, "utf-32"),
+        (codecs.BOM_UTF16_LE, "utf-16"),
+        (codecs.BOM_UTF16_BE, "utf-16"),
     ):
         if raw.startswith(bom):
             return encoding

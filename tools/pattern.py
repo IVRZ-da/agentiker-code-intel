@@ -64,11 +64,16 @@ def _build_refactor_changes(matches, source_lines, pattern, rewrite, context_lin
         start_row, start_col = rng.start.line, rng.start.column
         end_row, end_col = rng.end.line, rng.end.column
 
-        original = source_lines[start_row][start_col:]
-        if end_row > start_row:
+        # R10-C8: bei einem einzeiligen Match wurde der Match zweimal angehaengt
+        # (Rest der Zeile ab start_col und dann noch [.. end_col]) —
+        # "original": "return 1    return 1" im Diff-Beleg.
+        if end_row == start_row:
+            original = source_lines[start_row][start_col:end_col]
+        else:
+            original = source_lines[start_row][start_col:]
             original += "\n" + "\n".join(source_lines[start_row + 1:end_row])
-        if end_row < len(source_lines):
-            original += source_lines[end_row][:end_col]
+            if end_row < len(source_lines):
+                original += source_lines[end_row][:end_col]
 
         variables = {}
         for is_multi, var_name in var_names:

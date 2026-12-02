@@ -349,6 +349,33 @@ def _narrow_fields(tool: dict) -> str:
     return ", ".join(f"{name}=" for name in names[:4]) or "path="
 
 
+def _reconcile_count(out: str) -> str:
+    """R9A-11: ``count`` muss zur gelieferten Liste passen.
+
+    ``overview`` zaehlt vor dem Cap (50), der Cap kuerzt ``files`` auf 11 — der
+    Agent liest "50 Dateien" und bekommt 11. Bei einer gekuerzten Antwort
+    wandert der alte Wert nach ``count_before_truncation``.
+    """
+    try:
+        data = json.loads(out)
+    except (TypeError, ValueError):
+        return out
+    if not isinstance(data, dict) or not data.get("truncated"):
+        return out
+    files = data.get("files")
+    count = data.get("count")
+    if (
+        isinstance(files, list)
+        and isinstance(count, int)
+        and not isinstance(count, bool)
+        and count != len(files)
+    ):
+        data["count_before_truncation"] = count
+        data["count"] = len(files)
+        return json.dumps(data, ensure_ascii=False)
+    return out
+
+
 def _ensure_status(out: str) -> str:
     """Erfolgs-Vertrag: jede JSON-Antwort traegt ``status`` (Welle 2, R9C-03).
 
@@ -443,7 +470,10 @@ def _add_ignored(payload: str, ignored: list[str]) -> str:
     try:
         data = json.loads(payload)
     except (TypeError, ValueError):
-        return payload
+        # R10-B9: Panel-Text ist kein JSON — der Hinweis ging bisher ganz
+        # verloren, obwohl die Doku den Panel-Modus fuer Menschen empfiehlt.
+        note = f"\n⚠️  this op does not read: {', '.join(sorted(ignored))}"
+        return payload + note
     if not isinstance(data, dict):
         return payload
     fields = sorted(ignored)
@@ -600,12 +630,12 @@ def _make_handler(group: str, ops: list[str], catalog: dict[str, dict[str, Any]]
                 limit = min(limit, max_tokens * 4)
             # Harte Obergrenze: eine 85-KB-Antwort kostet ~21k Tokens und macht
             # das Tool fuer den Agenten teurer als terminal|grep (siehe _limits).
-            return _ensure_status(cap_output(
+            return _ensure_status(_reconcile_count(cap_output(
                 out,
                 limit=limit,
                 max_items=max_items,
                 hint=f"{group} op={op}: narrow with {_narrow_fields(tool)}",
-            ))
+            )))
         except Exception as exc:  # a broken op must not kill the whole tool
             logger.warning("code_intel namespaces: op %s failed: %s", op, exc)
             return _error(f"{group}: op '{op}' failed: {exc}")

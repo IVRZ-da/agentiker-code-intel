@@ -786,7 +786,9 @@ def check_coverage(staged_files: list[str]) -> bool:
     probe = run_cmd([VENV_PYTHON, "-m", "pytest", "--help"], timeout=20)
     if "--timeout" in probe.stdout:
         args.append("--timeout=60")
-    r = run_cmd(args, timeout=180)
+    # R10-A12: 180 s waren knapp — die Suite braucht auf diesem Host 130 s,
+    # ein ausgelasteter Rechner (rc 124) blockierte damit jeden Commit.
+    r = run_cmd(args, timeout=300)
     if r.returncode == 124:
         print("⏱️  Timeout — Gate nicht messbar, Commit blockiert")
         return False

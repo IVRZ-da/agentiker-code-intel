@@ -1,5 +1,73 @@
 # Changelog
 
+## [0.6.63] — 2026-12-02
+
+Bughunt Runde 10, P3-Rest — 15 Punkte aus den Tracks A bis D.
+
+### Schema und Handler sagen dasselbe (B8, B11, D6-Nachbar)
+
+- `highlight` liest `language` (LSP-Bridge-Lookup), das Schema nannte es nicht —
+  die Antwort meldete das Feld als „wird nicht gelesen", obwohl es wirkt.
+- `kind` verlor sein Enum im Gruppen-Merge: `export` deklarierte nur
+  `all|function|class|method`, `workspace_symbols` hatte die Werte als Prosa.
+  Ohne Enum gewann der längere Beschreibungstext und `kind=interface` lief in
+  „No symbols found". Beide Schemas deklarieren jetzt dasselbe Enum.
+- `callers.character` wurde im Fallback ignoriert und die Spalte neu geraten —
+  bei mehreren Symbolen in einer Zeile traf der Fallback ein anderes.
+
+### Schreiben und Diffen (C8, C9, A10)
+
+- `refactor` zeigte bei einzeiligen Treffern den Originaltext doppelt
+  (`"original": "return 1    return 1"`): der Match wurde ab `start_col` bis
+  Zeilenende **und** noch einmal bis `end_col` angehängt.
+- `replace_body` fügte `new_body` roh als UTF-8 ein — in einer CRLF-Datei
+  entstanden LF-only-Zeilen mitten im Block. Die Zeilenenden der Datei gewinnen.
+- `detect_encoding` lieferte `utf-16-le`; dieser Codec lässt das BOM als
+  U+FEFF im Text, ein Edit in Zeile 0 schob es in die Dateimitte. Jetzt
+  `utf-16`/`utf-32` (BOM wird beim Lesen entfernt, beim Schreiben gesetzt).
+
+### Ehrlichkeit der Antworten (D5, A7, R9A-11, B9)
+
+- `call_hierarchy` war das einzige Op der Gruppe ohne Envelope: `format=json`
+  lieferte Prosa, `json.loads` scheiterte. Jetzt `{status, path, line,
+  direction, incoming, outgoing, rendered}`.
+- Der Text-Fallback hielt jeden Punkt für ein Regex-Metazeichen —
+  `console.log(x)` wurde als Regex gelesen, traf nichts und meldete `status: ok`.
+  Ein Punkt zählt nur noch mit Quantor (`.*`), der Backslash bleibt ein Hinweis.
+- `overview` meldete `count: 50` zu 11 gelieferten Dateien. Bei gekürzter
+  Antwort wandert der alte Wert nach `count_before_truncation`, `count` zählt
+  die gelieferten Dateien.
+- `ignored_fields` verschwand im Panel-Modus vollständig (Panel-Text ist kein
+  JSON). Der Hinweis steht jetzt als letzte Zeile unter dem Panel.
+
+### LSP-Diagnose (A11)
+
+`_with_lsp_note` hing den **neuesten** Journal-Eintrag an jedes
+Fallback-Ergebnis — auch an ein sauberes „0 Treffer" nach einem 30 s alten
+Timeout. Es zählen nur Fehlschläge der letzten 10 s; `last_failure(max_age=…)`
+gab es schon, es wurde nur nicht genutzt.
+
+### Test-Hygiene (D6, D7, A12)
+
+- Vier `xfail`-Tests prüften `IndexError`/`UnicodeDecodeError`-Pfade, die es
+  nicht gibt (Python-Slicing ist safe, `decode(errors="replace")` wirft nie).
+  Ersatzlos entfernt — ein Test, der nie grün werden kann, sichert nichts.
+- Der Concurrency-Test konnte nicht rot werden: Exceptions aus den Threads
+  landeten nur im stderr von `threading`. Jetzt `errors.append(exc)` in allen
+  drei Threads plus `is_alive`-Prüfung.
+- Das Coverage-Gate hatte 50 s Luft bei 130 s Laufzeit — Timeout 180 → 300 s.
+  Die Schwelle bleibt bei 90 %.
+
+### Tests
+
+`pytest tests -q --no-cov` → **4068 passed, 41 skipped, 0 xfailed**.
+25 neue Regressionstests in `test_r10_p3_schema_lsp.py`,
+`test_r10_p3_write.py`, `test_r10_p3_bom_json.py`, `test_r10_p3_truth.py`,
+`test_r10_p3_lsp_journal.py`, `test_r10_p3_hygiene.py`.
+
+Offen bleibt **D9** (Pattern-Scan über `tests/`): kein Plugin-Code, sondern der
+Aufruf — `bughunt op=scan path=<src>` statt `path=.`.
+
 ## [0.6.62] — 2026-12-02
 
 Bughunt Runde 10, Welle 3 — die vier restlichen P2 und die Doku-Schuld.

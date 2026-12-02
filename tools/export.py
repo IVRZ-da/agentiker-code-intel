@@ -195,8 +195,13 @@ CODE_EXPORT_SCHEMA = {
             },
             "kind": {
                 "type": "string",
-                "enum": ["all", "function", "class", "method"],
-                "description": "Filter by symbol kind (default: all)",
+                # R10-B11: das Enum war enger als das Tool (kein interface),
+                # dadurch meldete ein gueltiger Filter "No symbols found".
+                "enum": [
+                    "all", "class", "function", "method", "interface",
+                    "enum", "variable", "constant", "module", "struct",
+                ],
+                "description": "Filter by symbol kind.",
             },
         },
         "required": ["path"],

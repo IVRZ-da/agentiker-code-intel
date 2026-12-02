@@ -26,11 +26,15 @@ def _with_lsp_note(payload: str, bridge: Any) -> str:
     zurueck, die Aufrufer machen daraus eine leere Liste — das Ergebnis sieht
     aus wie "nichts gefunden". Hier wird der gemerkte Fehlschlag sichtbar
     gemacht, statt ihn zu verschweigen.
+
+    Nur **frische** Fehlschlaege (10 s) zaehlen: vorher trug ein sauberes
+    "0 Treffer" bis zu zwei Minuten lang den Timeout einer frueheren Anfrage
+    und die Aufforderung, zu wiederholen (R10-A11).
     """
     if bridge is None:
         return payload
     try:
-        note = bridge.last_failure()
+        note = bridge.last_failure(max_age=10.0)
     except Exception:  # noqa: BLE001 — Diagnose darf nie den Tool-Call kippen
         return payload
     if not note:
@@ -596,6 +600,11 @@ CODE_HIGHLIGHT_SCHEMA = {
             "path": {"type": "string", "description": "Absolute file path"},
             "line": {"type": "integer", "description": "1-based line number"},
             "character": {"type": "integer", "description": "1-based column (auto-detected if omitted)"},
+            # R10-B8: der Handler liest `language` (LSP-Bridge-Lookup), das
+            # Schema nannte es nicht — ein strikter Client konnte die
+            # Sprachwahl nicht treffen und die Antwort meldete das Feld als
+            # "does not read", obwohl es wirkt.
+            "language": {"type": "string", "description": "Language override. Auto-detected from extension."},
         },
         "required": ["path", "line"],
     },
