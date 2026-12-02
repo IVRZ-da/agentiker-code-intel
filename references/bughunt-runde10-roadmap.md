@@ -51,7 +51,7 @@ Größe verschweigt.
 
 ---
 
-## Welle 3 — P2-Rest, Schema-Konsistenz, Doku (~0,5 Tag)
+## Welle 3 — P2-Rest, Schema-Konsistenz, Doku (~0,5 Tag) ✅ 0.6.62
 
 - **R10-14** `batch` in die Ops-Enums aufnehmen und `ops` deklarieren (Token-Budget
   beachten: dafür eine der langen Beschreibungen kürzen).
