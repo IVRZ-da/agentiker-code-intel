@@ -2,7 +2,7 @@
 """
 Pre-commit hook für agentiker-code-intel-plugin.
 
-Führt vor jedem Commit 12 Checks aus:
+Führt vor jedem Commit 14 Checks aus:
   ⚠️  Non-blocking (Warnings — kein Abbruch):
    1. README.md Auto-Generierung (generate_readme.py)
    2. Version-Consistency (plugin.yaml vs pyproject.toml vs CHANGELOG.md)
@@ -17,9 +17,11 @@ Führt vor jedem Commit 12 Checks aus:
    9. Secrets/Tokens/Private-Keys (Regex-Detection)
   10. Ruff Lint (ersetzt ast.parse — findet 20x mehr Probleme)
   11. Syntax-Fallback (ast.parse — nur wenn Ruff nicht verfügbar)
-  12. Pytest (selektiv bei 1-2 Modulen, voll bei >2)
+  12. Schema-Budget + Token-Gate (tool_schema_audit.py)
+  13. Validate-Gate (hermes plugins validate, Allowlist-basiert)
+  14. Pytest (selektiv bei 1-2 Modulen, voll bei >2)
 
-Abbruch bei Fehlern in 7-11 (blocking) oder 12 (Tests).
+Abbruch bei Fehlern in 7-14.
 1-6 sind Warnungen (kein Abbruch), 11 ist Fallback für 10.
 
 Installation:
@@ -886,6 +888,35 @@ def check_token_gate() -> bool:
     return False
 
 
+def check_validate_gate() -> bool:
+    """Hermes-Plugin-Validator (Katalog-Gate) — blockierend.
+
+    Der Validator ist das CI-Gate des Plugin-Katalogs, aber ``scripts/
+    validate_gate.py`` hing in keiner Pipeline: weder hier noch in
+    ``.woodpecker.yml`` (das nur ``ruff check --select S`` fährt). Ein rot
+    gewordener Check — etwa ein Core-Override nach einem Hermes-Update — wäre
+    niemandem aufgefallen (Bughunt Runde 11, R11-07).
+
+    Bewusst rot-tolerant nur über die Allowlist in
+    ``references/core_override_allowlist.txt``, nicht über ein Flag hier.
+    """
+    script = os.path.join(REPO_ROOT, "scripts", "validate_gate.py")
+    if not os.path.exists(script):
+        print("  🧩 Validate-Gate (hermes plugins validate)... ⏭  übersprungen")
+        return True
+
+    print("  🧩 Validate-Gate (hermes plugins validate)...", end=" ")
+    r = run_cmd([VENV_PYTHON, script], timeout=240)
+    if r.returncode == 0:
+        print("✅")
+        return True
+    print("❌")
+    detail = ((r.stdout or "") + (r.stderr or "")).strip()
+    print(f"     {detail[-600:]}")
+    print("     → Allowlist: references/core_override_allowlist.txt")
+    return False
+
+
 def main():
     os.chdir(REPO_ROOT)
 
@@ -990,6 +1021,10 @@ def main():
 
     # Token-Budget-Gate (Tokens statt Zeichen, fail-closed)
     if not check_token_gate():
+        return 1
+
+    # Hermes-Plugin-Validator (Katalog-Gate, R11-07 — hing in keiner Pipeline)
+    if not check_validate_gate():
         return 1
 
     if not check_debug_statements(staged):
