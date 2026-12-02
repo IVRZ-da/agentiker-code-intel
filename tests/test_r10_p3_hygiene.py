@@ -35,6 +35,11 @@ def test_concurrency_test_collects_thread_exceptions():
 
 def test_coverage_gate_has_reserve():
     hook = (REPO / "scripts" / "pre-commit-hook").read_text()
-    m = re.search(r"r = run_cmd\(args, timeout=(\d+)\)", hook)
-    assert m, "Coverage-Aufruf nicht gefunden"
+    # R12-11: Der Coverage-Lauf MUSS env=cov_env mitgeben (ohne env erbt pytest
+    # das PYTHONPATH der Shell — Python-3.14-venv, dessen Extensions unter 3.13
+    # nicht ladbar sind; das Gate meldete dann 73 % statt 91 %). Das Praefix
+    # ``env=cov_env`` macht den Treffer eindeutig: ``run_tests`` ruft dieselbe
+    # Funktion mit ``timeout=120`` und ``env=env`` auf.
+    m = re.search(r"r = run_cmd\(args, timeout=(\d+), env=cov_env\)", hook)
+    assert m, "Coverage-Aufruf mit env=cov_env nicht gefunden (R12-11)"
     assert int(m.group(1)) >= 300, m.group(1)

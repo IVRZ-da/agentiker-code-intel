@@ -89,11 +89,11 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 <!-- README_AUTO -->
 
-[![Version](https://img.shields.io/badge/version-0.6.67-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-3254%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
+[![Version](https://img.shields.io/badge/version-0.6.68-blue.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
 
-**Version:** 0.6.67
+**Version:** 0.6.68
 
-**Tests:** 3254 tests
+**Tests:** ?
 
 **Tools (70):**
 
@@ -184,26 +184,26 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 ### Recent Changelog
 
-## [0.6.67] — 2026-12-02
+## [0.6.68] — 2026-12-02
 
-Runde 13: die beiden INFO-Befunde aus Runde 12. Dazu ein P1, der waehrend der
-Arbeit im Live-Betrieb auftrat und nicht im Code stand.
+Runde 14: die Ursache hinter R12-10 geklaert, plus ein Test, der 30 Sekunden auf
+sich selbst wartete.
 
-### Negative `line`/`limit` werden abgewiesen (R12-08)
+### Root Cause von R12-10: Python-Versionswechsel, kein Plugin-Bug
 
-`code_git op=git_blame` mit `line=-3` fiel in den `else`-Zweig und lieferte
-stillschweigend das ganze File; `limit=-1` schnitt nur das letzte Element ab.
-Jetzt `fmt_err` mit dem gueltigen Bereich, geprueft **vor** dem ersten
-git-Aufruf (fail-fast, kein Repo noetig).
+Hermes laeuft unter **Python 3.14.9** (Env `f7021eda…`, lease-verwaltet,
+`workspace/` enthaelt den Hermes-Quellcode: `gateway`, `cron`, `agent`, `cli.py`).
+Die Dev- und Hook-venv ist **3.13.5**. `tree_sitter` fehlte in 3.14 — deshalb
+"Tree-sitter not available" bei laufendem Gateway (der Import ist lazy).
 
-### Cache-Datei bleibt bei identischem Inhalt unberuehrt (R12-09)
+`plugin.yaml` sagt selbst, dass `python_dependencies` „nie automatisch
+installiert" werden: nach einem Versionswechsel baut Hermes eine neue Runtime-Env
+mit den Hermes-Extras, aber ohne die Plugin-Pakete. Die `dependencies` in
+`pyproject.toml` sind korrekt; nur ruft niemand `uv pip install -e .` auf.
 
-`persist_symbol_cache()` schrieb immer. Da `on_session_end` pro Turn feuert,
-bekam die Datei bei unveraendertem Inhalt pro Turn eine neue mtime — Watcher und
-Backups sehen Aenderungen, die LRU-Verdraengung haelt sie fuer frisch.
-`_has_same_payload()` vergleicht jetzt die bestehende Datei als dict.
-
-### Live-Env ohne AST-Pakete (R12-10, P1)
+Gegentest zur Kompatibilitaet: Suite unter 3.14 gestartet (nach Installation von
+pytest/xdist/hypothesis in die Runtime-Env) — **4118 passed**, ein Metatest brach
+(siehe unten). Das Plugin ist 3.14-kompatibel.
 
 <!-- END README_AUTO -->
 

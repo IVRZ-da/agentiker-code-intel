@@ -1,5 +1,53 @@
 # Changelog
 
+## [0.6.68] — 2026-12-02
+
+Runde 14: die Ursache hinter R12-10 geklaert, plus ein Test, der 30 Sekunden auf
+sich selbst wartete.
+
+### Root Cause von R12-10: Python-Versionswechsel, kein Plugin-Bug
+
+Hermes laeuft unter **Python 3.14.9** (Env `f7021eda…`, lease-verwaltet,
+`workspace/` enthaelt den Hermes-Quellcode: `gateway`, `cron`, `agent`, `cli.py`).
+Die Dev- und Hook-venv ist **3.13.5**. `tree_sitter` fehlte in 3.14 — deshalb
+"Tree-sitter not available" bei laufendem Gateway (der Import ist lazy).
+
+`plugin.yaml` sagt selbst, dass `python_dependencies` „nie automatisch
+installiert" werden: nach einem Versionswechsel baut Hermes eine neue Runtime-Env
+mit den Hermes-Extras, aber ohne die Plugin-Pakete. Die `dependencies` in
+`pyproject.toml` sind korrekt; nur ruft niemand `uv pip install -e .` auf.
+
+Gegentest zur Kompatibilitaet: Suite unter 3.14 gestartet (nach Installation von
+pytest/xdist/hypothesis in die Runtime-Env) — **4118 passed**, ein Metatest brach
+(siehe unten). Das Plugin ist 3.14-kompatibel.
+
+### Metatest im Hygiene-Modul repariert (R14-01)
+
+`test_r10_p3_hygiene.py::test_coverage_gate_has_reserve` suchte per Regex
+`r = run_cmd\(args, timeout=(\d+)\)` und traf nach dem R12-11-Fix nicht mehr.
+Beim Reparieren fiel auf: ein lockerer Regex (`[,)]`) haette stattdessen den
+`run_tests`-Aufruf mit `timeout=120` gefunden — der Test waere gruen geworden,
+ohne seine Zusage zu pruefen. Jetzt bindet `env=cov_env` den Treffer eindeutig
+und prueft zwei Dinge: Reserve >= 300 s **und** env-Weitergabe.
+
+### Concurrency-Test wartete 30 s auf sich selbst (R12-12, P3)
+
+`test_symbol_cache_survives_concurrent_clear_and_invalidate` brauchte isoliert
+30,24 s und riss unter xdist-Last. Der Grund stand im Test: `churn` laeuft bis
+`stop`, und `stop` wurde erst **nach** dem Join von `threads[:2]` gesetzt — der
+Join wartete also immer das volle Timeout. R11-13 hatte den Wert von 10 auf 30 s
+erhoeht und damit das Symptom verlaengert.
+
+Fix: erst `wipe` joinen (terminiert), dann `stop.set()`, dann `churn` und
+`invalidate`. **0,05 s statt 30,24 s**, keine Abschwaechung (kein skip/xfail).
+
+### Offen
+
+`VENV_PYTHON` respektiert `HERMES_PYTHON`; mit
+`HERMES_PYTHON=<runtime-venv>/bin/python3` testet der Hook unter 3.14. Nicht zum
+Default gemacht, weil die Runtime-Env lease-verwaltet ist und bei einem Rebuild
+pytest wieder fehlt.
+
 ## [0.6.67] — 2026-12-02
 
 Runde 13: die beiden INFO-Befunde aus Runde 12. Dazu ein P1, der waehrend der

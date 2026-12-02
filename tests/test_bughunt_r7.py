@@ -305,8 +305,11 @@ def test_symbol_cache_survives_concurrent_clear_and_invalidate():
     # riss unter --cov + xdist-Last das Timeout (Bughunt Runde 11, R11-13).
     # Der Wert ist eine Obergrenze fuer den Fehlerfall, nicht die Laufzeit.
     _join_timeout = 30
-    for t in threads[:2]:
-        t.join(timeout=_join_timeout)
+    # R12-12: ``churn`` laeuft bis ``stop`` — ihn VOR dem stop zu joinen kostete
+    # immer das volle Timeout (isoliert 30,24 s gemessen, unter xdist-Last mehr).
+    # Erst die terminierenden Threads abwarten, dann stop setzen und churn joinen.
+    # Die Laufzeit faellt damit auf die Dauer von 400 clears/invalidates.
+    threads[1].join(timeout=_join_timeout)
     stop.set()
     threads[0].join(timeout=_join_timeout)
     threads[2].join(timeout=_join_timeout)
