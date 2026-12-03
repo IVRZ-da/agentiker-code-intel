@@ -78,6 +78,20 @@ _SYMBOL_QUERIES = {
             name: (identifier) @name
         ) @def
 
+        ; R19-04: ``abstract class`` und ``namespace`` sind eigene Knotentypen —
+        ; ``class_declaration`` matcht sie nicht, die Symbole fehlten komplett.
+        (abstract_class_declaration
+            name: (type_identifier) @name
+        ) @def
+
+        (internal_module
+            name: (identifier) @name
+        ) @def
+
+        (module
+            name: (identifier) @name
+        ) @def
+
         ; Export statements wrapping the above
         (export_statement
             (function_declaration
@@ -88,6 +102,18 @@ _SYMBOL_QUERIES = {
         (export_statement
             (class_declaration
                 name: (type_identifier) @name
+            ) @def
+        )
+
+        (export_statement
+            (abstract_class_declaration
+                name: (type_identifier) @name
+            ) @def
+        )
+
+        (export_statement
+            (internal_module
+                name: (identifier) @name
             ) @def
         )
 
@@ -138,6 +164,19 @@ _SYMBOL_QUERIES = {
         ) @def
 
         (enum_declaration
+            name: (identifier) @name
+        ) @def
+
+        ; R19-04: siehe ``typescript`` — eigene Knotentypen.
+        (abstract_class_declaration
+            name: (type_identifier) @name
+        ) @def
+
+        (internal_module
+            name: (identifier) @name
+        ) @def
+
+        (module
             name: (identifier) @name
         ) @def
 

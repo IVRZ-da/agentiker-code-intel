@@ -94,12 +94,17 @@ class TestReplaceBody:
 
     def test_replace_method(self):
         path = _make_file("class Calc:\n    def add(self, a, b):\n        return a + b\n")
-        new_body = "    def add(self, a, b):\n        return a * b\n"
+        # R19-05: new_body beginnt am def-Token — die Einrueckung davor steht
+        # bereits im Prefix. Die frueher hier benutzte Variante mit vier
+        # fuehrenden Leerzeichen erzeugte eine nicht parsebare Datei, der Test
+        # war trotzdem gruen (er prueft nur success + Teilstring).
+        new_body = "def add(self, a, b):\n        return a * b\n"
         result = code_replace_body_tool(path=path, symbol="Calc/add", new_body=new_body, dry_run=False)
         data = json.loads(result)
         assert data.get("success") is True
         content = Path(path).read_text()
-        assert "return a * b" in content
+        assert "    def add(self, a, b):\n        return a * b" in content
+        compile(content, path, "exec")
 
     def test_replace_class_body(self):
         path = _make_file("class Empty:\n    pass\n")

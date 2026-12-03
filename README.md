@@ -89,11 +89,11 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 <!-- README_AUTO -->
 
-[![Version](https://img.shields.io/badge/version-0.6.73-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-4408%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
+[![Version](https://img.shields.io/badge/version-0.6.74-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-4418%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
 
-**Version:** 0.6.73
+**Version:** 0.6.74
 
-**Tests:** 4408 tests
+**Tests:** 4418 tests
 
 **Tools (70):**
 
@@ -184,26 +184,26 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 ### Recent Changelog
 
-## [0.6.73] — 2026-12-03
+## [0.6.74] — 2026-12-03
 
-Bughunt Runde 18 auf 0.6.72. Vier Befunde, zwei davon gefixt; die Runde
-deckte ausserdem die Pruef-Matrix ab (77 Ops, 112 Grenzfaelle, 24 parallele
-Calls, vier Cache-Varianten) — ohne weiteren Vertragsbruch.
+Bughunt Runde 19 auf 0.6.73. Fokus: **inhaltliche Korrektheit** der Ergebnisse
+(Runde 18 pruefte Vertrag, Nebenlaeufigkeit und Cache). Zwei P1 in den
+Schreibpfaden, zwei P2 in der Symbol-Erkennung; vier Verdachtsmomente haben
+sich widerlegt (siehe `references/bughunt-runde19-abschluss.md`).
 
-### R18-01 — `overview` meldete `status: ok` mit `error`-Feld
+### R19-01 — `rename` erzeugte zwei Definitionen desselben Namens
 
-Fuer eine Datei ohne unterstuetzte Sprache gab der Extraktor
-`fmt_ok({"error": "Unsupported language. …"})` zurueck. Die Antwort trug damit
-`status: ok` **und** ein gesetztes `error` — Clients, die auf `status`
-verzweigen, hielten die Datei fuer analysiert. `_ensure_status` faengt diese
-Klasse bewusst nicht ab (ein vorhandener `status` gewinnt), deshalb ist die
-Quelle korrigiert: `tools/overview.py` nutzt jetzt `fmt_err`, wie `symbols`,
-`capsule` und `search` es schon taten.
+`code_edit op=rename` auf einen Namen, der in der Datei schon existiert, war
+erlaubt: danach standen zwei `def b()` in der Datei, alle Aufrufe zeigten auf
+die falsche, und die Antwort meldete `status: ok`. Jetzt prueft
+`_rename_conflicts()` die betroffenen Dateien **vor** dem Schreiben; ein
+belegter Name in der Zieldatei bricht ab (`status: error`, keine Datei
+geaendert), in anderen Dateien gibt es `warnings`.
 
-### R18-02 — Host-Metadaten in der Argument-Diagnose
+### R19-02 — `rename` schrieb durch einen Symlink aus dem Repo heraus
 
-Der Host mischt `conversation_id`, `session_id`, `task_id` und `user_task` in
-jede Tool-Anfrage. Fehlte ein Pflichtfeld, listete die Diagnose diese vier als
+`code_rename_tool` loeste den Eingabepfad mit `.resolve()` auf, bevor ein Guard
+lief. Ein Symlink im Repo (`mod.py -> ../outside.py`) wurde damit zum echten
 
 <!-- END README_AUTO -->
 

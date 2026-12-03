@@ -475,6 +475,39 @@ def _handle_code_workspace_symbols(args, **kw):
 # ---------------------------------------------------------------------------
 
 
+def _rename_conflicts(edits_by_file: dict, new_name: str,
+                      old_name: Optional[str]) -> dict:
+    """R19-01: Dateien, in denen ``new_name`` schon als Symbol existiert.
+
+    Ein Rename auf einen bereits belegten Namen erzeugt zwei Definitionen
+    desselben Namens — die zweite gewinnt, alle Aufrufe zeigen auf die falsche
+    Funktion, und die Antwort war trotzdem ``status: ok``. Die Pruefung laeuft
+    auf dem Originalstand, also bevor eine Datei geschrieben wurde.
+    """
+    if not new_name or new_name == (old_name or ""):
+        return {}
+    from ..code_tools import detect_language
+    from ..tools.symbols_extractor import extract_symbols
+
+    found: Dict[str, list] = {}
+    for fp in edits_by_file:
+        try:
+            lang_key = detect_language(fp)
+            if not lang_key:
+                continue
+            symbols = extract_symbols(Path(fp).read_bytes(), lang_key)
+        except Exception:  # noqa: BLE001 — Pruefung darf den Rename nie sprengen
+            continue
+        hits = [
+            {"line": s.get("line"), "kind": s.get("kind")}
+            for s in symbols
+            if s.get("name") == new_name
+        ]
+        if hits:
+            found[fp] = hits
+    return found
+
+
 def code_rename_tool(
     path: str,
     line: Optional[int] = None,
@@ -503,6 +536,14 @@ def code_rename_tool(
     Returns:
         JSON with per-file edit list and (if dry_run=False) applied diff.
     """
+
+    # R19-02: der vom Modell gelieferte Pfad darf kein Symlink sein. ``resolve()``
+    # folgt dem Link; der LSP bekam danach den echten Zielpfad und der Rename
+    # schrieb ausserhalb des Repos (belegt: ../outside.py wurde geaendert, die
+    # Antwort nannte nur den Repo-Pfad). Pruefung deshalb VOR dem Resolve.
+    _denied = reject_symlink_target(path)
+    if _denied:
+        return fmt_err(_denied)
 
     target = Path(path).expanduser().resolve()
     if not target.exists():
@@ -534,21 +575,37 @@ def code_rename_tool(
     manager = get_lsp_manager()
     bridge = manager.get_bridge(lang, str(target))
     if bridge is None or not bridge.ensure_initialized():
-        return fmt_ok({
-            "error": f"No LSP bridge available for language={lang}",
-            "hint": "LSP server is required for semantic rename. Falls-back refactor available via code_refactor (text-AST).",
-        })
+        # R19-10: vorher fmt_ok — die Antwort trug damit status: ok UND ein
+        # error-Feld (Klasse R18-01, nur an dieser Stelle übersehen).
+        return fmt_err(
+            f"No LSP bridge available for language={lang}. "
+            "LSP server is required for semantic rename; text-AST fallback: code_edit op=refactor."
+        )
 
     logger.info("code_rename: %s:%d:%s -> %r (dry_run=%s)",
                 path, line, character, new_name, dry_run)
     workspace_edit = bridge.rename(str(target), lsp_line, lsp_char, new_name)
     if not workspace_edit:
-        return fmt_ok({
-            "error": "LSP rename returned no edits (symbol not renameable or not found)",
-            "query": {"path": str(target), "line": line, "character": character, "new_name": new_name},
-        })
+        return fmt_err(
+            "LSP rename returned no edits (symbol not renameable or not found) — "
+            f"path={target} line={line} character={character} new_name={new_name}"
+        )
 
     edits_by_file = _parse_workspace_edit(workspace_edit)
+
+    # R19-01: ein bereits belegter Zielname erzeugt zwei gleichnamige
+    # Definitionen. In der Zieldatei ist das ein harter Abbruch (die Datei
+    # bliebe semantisch kaputt); in anderen Dateien nur eine Warnung.
+    conflicts = _rename_conflicts(edits_by_file, new_name, symbol)
+    hard_conflict = conflicts.get(str(target))
+    if hard_conflict:
+        where = ", ".join(f"{h['kind']} line {h['line']}" for h in hard_conflict)
+        return fmt_err(
+            f"Rename rejected: '{new_name}' already exists in {target} ({where}). "
+            "Choose a name that is not yet taken — otherwise both definitions "
+            "end up with the same name and calls resolve to the wrong one."
+        )
+
     preview = _build_rename_preview(edits_by_file)
 
     result = {
@@ -559,6 +616,11 @@ def code_rename_tool(
         "preview": preview,
         "lsp_server": bridge.command,
     }
+    if conflicts:
+        result["warnings"] = [
+            f"'{new_name}' already exists in {fp} (line {h['line']})"
+            for fp, hits in conflicts.items() if fp != str(target) for h in hits
+        ]
 
     if dry_run:
         result["hint"] = "Re-run with dry_run=False to apply. Changes are NOT written."
@@ -567,6 +629,15 @@ def code_rename_tool(
     # Apply edits: sort per-file by (line, char) DESC to avoid offset drift
     applied = _apply_edits_by_file(edits_by_file)
     result["applied"] = applied
+    failed = [a for a in applied if str(a.get("status", "")).startswith("error")]
+    if failed:
+        # R19-02-Folge: ein fehlgeschlagener Schreibvorgang (Symlink, Rechte,
+        # Guard) war bisher nur ein String im applied-Array bei status: ok.
+        result["status"] = "error" if len(failed) == len(applied) else "partial"
+        result["errors"] = failed
+        result["message"] = (
+            f"{len(failed)} of {len(applied)} file(s) were not written — see 'errors'."
+        )
     return fmt_ok(result)
 
 

@@ -15,6 +15,55 @@ from ._backup import (
 
 logger = logging.getLogger("agentiker_code_intel")
 
+
+def _first_error_node(node):
+    """Erster ERROR-/MISSING-Knoten unter ``node`` (oder ``None``)."""
+    if node.type == "ERROR" or node.is_missing:
+        return node
+    for child in node.children:
+        if child.has_error or child.is_missing:
+            found = _first_error_node(child)
+            if found is not None:
+                return found
+    return None
+
+
+def _syntax_error(content: bytes, path: str, language: Optional[str]) -> Optional[str]:
+    """R19-05: Parse-Fehler im Ergebnis, ``None`` wenn sauber.
+
+    Nur eine Plausibilitaetspruefung: fehlt der Parser (Sprache unbekannt,
+    tree-sitter nicht installiert), wird bewusst nicht blockiert.
+
+    Fuer Python entscheidet ``ast.parse`` — tree-sitter-python akzeptiert
+    ``class K:`` mit einem ``return`` im Klassenrumpf fehlerfrei, obwohl
+    CPython das ablehnt.
+    """
+    from ...code_tools import _get_language, _get_parser, detect_language
+
+    lang_key = detect_language(path, language)
+    if not lang_key:
+        return None
+
+    if lang_key == "python":
+        import ast
+
+        try:
+            ast.parse(content.decode("utf-8", errors="replace"))
+        except SyntaxError as exc:
+            return f"SyntaxError at line {exc.lineno}: {exc.msg}"
+        return None
+
+    parser = _get_parser(lang_key)
+    if parser is None or _get_language(lang_key) is None:
+        return None
+    tree = parser.parse(content)
+    if not tree.root_node.has_error:
+        return None
+    node = _first_error_node(tree.root_node)
+    line = (node.start_point[0] + 1) if node is not None else 1
+    return f"parse error near line {line}"
+
+
 def code_replace_body_tool(
     path: str,
     symbol: str,
@@ -127,6 +176,17 @@ def code_replace_body_tool(
 
     # --- Apply ---
     new_content = source_bytes[:start_byte] + new_body_bytes + source_bytes[end_byte:]
+
+    # R19-05: ``new_body`` ersetzt die *komplette* Definition (inkl. def-Zeile).
+    # Wurde nur der Rumpf geliefert, entstand eine Datei, die nicht mehr parst —
+    # die Antwort war trotzdem status: ok. Deshalb: vor dem Schreiben parsen.
+    _syntax = _syntax_error(new_content, str(target), language)
+    if _syntax:
+        return fmt_err(
+            f"Refused, result would not parse ({_syntax}). new_body must contain the "
+            "complete definition with its own def/decorator line and indentation, "
+            "not just the body. Nothing was written."
+        )
 
     # Create backup (guard_write + Symlink-Schutz, siehe _backup.py)
     backup_error = create_backup(target, source_bytes)

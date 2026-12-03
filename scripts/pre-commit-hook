@@ -662,6 +662,13 @@ MODULE_TEST_MAP = {
     "tools/query.py": ["test_code_query_new_intents", "test_code_intel"],
     "tools/search.py": ["test_code_intel", "test_code_intel_tools"],
     "tools/symbols.py": ["test_code_intel", "test_code_intel_tools"],
+    # R19: Query-Tabelle und Extraktor hatten keinen Eintrag — Aenderungen an
+    # den tree-sitter-Queries liefen ohne zugeordneten Test.
+    "tools/symbol_queries.py": ["test_r19_fixes", "test_code_intel_tools"],
+    "tools/symbols_extractor.py": ["test_r19_fixes", "test_code_intel"],
+    "tools/ast_edit_tools/replace_body.py": ["test_r19_fixes", "test_code_edit_tools"],
+    "tools/ast_edit_tools/schemas.py": ["test_r19_fixes", "test_code_edit_tools"],
+    "lsp/tools_handler.py": ["test_r19_fixes", "test_lsp_bridge_ops"],
     "tools/__init__.py": ["test_code_intel", "test_tool_profiles"],
     # lsp/ subpackage
     "lsp/bridge.py": [

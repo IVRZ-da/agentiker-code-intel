@@ -1,5 +1,84 @@
 # Changelog
 
+## [0.6.74] — 2026-12-03
+
+Bughunt Runde 19 auf 0.6.73. Fokus: **inhaltliche Korrektheit** der Ergebnisse
+(Runde 18 pruefte Vertrag, Nebenlaeufigkeit und Cache). Zwei P1 in den
+Schreibpfaden, zwei P2 in der Symbol-Erkennung; vier Verdachtsmomente haben
+sich widerlegt (siehe `references/bughunt-runde19-abschluss.md`).
+
+### R19-01 — `rename` erzeugte zwei Definitionen desselben Namens
+
+`code_edit op=rename` auf einen Namen, der in der Datei schon existiert, war
+erlaubt: danach standen zwei `def b()` in der Datei, alle Aufrufe zeigten auf
+die falsche, und die Antwort meldete `status: ok`. Jetzt prueft
+`_rename_conflicts()` die betroffenen Dateien **vor** dem Schreiben; ein
+belegter Name in der Zieldatei bricht ab (`status: error`, keine Datei
+geaendert), in anderen Dateien gibt es `warnings`.
+
+### R19-02 — `rename` schrieb durch einen Symlink aus dem Repo heraus
+
+`code_rename_tool` loeste den Eingabepfad mit `.resolve()` auf, bevor ein Guard
+lief. Ein Symlink im Repo (`mod.py -> ../outside.py`) wurde damit zum echten
+Ziel, der Rename aenderte die Datei **ausserhalb** des Repos und meldete nur den
+Repo-Pfad. Jetzt laeuft `reject_symlink_target(path)` vor dem Resolve — dieselbe
+Kette, die die Schreibpfade seit R8-07 nutzen.
+
+### R19-03 — `replace_body` schrieb nicht parsebaren Code mit `status: ok`
+
+`new_body` ersetzt die **komplette** Definition; wurde nur der Rumpf geliefert,
+entstand eine Datei, die CPython nicht mehr parst — die Antwort war trotzdem
+`success: true`. Jetzt wird das Ergebnis vor dem Schreiben geparst (Python via
+`ast.parse`, andere Sprachen via tree-sitter); bei Fehler `status: error` mit
+Zeilennummer, nichts wird geschrieben. Die Schema-Beschreibung von `new_body`
+nennt jetzt die Einrueckungsregel. Der bestehende Test
+`test_code_edit_tools::TestReplaceBody::test_replace_method` kodierte die
+kaputte Variante (er prueft nur `success` + Teilstring) und ist korrigiert.
+
+### R19-04 — TypeScript: `abstract class` und `namespace` fehlten komplett
+
+`abstract_class_declaration`, `internal_module` und `module` sind eigene
+tree-sitter-Knotentypen; die Query kannte nur `class_declaration`. Eine
+`export abstract class Base` lieferte **null** Symbole. Query fuer
+`typescript` und `tsx` erweitert.
+
+### R19-05 — `rename` meldete `status: ok` neben einem `error`-Feld
+
+Zwei Stellen in `code_rename_tool` (kein LSP-Bridge, keine Edits vom Server)
+nutzten `fmt_ok({"error": ...})` — die Klasse, die R18-01 fuer `overview`
+gefixt hat. Beide liefern jetzt `fmt_err`. Zusaetzlich: schlug das Schreiben
+einer Datei fehl, stand das nur als String im `applied`-Array bei `status: ok`;
+jetzt `status: error`/`partial` plus `errors`.
+
+### R19-06 (P3) — BOM blieb in `signature` stehen
+
+Ein UTF-8-BOM (`utf-8-sig`) ueberlebte `.strip()`, weil U+FEFF kein Whitespace
+ist. Signaturvergleiche sahen ein unsichtbares Zeichen mehr; jetzt entfernt.
+
+### Offen (Runde 20)
+
+- **R19-07** `code_lsp op=references` auf Go-Methoden liefert nur die
+  Definitionszeile (teils dreifach) und keine Aufrufer; im Log steht
+  `JSON-RPC -32700: cannot unmarshal number -1 into Position.character`.
+  Go-Methoden erscheinen zudem alle als `kind: symbol`, unabhaengig von
+  Receiver/Struct/Interface.
+- **R19-08** `code_search op=search`: `match_count` nennt den Ausgabe-Deckel
+  (50), nicht die Zahl der Treffer; `files_scanned` ist dann 27 von 292.
+
+### Betrieb (nicht Repo)
+
+Die aktive Hermes-Runtime-Venv hatte kein `tree_sitter`/`ast_grep_py` — im
+laufenden Gateway antwortete **jeder** AST-Op mit "Code intelligence
+dependencies are not installed" (git-basierte Ops wie `todo_finder` liefen).
+Dev-Venv war vollstaendig; nachgezogen in der Runtime (R19-03 der Proben).
+
+### Tests
+
+`tests/test_r19_fixes.py` (10 Tests) — jeder schlaegt gegen 0.6.73 fehl:
+abstract class/namespace, BOM, replace_body-Refuse + vollstaendige Definition,
+Rename-Kollision, Symlink-Ablehnung, `status: error` ohne LSP.
+Volle Suite: 4272 passed, 41 skipped.
+
 ## [0.6.73] — 2026-12-03
 
 Bughunt Runde 18 auf 0.6.72. Vier Befunde, zwei davon gefixt; die Runde

@@ -59,7 +59,11 @@ def _extract_candidate(def_node, name_node, source, source_lines, kind, include_
     # +1, weil end_point[0] der Index der letzten Zeile ist: ohne das Inkrement
     # ist die Signatur bei einzeiligen Symbolen leer (sig_end == sig_start).
     sig_end = min(def_node.end_point[0] + 1, sig_start + 2)
-    signature = b"\n".join(source_lines[sig_start:sig_end]).decode("utf-8", errors="replace").strip()
+    signature = b"\n".join(source_lines[sig_start:sig_end]).decode("utf-8", errors="replace")
+    # R19-08: ein UTF-8-BOM (utf-8-sig) blieb am Anfang der Signatur stehen —
+    # ".strip()" entfernt U+FEFF nicht, weil es kein Whitespace ist. Wer
+    # Signaturen vergleicht, sah ein unsichtbares Zeichen mehr.
+    signature = signature.lstrip("\ufeff").strip()
     sym = {
         "name": name_text,
         "kind": kind,

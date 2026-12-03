@@ -9,7 +9,7 @@ logger = setup_logger(__name__)
 
 CODE_REPLACE_BODY_SCHEMA = {
     "name": "code_replace_body",
-    "description": "Replace a symbol definition using AST boundaries. name_path syntax.",
+    "description": "Replace a symbol definition by AST boundaries (name_path syntax).",
     "parameters": {
         "type": "object",
         "properties": {
@@ -27,26 +27,24 @@ CODE_REPLACE_BODY_SCHEMA = {
             "new_body": {
                 "type": "string",
                 "description": (
-                    "The new source code replacing the entire symbol definition "
-                    "(signature + body)."
+                    "Full replacement source of the definition. Start at the "
+                    "def/class keyword; its indentation is kept. Parsed before "
+                    "writing — a body-only snippet is refused."
                 ),
             },
             "language": {
                 "type": "string",
-                "description": "Language override (auto-detected from extension).",
+                "description": "Language override (auto-detected).",
             },
             "dry_run": {
                 "type": "boolean",
-                "description": (
-                    "When True (default), returns a diff without modifying the file."
-                ),
+                "description": "True (default): diff only, writes nothing.",
                 "default": True,
             },
             "include_decorators": {
                 "type": "boolean",
                 "description": (
-                    "When True (default), the replacement includes decorators. "
-                    "When False, only the definition body (after decorators) is replaced."
+                    "True (default) replaces decorators too; False keeps them."
                 ),
                 "default": True,
             },
