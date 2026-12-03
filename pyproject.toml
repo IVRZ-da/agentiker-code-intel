@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta:__legacy__"
 
 [project]
 name = "agentiker-code-intel"
-version = "0.6.76"
+version = "0.6.77"
 description = "AST-aware code intelligence for Hermes Agent — tree-sitter + ast-grep + LSP"
 authors = [
     {name = "Johannes Lettner"},
@@ -47,6 +47,11 @@ namespaces = false
 [tool.pytest.ini_options]
 pythonpath = [".."]
 testpaths = ["tests"]
+# Cache NICHT ins Plugin-Verzeichnis: pm/workspace.py::members_stamp() hasht jede
+# Datei des Plugins (nur .git/.venv/__pycache__/node_modules/venv sind ausgenommen).
+# .pytest_cache und .coverage aenderten den Stamp bei JEDEM Testlauf -> das naechste
+# `hermes` baute eine neue 1-GB-Env. Gemessen 2026-12-03: 41 Envs in einer Stunde.
+cache_dir = "/tmp/code-intel-pytest"
 # --dist loadfile: eine Testdatei laeuft komplett in EINEM Worker. Mit dem frueheren
 # --dist loadscope wurden Klassen derselben Datei auf verschiedene Worker verteilt;
 # die LSP-Tests teilen sich aber Modul-State (Bridge-Pool, gepatchte Module) und
@@ -78,6 +83,9 @@ ignore = ["E501"]
 
 [tool.ruff]
 line-length = 120
+# Wie pytest/coverage: kein Cache im Plugin-Verzeichnis, sonst aendert sich der
+# Env-Stamp bei jedem Lint-Lauf (members_stamp hasht jede Datei).
+cache-dir = "/tmp/code-intel-ruff"
 
 [tool.coverage.run]
 source = ["code_intel"]

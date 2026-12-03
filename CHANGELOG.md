@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.6.77] — 2026-12-03
+
+### R22-01 — Testartefakte erzeugten pro Lauf eine neue 1-GB-Env
+
+`pm/workspace.py::members_stamp()` hasht **jede** Datei eines Plugins; ausgenommen
+sind nur `.git`, `.venv`, `__pycache__`, `node_modules`, `venv`. `.coverage`,
+`.pytest_cache` und `.ruff_cache` lagen im Plugin-Verzeichnis und aenderten sich bei
+jedem Test- bzw. Lint-Lauf. Damit war der Env-Stamp nie stabil: die naechste
+`hermes`-Invocation (Gateway-Start, `plugins validate`, Release-Suite) fand keine
+passende Generation und baute eine neue (~1 GB); die alte blieb liegen. Weil die
+Union keine Dev-Tools enthaelt, fehlte in der neuen Env `pytest` — der Pre-Commit-
+Hook konnte die Release-Suite nicht starten (exit 3).
+
+Gemessen am 2026-12-03: **41 neue Envs in einer Stunde**, 68 insgesamt, 15 GB.
+Nachgewiesen im Frischprozess: `.coverage` und `.pytest_cache` veraendern den
+Stamp, `__pycache__` nicht (korrekt ausgenommen).
+
+Fix: `cache_dir` (pytest) → `/tmp/code-intel-pytest`, `data_file` (coverage) →
+`/tmp/code-intel-coverage/.coverage`, `cache-dir` (ruff) → `/tmp/code-intel-ruff`.
+Verifiziert: `members_stamp` vor und nach einem Test- und Lint-Lauf identisch
+(`e6e1e0ab…`), keine Artefakte mehr im Plugin-Verzeichnis.
+
 ## [0.6.76] — 2026-12-03
 
 ### R21-01 — Der Index zog Build-Artefakte ein
