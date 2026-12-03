@@ -1,5 +1,54 @@
 # Changelog
 
+## [0.6.73] — 2026-12-03
+
+Bughunt Runde 18 auf 0.6.72. Vier Befunde, zwei davon gefixt; die Runde
+deckte ausserdem die Pruef-Matrix ab (77 Ops, 112 Grenzfaelle, 24 parallele
+Calls, vier Cache-Varianten) — ohne weiteren Vertragsbruch.
+
+### R18-01 — `overview` meldete `status: ok` mit `error`-Feld
+
+Fuer eine Datei ohne unterstuetzte Sprache gab der Extraktor
+`fmt_ok({"error": "Unsupported language. …"})` zurueck. Die Antwort trug damit
+`status: ok` **und** ein gesetztes `error` — Clients, die auf `status`
+verzweigen, hielten die Datei fuer analysiert. `_ensure_status` faengt diese
+Klasse bewusst nicht ab (ein vorhandener `status` gewinnt), deshalb ist die
+Quelle korrigiert: `tools/overview.py` nutzt jetzt `fmt_err`, wie `symbols`,
+`capsule` und `search` es schon taten.
+
+### R18-02 — Host-Metadaten in der Argument-Diagnose
+
+Der Host mischt `conversation_id`, `session_id`, `task_id` und `user_task` in
+jede Tool-Anfrage. Fehlte ein Pflichtfeld, listete die Diagnose diese vier als
+"unbekannt" und im Beispielaufruf mit — der eigentliche Fehler (fehlendes
+`path`) fiel dahinter weg, und die Session-ID landete im Fehlertext. Beide
+Stellen filtern jetzt `_CONTEXT_FIELDS`, das dieselbe Liste schon kannte:
+`namespaces._ensure_required`-Pfad und `_example_call`.
+
+### R18-03 (INFO) — `overview` auf ein Verzeichnis: drei Zahlen, drei Bezugsgroessen
+
+`count` nennt die gelieferten Dateien (nach dem Ausgabe-Deckel),
+`skipped_by_limit` die wegen `max_files` nicht betrachteten,
+`count_before_truncation` die gefundenen. Wer `count: 11` liest, schliesst auf
+elf Dateien im Baum. Nicht geaendert — das Feld ist bewusst "geliefert"; die
+Doku nennt jetzt den Unterschied.
+
+### R18-04 (P3) — Auto-Scan-Preset liefert 112 Treffer ohne echten Befund
+
+`bughunt(op=scan, preset=python-backend)` wertete 64 Test-Fixtures, 11 Dateien
+aus `.hypothesis/constants/` und vier Doku-Seiten als Sicherheitsbefunde; die
+restlichen 33 waren ebenfalls Fehlalarme (Konflikt-Marker-**Erkennung**,
+mehrzeilige Imports, `sha1`/`md5` fuer Cache-Keys). Trefferquote echter
+Befunde: 0 von 112. Betrifft das Scout-Plugin, nicht dieses Repo — Befund liegt
+in der Scout-Session.
+
+### Tests
+
+`tests/test_r18_status_contract.py`: Metatest ueber alle Ops (kein `status: ok`
+zusammen mit `error`), der konkrete `overview`-Fall und die Diagnose ohne
+Host-Metadaten. `MODULE_TEST_MAP` im Pre-Commit-Hook kennt die neue Datei fuer
+`namespaces.py` und `tools/overview.py`.
+
 ## [0.6.72] — 2026-12-02
 
 Bughunt Runde 17, Rest: die sieben P3-Befunde, die 0.6.71 offen liess.

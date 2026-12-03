@@ -658,7 +658,7 @@ MODULE_TEST_MAP = {
     "tools/capsule.py": ["test_code_intel", "test_code_intel_tools"],
     "tools/edit.py": ["test_code_intel", "test_code_edit_tools"],
     "tools/git.py": ["test_git", "test_code_intel", "test_r17_fixes"],
-    "tools/overview.py": ["test_code_overview", "test_code_intel"],
+    "tools/overview.py": ["test_code_overview", "test_code_intel", "test_r18_status_contract"],
     "tools/query.py": ["test_code_query_new_intents", "test_code_intel"],
     "tools/search.py": ["test_code_intel", "test_code_intel_tools"],
     "tools/symbols.py": ["test_code_intel", "test_code_intel_tools"],
@@ -675,7 +675,7 @@ MODULE_TEST_MAP = {
     "lsp/handlers.py": ["test_lsp_bridge_ops", "test_plugin_lifecycle"],
     "lsp/__init__.py": ["test_lsp_bridge_ops", "test_plugin_init"],
     "tools/op_meta.py": ["test_op_meta", "test_namespaces"],
-    "namespaces.py": ["test_namespaces", "test_op_meta"],
+    "namespaces.py": ["test_namespaces", "test_op_meta", "test_r18_status_contract"],
     "scripts/assert_audit.py": ["test_assert_audit"],
     # Core modules
     "__init__.py": ["test_plugin_init", "test_plugin_init_registry", "test_plugin_lifecycle"],

@@ -11,7 +11,7 @@ from typing import List, Optional
 import json
 
 from .._dep_hint import install_hint
-from .._fmt import fmt_err, fmt_json, fmt_ok, json_mode
+from .._fmt import fmt_err, fmt_json, json_mode
 from .._logging import setup_logger as _setup_code_intel_logger
 from .._limits import MAX_FILE_BYTES, is_too_large
 from .base import (
@@ -319,12 +319,14 @@ def code_overview_tool(
     # Single file
     lang_key = detect_language(str(target), language)
     if lang_key is None:
-        return fmt_ok({
-            "error": (
+        # R18-01: vorher fmt_ok — die Antwort trug status=ok UND ein error-Feld,
+        # sodass Clients die nicht analysierbare Datei fuer erfolgreich hielten.
+        return fmt_err(
+            (
                 f"Unsupported language. "
                 f"Supported: {', '.join(sorted(set(_EXT_TO_LANG.values())))}"
             ),
-        })
+        )
 
     if is_too_large(target):
         # Vorher las dieser Pfad eine 5,5-MB-Datei komplett ein, waehrend

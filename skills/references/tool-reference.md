@@ -193,6 +193,11 @@ Insert code before or after a symbol's definition using AST boundaries.
 
 ### `code_overview` — Compact File Overview
 Get a compact overview of all symbols in a source file or directory (tree view).
+- Single file without a supported language: `status: error` (die Datei wurde nicht analysiert).
+- Directory: drei Zahlen mit verschiedenen Bezugsgroessen — `count` (geliefert, nach
+  dem Ausgabe-Deckel), `skipped_by_limit` (wegen `max_files` nicht betrachtet),
+  `count_before_truncation` (gefunden). Wer die Groesse des Baums wissen will, nimmt die
+  letzte; `count` ist die Zahl der Eintraege in dieser Antwort.
 
 ### `code_format` — File Formatting
 Format a file using the LSP server's textDocument/formatting.

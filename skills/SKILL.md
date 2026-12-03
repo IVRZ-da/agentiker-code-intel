@@ -717,6 +717,24 @@ URI-Corruption (`s4ore` statt `store`) zeigen.
 | **Style/Format** | 1 | `tools/style.py` |
 | **Gesamt** | **57** | |
 
+## Fehlerklassen, die ein Vertrags-Test finden muss
+
+Drei Klassen sind zentral nicht abzufangen und deshalb Test-Sache:
+
+1. **`status: ok` neben `error`-Feld.** `_ensure_status` laesst einen gesetzten `status`
+   stehen (ein Handler darf sich selbst einordnen), also faengt nur ein Metatest die Klasse:
+   jeden Op mit einer Eingabe rufen, die scheitern muss, und `ok` + `error` verbieten
+   (`tests/test_r18_status_contract.py`). Quelle des Falls war `fmt_ok({"error": …})` im
+   `overview`-Extraktor — dort gehoert `fmt_err` hin.
+2. **Host-Metadaten als Nutzer-Argumente.** Der Host mischt `conversation_id`, `session_id`,
+   `task_id`, `user_task` in jede Anfrage. Jede Stelle, die Argumente auflistet oder
+   Beispiele baut, muss `_CONTEXT_FIELDS` filtern — sonst steht die Session-ID im Fehlertext
+   und der eigentliche Fehler faellt weg.
+3. **Treffer ohne Signal.** Der Auto-Scan (`bughunt`-Preset) wertet Test-Fixtures,
+   `.hypothesis/constants/` und Doku als Befunde; auf diesem Repo waren es 112 Treffer ohne
+   einen echten. Vor jeder Triage nach Pfad gruppieren und `tests/`, `.hypothesis/`,
+   `.venv/` in einem Rutsch auf `false_positive` setzen, statt einzeln zu pruefen.
+
 ## Release-Gates: was den Commit wirklich blockt
 
 Der Hook entscheidet am Ende ueber den Commit. Vier Stellen, die man erst nach 3–5 Minuten

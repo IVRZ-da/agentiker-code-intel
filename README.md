@@ -89,11 +89,11 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 <!-- README_AUTO -->
 
-[![Version](https://img.shields.io/badge/version-0.6.72-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-4404%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
+[![Version](https://img.shields.io/badge/version-0.6.73-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-4408%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
 
-**Version:** 0.6.72
+**Version:** 0.6.73
 
-**Tests:** 4404 tests
+**Tests:** 4408 tests
 
 **Tools (70):**
 
@@ -184,26 +184,26 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 ### Recent Changelog
 
-## [0.6.72] — 2026-12-02
+## [0.6.73] — 2026-12-03
 
-Bughunt Runde 17, Rest: die sieben P3-Befunde, die 0.6.71 offen liess.
+Bughunt Runde 18 auf 0.6.72. Vier Befunde, zwei davon gefixt; die Runde
+deckte ausserdem die Pruef-Matrix ab (77 Ops, 112 Grenzfaelle, 24 parallele
+Calls, vier Cache-Varianten) — ohne weiteren Vertragsbruch.
 
-### LSP-Lebenszyklus
+### R18-01 — `overview` meldete `status: ok` mit `error`-Feld
 
-* **R17-12 — hängender Server wurde nie erkannt.** `_LSP_HEARTBEAT_TIMEOUT`
-  stand als Konstante da und wurde nirgends gelesen; der Heartbeat prüfte nur
-  `proc.poll()`. Ein Prozess, der lebt aber nicht antwortet, blieb dauerhaft
-  "alive" und jeder Request verbrannte den vollen Timeout, ohne dass der
-  Circuit Breaker davon erfuhr. Jetzt eskaliert `_send_request`: nach zwei
-  aufeinanderfolgenden Timeouts gilt der Server als tot, der Prozess wird
-  beendet und der nächste Aufruf startet frisch (oder fällt auf die
-  Text-Heuristik zurück). Eine Antwort setzt den Zähler zurück.
-* **R17-20 — Writer-Thread überlebte `shutdown()`.** Der Loop kannte das
-  `None`-Sentinel seit Runde 5, nur `shutdown()` schickte es nie; pro
-  init/shutdown-Zyklus blieb ein Thread zurück. Jetzt Sentinel + `join(1.0)`
-  und `_writer_thread`/`_write_queue` werden zurückgesetzt.
+Fuer eine Datei ohne unterstuetzte Sprache gab der Extraktor
+`fmt_ok({"error": "Unsupported language. …"})` zurueck. Die Antwort trug damit
+`status: ok` **und** ein gesetztes `error` — Clients, die auf `status`
+verzweigen, hielten die Datei fuer analysiert. `_ensure_status` faengt diese
+Klasse bewusst nicht ab (ein vorhandener `status` gewinnt), deshalb ist die
+Quelle korrigiert: `tools/overview.py` nutzt jetzt `fmt_err`, wie `symbols`,
+`capsule` und `search` es schon taten.
 
-### Falsche Ergebnisse in Ops
+### R18-02 — Host-Metadaten in der Argument-Diagnose
+
+Der Host mischt `conversation_id`, `session_id`, `task_id` und `user_task` in
+jede Tool-Anfrage. Fehlte ein Pflichtfeld, listete die Diagnose diese vier als
 
 <!-- END README_AUTO -->
 

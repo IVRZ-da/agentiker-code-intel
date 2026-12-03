@@ -562,7 +562,8 @@ def _example_call(
     args: dict[str, Any] = {
         k: v
         for k, v in payload.items()
-        if k not in ("op", "format", "_raw") and v not in (None, "")
+        if k not in ("op", "format", "_raw") and k not in _CONTEXT_FIELDS
+        and v not in (None, "")
     }
     for name in missing:
         ptype = str((props.get(name) or {}).get("type") or "string")
@@ -767,12 +768,18 @@ def _make_handler(group: str, ops: list[str], catalog: dict[str, dict[str, Any]]
             # dem ignored_fields-Pfad ab, sonst erfaehrt der Aufrufer nie, dass
             # z. B. 'symbol' fuer capsule gar kein Parameter ist (R11-08).
             props = ((tool.get("schema") or {}).get("parameters") or {}).get("properties") or {}
-            known_control = {"op", "format", "_raw"}
+            # R18-02: der Host reicht conversation_id/session_id/task_id/user_task in
+            # die Argumente (siehe _CONTEXT_FIELDS). Sie sind keine Nutzereingabe und
+            # gehoeren weder in "got:" noch in "unbekannt:" — vorher stand dort
+            # viermal derselbe Session-Bezeichner, und der eigentliche Fehler
+            # (fehlendes path) fiel weg.
+            known_control = {"op", "format", *_CONTEXT_FIELDS}
             unknown = sorted(k for k in payload if k not in props and k not in known_control)
             # R12-07: ein leerer Pflichtwert taucht nicht zusaetzlich als
             # "uebergeben" auf — vorher stand da "requires path (got: path)".
             got = ", ".join(sorted(
-                k for k in payload if payload[k] not in (None, "")
+                k for k in payload
+                if payload[k] not in (None, "") and k not in _CONTEXT_FIELDS
             )) or "nothing"
             if unknown:
                 got += f"; unbekannt: {', '.join(unknown)}"
