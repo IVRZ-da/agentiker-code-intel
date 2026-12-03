@@ -80,6 +80,9 @@ _NODE_KIND_MAP = {
     "const_item": "constant",
     "constant_item": "constant",
     "var_declaration": "variable",
+    # R24-01: ``const x = 1`` und ``let y = 2`` landen in lexical_declaration.
+    # Ohne Eintrag hiessen sie "symbol", auch wenn der Query sie nun findet.
+    "lexical_declaration": "variable",
     "var_spec": "variable",
     "field_declaration": "field",
 }

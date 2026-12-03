@@ -89,11 +89,11 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 <!-- README_AUTO -->
 
-[![Version](https://img.shields.io/badge/version-0.6.79-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-4454%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
+[![Version](https://img.shields.io/badge/version-0.6.80-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-4480%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
 
-**Version:** 0.6.79
+**Version:** 0.6.80
 
-**Tests:** 4454 tests
+**Tests:** 4480 tests
 
 **Tools (70):**
 
@@ -184,17 +184,23 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 ### Recent Changelog
 
-## [0.6.79] — 2026-12-03
+## [0.6.80] — 2026-12-03
 
-### R23-06b — Abstrakte Methoden fehlten im Symbol-Baum (P3)
+Bughunt Runde 24 (Session `bc45ec23-a2b`), Hunt nach der Fixwelle 0.6.78/0.6.79.
+Prüfpfad: `fixwelle-pruefen.md` — Diff-first, unerreichbare Zweige, Vakuum-Probe.
+Baseline 4308 passed.
 
-`export abstract class Base { abstract run(): void; }` lieferte `Base` als
-`class`, aber `run` fehlte komplett. `abstract_method_signature` ist ein eigener
-Knotentyp; der TypeScript-Query kannte nur `method_definition`. Ergänzt in
-`typescript` und `tsx` (beide geprüft: `run`, `stop` → `kind: method`).
+### R24-01 — TS/JS: `const`/`let`/`var` ohne Arrow-Value waren keine Symbole (P2)
 
-Damit ist Runde 23 vollständig abgeschlossen — offen bleibt nichts aus der
-R23-Liste.
+Der TypeScript-Query erfasste `lexical_declaration` nur mit
+`value: (arrow_function)`. Eine Datei mit sechs Deklarationen lieferte zwei
+Symbole:
+
+```
+vorher:  fn, real
+nachher: API_URL, CONFIG, LIST, fn, local, real
+```
+
 
 <!-- END README_AUTO -->
 

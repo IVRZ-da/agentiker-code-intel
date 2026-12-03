@@ -512,6 +512,29 @@ def _strip_quoted(command: str) -> str:
     return "".join(out)
 
 
+def _strip_heredocs(command: str) -> str:
+    """Entfernt Heredoc-Koerper (``cat <<'EOF' … EOF``).
+
+    R24-05: Der Koerper ist Text, kein Shell-Kommando. Vorher zerlegte
+    ``_split_segments`` ihn an Zeilenumbruechen und wertete ``cat src/app.py``
+    im Beispieltext als Leseoperation.
+    """
+    if "<<" not in command:
+        return command
+    kept: list[str] = []
+    delimiter: str | None = None
+    for line in command.split("\n"):
+        if delimiter is not None:
+            if line.strip().strip("'\"") == delimiter:
+                delimiter = None
+            continue
+        m = re.search(r"<<-?\s*['\"]?([A-Za-z_][A-Za-z0-9_]*)['\"]?", line)
+        if m:
+            delimiter = m.group(1)
+        kept.append(line)
+    return "\n".join(kept)
+
+
 def _split_segments(command: str) -> list[str]:
     """Zerlegt eine Shell-Zeile an ``|``, ``||``, ``&&``, ``;`` und Zeilenumbruechen
     — aber nur ausserhalb von Anfuehrungszeichen.
@@ -571,7 +594,7 @@ def classify_terminal_command(command: str) -> str:
        auf einer Source-Datei. Gemessen 2026-12-02: 5.923 solche Aufrufe in
        30 Tagen — der groesste Einzelblock, den der alte Guard nicht sah.
     """
-    command = command or ""
+    command = _strip_heredocs(command or "")
     stripped = _strip_quoted(command)
     low = stripped.lower()
     # Ausnahmen gelten fuer beide Wege: Logs, Git, Build/Test, Systemstatus.
@@ -610,6 +633,11 @@ def classify_terminal_command(command: str) -> str:
         low_seg = raw_seg.lower()
         if _BUILD_ARTIFACTS.search(raw_seg):
             continue
+        # R24-02: ``while read l; do echo $l; done < src/app.py`` liest die
+        # Datei zeilenweise aus — funktional ein ``cat``, ohne Lese-Kommando.
+        # Nur ein einzelnes ``<`` zaehlt: ``<<`` ist ein Heredoc und schreibt.
+        if re.search(r"(?<!<)<(?!<)", _strip_quoted(raw_seg)) and _SRC_PATH_RE.search(raw_seg):
+            return "block"
         # Kommandoerkennung auf dem gestrippten Segment: das Wort steht evtl.
         # hinter einem Praefix (sudo/env/command), und der Programmtext in
         # Quotes darf nicht mitzaehlen. Die Pfadsuche laeuft im Roh-Segment —

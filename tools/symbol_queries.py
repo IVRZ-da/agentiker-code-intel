@@ -58,6 +58,42 @@ _SYMBOL_QUERIES = {
             )
         )
 
+        ; R24-01: Top-Level-Konstanten/Variablen ohne Arrow-Value. Der Block
+        ; oben erfasst nur ``const f = () => …``; ``export const API_URL = …``
+        ; war unsichtbar. Bewusst nur auf Modulebene, damit lokale Variablen
+        ; die Symbolliste nicht fluten.
+        (program
+            (lexical_declaration
+                (variable_declarator
+                    name: (identifier) @name
+                )
+            ) @def
+        )
+
+        (export_statement
+            (lexical_declaration
+                (variable_declarator
+                    name: (identifier) @name
+                )
+            ) @def
+        )
+
+        (program
+            (variable_declaration
+                (variable_declarator
+                    name: (identifier) @name
+                )
+            ) @def
+        )
+
+        (export_statement
+            (variable_declaration
+                (variable_declarator
+                    name: (identifier) @name
+                )
+            ) @def
+        )
+
         ; Classes
         (class_declaration
             name: (type_identifier) @name
@@ -238,7 +274,40 @@ _SYMBOL_QUERIES = {
         (abstract_method_signature
             name: (property_identifier) @name
         ) @def
-    """,
+
+        ; R24-01: Top-Level-Konstanten/Variablen ohne Arrow-Value (siehe typescript).
+        (program
+            (lexical_declaration
+                (variable_declarator
+                    name: (identifier) @name
+                )
+            ) @def
+        )
+
+        (export_statement
+            (lexical_declaration
+                (variable_declarator
+                    name: (identifier) @name
+                )
+            ) @def
+        )
+
+        (program
+            (variable_declaration
+                (variable_declarator
+                    name: (identifier) @name
+                )
+            ) @def
+        )
+
+        (export_statement
+            (variable_declaration
+                (variable_declarator
+                    name: (identifier) @name
+                )
+            ) @def
+        )
+""",
     "javascript": """
         ; Functions (sync and async — async is a keyword child, handled automatically)
         (function_declaration
@@ -283,7 +352,40 @@ _SYMBOL_QUERIES = {
                 name: (identifier) @name
             ) @def
         )
-    """,
+
+        ; R24-01: Top-Level-Konstanten/Variablen ohne Arrow-Value (siehe typescript).
+        (program
+            (lexical_declaration
+                (variable_declarator
+                    name: (identifier) @name
+                )
+            ) @def
+        )
+
+        (export_statement
+            (lexical_declaration
+                (variable_declarator
+                    name: (identifier) @name
+                )
+            ) @def
+        )
+
+        (program
+            (variable_declaration
+                (variable_declarator
+                    name: (identifier) @name
+                )
+            ) @def
+        )
+
+        (export_statement
+            (variable_declaration
+                (variable_declarator
+                    name: (identifier) @name
+                )
+            ) @def
+        )
+""",
     "rust": """
         ; Functions (matches both sync and async — async is a function_modifiers child)
         (function_item
@@ -356,23 +458,30 @@ _SYMBOL_QUERIES = {
             (type_spec
                 name: (type_identifier) @name
                 type: (struct_type)
-            )
-        ) @def
+            ) @def
+        )
 
         ; Interfaces
         (type_declaration
             (type_spec
                 name: (type_identifier) @name
                 type: (interface_type)
-            )
-        ) @def
+            ) @def
+        )
 
-        ; Type aliases
+        ; Type aliases (``type Alias = int`` ist ein eigener Knoten)
+        (type_declaration
+            (type_alias
+                name: (type_identifier) @name
+            ) @def
+        )
+
+        ; Type aliases ohne ``=`` (benannte Typen)
         (type_declaration
             (type_spec
                 name: (type_identifier) @name
-            )
-        ) @def
+            ) @def
+        )
 
         ; Variables
         (var_declaration

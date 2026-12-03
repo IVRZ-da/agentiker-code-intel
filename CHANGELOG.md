@@ -1,5 +1,75 @@
 # Changelog
 
+## [0.6.80] — 2026-12-03
+
+Bughunt Runde 24 (Session `bc45ec23-a2b`), Hunt nach der Fixwelle 0.6.78/0.6.79.
+Prüfpfad: `fixwelle-pruefen.md` — Diff-first, unerreichbare Zweige, Vakuum-Probe.
+Baseline 4308 passed.
+
+### R24-01 — TS/JS: `const`/`let`/`var` ohne Arrow-Value waren keine Symbole (P2)
+
+Der TypeScript-Query erfasste `lexical_declaration` nur mit
+`value: (arrow_function)`. Eine Datei mit sechs Deklarationen lieferte zwei
+Symbole:
+
+```
+vorher:  fn, real
+nachher: API_URL, CONFIG, LIST, fn, local, real
+```
+
+`export const API_URL = …` ist in modernen Codebasen die halbe API-Fläche —
+und es war die Ursache des offenen R23-Rests „symbols meldet 2 von 7 Dateien":
+die fünf fehlenden Dateien enthielten ausschließlich `export const …`.
+
+Vier zusätzliche Query-Blöcke für `typescript`, `tsx` und `javascript`,
+bewusst nur auf Modulebene (`(program …)`, `(export_statement …)`), damit
+lokale `const` die Symbolliste nicht fluten. `const fn = () => …` bleibt
+`function` — die Ausnahme sitzt in `_classify_symbol_kind`, nicht in der
+Match-Reihenfolge.
+
+### R24-02 — `while read … < datei` las Quellcode ungehindert (P2)
+
+`while read l; do echo $l; done < src/app.py` gab den Dateiinhalt aus und galt
+als `allow`. R23 hatte das als „bewusste Grenze" notiert — falsch: es ist
+funktional `cat`. Redirect-Input auf eine Quelldatei blockt jetzt, unabhängig
+vom Kommando (`wc -l < src/app.go` mit). Nur ein einzelnes `<` zählt: `<<` ist
+ein Heredoc und schreibt.
+
+### R24-03 — Go: `type T struct` hiess `symbol`, `type Alias = int` fehlte (P3)
+
+`@def` saß auf `type_declaration` statt `type_spec`, und der struct-Zweig lief
+nur bei `kind == "symbol"` — `type_spec` ist aber schon `type`. Zusätzlich ist
+`type Alias = int` ein eigener Knoten (`type_alias`), der im Query fehlte.
+
+```
+vorher:  F=function, T=symbol
+nachher: F=function, T=struct, I=interface, Alias=type
+```
+
+Zwei Alttests in `test_base.py` dokumentierten den toten Zweig ausdrücklich
+(„unreachable because type_spec maps to type") — sie prüfen jetzt das richtige
+Verhalten.
+
+### R24-04 — `iter_source_files` folgte Symlinks aus dem Repo (P3)
+
+Ein Link in `src/` auf eine Datei außerhalb wurde als Quelldatei gelistet und
+mitgelesen. Symlinks werden jetzt aufgelöst und nur behalten, wenn das Ziel
+innerhalb des Scan-Roots liegt; Links innerhalb des Repos bleiben erlaubt.
+
+### R24-05 — Heredoc-Text galt als Leseoperation (P3)
+
+`cat <<'EOF' > /tmp/notes.txt` mit `cat src/app.py` im Körper wurde geblockt,
+weil der Körper an Zeilenumbrüchen zerlegt und als Shell-Zeile bewertet wurde.
+`_strip_heredocs` entfernt ihn vor der Analyse; echtes Lesen nach einem
+Heredoc blockt weiterhin.
+
+### Geprüft, kein Befund
+
+- `grep -rn "…" .` blockt — korrekt (Grep-Guard verbietet rekursive Scans).
+- `echo $(cat …)` und Backticks blocken — Substitution erkannt.
+- `ls src/app.py` bleibt frei; chmod-0-Dateien crashen den Extractor nicht.
+- `iter_source_files`-Pattern verhält sich wie das frühere `rglob`.
+
 ## [0.6.79] — 2026-12-03
 
 ### R23-06b — Abstrakte Methoden fehlten im Symbol-Baum (P3)

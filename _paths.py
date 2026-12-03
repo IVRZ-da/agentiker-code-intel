@@ -92,10 +92,21 @@ def iter_source_files(root, pattern: str = "*") -> list[Path]:
     wie ``ImportGraph.scan``.
     """
     root_path = Path(root)
-    return [
-        f for f in sorted(root_path.rglob(pattern))
-        if f.is_file() and not is_generated_file(f, root_path)
-    ]
+    resolved_root = root_path.resolve()
+    out: list[Path] = []
+    for f in sorted(root_path.rglob(pattern)):
+        if not f.is_file() or is_generated_file(f, root_path):
+            continue
+        # R24-04: Ein Symlink aus dem Repo heraus (auf /etc/passwd oder ein
+        # Nachbar-Repo) war sonst "Quellcode". Links innerhalb des Scans
+        # bleiben erlaubt.
+        if f.is_symlink():
+            try:
+                f.resolve().relative_to(resolved_root)
+            except (ValueError, OSError):
+                continue
+        out.append(f)
+    return out
 
 
 def _hermes_home() -> Path:

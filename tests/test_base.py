@@ -467,24 +467,25 @@ class TestInitLanguagesImportError:
 
 
 class TestClassifySymbolKindExtended:
-    """_classify_symbol_kind — type_spec handling for Go (lines 675-679)."""
+    """_classify_symbol_kind — type_spec handling for Go.
 
-    def test_type_spec_returns_type(self):
-        """Go type_spec returns 'type' because it's in _NODE_KIND_MAP.
+    Bis 0.6.79 waren die type_spec-Kinder unerreichbar, weil ``type_spec``
+    schon in ``_NODE_KIND_MAP`` auf ``type`` stand und der Zweig nur bei
+    ``symbol`` lief. R24-03 hat das behoben; die Tests dokumentieren jetzt
+    das richtige Verhalten.
+    """
 
-        Note: lines 674-679 (type_spec child inspection) are currently
-        unreachable because 'type_spec' maps to 'type' in _NODE_KIND_MAP.
-        This test documents current behavior.
-        """
+    def test_type_spec_with_struct_child_returns_struct(self):
         type_spec = _make_node("type_spec", children=[_make_node("struct_type")])
-        result = _classify_symbol_kind(type_spec)
-        assert result == "type"
+        assert _classify_symbol_kind(type_spec) == "struct"
 
     def test_type_spec_with_interface_child(self):
-        """type_spec with interface child still returns 'type' (can't reach child logic)."""
         type_spec = _make_node("type_spec", children=[_make_node("interface_type")])
-        result = _classify_symbol_kind(type_spec)
-        assert result == "type"
+        assert _classify_symbol_kind(type_spec) == "interface"
+
+    def test_type_spec_without_special_child_stays_type(self):
+        type_spec = _make_node("type_spec", children=[_make_node("int")])
+        assert _classify_symbol_kind(type_spec) == "type"
 
     def test_decorated_definition_with_function(self):
         """decorated_definition wrapping a function_definition returns 'function'."""

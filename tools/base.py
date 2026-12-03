@@ -375,12 +375,21 @@ def _classify_symbol_kind(def_node) -> str:
             if inner_kind:
                 kind = inner_kind
                 break
-    if def_node.type == "type_spec" and kind == "symbol":
+    if def_node.type == "type_spec" and kind in ("symbol", "type"):
         for child in def_node.children:
             child_kind = _NODE_KIND_MAP.get(child.type)
             if child_kind in ("struct", "interface"):
                 kind = child_kind
                 break
+    # R24-01: ``const f = () => …`` ist eine Funktion, keine Variable. Der
+    # Query fuer Top-Level-Variablen liefert denselben Knoten wie der
+    # Arrow-Block; ohne diese Ausnahme gewinnt je nach Reihenfolge "variable".
+    if def_node.type == "lexical_declaration":
+        for child in def_node.children:
+            if child.type == "variable_declarator":
+                for inner in child.children:
+                    if inner.type in ("arrow_function", "function_expression"):
+                        return "function"
     return kind
 
 
