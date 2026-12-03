@@ -97,6 +97,19 @@ einem Heredoc blockt weiterhin (Test).
 - **chmod-0-Dateien** werden gelistet; der Lesefehler wird vom Extractor
   geschluckt, kein Crash.
 
+## Ergebnis
+
+- Suite: **4334 passed, 41 skipped, 0 failed** (Baseline 4308, +26 neue Tests).
+- Gates: alle 15 Pre-Commit-Checks, Coverage 91 %, Schema-Budget 4.900 Tokens.
+- Release **0.6.80**, Commit `3a8c46d`, Tag `v0.6.80`, live deployed.
+- Live-Anker im Frischprozess gegen `~/.hermes/plugins`:
+  ```
+  a.ts   [('API_URL','variable'), ('fn','function')]
+  m.go   [('T','struct')]
+  while-read  -> block
+  heredoc     -> allow
+  ```
+
 ## Offen für Runde 25
 
 - TS: `export default class X` und `declare module` nicht geprüft.
