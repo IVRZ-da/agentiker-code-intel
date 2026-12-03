@@ -166,15 +166,28 @@ vollständig (0/1/2 -> identische 3264 Zeichen), während der Dispatcher-Op ihn 
 
 ## Wellen für R27
 
-| Welle | Inhalt | Aufwand |
-|---|---|---|
-| A | R26-01, R26-02 — Guard-Bypass (Segment-Scope, git grep) | klein, ein Test je Fall |
-| B | R26-03 — `name_node` in overview/ast_edit durchreichen | klein |
-| C | R26-04..07, R26-18 — Guard-Restlücken + Payload-Schnitt | mittel |
-| D | R26-08..15 — Query-/Map-Abdeckung je Sprache (8 Einzelbefunde) | mittel, 1 Test je Sprache |
-| E | R26-16, R26-17 — Schreibpfad-/API-Verträge | klein |
+| Welle | Inhalt | Aufwand | Status |
+|---|---|---|---|
+| A | R26-01, R26-02 — Guard-Bypass (Segment-Scope, git grep) | klein | **gefixt 0.6.82** |
+| B | R26-03 — `name_node` in overview/ast_edit durchreichen | klein | **gefixt 0.6.82** |
+| C | R26-04..07, R26-18 — Guard-Restlücken + Payload-Schnitt | mittel | offen |
+| D | R26-08..15 — Query-/Map-Abdeckung je Sprache (8 Einzelbefunde) | mittel | offen |
+| E | R26-16, R26-17 — Schreibpfad-/API-Verträge | klein | offen |
 
 Reihenfolge: A, B (P2 zuerst), dann D (größter Nutzer-Effekt), dann C/E.
+
+### Fix-Status A+B (0.6.82, Commit dfc147d)
+
+| Befund | Fix | Beweis |
+|---|---|---|
+| R26-01 | `_ALLOWED` je Kommando-Einheit, `_split_segments(split_pipes=False)`; Pipe erbt Kontext | 6 Tests; live: `git status --short; cat hooks.py` blockt |
+| R26-02 | `\bgit\s+grep\b` zählt als rekursiv | 2 Tests; live: `git grep -n "def extract_symbols"` blockt |
+| R26-03 | `name_node` an overview.py:131 und ast_edit_tools/base.py:128 | 3 Tests; live: overview auf `const a=1, f=()=>2` -> a=variable |
+
+Roter Gegenbeweis: 8 der 12 neuen Tests fielen vor dem Fix (4 sind Kontrollen).
+Volle Suite 4364 passed; Release-Suite in der Laufzeit-Env grün (4352 passed, 43 skipped —
+Python-3.14-Sammlung zählt 10 Tests weniger); die 30 R25+R26-Tests laufen dort grün.
+Live-Deploy `agentiker-code-intel 0.6.82` mit doctor-Gate und Control-Socket-Reload.
 
 ## Offen für Runde 27
 
