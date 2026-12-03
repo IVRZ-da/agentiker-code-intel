@@ -1,5 +1,67 @@
 # Changelog
 
+## [0.6.83] — 2026-12-03
+
+Fixwelle D zu Bughunt Runde 26, Basis 0.6.82. Sieben Deklarationsluecken je Sprache,
+jede mit einem Test, der ohne den Query-Block rot ist.
+
+### R26-08 — JavaScript: private Klassenfelder fehlten (P3)
+
+`field_definition` matchte nur `property_identifier`; private Felder tragen
+`private_property_identifier`. `class K { #priv = 3; static #sp = 4 }` lieferte nur die Klasse.
+
+### R26-09 — JavaScript: Destructuring ergab kein Symbol (P3)
+
+Objekt- und Array-Muster (`const { d1, d2: d3 } = o`, `const [d4, ...d5] = a`) erzeugen keinen
+Deklarator mit `identifier`-Namen. Vier Bloecke: shorthand, pair_pattern-Wert, Array-Element,
+rest_pattern.
+
+### R26-10 — TypeScript: `declare function` fehlte (P3)
+
+R25-05 deckte `declare const/class/namespace`; `declare function df(): void;` haengt in
+`ambient_declaration > function_signature` und fehlte. Neu: Query-Block plus
+`function_signature -> function` in der Kind-Map.
+
+### R26-11 — Go: `var ( … )`-Gruppen ohne Symbol (P3)
+
+Gruppen haengen unter `var_declaration > var_spec_list > var_spec`; der Query erwartete
+`var_spec` direkt. R25-04 hatte const-Gruppen gefixt, var-Gruppen nicht. Einzeilige Gruppen
+(`var ( V1 = 1 )`) erzeugt die Grammatik als ERROR-Knoten — nur mehrzeilig abgedeckt.
+
+### R26-12 — Rust: `static`, `union`, `macro_rules!` fehlten (P3)
+
+Drei Bloecke plus Kind-Map: `static_item -> variable`, `union_item -> struct`,
+`macro_definition -> macro`.
+
+### R26-13 — Java: Konstruktor, `record`, `@interface`, Interface-Defaults (P3)
+
+`constructor_declaration -> method`, `record_declaration -> class`,
+`annotation_type_declaration -> interface`; Interface-Methoden (auch default/static) ueber
+`interface_body > method_declaration`.
+
+### R26-14 — Python: Tuple-Zuweisung fehlte (P3)
+
+`x, y = 1, 2` hat `left: (pattern_list …)`; der Query kannte nur `identifier`. Neu:
+pattern_list und tuple_pattern.
+
+### R26-19 — `_NODE_KIND_MAP` existiert doppelt (P3, Zusatzbefund)
+
+Die Map steht in `code_tools.py` **und** `tools/language.py`; wirksam ist die Kopie aus
+language.py (`tools/base.py:371`). Ein Eintrag nur in code_tools.py bleibt wirkungslos —
+genau das kostete beim ersten Fix-Versuch fuenf rote Tests (Symbole kamen als `symbol`).
+Beide Kopien sind jetzt synchron (44 Eintraege).
+
+### Grenzen
+
+- Go-einzeilige `var ( … )` bleiben unsichtbar (Grammatik-ERROR, kein Projektcode).
+- Java: Klasse und Konstruktor mit gleichem Namen in derselben Zeile teilen `(name, line)`;
+  der Dedupe-Schluessel verwirft den zweiten Treffer (mehrzeilig kein Problem).
+
+### Tests
+
+`tests/test_bughunt_r26_queries.py` (12 Tests, 7 Klassen). Volle Suite: 4376 passed,
+41 skipped.
+
 ## [0.6.82] — 2026-12-03
 
 Fixwelle A+B zu Bughunt Runde 26 (Session `900903f3-0c5`), Basis 0.6.81.

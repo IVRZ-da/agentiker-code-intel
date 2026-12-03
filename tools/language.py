@@ -72,6 +72,8 @@ _NODE_KIND_MAP = {
     "internal_module": "module",
     "abstract_method_signature": "method",
     "method_signature": "method",
+    # R26-10: ``declare function df(): void;`` ist eine function_signature.
+    "function_signature": "function",
     "property_signature": "field",
     "impl_item": "impl",
     "mod_item": "module",
@@ -90,6 +92,14 @@ _NODE_KIND_MAP = {
     "public_field_definition": "field",
     "field_definition": "field",
     "field_declaration": "field",
+    # R26-13: Java — Konstruktor, record und Annotationstyp.
+    "constructor_declaration": "method",
+    "record_declaration": "class",
+    "annotation_type_declaration": "interface",
+    # R26-12: Rust — static, union, macro_rules.
+    "static_item": "variable",
+    "union_item": "struct",
+    "macro_definition": "macro",
 }
 
 

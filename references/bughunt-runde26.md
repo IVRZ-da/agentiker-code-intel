@@ -171,7 +171,7 @@ vollständig (0/1/2 -> identische 3264 Zeichen), während der Dispatcher-Op ihn 
 | A | R26-01, R26-02 — Guard-Bypass (Segment-Scope, git grep) | klein | **gefixt 0.6.82** |
 | B | R26-03 — `name_node` in overview/ast_edit durchreichen | klein | **gefixt 0.6.82** |
 | C | R26-04..07, R26-18 — Guard-Restlücken + Payload-Schnitt | mittel | offen |
-| D | R26-08..15 — Query-/Map-Abdeckung je Sprache (8 Einzelbefunde) | mittel | offen |
+| D | R26-08..15 — Query-/Map-Abdeckung je Sprache (8 Einzelbefunde) | mittel | **R26-08..14 gefixt 0.6.83**, R26-15 nach E |
 | E | R26-16, R26-17 — Schreibpfad-/API-Verträge | klein | offen |
 
 Reihenfolge: A, B (P2 zuerst), dann D (größter Nutzer-Effekt), dann C/E.
@@ -188,6 +188,35 @@ Roter Gegenbeweis: 8 der 12 neuen Tests fielen vor dem Fix (4 sind Kontrollen).
 Volle Suite 4364 passed; Release-Suite in der Laufzeit-Env grün (4352 passed, 43 skipped —
 Python-3.14-Sammlung zählt 10 Tests weniger); die 30 R25+R26-Tests laufen dort grün.
 Live-Deploy `agentiker-code-intel 0.6.82` mit doctor-Gate und Control-Socket-Reload.
+
+### Fix-Status D (0.6.83)
+
+| Befund | Fix | Beweis |
+|---|---|---|
+| R26-08 | JS `field_definition` + `private_property_identifier` | 1 Test, `#priv`/`#sp` als field |
+| R26-09 | 4 Destructuring-Blöcke (shorthand, pair_value, array, rest) | 2 Tests |
+| R26-10 | `ambient_declaration > function_signature` + Map-Eintrag | 1 Test, `df` als function |
+| R26-11 | `var_declaration > var_spec_list > var_spec` | 2 Tests, mehrzeilig |
+| R26-12 | `static_item`/`union_item`/`macro_definition` + Map | 2 Tests |
+| R26-13 | Konstruktor, record, @interface, interface_body-Methoden | 3 Tests |
+| R26-14 | `pattern_list`/`tuple_pattern` | 1 Test, `x`/`y` als variable |
+
+Roter Gegenbeweis: 12/12 Tests vor den Fixes rot (erster Lauf) — die späteren fünf
+Restfehler waren der Map-Duplikat-Befund R26-19 (`symbol` statt Kind), kein Testfehler.
+Volle Suite 4376 passed, 41 skipped.
+
+### R26-19 (P3, Zusatzbefund) `_NODE_KIND_MAP` existiert doppelt
+
+`code_tools.py:74` und `tools/language.py:48` halten je eine Kopie; wirksam ist language.py
+(`tools/base.py:371`). Ein Eintrag nur in code_tools.py bleibt wirkungslos. Beide Kopien sind
+in 0.6.83 synchron (44 Einträge); ein Test, der die Gleichheit erzwingt, fehlt noch.
+
+### Grenzen der Welle D
+
+- Go-einzeilige `var ( … )` erzeugt in der Grammatik einen ERROR-Knoten — nicht fixbar,
+  mehrzeilige Gruppen sind abgedeckt.
+- Java: Klasse und Konstruktor mit gleichem Namen in derselben Zeile teilen `(name, line)`,
+  der Dedupe-Schlüssel verwirft den zweiten Treffer.
 
 ## Offen für Runde 27
 

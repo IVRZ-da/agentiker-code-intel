@@ -22,6 +22,19 @@ _SYMBOL_QUERIES = {
             left: (identifier) @name
         ) @constant
 
+        ; R26-14: Zuweisung an ein Muster (``x, y = 1, 2``) — left ist pattern_list.
+        (assignment
+            left: (pattern_list
+                (identifier) @name
+            )
+        ) @def
+
+        (assignment
+            left: (tuple_pattern
+                (identifier) @name
+            )
+        ) @def
+
         ; Decorated functions/classes (including decorated methods inside classes)
         (decorated_definition
             definition: (function_definition
@@ -192,6 +205,13 @@ _SYMBOL_QUERIES = {
         (public_field_definition
             name: (property_identifier) @name
         ) @def
+
+        ; R26-10: ``declare function df(): void;`` haengt in function_signature.
+        (ambient_declaration
+            (function_signature
+                name: (identifier) @name
+            ) @def
+        )
 """,
     "tsx": """
         ; Same as typescript plus component detection
@@ -437,6 +457,48 @@ _SYMBOL_QUERIES = {
         (field_definition
             (property_identifier) @name
         ) @def
+
+        ; R26-08: private Felder tragen private_property_identifier.
+        (field_definition
+            (private_property_identifier) @name
+        ) @def
+
+        ; R26-09: Destructuring-Deklarationen (Objekt- und Array-Muster).
+        (lexical_declaration
+            (variable_declarator
+                name: (object_pattern
+                    (shorthand_property_identifier_pattern) @name
+                )
+            )
+        ) @def
+
+        (lexical_declaration
+            (variable_declarator
+                name: (object_pattern
+                    (pair_pattern
+                        value: (identifier) @name
+                    )
+                )
+            )
+        ) @def
+
+        (lexical_declaration
+            (variable_declarator
+                name: (array_pattern
+                    (identifier) @name
+                )
+            )
+        ) @def
+
+        (lexical_declaration
+            (variable_declarator
+                name: (array_pattern
+                    (rest_pattern
+                        (identifier) @name
+                    )
+                )
+            )
+        ) @def
 """,
     "rust": """
         ; Functions (matches both sync and async — async is a function_modifiers child)
@@ -493,6 +555,19 @@ _SYMBOL_QUERIES = {
         (mod_item
             name: (identifier) @name
         ) @def
+
+        ; R26-12: static, union und macro_rules hatten keinen Block.
+        (static_item
+            name: (identifier) @name
+        ) @def
+
+        (union_item
+            name: (type_identifier) @name
+        ) @def
+
+        (macro_definition
+            name: (identifier) @name
+        ) @def
     """,
     "go": """
         ; Functions
@@ -542,6 +617,15 @@ _SYMBOL_QUERIES = {
             )
         ) @constant
 
+        ; R26-11: Gruppen (``var ( … )``) haengen unter var_spec_list.
+        (var_declaration
+            (var_spec_list
+                (var_spec
+                    name: (identifier) @name
+                )
+            )
+        ) @constant
+
         ; R25-04: Konstanten hatten keinen Block (``const C = 2``, auch Gruppen).
         (const_declaration
             (const_spec
@@ -582,6 +666,27 @@ _SYMBOL_QUERIES = {
                         name: (identifier) @name
                     )
                 ) @field
+            )
+        )
+
+        ; R26-13: Konstruktoren, record, @interface und Interface-Methoden.
+        (constructor_declaration
+            name: (identifier) @name
+        ) @def
+
+        (record_declaration
+            name: (identifier) @name
+        ) @def
+
+        (annotation_type_declaration
+            name: (identifier) @name
+        ) @def
+
+        (interface_declaration
+            body: (interface_body
+                (method_declaration
+                    name: (identifier) @name
+                ) @def
             )
         )
     """,

@@ -3,7 +3,7 @@
 > **AST-aware code intelligence for Hermes Agent** — tree-sitter + ast-grep + LSP
 > 70 tools that understand your code's *structure*, not just its text. 10–50× fewer tokens for code navigation.
 
-> **Forked** from [`rewasa/hermes-code-intel-plugin`](https://github.com/rewasa/hermes-code-intel-plugin) — extended for [agentiker.de](https://agentiker.de) (70 Tools, 4510 Tests)
+> **Forked** from [`rewasa/hermes-code-intel-plugin`](https://github.com/rewasa/hermes-code-intel-plugin) — extended for [agentiker.de](https://agentiker.de) (70 Tools, 4522 Tests)
 
 
 
@@ -89,11 +89,11 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 <!-- README_AUTO -->
 
-[![Version](https://img.shields.io/badge/version-0.6.82-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-4510%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
+[![Version](https://img.shields.io/badge/version-0.6.83-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-4522%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
 
-**Version:** 0.6.82
+**Version:** 0.6.83
 
-**Tests:** 4510 tests
+**Tests:** 4522 tests
 
 **Tools (70):**
 
@@ -184,24 +184,23 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 ### Recent Changelog
 
-## [0.6.82] — 2026-12-03
+## [0.6.83] — 2026-12-03
 
-Fixwelle A+B zu Bughunt Runde 26 (Session `900903f3-0c5`), Basis 0.6.81.
-Drei P2-Befunde, jeder mit einem Test, der ohne den Fix rot ist.
+Fixwelle D zu Bughunt Runde 26, Basis 0.6.82. Sieben Deklarationsluecken je Sprache,
+jede mit einem Test, der ohne den Query-Block rot ist.
 
-### R26-01 — Guard-Bypass: erlaubter Kontext galt fuer das ganze Kommando (P2)
+### R26-08 — JavaScript: private Klassenfelder fehlten (P3)
 
-`_ALLOWED` wurde vor dem Segment-Schnitt auf der ganzen Zeile geprueft: `git status; cat src/app.py`
-und `pytest -q; cat hooks.py` liefen frei. Die Ausnahme gilt jetzt je Kommando-Einheit; innerhalb
-einer Pipe teilen sich alle Glieder den Kontext (`git diff | grep hooks.py` bleibt frei), nach
-`;`/`&&`/`||` gilt sie nur fuer ihr eigenes Segment. `_split_segments` hat dafuer
-`split_pipes=False`.
+`field_definition` matchte nur `property_identifier`; private Felder tragen
+`private_property_identifier`. `class K { #priv = 3; static #sp = 4 }` lieferte nur die Klasse.
 
-### R26-02 — Guard-Bypass: `git grep` nie als Scan erkannt (P2)
+### R26-09 — JavaScript: Destructuring ergab kein Symbol (P3)
 
-`git grep` hat kein `-r`, an dem die Rekursiv-Erkennung haengen konnte; ohne Source-Endung
-ausserhalb von Quotes blieb es bei `allow`. Jetzt zaehlt `\bgit\s+grep\b` als rekursiv
-(`git grep -n 'def '` und `git grep -n 'def ' -- '*.py'` blocken).
+Objekt- und Array-Muster (`const { d1, d2: d3 } = o`, `const [d4, ...d5] = a`) erzeugen keinen
+Deklarator mit `identifier`-Namen. Vier Bloecke: shorthand, pair_pattern-Wert, Array-Element,
+rest_pattern.
+
+### R26-10 — TypeScript: `declare function` fehlte (P3)
 
 
 <!-- END README_AUTO -->

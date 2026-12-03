@@ -91,6 +91,7 @@ _NODE_KIND_MAP = {
     "type_spec": "type",
     "method_definition": "method",
     "method_declaration": "method",
+    "function_signature": "function",
     "impl_item": "impl",
     "mod_item": "module",
     "assignment": "variable",
@@ -100,6 +101,14 @@ _NODE_KIND_MAP = {
     "var_declaration": "variable",
     "var_spec": "variable",
     "field_declaration": "field",
+    # R26-13: Java
+    "constructor_declaration": "method",
+    "record_declaration": "class",
+    "annotation_type_declaration": "interface",
+    # R26-12: Rust
+    "static_item": "variable",
+    "union_item": "struct",
+    "macro_definition": "macro",
 }
 # ---------------------------------------------------------------------------
 
