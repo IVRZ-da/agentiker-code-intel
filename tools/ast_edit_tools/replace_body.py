@@ -48,7 +48,9 @@ def _syntax_error(content: bytes, path: str, language: Optional[str]) -> Optiona
         import ast
 
         try:
-            ast.parse(content.decode("utf-8", errors="replace"))
+            # R26-16: Dateien mit UTF-8-BOM (Windows-Editoren) scheiterten an
+            # ``U+FEFF`` — utf-8-sig entfernt das BOM vor dem Parsen.
+            ast.parse(content.decode("utf-8-sig", errors="replace"))
         except SyntaxError as exc:
             return f"SyntaxError at line {exc.lineno}: {exc.msg}"
         return None

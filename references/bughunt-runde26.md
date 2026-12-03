@@ -220,6 +220,25 @@ in 0.6.83 synchron (44 Einträge); ein Test, der die Gleichheit erzwingt, fehlt 
 
 ## Offen für Runde 27
 
+### Fix-Status C+E (0.6.84)
+
+| Befund | Fix | Beweis |
+|---|---|---|
+| R26-04 | Redirect-Check auf Roh- und Stripped-Segment | 3 Tests |
+| R26-05 | Delimiter mit `\` und `-`; Shell-Heredoc-Body wird geprüft | 3 Tests |
+| R26-06 | for-Kopf mit Source-Endung + Lese-Rumpf blockt | 2 Tests |
+| R26-07 | `_SED_EDIT` findet `-i` auch hinter dem Script | 2 Tests |
+| R26-15 | unbekannter `language`-Override -> `status: error` | 2 Tests |
+| R26-16 | `ast.parse` mit `utf-8-sig`, BOM bleibt erhalten | 1 Test |
+| R26-17 | Schema-Text: temporary `.bak`, wird nach Erfolg entfernt | 1 Test (Verhalten) |
+| R26-18 | Payload-Schnitt an Zeilengrenze + Hinweis | 1 Test |
+
+15 Tests, 10 davon vor den Fixes rot (5 Kontrollen). Volle Suite 4391 passed.
+Guard-Matrix nach den Fixes: 24/24 Kernfälle korrekt, 0 Abweichungen.
+
+**R26-18b (offen):** `code_overview_tool(depth=…)` liefert für 0/1/2 dieselbe Ausgabe —
+der Parameter wird akzeptiert, aber die Textformatierung zeigt immer alle Ebenen.
+
 - Fixwellen-Review der R26-Fixes (Diff-first, Vakuum-Probe je neuem Test).
 - Danach unberührt: die `_replacement_payload`-Kopplung an `code_overview_tool`
   (Textbaum vs. Dispatcher-JSON) ist nur kosmetisch bewertet; ein eigener Kanal

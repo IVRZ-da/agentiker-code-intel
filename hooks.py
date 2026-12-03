@@ -452,7 +452,7 @@ _GREP = re.compile(r"\b(grep|rg|ripgrep)\b")
 _READ_CMD = re.compile(r"\b(cat|bat|less|more|nl|head|tail|sed|awk|tac|strings)\b")
 # `sed -i` aendert Dateien; das ist kein Lesevorgang und wird nicht geblockt.
 # Mehrere Flags davor (`sed -E -i`) muessen mit: sonst Fehlblockade.
-_SED_EDIT = re.compile(r"\bsed\s+(?:-[a-zA-Z]+\s+)*-[a-zA-Z]*i\b|--in-place")
+_SED_EDIT = re.compile(r"\bsed\b[^|;]*\s-[a-zA-Z]*i\b|--in-place")
 # `cat > datei` schreibt. Ein Block waere hier falsch. `2>/dev/null` ist
 # dagegen KEIN Schreiben — ohne den Lookbehind war das ein freier Ausweg.
 _REDIRECT_OUT = re.compile(r"\b(cat|tee)\s+[^|]*?(?<![0-9&])>")
@@ -546,7 +546,11 @@ def _heredoc_delimiter(line: str) -> str | None:
                 j += 1
             while j < n and line[j] in " \t":
                 j += 1
-            m = re.match(r"""(['"]?)([A-Za-z_][A-Za-z0-9_]*)\1(?=\s|$)""", line[j:])
+            # R26-05: ``<<\EOF`` ist ein gueltiger Heredoc (Backslash statt Quote);
+            # Delimiter duerfen ausserdem Bindestriche enthalten (``END-OF-TEXT``).
+            if j < n and line[j] == "\\":
+                j += 1
+            m = re.match(r"""(['"]?)([A-Za-z_][A-Za-z0-9_-]*)\1(?=\s|$)""", line[j:])
             if m:
                 return m.group(2)
             i += 2
@@ -576,6 +580,22 @@ def _strip_heredocs(command: str) -> str:
             delimiter = found
         kept.append(line)
     return "\n".join(kept)
+
+
+# R26-05: Heredoc an eine Shell/einen Interpreter = ausgefuehrter Code.
+_EXECUTOR_RE = re.compile(
+    r"\b(bash|sh|zsh|dash|ksh|fish|python3?|node|perl|ruby|php)\b"
+)
+
+
+def _heredoc_to_executor(command: str) -> bool:
+    """True, wenn ein Heredoc an eine Shell/einen Interpreter geht (R26-05)."""
+    for line in command.split("\n"):
+        if _heredoc_delimiter(line):
+            head = line.split("<<", 1)[0]
+            if _EXECUTOR_RE.search(head):
+                return True
+    return False
 
 
 def _split_segments(command: str, split_pipes: bool = True) -> list[str]:
@@ -645,7 +665,11 @@ def classify_terminal_command(command: str) -> str:
        auf einer Source-Datei. Gemessen 2026-12-02: 5.923 solche Aufrufe in
        30 Tagen — der groesste Einzelblock, den der alte Guard nicht sah.
     """
-    command = _strip_heredocs(command or "")
+    # R26-05: ``bash <<EOF`` fuehrt den Body aus — er ist Code, kein Zitat.
+    # Nur bei einem Text-Empfaenger (cat, tee, …) darf gestrippt werden.
+    command = command or ""
+    if not _heredoc_to_executor(command):
+        command = _strip_heredocs(command)
     stripped = _strip_quoted(command)
     low = stripped.lower()
     # Ausnahmen gelten fuer beide Wege: Logs, Git, Build/Test, Systemstatus.
@@ -689,6 +713,15 @@ def classify_terminal_command(command: str) -> str:
     # ``sudo cat src/app.ts`` rutscht nicht mehr durch (R23-03), und
     # ``cat x > /dev/null; head src/y.ts`` wird nicht als Ganzes freigegeben
     # (R23-04). ``sed -i`` und ``cat > datei`` bleiben im Segment erlaubt.
+    # R26-06: ``for f in src/*.py; do cat $f; done`` — der Pfad steht im
+    # Schleifenkopf, das Lesen im Rumpf; die Segmentpruefung sieht beide getrennt.
+    if (
+        re.search(r"\bfor\s+\w+\s+in\b", low)
+        and _READ_CMD.search(low)
+        and _SRC_EXT.search(command.lower())
+    ):
+        return "block"
+
     for raw_seg in _split_segments(command):
         low_seg = raw_seg.lower()
         if _BUILD_ARTIFACTS.search(raw_seg):
@@ -698,11 +731,12 @@ def classify_terminal_command(command: str) -> str:
         # Redirects, nicht ein Source-Pfad irgendwo im Segment: sonst blockte auch
         # ``python src/tool.py < /tmp/in.json`` und ``node src/app.js < input.txt``.
         # ``2<&1`` ist eine fd-Duplikation und liest nichts.
-        for _redir in re.finditer(
-            r"(?<!<)<(?!<)(?!&)\s*([^\s;|&<>]+)", _strip_quoted(raw_seg)
-        ):
-            if _SRC_PATH_RE.search(_redir.group(1)):
-                return "block"
+        for _scan in (raw_seg, _strip_quoted(raw_seg)):
+            for _redir in re.finditer(
+                r"(?<!<)<(?!<)(?!&)\s*([^\s;|&<>]+)", _scan
+            ):
+                if _SRC_PATH_RE.search(_redir.group(1)):
+                    return "block"
         # Kommandoerkennung auf dem gestrippten Segment: das Wort steht evtl.
         # hinter einem Praefix (sudo/env/command), und der Programmtext in
         # Quotes darf nicht mitzaehlen. Die Pfadsuche laeuft im Roh-Segment —
@@ -773,10 +807,16 @@ def _replacement_payload(command: str) -> str:
             return ""
         if '"status": "error"' in body or '"status":"error"' in body:
             return ""
+        cut = body[: _REPLACEMENT_MAX_CHARS]
+        if len(body) > _REPLACEMENT_MAX_CHARS:
+            # R26-18: an der letzten Zeilengrenze schneiden, statt mitten im
+            # Symbolnamen zu enden.
+            cut = cut.rsplit("\n", 1)[0]
+            cut += "\n… (gekuerzt; vollstaendig via code_search op=overview)"
         text = (
             f'--- code_search op="overview" path="{path}" '
             "(Ergebnis schon hier, kein Turn noetig) ---\n"
-            + body[: _REPLACEMENT_MAX_CHARS]
+            + cut
         )
     except Exception:  # noqa: BLE001 — Guard darf nie brechen
         return ""

@@ -1,5 +1,55 @@
 # Changelog
 
+## [0.6.84] — 2026-12-03
+
+Fixwelle C+E zu Bughunt Runde 26, Basis 0.6.83. Acht Befunde, 15 Tests.
+
+### R26-04 — Guard: gequotetes Redirect-Ziel (P3)
+
+Der Redirect-Check lief nur auf `_strip_quoted(raw_seg)`; `< "src/app.py"` war damit frei.
+Geprueft werden jetzt Roh- und Stripped-Form.
+
+### R26-05 — Heredoc-Delimiter (P3)
+
+`<<\EOF` und `<<'END-OF-TEXT'` sind gueltige Heredocs, wurden aber nicht erkannt (Body galt als
+Shell -> Fehlblockade). Umgekehrt wurde `bash <<EOF` gestrippt, obwohl der Body AUSGEFUEHRT wird
+-> Bypass. Neu: Backslash und Bindestrich im Delimiter; bei Shell-/Interpreter-Empfaenger
+(bash, sh, python, node, …) wird der Body nicht mehr gestrippt.
+
+### R26-06 — Guard: for-Schleife (P3)
+
+`for f in src/*.py; do cat $f; done`: Pfad im Schleifenkopf, Lesen im Rumpf — die
+Segmentpruefung sah beides getrennt. Jetzt blockt der Kopf-Pfad mit Lese-Kommando im Rumpf.
+
+### R26-07 — Guard: `sed -i` hinter dem Script (P3)
+
+`_SED_EDIT` erwartete `-i` direkt nach `sed`. Jetzt zaehlt `-i` irgendwo in den sed-Argumenten
+(ohne Pipe/Semikolon dazwischen).
+
+### R26-15 — Unbekannter language-Wert (P3)
+
+`language="py"` lieferte still `[]` mit „No symbols found". Jetzt `status: error` mit
+Sprachnamen und Liste der unterstuetzten Sprachen.
+
+### R26-16 — `replace_body` und UTF-8-BOM (P3)
+
+Der Syntax-Check dekodierte mit `utf-8`, das BOM blieb als U+FEFF und blockte den Write.
+Jetzt `utf-8-sig`; die Datei behaelt ihr BOM.
+
+### R26-17 — `.bak`-Zusage (P3, Doku)
+
+Die Sicherung wird angelegt und nach Erfolg geloescht (R5-Fix gegen Symlink-Ueberschreiben).
+Der Schema-Text versprach dauerhafte `.bak`-Dateien; jetzt „temporary <file>.bak".
+
+### R26-18 — Guard-Ersatzleistung (P3, Teilfix)
+
+Schnitt jetzt an der letzten Zeilengrenze mit Hinweis statt mitten im Symbolnamen. Der
+Parameter `depth` von `code_overview_tool` bleibt wirkungslos (eigener Punkt, offen).
+
+### Tests
+
+`tests/test_bughunt_r26_rest.py` (15 Tests, 8 Klassen). Volle Suite: 4391 passed, 41 skipped.
+
 ## [0.6.83] — 2026-12-03
 
 Fixwelle D zu Bughunt Runde 26, Basis 0.6.82. Sieben Deklarationsluecken je Sprache,

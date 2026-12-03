@@ -927,9 +927,8 @@ CODE_BATCH_REFACTOR_SCHEMA = {
             "dry_run": {
                 "type": "boolean",
                 "description": (
-                    "When True (default), return a preview of changes "
-                    "without applying them. When False, write changes "
-                    "and create .bak backup files."
+                    "When True (default), preview only. When False, write "
+                    "changes; a temporary .bak file is deleted on success."
                 ),
                 "default": True,
             },

@@ -3,7 +3,7 @@
 > **AST-aware code intelligence for Hermes Agent** — tree-sitter + ast-grep + LSP
 > 70 tools that understand your code's *structure*, not just its text. 10–50× fewer tokens for code navigation.
 
-> **Forked** from [`rewasa/hermes-code-intel-plugin`](https://github.com/rewasa/hermes-code-intel-plugin) — extended for [agentiker.de](https://agentiker.de) (70 Tools, 4522 Tests)
+> **Forked** from [`rewasa/hermes-code-intel-plugin`](https://github.com/rewasa/hermes-code-intel-plugin) — extended for [agentiker.de](https://agentiker.de) (70 Tools, 4537 Tests)
 
 
 
@@ -89,11 +89,11 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 <!-- README_AUTO -->
 
-[![Version](https://img.shields.io/badge/version-0.6.83-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-4522%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
+[![Version](https://img.shields.io/badge/version-0.6.84-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-4537%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
 
-**Version:** 0.6.83
+**Version:** 0.6.84
 
-**Tests:** 4522 tests
+**Tests:** 4537 tests
 
 **Tools (70):**
 
@@ -184,23 +184,23 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 ### Recent Changelog
 
-## [0.6.83] — 2026-12-03
+## [0.6.84] — 2026-12-03
 
-Fixwelle D zu Bughunt Runde 26, Basis 0.6.82. Sieben Deklarationsluecken je Sprache,
-jede mit einem Test, der ohne den Query-Block rot ist.
+Fixwelle C+E zu Bughunt Runde 26, Basis 0.6.83. Acht Befunde, 15 Tests.
 
-### R26-08 — JavaScript: private Klassenfelder fehlten (P3)
+### R26-04 — Guard: gequotetes Redirect-Ziel (P3)
 
-`field_definition` matchte nur `property_identifier`; private Felder tragen
-`private_property_identifier`. `class K { #priv = 3; static #sp = 4 }` lieferte nur die Klasse.
+Der Redirect-Check lief nur auf `_strip_quoted(raw_seg)`; `< "src/app.py"` war damit frei.
+Geprueft werden jetzt Roh- und Stripped-Form.
 
-### R26-09 — JavaScript: Destructuring ergab kein Symbol (P3)
+### R26-05 — Heredoc-Delimiter (P3)
 
-Objekt- und Array-Muster (`const { d1, d2: d3 } = o`, `const [d4, ...d5] = a`) erzeugen keinen
-Deklarator mit `identifier`-Namen. Vier Bloecke: shorthand, pair_pattern-Wert, Array-Element,
-rest_pattern.
+`<<\EOF` und `<<'END-OF-TEXT'` sind gueltige Heredocs, wurden aber nicht erkannt (Body galt als
+Shell -> Fehlblockade). Umgekehrt wurde `bash <<EOF` gestrippt, obwohl der Body AUSGEFUEHRT wird
+-> Bypass. Neu: Backslash und Bindestrich im Delimiter; bei Shell-/Interpreter-Empfaenger
+(bash, sh, python, node, …) wird der Body nicht mehr gestrippt.
 
-### R26-10 — TypeScript: `declare function` fehlte (P3)
+### R26-06 — Guard: for-Schleife (P3)
 
 
 <!-- END README_AUTO -->
