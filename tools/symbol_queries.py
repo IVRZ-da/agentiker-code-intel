@@ -127,6 +127,12 @@ _SYMBOL_QUERIES = {
         (method_definition
             name: (property_identifier) @name
         ) @def
+
+        ; R23-06b: ``abstract run(): void;`` ist ein eigener Knotentyp —
+        ; method_definition matcht ihn nicht, die Methode fehlte im Baum.
+        (abstract_method_signature
+            name: (property_identifier) @name
+        ) @def
     """,
     "tsx": """
         ; Same as typescript plus component detection
@@ -225,6 +231,11 @@ _SYMBOL_QUERIES = {
 
         ; Class methods (including decorated)
         (method_definition
+            name: (property_identifier) @name
+        ) @def
+
+        ; R23-06b: abstrakte Methoden sind ein eigener Knotentyp
+        (abstract_method_signature
             name: (property_identifier) @name
         ) @def
     """,

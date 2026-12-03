@@ -89,9 +89,9 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 <!-- README_AUTO -->
 
-[![Version](https://img.shields.io/badge/version-0.6.78-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-4454%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
+[![Version](https://img.shields.io/badge/version-0.6.79-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-4454%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
 
-**Version:** 0.6.78
+**Version:** 0.6.79
 
 **Tests:** 4454 tests
 
@@ -184,21 +184,17 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 ### Recent Changelog
 
-## [0.6.78] — 2026-12-03
+## [0.6.79] — 2026-12-03
 
-Bughunt Runde 23 (Werkstatt `/home/jo/dev/plugins/code_intel`, Session
-`53328dc2-565`). Fokus: Regressionen der Fixes 0.6.75–0.6.77, offene R19-Reste,
-Deckel-Semantik, Schreibpfade. Baseline 4281 passed / 41 skipped.
+### R23-06b — Abstrakte Methoden fehlten im Symbol-Baum (P3)
 
-### R23-01 — Suche und Symbole zogen weiter Build-Artefakte ein (P2)
+`export abstract class Base { abstract run(): void; }` lieferte `Base` als
+`class`, aber `run` fehlte komplett. `abstract_method_signature` ist ein eigener
+Knotentyp; der TypeScript-Query kannte nur `method_definition`. Ergänzt in
+`typescript` und `tsx` (beide geprüft: `run`, `stop` → `kind: method`).
 
-R21-01 schloss Vite/Webpack-Output nur in `_import_graph.py` aus. `search`,
-`symbols`, `overview`, `complexity`, `duplicates`, `unused`, `security`,
-`export` und `search_by_error` sammelten ihre Dateien weiter mit blankem
-`rglob` — im Fixture mit 7 Quelldateien und 10 Build-Ausgaben las `search`
-**13** Dateien und lieferte **5 von 6** Treffern aus
-`app.min.js`/`chunk-*`/`index-<hash>.js`/`storybook-static`.
-
+Damit ist Runde 23 vollständig abgeschlossen — offen bleibt nichts aus der
+R23-Liste.
 
 <!-- END README_AUTO -->
 

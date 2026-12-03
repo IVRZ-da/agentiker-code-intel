@@ -59,9 +59,9 @@ Quelle; `_import_graph` re-exportiert nur noch.
 
 ## Offen für Runde 24
 
-- R23-06b: `abstract run(): void;` fehlt im Symbol-Baum — `_SYMBOL_QUERIES`
-  für TypeScript erfasst `abstract_method_signature` nicht.
 - `while read … < datei` bleibt erlaubt (kein Lese-Kommando im Segment) —
   bewusste Grenze, kein Shell-Workflow für Agenten.
 - Python-Instanzattribute (`self.x = …`) weiter keine Symbole (aus R19).
 - `git_blame`: `ref` aufnehmen oder ignorierte Felder melden (P4).
+
+R23-06b (abstrakte Methoden) ist in 0.6.79 nachgezogen — siehe CHANGELOG.

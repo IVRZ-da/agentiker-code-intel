@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.6.79] — 2026-12-03
+
+### R23-06b — Abstrakte Methoden fehlten im Symbol-Baum (P3)
+
+`export abstract class Base { abstract run(): void; }` lieferte `Base` als
+`class`, aber `run` fehlte komplett. `abstract_method_signature` ist ein eigener
+Knotentyp; der TypeScript-Query kannte nur `method_definition`. Ergänzt in
+`typescript` und `tsx` (beide geprüft: `run`, `stop` → `kind: method`).
+
+Damit ist Runde 23 vollständig abgeschlossen — offen bleibt nichts aus der
+R23-Liste.
+
 ## [0.6.78] — 2026-12-03
 
 Bughunt Runde 23 (Werkstatt `/home/jo/dev/plugins/code_intel`, Session

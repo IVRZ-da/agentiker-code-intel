@@ -47,12 +47,10 @@ class TestTsKinds:
         got = {s["name"]: s["kind"] for s in d["symbols"]}
         assert got.get(name) == kind, got
 
-    def test_abstrakte_methode_ist_kein_symbol_kind(self, tmp_path: Path):
-        """Offener Rest: `abstract run()` fehlt im Symbol-Baum (R23-06b).
+    def test_abstrakte_methode_wird_erkannt(self, tmp_path: Path):
+        """R23-06b: `abstract run(): void;` ist ein eigener Knotentyp.
 
-        Der Query in ``_SYMBOL_QUERIES`` erfasst `abstract_method_signature`
-        nicht. Der Test haelt fest, dass das *bekannt* ist — nicht, dass es
-        richtig ist.
+        Bis 0.6.78 fehlte die Methode komplett im Symbol-Baum.
         """
         from code_intel.tools.symbols import code_symbols_tool
 
@@ -62,7 +60,7 @@ class TestTsKinds:
         d = json.loads(code_symbols_tool(path=str(f), _raw=True))
         kinds = {s["name"]: s["kind"] for s in d["symbols"]}
         assert kinds.get("Base") == "class"
-        assert kinds.get("run") != "symbol"  # fehlt ganz oder ist "method"
+        assert kinds.get("run") == "method", kinds
 
 
 class TestDeckelIstEhrlich:
