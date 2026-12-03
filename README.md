@@ -3,7 +3,7 @@
 > **AST-aware code intelligence for Hermes Agent** — tree-sitter + ast-grep + LSP
 > 70 tools that understand your code's *structure*, not just its text. 10–50× fewer tokens for code navigation.
 
-> **Forked** from [`rewasa/hermes-code-intel-plugin`](https://github.com/rewasa/hermes-code-intel-plugin) — extended for [agentiker.de](https://agentiker.de) (70 Tools, 4480 Tests)
+> **Forked** from [`rewasa/hermes-code-intel-plugin`](https://github.com/rewasa/hermes-code-intel-plugin) — extended for [agentiker.de](https://agentiker.de) (70 Tools, 4510 Tests)
 
 
 
@@ -89,11 +89,11 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 <!-- README_AUTO -->
 
-[![Version](https://img.shields.io/badge/version-0.6.81-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-4498%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
+[![Version](https://img.shields.io/badge/version-0.6.82-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-4510%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
 
-**Version:** 0.6.81
+**Version:** 0.6.82
 
-**Tests:** 4498 tests
+**Tests:** 4510 tests
 
 **Tools (70):**
 
@@ -184,24 +184,24 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 ### Recent Changelog
 
-## [0.6.81] — 2026-12-03
+## [0.6.82] — 2026-12-03
 
-Fixwelle zu Bughunt Runde 25 (Session `9722d3b7-ddd`), Basis 0.6.80.
-Neun Befunde, jeder mit einem Test, der ohne den Fix rot ist (Vakuum-Probe in einer Kopie).
+Fixwelle A+B zu Bughunt Runde 26 (Session `900903f3-0c5`), Basis 0.6.81.
+Drei P2-Befunde, jeder mit einem Test, der ohne den Fix rot ist.
 
-### R25-01 — Mehrfach-Deklaration: alle Symbole wurden `function` (P2)
+### R26-01 — Guard-Bypass: erlaubter Kontext galt fuer das ganze Kommando (P2)
 
-`_classify_symbol_kind` bekam nur den Statement-Knoten und gab „function" zurück, sobald
-**irgendein** Deklarator ein Arrow/Function-Expression war:
+`_ALLOWED` wurde vor dem Segment-Schnitt auf der ganzen Zeile geprueft: `git status; cat src/app.py`
+und `pytest -q; cat hooks.py` liefen frei. Die Ausnahme gilt jetzt je Kommando-Einheit; innerhalb
+einer Pipe teilen sich alle Glieder den Kontext (`git diff | grep hooks.py` bleibt frei), nach
+`;`/`&&`/`||` gilt sie nur fuer ihr eigenes Segment. `_split_segments` hat dafuer
+`split_pipes=False`.
 
-```
-const a = 1, f = () => 2, b = 3;   vorher: a=function f=function b=function
-                                   nachher: a=variable f=function b=variable
-```
+### R26-02 — Guard-Bypass: `git grep` nie als Scan erkannt (P2)
 
-Die Funktion nimmt jetzt `name_node` und entscheidet am Deklarator **dieses** Symbols
-(`name_node.parent`). Beide Extraktoren (`symbols.py`, `symbols_extractor.py`) reichen ihn durch;
-ohne Namen bleibt das alte Statement-weite Verhalten.
+`git grep` hat kein `-r`, an dem die Rekursiv-Erkennung haengen konnte; ohne Source-Endung
+ausserhalb von Quotes blieb es bei `allow`. Jetzt zaehlt `\bgit\s+grep\b` als rekursiv
+(`git grep -n 'def '` und `git grep -n 'def ' -- '*.py'` blocken).
 
 
 <!-- END README_AUTO -->

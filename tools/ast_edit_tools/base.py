@@ -125,7 +125,9 @@ def _find_symbol_in_ast(
         end_byte = def_node.end_byte
         start_line = def_node.start_point[0] + 1
         end_line = def_node.end_point[0] + 1
-        kind = _classify_symbol_kind(def_node)
+        # R26-03: name_node mitgeben, sonst entscheidet der Statement-Knoten und
+        # 'const a = 1, f = () => 2' liefert fuer jeden Deklarator function.
+        kind = _classify_symbol_kind(def_node, name_node)
         kind = _detect_if_method(def_node, kind)
         body = source[start_byte:end_byte].decode("utf-8", errors="replace")
 

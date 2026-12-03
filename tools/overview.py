@@ -128,7 +128,9 @@ def _build_overview_tree(
             .decode("utf-8", errors="replace")
             .strip()
         )
-        kind = _classify_symbol_kind(def_node)
+        # R26-03: name_node mitgeben, sonst entscheidet der Statement-Knoten und
+        # 'const a = 1, f = () => 2' meldet alle Deklaratoren als function.
+        kind = _classify_symbol_kind(def_node, name_node)
         kind = _detect_if_method(def_node, kind)
 
         entry = {

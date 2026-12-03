@@ -1,5 +1,36 @@
 # Changelog
 
+## [0.6.82] — 2026-12-03
+
+Fixwelle A+B zu Bughunt Runde 26 (Session `900903f3-0c5`), Basis 0.6.81.
+Drei P2-Befunde, jeder mit einem Test, der ohne den Fix rot ist.
+
+### R26-01 — Guard-Bypass: erlaubter Kontext galt fuer das ganze Kommando (P2)
+
+`_ALLOWED` wurde vor dem Segment-Schnitt auf der ganzen Zeile geprueft: `git status; cat src/app.py`
+und `pytest -q; cat hooks.py` liefen frei. Die Ausnahme gilt jetzt je Kommando-Einheit; innerhalb
+einer Pipe teilen sich alle Glieder den Kontext (`git diff | grep hooks.py` bleibt frei), nach
+`;`/`&&`/`||` gilt sie nur fuer ihr eigenes Segment. `_split_segments` hat dafuer
+`split_pipes=False`.
+
+### R26-02 — Guard-Bypass: `git grep` nie als Scan erkannt (P2)
+
+`git grep` hat kein `-r`, an dem die Rekursiv-Erkennung haengen konnte; ohne Source-Endung
+ausserhalb von Quotes blieb es bei `allow`. Jetzt zaehlt `\bgit\s+grep\b` als rekursiv
+(`git grep -n 'def '` und `git grep -n 'def ' -- '*.py'` blocken).
+
+### R26-03 — R25-01-Fix fehlte in overview und ast_edit (P2)
+
+`overview.py` und `ast_edit_tools/base.py` riefen `_classify_symbol_kind(def_node)` ohne
+`name_node`. Damit entschied der Statement-Knoten: `const a = 1, f = () => 2, b = 3;` lieferte
+in `code_search op=overview` fuer alle drei `function`, waehrend `op=symbols` korrekt
+`variable/function/variable` meldete. Beide Aufrufer reichen den Namen jetzt durch.
+
+### Tests
+
+`tests/test_bughunt_r26_fixes.py` (12 Tests, drei Klassen). Volle Suite: 4364 passed,
+41 skipped. `collect-only`: 4510 Tests.
+
 ## [0.6.81] — 2026-12-03
 
 Fixwelle zu Bughunt Runde 25 (Session `9722d3b7-ddd`), Basis 0.6.80.

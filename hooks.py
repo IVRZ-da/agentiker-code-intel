@@ -578,7 +578,7 @@ def _strip_heredocs(command: str) -> str:
     return "\n".join(kept)
 
 
-def _split_segments(command: str) -> list[str]:
+def _split_segments(command: str, split_pipes: bool = True) -> list[str]:
     """Zerlegt eine Shell-Zeile an ``|``, ``||``, ``&&``, ``;`` und Zeilenumbruechen
     — aber nur ausserhalb von Anfuehrungszeichen.
 
@@ -586,6 +586,10 @@ def _split_segments(command: str) -> list[str]:
     ``python3 -c "…"``. Danach begann ein Segment mitten im String-Literal,
     ``_strip_quoted`` verlor den Quote-Zustand und der Programmtext wurde als
     Shell-Leseoperation gewertet (R23-02).
+
+    ``split_pipes=False`` laesst eine Pipeline zusammen (R26-01): innerhalb einer
+    Pipe-Kette teilen sich alle Glieder den Kontext, ``;``/``&&``/``||`` trennen
+    dagegen eigenstaendige Kommandos.
     """
     segs: list[str] = []
     buf: list[str] = []
@@ -612,6 +616,10 @@ def _split_segments(command: str) -> list[str]:
             segs.append("".join(buf))
             buf = []
             i += 2
+            continue
+        if ch == "|" and not split_pipes:
+            buf.append(ch)
+            i += 1
             continue
         if ch in "|;\n":
             segs.append("".join(buf))
@@ -641,7 +649,12 @@ def classify_terminal_command(command: str) -> str:
     stripped = _strip_quoted(command)
     low = stripped.lower()
     # Ausnahmen gelten fuer beide Wege: Logs, Git, Build/Test, Systemstatus.
-    if _ALLOWED.search(low):
+    # R26-01: aber je Kommando-Einheit, nicht fuer die ganze Zeile. Innerhalb
+    # einer Pipe teilen sich alle Glieder den Kontext (``git diff | grep x``
+    # bleibt frei); nach ``;``/``&&``/``||`` gilt die Ausnahme nur fuer ihr
+    # eigenes Segment (``git status; cat src/app.py`` blockt).
+    units = _split_segments(command, split_pipes=False)
+    if units and all(_ALLOWED.search(_strip_quoted(u).lower()) for u in units):
         return "allow"
 
     if _GREP.search(low):
@@ -659,8 +672,12 @@ def classify_terminal_command(command: str) -> str:
             if not _GREP.search(segment):
                 continue
             grep_flag = re.search(r"\bgrep\s+(-[a-z]+)", segment)
-            recursive_cmd = bool(grep_flag and "r" in grep_flag.group(1)) or bool(
-                re.search(r"\brg\b", segment)
+            # R26-02: ``git grep`` ist immer rekursiv; es hat nur kein ``-r``,
+            # an dem die Erkennung haengen koennte.
+            recursive_cmd = (
+                bool(grep_flag and "r" in grep_flag.group(1))
+                or bool(re.search(r"\brg\b", segment))
+                or bool(re.search(r"\bgit\s+grep\b", segment))
             )
             # Ein rekursiver Lauf ist immer ein Baum-Scan — `src/` wie `.`.
             if recursive_cmd:
