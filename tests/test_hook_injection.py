@@ -99,8 +99,15 @@ def test_no_intent_hint_for_subagents(fake_fetch):
 
 
 def test_intent_hint_is_short(fake_fetch):
+    """Der Hinweis landet in JEDEM Code-Turn im Prompt.
+
+    Grenze 900 statt 800 seit 0.6.75: sechs kopierfertige Bridge-Bloecke statt
+    einem (gemessen 847 Zeichen mit Pfad, 819 ohne). Jeder Block spart dem
+    Modell tool_search + tool_describe, also zwei Turns — die ~47 Zeichen mehr
+    sind der guenstigere Handel.
+    """
     out = hooks.on_pre_llm_call(user_message="wie ist die struktur diesen codebasis?")
-    assert out and len(out) < 800
+    assert out and len(out) < 900
 
 
 def test_code_keywords_cover_german(fake_fetch):

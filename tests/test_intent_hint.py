@@ -104,23 +104,36 @@ class TestSilent:
 class TestBridgeBlock:
     def test_eager_und_bridge_stehen_drin(self):
         hint = _build_intent_hint(["src/auth.ts"])
-        assert 'code_search op="overview"' in hint
-        assert 'op="symbols"' in hint
-        # Ohne diesen Block kostet jeder deferred Dispatcher erst tool_search.
+        assert 'op="overview"' in hint
+        # Seit 0.6.75 in einer Zeile: op="overview"|"symbols" (spart 60 Zeichen,
+        # der Hinweis landet in jedem Code-Turn).
+        assert '"symbols"' in hint
+        # Ohne diese Bloecke kostet jeder deferred Dispatcher erst
+        # tool_search + tool_describe — genau die zwei Turns, die cat gewinnen.
         assert "tool_call(" in hint
-        assert "code_lsp" in hint
+        for tool in ("code_lsp", "code_graph", "code_edit", "code_review", "code_git"):
+            assert tool in hint
 
-    def test_bridge_block_ist_gueltiges_json(self):
+    def test_alle_sechs_bloecke_sind_gueltiges_json(self):
         hint = _build_intent_hint(["src/auth.ts"])
-        m = re.search(r"tool_call\((\{.*\})\)", hint)
-        assert m, "tool_call-Block nicht gefunden"
-        payload = json.loads(m.group(1))  # echtes JSON, ohne Platzhalter
-        # Ausfuehrbar: diagnostics braucht nur path, kein line (line=1 lieferte
-        # "Could not extract an identifier" — ein Beispiel mit Folgefehler).
-        assert "line" not in payload["calls"][0]["arguments"]
-        call = payload["calls"][0]
-        assert call["name"] == "code_lsp"
-        assert call["arguments"]["path"] == "src/auth.ts"
+        blocks = re.findall(r"tool_call\((\{.*?\})\)", hint)
+        assert len(blocks) == 6, f"erwartet 6 Bridge-Bloecke, gefunden {len(blocks)}"
+        for raw in blocks:
+            payload = json.loads(raw)  # echtes JSON, ohne Platzhalter im Geruest
+            call = payload["calls"][0]
+            assert call["name"].startswith("code_")
+            assert call["arguments"]["path"] == "src/auth.ts"
+
+    def test_diagnostics_braucht_kein_line(self):
+        """line=1 lieferte 'Could not extract an identifier' — Folgefehler."""
+        hint = _build_intent_hint(["src/auth.ts"])
+        seen = False
+        for raw in re.findall(r"tool_call\((\{.*?\})\)", hint):
+            call = json.loads(raw)["calls"][0]
+            if call["arguments"].get("op") == "diagnostics":
+                seen = True
+                assert "line" not in call["arguments"]
+        assert seen, "diagnostics-Block fehlt"
 
     def test_fehlerregel_ist_genannt(self):
         assert "nicht auf grep ausweichen" in _build_intent_hint([])

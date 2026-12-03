@@ -89,11 +89,11 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 <!-- README_AUTO -->
 
-[![Version](https://img.shields.io/badge/version-0.6.74-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-4418%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
+[![Version](https://img.shields.io/badge/version-0.6.75-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-4424%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
 
-**Version:** 0.6.74
+**Version:** 0.6.75
 
-**Tests:** 4418 tests
+**Tests:** 4424 tests
 
 **Tools (70):**
 
@@ -184,26 +184,26 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 ### Recent Changelog
 
-## [0.6.74] — 2026-12-03
+## [0.6.75] — 2026-12-03
 
-Bughunt Runde 19 auf 0.6.73. Fokus: **inhaltliche Korrektheit** der Ergebnisse
-(Runde 18 pruefte Vertrag, Nebenlaeufigkeit und Cache). Zwei P1 in den
-Schreibpfaden, zwei P2 in der Symbol-Erkennung; vier Verdachtsmomente haben
-sich widerlegt (siehe `references/bughunt-runde19-abschluss.md`).
+Adoption. Messung vom 03.12. (30 Tage, 34.179 Tool-Calls): code_* = 1,0 %,
+source_grep_share 90 %, `code_search` 243 Calls gegen **38** aller sechs
+deferred Dispatcher zusammen. Ursache war nicht der Prompt, sondern die
+Bridge-Kosten (tool_search + tool_describe) und drei Guard-Defekte.
 
-### R19-01 — `rename` erzeugte zwei Definitionen desselben Namens
+### R20-01 — Intent-Hint liefert alle sechs Dispatcher als fertigen Block
 
-`code_edit op=rename` auf einen Namen, der in der Datei schon existiert, war
-erlaubt: danach standen zwei `def b()` in der Datei, alle Aufrufe zeigten auf
-die falsche, und die Antwort meldete `status: ok`. Jetzt prueft
-`_rename_conflicts()` die betroffenen Dateien **vor** dem Schreiben; ein
-belegter Name in der Zieldatei bricht ab (`status: error`, keine Datei
-geaendert), in anderen Dateien gibt es `warnings`.
+`_build_intent_hint` zeigte genau einen `tool_call`-Block (`diagnostics`); die
+uebrigen fuenf musste das Modell aus dem Gedaechtnis raten und riet falsch
+(`op 'duplicates' is not in this group`, `requires path (got: conversation_id,
+session_id, task_id)`). Jetzt stehen sechs kopierfertige Bloecke im Hinweis —
+`diagnostics`, `references`, `callers`, `rename (dry_run)`, `diff_analysis`,
+`git_blame` — mit bereits eingesetztem Pfad. Kosten: ~300 Tokens, nur bei
+Code-Intent. Der Blocktext landet nicht im Tool-Schema, das 4.900-Token-Gate
+bleibt unberuehrt.
 
-### R19-02 — `rename` schrieb durch einen Symlink aus dem Repo heraus
+### R20-02 — Guard blockte `python3 skript.py | head`
 
-`code_rename_tool` loeste den Eingabepfad mit `.resolve()` auf, bevor ein Guard
-lief. Ein Symlink im Repo (`mod.py -> ../outside.py`) wurde damit zum echten
 
 <!-- END README_AUTO -->
 

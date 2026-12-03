@@ -1,5 +1,49 @@
 # Changelog
 
+## [0.6.75] — 2026-12-03
+
+Adoption. Messung vom 03.12. (30 Tage, 34.179 Tool-Calls): code_* = 1,0 %,
+source_grep_share 90 %, `code_search` 243 Calls gegen **38** aller sechs
+deferred Dispatcher zusammen. Ursache war nicht der Prompt, sondern die
+Bridge-Kosten (tool_search + tool_describe) und drei Guard-Defekte.
+
+### R20-01 — Intent-Hint liefert alle sechs Dispatcher als fertigen Block
+
+`_build_intent_hint` zeigte genau einen `tool_call`-Block (`diagnostics`); die
+uebrigen fuenf musste das Modell aus dem Gedaechtnis raten und riet falsch
+(`op 'duplicates' is not in this group`, `requires path (got: conversation_id,
+session_id, task_id)`). Jetzt stehen sechs kopierfertige Bloecke im Hinweis —
+`diagnostics`, `references`, `callers`, `rename (dry_run)`, `diff_analysis`,
+`git_blame` — mit bereits eingesetztem Pfad. Kosten: ~300 Tokens, nur bei
+Code-Intent. Der Blocktext landet nicht im Tool-Schema, das 4.900-Token-Gate
+bleibt unberuehrt.
+
+### R20-02 — Guard blockte `python3 skript.py | head`
+
+`_READ_CMD` wurde gegen die **ganze Zeile** geprueft: `head` in einer
+Pipeline-Ausgabe plus `.py` im Pfad ergab "Source-Datei gelesen". Das traf
+genau die Token-Disziplin, die Hermes selbst empfiehlt, und passierte bei der
+Adoption-Analyse selbst dreimal. Jetzt wird zeilenweise in Segmente zerlegt und
+nur ein Segment geblockt, das **mit** einem Lese-Kommando beginnt. `cat
+src/app.ts` bleibt gesperrt, `python3 x.py | head -40` ist erlaubt. Der Pfad
+wird dabei im **Roh**-Segment gesucht, weil `_strip_quoted` den Inhalt von
+Quotes komplett entfernt (`cat 'src/app.ts'` → `cat `); ohne das oeffnete der
+Umbau einen Bypass fuer quotierte Pfade.
+
+### R20-03 — Guard-Telemetrie war unsichtbar
+
+`logging…info("guard blocked: …")` erreicht den Gateway-Logger nicht (Level
+WARNING); in 7 Tagen standen 0 Zeilen im Journal, obwohl geblockt wurde — der
+einzige Zwangsmechanismus war damit unmessbar. Jetzt `_logger.warning` mit
+einzeiligem Kommando.
+
+### R20-04 — Blocktext empfahl den Umweg
+
+`_GUARD_MESSAGE` nannte `search_files(pattern=…, path=…)` als Alternative —
+also das Hermes-Tool, das den Umweg um code_intel legitimiert. Entfernt, dafuer
+der kopierfertige `tool_call`-Block fuer `references`. Der Test haelt das fest
+(`"search_files" not in verdict["message"]`).
+
 ## [0.6.74] — 2026-12-03
 
 Bughunt Runde 19 auf 0.6.73. Fokus: **inhaltliche Korrektheit** der Ergebnisse

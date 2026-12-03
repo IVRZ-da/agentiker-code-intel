@@ -45,7 +45,10 @@ class TestBlocked:
         assert verdict is not None
         assert verdict["action"] == "block"
         assert "code_search" in verdict["message"]
-        assert "search_files" in verdict["message"]
+        # Der Blocktext darf nur code_intel empfehlen — search_files war der
+        # Umweg, den der Guard verhindern soll.
+        assert "search_files" not in verdict["message"]
+        assert "code_lsp" in verdict["message"]
         assert "CODE_INTEL_GREP_GUARD=0" in verdict["message"]
 
 
@@ -66,6 +69,14 @@ class TestAllowed:
         "grep -i sql /etc/postgresql/16/main/pg_hba.conf",
         "ls -la src/",
         "npm run lint",
+        # Interpreter-Ausgabe durch head/tail ist KEINE Datei-Leseoperation.
+        # Diese Faelle wurden vorher geblockt (False Positive: head in _READ_CMD
+        # plus .py im Pfad) und trafen die Token-Disziplin, die Hermes empfiehlt.
+        "python3 /home/jo/.hermes/scripts/code_intel_adoption.py --last 30 | head -40",
+        "python3 -c \"print(1)\" | head -5",
+        "cat README.md",
+        "head -20 CHANGELOG.md",
+        "uv pip list 2>/dev/null | tail -5",
     ])
     def test_allowed_commands_pass(self, hooks, command):
         assert hooks.classify_terminal_command(command) == "allow"

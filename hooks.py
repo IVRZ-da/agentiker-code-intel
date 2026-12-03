@@ -92,17 +92,29 @@ def _build_intent_hint(paths: list[str]) -> str:
     extra = ""
     if len(paths) > 1:
         extra = "\n  weitere Pfade: " + ", ".join(paths[1:])
+
+    def bridge(tool: str, args: dict) -> str:
+        # Ein fertiger Bridge-Block je Dispatcher: ohne ihn kostet jeder
+        # deferred Aufruf erst tool_search + tool_describe (~600 Tokens), und
+        # genau diese zwei Turns sind der Grund, warum cat/grep gewinnt.
+        payload = {"calls": [{"name": tool, "arguments": args}]}
+        return "  tool_call(" + json.dumps(payload, ensure_ascii=False, separators=(",", ":")) + ")"
+
+    bridges = "\n".join([
+        bridge("code_lsp", {"op": "diagnostics", "path": path}),
+        bridge("code_lsp", {"op": "references", "path": path, "line": 1}),
+        bridge("code_graph", {"op": "callers", "path": path, "symbol": "<sym>"}),
+        bridge("code_edit", {"op": "rename", "path": path, "symbol": "<sym>",
+                             "new_name": "<neu>", "dry_run": True}),
+        bridge("code_review", {"op": "diff_analysis", "path": path}),
+        bridge("code_git", {"op": "git_blame", "path": path, "line": 1}),
+    ])
     return (
         "## code_intel (Code-Frage)\n"
-        f'code_search op="overview" path="{path}"   # was steckt drin (eager)\n'
-        f'code_search op="symbols"  path="{path}"   # Symbole + Zeilennummern\n'
-        "deferred (nicht im Tool-Set) — EIN Schritt:\n"
-        '  tool_call({"calls":[{"name":"code_lsp","arguments":'
-        f'{{"op":"diagnostics","path":"{path}"}}}}]}})\n'
-        "  analog: code_graph op=impact, code_edit op=rename|replace_body (dry_run), "
-        "code_review, code_git, code_meta\n"
-        "read_file nur fuer exakte Zeilenbereiche. Fehlerursache nennen, "
-        "nicht auf grep ausweichen."
+        f'code_search op="overview"|"symbols" path="{path}"  (eager)\n'
+        "deferred, kopierfertig:\n"
+        + bridges + "\n"
+        "read_file nur Zeilenbereiche; nicht auf grep ausweichen."
         + extra
     )
 
@@ -461,10 +473,10 @@ _GUARD_MESSAGE = (
     "  code_search op=\"symbols\" path=\"<datei>\"            Symbole einer Datei\n"
     "  code_search op=\"overview\" path=\"<datei>\"           Was steckt drin (300 Zeichen)\n"
     "  code_search op=\"search\" query=\"<name>\" path=\"<dir>\" Symbol im Baum finden\n"
-    "  code_lsp op=\"references\" path=\"<datei>\" line=<N>   Wer nutzt das\n"
-    "  search_files(pattern=\"<regex>\", path=\"<dir>\")      freie Regex-Suche\n"
     "  code_search op=\"batch\" path=\"<datei>\" ops=[{\"op\":\"overview\"},"
     "{\"op\":\"symbols\"}]   mehrere Fragen in EINEM Call\n"
+    "Deferred, aber kopierfertig: tool_call({\"calls\":[{\"name\":\"code_lsp\","
+    "\"arguments\":{\"op\":\"references\",\"path\":\"<datei>\",\"line\":N}}]})\n"
     "Erlaubt bleiben: Build-/Test-Logs, Git-Output, systemctl/journalctl/dpkg, "
     "/var/log, /etc. Abschalten: CODE_INTEL_GREP_GUARD=0"
 )
@@ -545,13 +557,25 @@ def classify_terminal_command(command: str) -> str:
 
     # Lese-Kommando auf einer Source-Datei. `sed -i` (aendert) und
     # `cat > datei` (schreibt) bleiben erlaubt.
-    if _READ_CMD.search(low) and not _SED_EDIT.search(low) and not _REDIRECT_OUT.search(low):
-        if _BUILD_ARTIFACTS.search(low):
-            return "allow"
-        # Pfad auch in Quotes/Globs finden: `cat 'src/app.ts'`,
-        # `cat src/*.ts`, `cat src/{a,b}.ts` — _strip_quoted entfernte ihn.
-        if _SRC_PATH_RE.search(stripped) or _SRC_PATH_RE.search(command):
-            return "block"
+    if not _SED_EDIT.search(low) and not _REDIRECT_OUT.search(low):
+        # Nur Segmente zaehlen, in denen das Lese-Kommando AM ANFANG steht.
+        # `python3 tools/x.py | head -40` ist keine Datei-Leseoperation — head
+        # konsumiert die Programmausgabe. Die zeilenweite Pruefung blockte das
+        # und traf damit die Token-Disziplin, die Hermes selbst empfiehlt
+        # (haeufigster False Positive, auch bei den Adoption-Messungen).
+        # Der Pfad wird im ROH-Segment gesucht: _strip_quoted entfernt den
+        # Inhalt von Quotes komplett (``cat 'src/app.ts'`` → ``cat ``), die
+        # Kommando-Erkennung laeuft deshalb auf dem gestrippten Segment.
+        for raw_seg in re.split(r"\|\||&&|;|\|", command.lower()):
+            seg = _strip_quoted(raw_seg).strip()
+            if not seg or not _READ_CMD.match(seg):
+                continue
+            if _BUILD_ARTIFACTS.search(raw_seg):
+                continue
+            # Pfad auch in Quotes/Globs finden: `cat 'src/app.ts'`,
+            # `cat src/*.ts`, `cat src/{a,b}.ts`.
+            if _SRC_PATH_RE.search(raw_seg) or _SRC_EXT.search(raw_seg) or _SRC_EXT.search(seg):
+                return "block"
         # `find … -name '*.ts' | xargs cat` — Endung steht im Quote, cat laeuft
         # ausserhalb. Gleiche Regel wie im grep-Zweig (R10-18).
         if re.search(r"\b(find|xargs|parallel)\b", low) and _SRC_EXT.search(command.lower()):
@@ -643,9 +667,10 @@ def on_grep_guard(**kwargs: Any) -> Optional[dict]:
         return None
     if classify_terminal_command(command) != "block":
         return None
-    logging.getLogger("agentiker_code_intel").info(
-        "guard blocked: %s", command[:160]
-    )
+    # WARNING, nicht INFO: der Gateway-Logger laesst INFO nicht durch, damit war
+    # der einzige Zwangsmechanismus unsichtbar (0 Zeilen in 7 Tagen, obwohl
+    # geblockt wurde). Die Zeile im Journal ist die Adoption-Telemetrie.
+    _logger.warning("code_intel guard blocked: %s", command[:160].replace("\n", " "))
     is_grep = bool(_GREP.search(_strip_quoted(command).lower()))
     message = _GUARD_MESSAGE if is_grep else _READ_GUARD_MESSAGE
     payload = _replacement_payload(command)
