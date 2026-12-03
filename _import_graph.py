@@ -12,6 +12,7 @@ Nutzt die existierenden tree-sitter Parser aus code_intel:
 
 import json
 import os
+import re
 from collections import defaultdict, deque
 from pathlib import Path
 from typing import Dict, List, Optional, Set
@@ -118,7 +119,21 @@ _DEFAULT_EXCLUDE = {
     "node_modules", ".venv", "venv", "__pycache__", ".git",
     ".next", "dist", "build", "target", "out",
     ".mypy_cache", ".pytest_cache", ".ruff_cache", ".hypothesis",
+    # Build-Output, der wie Quellcode aussieht. Ohne diese Ordner bestehen
+    # hot_paths/complexity aus Bundle-Chunks mit hunderten Aufrufern pro Datei
+    # (gemessen auf ivory-green-poc: 689 Caller auf ein Vite-Chunk), und der
+    # echte Quellcode verschwindet aus jeder Rangliste.
+    ".medusa", ".turbo", ".cache", "coverage", "storybook-static",
+    ".svelte-kit", ".nuxt", ".output", "vendor",
 }
+
+# Gebaute Dateien, die in einem Quellordner liegen (Vite/Webpack):
+# `chunk-DK4WIVY6-CYCbBMOO.js`, `index-BbCrwLSf.js`, `app.min.js`.
+_BUNDLE_FILE_RE = re.compile(
+    r"\.min\.(?:js|css)$"
+    r"|^chunk-[A-Za-z0-9_-]+\.(?:js|css)$"
+    r"|^index-[A-Za-z0-9_-]{8,}\.(?:js|css)$"
+)
 
 
 # ── Parser (extrahiert aus ImportGraph-Klasse) ──────────────────────────
@@ -261,6 +276,14 @@ class ImportGraph:
                 parts = rel.parts
                 # Exclude-Prüfung
                 if any(p in self._exclude_dirs or p in exclude_set for p in parts):
+                    continue
+                # Gebaute Dateien in Quellordnern (Vite/Webpack) sind kein Code.
+                if _BUNDLE_FILE_RE.search(f.name):
+                    continue
+                # Gebautes Frontend liegt in public/*/assets (Vite, Rails, Hugo):
+                # sprechende Namen mit Hash-Suffix (product-create-RAFFRA25-…),
+                # die keine Regex sicher von Quellcode trennt.
+                if "public" in parts and "assets" in parts:
                     continue
                 # Tiefen-Filter: depth=0 erlaubt nur root-level
                 # depth=N erlaubt bis N Ebenen

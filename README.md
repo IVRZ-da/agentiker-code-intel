@@ -89,11 +89,11 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 <!-- README_AUTO -->
 
-[![Version](https://img.shields.io/badge/version-0.6.75-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-4424%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
+[![Version](https://img.shields.io/badge/version-0.6.76-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-4427%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
 
-**Version:** 0.6.75
+**Version:** 0.6.76
 
-**Tests:** 4424 tests
+**Tests:** 4427 tests
 
 **Tools (70):**
 
@@ -184,26 +184,24 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 ### Recent Changelog
 
-## [0.6.75] — 2026-12-03
+## [0.6.76] — 2026-12-03
 
-Adoption. Messung vom 03.12. (30 Tage, 34.179 Tool-Calls): code_* = 1,0 %,
-source_grep_share 90 %, `code_search` 243 Calls gegen **38** aller sechs
-deferred Dispatcher zusammen. Ursache war nicht der Prompt, sondern die
-Bridge-Kosten (tool_search + tool_describe) und drei Guard-Defekte.
+### R21-01 — Der Index zog Build-Artefakte ein
 
-### R20-01 — Intent-Hint liefert alle sechs Dispatcher als fertigen Block
+Beim Indexieren von `ivory-green-poc` standen **5.715 Dateien** im Graph, davon
+ueber 3.200 Vite-Chunks unter `public/admin/assets`. `code_graph op=hot_paths`
+lieferte danach 689 Caller auf ein Chunk und keinen Quellcode — die Rangliste
+war wertlos, `complexity` und `blast_radius` gleich mit.
 
-`_build_intent_hint` zeigte genau einen `tool_call`-Block (`diagnostics`); die
-uebrigen fuenf musste das Modell aus dem Gedaechtnis raten und riet falsch
-(`op 'duplicates' is not in this group`, `requires path (got: conversation_id,
-session_id, task_id)`). Jetzt stehen sechs kopierfertige Bloecke im Hinweis —
-`diagnostics`, `references`, `callers`, `rename (dry_run)`, `diff_analysis`,
-`git_blame` — mit bereits eingesetztem Pfad. Kosten: ~300 Tokens, nur bei
-Code-Intent. Der Blocktext landet nicht im Tool-Schema, das 4.900-Token-Gate
-bleibt unberuehrt.
+Ursache: `_DEFAULT_EXCLUDE` filtert nur Verzeichnisnamen und kannte weder die
+Build-Ordner von Medusa/Vite/Storybook noch gebundelte Dateinamen. Neu
+ausgeschlossen: `.medusa`, `.turbo`, `.cache`, `coverage`, `storybook-static`,
+`.svelte-kit`, `.nuxt`, `.output`, `vendor`; zusaetzlich Dateinamen
+`*.min.{js,css}`, `chunk-*`, `index-<hash>.js` und alles unter `public/*/assets`.
+`src/assets/` bleibt indiziert — das ist kein Build-Ziel.
 
-### R20-02 — Guard blockte `python3 skript.py | head`
-
+Ergebnis auf ivory-green-poc: 5.715 → **491 Dateien**, 0 Build-Artefakte
+(312 .ts, 127 .tsx, 36 .py). Tests: `tests/test_import_graph_excludes.py`.
 
 <!-- END README_AUTO -->
 

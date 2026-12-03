@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.6.76] — 2026-12-03
+
+### R21-01 — Der Index zog Build-Artefakte ein
+
+Beim Indexieren von `ivory-green-poc` standen **5.715 Dateien** im Graph, davon
+ueber 3.200 Vite-Chunks unter `public/admin/assets`. `code_graph op=hot_paths`
+lieferte danach 689 Caller auf ein Chunk und keinen Quellcode — die Rangliste
+war wertlos, `complexity` und `blast_radius` gleich mit.
+
+Ursache: `_DEFAULT_EXCLUDE` filtert nur Verzeichnisnamen und kannte weder die
+Build-Ordner von Medusa/Vite/Storybook noch gebundelte Dateinamen. Neu
+ausgeschlossen: `.medusa`, `.turbo`, `.cache`, `coverage`, `storybook-static`,
+`.svelte-kit`, `.nuxt`, `.output`, `vendor`; zusaetzlich Dateinamen
+`*.min.{js,css}`, `chunk-*`, `index-<hash>.js` und alles unter `public/*/assets`.
+`src/assets/` bleibt indiziert — das ist kein Build-Ziel.
+
+Ergebnis auf ivory-green-poc: 5.715 → **491 Dateien**, 0 Build-Artefakte
+(312 .ts, 127 .tsx, 36 .py). Tests: `tests/test_import_graph_excludes.py`.
+
 ## [0.6.75] — 2026-12-03
 
 Adoption. Messung vom 03.12. (30 Tage, 34.179 Tool-Calls): code_* = 1,0 %,
