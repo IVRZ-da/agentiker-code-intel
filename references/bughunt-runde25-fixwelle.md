@@ -38,6 +38,13 @@ Verhalten. Vorher blieb die Datei in beiden Revert-Stufen mit 7 passed grün.
 - Suite: **4334 → 4352 passed**, 41 skipped, 0 failed (125 s).
 - `version_check`: 0.6.81 konsistent in CHANGELOG/VERSION/plugin.yaml/pyproject.toml.
 - `validate_gate`: 14/15 (Allowlist: security scan).
+- Pre-Commit-Hook: alle 15 Checks, Coverage 91 %, Laufzeit-Suite (Python 3.14) 4341 passed, 42 skipped.
+- Release **0.6.81**, Commit `bc5ee77`, Tag `v0.6.81`, gepusht auf `origin/main`.
+- Deploy: `plugin-deploy code_intel` — doctor 7 Tools / 4 Hooks, Live jetzt 0.6.81, 68 Plugins neu geladen.
+- Live-Anker im Frischprozess (12 Prüfungen, alle OK): Mehrfach-Deklaration (a=variable,
+  f=function, b=variable), Shift-Bypass → block, `python src/tool.py < /tmp/in.json` → allow,
+  while-read → block, Go `C`/`C2` = constant, TS `DECL` = variable, TS `field` = field,
+  `__future__` ohne Diagnose, `os` weiterhin gemeldet.
 
 ## Nicht in dieser Welle
 
