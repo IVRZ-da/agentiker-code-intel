@@ -3,7 +3,7 @@
 > **AST-aware code intelligence for Hermes Agent** — tree-sitter + ast-grep + LSP
 > 70 tools that understand your code's *structure*, not just its text. 10–50× fewer tokens for code navigation.
 
-> **Forked** from [`rewasa/hermes-code-intel-plugin`](https://github.com/rewasa/hermes-code-intel-plugin) — extended for [agentiker.de](https://agentiker.de) (70 Tools, 4113 Tests)
+> **Forked** from [`rewasa/hermes-code-intel-plugin`](https://github.com/rewasa/hermes-code-intel-plugin) — extended for [agentiker.de](https://agentiker.de) (70 Tools, 4480 Tests)
 
 
 
@@ -89,11 +89,11 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 <!-- README_AUTO -->
 
-[![Version](https://img.shields.io/badge/version-0.6.80-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-4480%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
+[![Version](https://img.shields.io/badge/version-0.6.81-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-4498%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
 
-**Version:** 0.6.80
+**Version:** 0.6.81
 
-**Tests:** 4480 tests
+**Tests:** 4498 tests
 
 **Tools (70):**
 
@@ -184,22 +184,24 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 ### Recent Changelog
 
-## [0.6.80] — 2026-12-03
+## [0.6.81] — 2026-12-03
 
-Bughunt Runde 24 (Session `bc45ec23-a2b`), Hunt nach der Fixwelle 0.6.78/0.6.79.
-Prüfpfad: `fixwelle-pruefen.md` — Diff-first, unerreichbare Zweige, Vakuum-Probe.
-Baseline 4308 passed.
+Fixwelle zu Bughunt Runde 25 (Session `9722d3b7-ddd`), Basis 0.6.80.
+Neun Befunde, jeder mit einem Test, der ohne den Fix rot ist (Vakuum-Probe in einer Kopie).
 
-### R24-01 — TS/JS: `const`/`let`/`var` ohne Arrow-Value waren keine Symbole (P2)
+### R25-01 — Mehrfach-Deklaration: alle Symbole wurden `function` (P2)
 
-Der TypeScript-Query erfasste `lexical_declaration` nur mit
-`value: (arrow_function)`. Eine Datei mit sechs Deklarationen lieferte zwei
-Symbole:
+`_classify_symbol_kind` bekam nur den Statement-Knoten und gab „function" zurück, sobald
+**irgendein** Deklarator ein Arrow/Function-Expression war:
 
 ```
-vorher:  fn, real
-nachher: API_URL, CONFIG, LIST, fn, local, real
+const a = 1, f = () => 2, b = 3;   vorher: a=function f=function b=function
+                                   nachher: a=variable f=function b=variable
 ```
+
+Die Funktion nimmt jetzt `name_node` und entscheidet am Deklarator **dieses** Symbols
+(`name_node.parent`). Beide Extraktoren (`symbols.py`, `symbols_extractor.py`) reichen ihn durch;
+ohne Namen bleibt das alte Statement-weite Verhalten.
 
 
 <!-- END README_AUTO -->

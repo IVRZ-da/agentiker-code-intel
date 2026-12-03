@@ -169,7 +169,30 @@ _SYMBOL_QUERIES = {
         (abstract_method_signature
             name: (property_identifier) @name
         ) @def
-    """,
+
+        ; R25-05: ``declare const X: string`` haengt in ambient_declaration und
+        ; wurde von den program/export_statement-Bloecken nicht erreicht.
+        (ambient_declaration
+            (lexical_declaration
+                (variable_declarator
+                    name: (identifier) @name
+                )
+            ) @def
+        )
+
+        (ambient_declaration
+            (variable_declaration
+                (variable_declarator
+                    name: (identifier) @name
+                )
+            ) @def
+        )
+
+        ; R25-06: Klassenfelder (``field = 1``) sind public_field_definition.
+        (public_field_definition
+            name: (property_identifier) @name
+        ) @def
+""",
     "tsx": """
         ; Same as typescript plus component detection
         ; Functions (sync and async)
@@ -307,6 +330,29 @@ _SYMBOL_QUERIES = {
                 )
             ) @def
         )
+
+        ; R25-05: ``declare const X: string`` haengt in ambient_declaration und
+        ; wurde von den program/export_statement-Bloecken nicht erreicht.
+        (ambient_declaration
+            (lexical_declaration
+                (variable_declarator
+                    name: (identifier) @name
+                )
+            ) @def
+        )
+
+        (ambient_declaration
+            (variable_declaration
+                (variable_declarator
+                    name: (identifier) @name
+                )
+            ) @def
+        )
+
+        ; R25-06: Klassenfelder (``field = 1``) sind public_field_definition.
+        (public_field_definition
+            name: (property_identifier) @name
+        ) @def
 """,
     "javascript": """
         ; Functions (sync and async — async is a keyword child, handled automatically)
@@ -385,6 +431,12 @@ _SYMBOL_QUERIES = {
                 )
             ) @def
         )
+
+        ; R25-06: Klassenfelder in JavaScript sind field_definition (ohne Feldnamen
+        ; am Kind, deshalb strukturell statt ``name:``).
+        (field_definition
+            (property_identifier) @name
+        ) @def
 """,
     "rust": """
         ; Functions (matches both sync and async — async is a function_modifiers child)
@@ -489,7 +541,14 @@ _SYMBOL_QUERIES = {
                 name: (identifier) @name
             )
         ) @constant
-    """,
+
+        ; R25-04: Konstanten hatten keinen Block (``const C = 2``, auch Gruppen).
+        (const_declaration
+            (const_spec
+                name: (identifier) @name
+            ) @def
+        )
+""",
     "java": """
         ; Classes
         (class_declaration

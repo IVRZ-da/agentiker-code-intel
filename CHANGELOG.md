@@ -1,5 +1,75 @@
 # Changelog
 
+## [0.6.81] — 2026-12-03
+
+Fixwelle zu Bughunt Runde 25 (Session `9722d3b7-ddd`), Basis 0.6.80.
+Neun Befunde, jeder mit einem Test, der ohne den Fix rot ist (Vakuum-Probe in einer Kopie).
+
+### R25-01 — Mehrfach-Deklaration: alle Symbole wurden `function` (P2)
+
+`_classify_symbol_kind` bekam nur den Statement-Knoten und gab „function" zurück, sobald
+**irgendein** Deklarator ein Arrow/Function-Expression war:
+
+```
+const a = 1, f = () => 2, b = 3;   vorher: a=function f=function b=function
+                                   nachher: a=variable f=function b=variable
+```
+
+Die Funktion nimmt jetzt `name_node` und entscheidet am Deklarator **dieses** Symbols
+(`name_node.parent`). Beide Extraktoren (`symbols.py`, `symbols_extractor.py`) reichen ihn durch;
+ohne Namen bleibt das alte Statement-weite Verhalten.
+
+### R25-02 — Guard-Bypass: `<<` als Bit-Shift startete einen Heredoc-Strip (P2)
+
+`_strip_heredocs` lief auf dem rohen Befehl und matchte `<<` + Identifier auch innerhalb von
+Quotes. `python -c "print(1 << n)"` setzte den Delimiter `n`, der nie wieder auftauchte — alle
+Folgezeilen verschwanden, `cat src/app.py` blieb `allow`. Neu: `_heredoc_delimiter` scannt die
+Zeile mit Quote-State, ignoriert `<<<`/`<<=` und verlangt den Delimiter am Tokenende.
+
+### R25-03 — Guard-False-Positive: `<` + Source-Pfad im Segment (P3)
+
+Der R24-02-Check fragte nur, ob irgendwo ein `<` und irgendwo ein Source-Pfad steht — damit
+blockte `python src/tool.py < /tmp/in.json`, `node src/app.js < input.txt` und `2<&1`. Neu: nur
+das **Ziel** des Redirects wird geprüft, fd-Duplikationen ausgenommen. Die Kernfälle
+(`while read … < src/app.py`, `wc -l < src/app.go`) blocken weiter.
+
+### R25-04 — Go: `const` und `const`-Gruppen ohne Symbol (P3)
+
+Der Go-Query hatte function/type/var, aber keinen `const_declaration`/`const_spec`-Block;
+`const_spec` fehlte auch in `_NODE_KIND_MAP`. Jetzt `constant`.
+
+### R25-05 — TS: `declare const` fehlte (P3)
+
+`declare const X` hängt in `ambient_declaration`, das keiner der R24-01-Blöcke erreichte.
+Neue Blöcke für typescript und tsx (lexical + variable declaration).
+
+### R25-06 — TS/JS: Klassenfelder fehlten (P3)
+
+`public_field_definition` (TS/TSX) und `field_definition` (JS) sind jetzt im Query und in der
+Kind-Map als `field`. Vorher lieferte eine Klasse mit fünf Feldern und einer Methode zwei Symbole.
+
+### R25-07 — Diagnostics meldete `__future__`-Importe als unbenutzt (INFO)
+
+`from __future__ import annotations` erzeugte in jeder modernen Python-Datei eine Warnung
+(Severity 2). `__future__`-Importe werden jetzt übersprungen.
+
+### R25-08 — README nannte 4113 Tests (INFO)
+
+Kopfzeile auf 4480 gezogen (`pytest --collect-only`), Zeile 96 war schon korrekt.
+
+### R25-09 — Vakuum-Tests der Runde 24 (P3)
+
+`tests/test_bughunt_r24_queries.py` blieb in **beiden** Revert-Stufen grün (7 passed): sie prüfte
+nur „Namen nicht leer" und „kein kind=symbol", was die Fixtures über ihre function/class-Symbole
+erfüllten. Jetzt assertet sie konkrete Namen und Kinds je Sprache (TS-Konstanten, TSX-declare,
+JS-`let`, Go-`const`/`Named`). Gegenprobe: ohne die Blöcke sind go, javascript, tsx, typescript
+rot; python/rust/java unverändert grün.
+
+### Tests
+
+`tests/test_bughunt_r25_fixes.py` (18 Tests, sieben Klassen) plus die verschärfte
+`test_bughunt_r24_queries.py`. Baseline 4334 → 4352 passed, 41 skipped.
+
 ## [0.6.80] — 2026-12-03
 
 Bughunt Runde 24 (Session `bc45ec23-a2b`), Hunt nach der Fixwelle 0.6.78/0.6.79.

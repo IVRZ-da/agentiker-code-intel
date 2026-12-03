@@ -512,6 +512,49 @@ def _strip_quoted(command: str) -> str:
     return "".join(out)
 
 
+def _heredoc_delimiter(line: str) -> str | None:
+    """Delimiter eines echten Heredoc-Operators in dieser Zeile, sonst ``None``.
+
+    R25-02: ``<<`` zaehlt nur ausserhalb von Quotes. ``python -c "x = y << n"``
+    ist ein Bit-Shift, kein Heredoc — vorher setzte der Strip dort einen
+    Delimiter, der nie wieder auftaucht, und alle Folgezeilen verschwanden aus
+    der Analyse (``cat src/app.py`` danach blieb ungeblockt).
+    """
+    quote: str | None = None
+    i, n = 0, len(line)
+    while i < n:
+        ch = line[i]
+        if quote:
+            if ch == "\\" and quote == '"':
+                i += 2
+                continue
+            if ch == quote:
+                quote = None
+            i += 1
+            continue
+        if ch in ("'", '"'):
+            quote = ch
+            i += 1
+            continue
+        if line.startswith("<<", i):
+            # here-string (``<<<``) und Shift-Assign (``<<=``) sind keine Heredocs
+            if line.startswith("<<<", i) or line.startswith("<<=", i):
+                i += 3
+                continue
+            j = i + 2
+            if j < n and line[j] == "-":
+                j += 1
+            while j < n and line[j] in " \t":
+                j += 1
+            m = re.match(r"""(['"]?)([A-Za-z_][A-Za-z0-9_]*)\1(?=\s|$)""", line[j:])
+            if m:
+                return m.group(2)
+            i += 2
+            continue
+        i += 1
+    return None
+
+
 def _strip_heredocs(command: str) -> str:
     """Entfernt Heredoc-Koerper (``cat <<'EOF' … EOF``).
 
@@ -528,9 +571,9 @@ def _strip_heredocs(command: str) -> str:
             if line.strip().strip("'\"") == delimiter:
                 delimiter = None
             continue
-        m = re.search(r"<<-?\s*['\"]?([A-Za-z_][A-Za-z0-9_]*)['\"]?", line)
-        if m:
-            delimiter = m.group(1)
+        found = _heredoc_delimiter(line)
+        if found:
+            delimiter = found
         kept.append(line)
     return "\n".join(kept)
 
@@ -633,11 +676,16 @@ def classify_terminal_command(command: str) -> str:
         low_seg = raw_seg.lower()
         if _BUILD_ARTIFACTS.search(raw_seg):
             continue
-        # R24-02: ``while read l; do echo $l; done < src/app.py`` liest die
-        # Datei zeilenweise aus — funktional ein ``cat``, ohne Lese-Kommando.
-        # Nur ein einzelnes ``<`` zaehlt: ``<<`` ist ein Heredoc und schreibt.
-        if re.search(r"(?<!<)<(?!<)", _strip_quoted(raw_seg)) and _SRC_PATH_RE.search(raw_seg):
-            return "block"
+        # R24-02/R25-03: ``while read l; do …; done < src/app.py`` liest die Datei
+        # zeilenweise aus — funktional ein ``cat``. Geprueft wird das ZIEL des
+        # Redirects, nicht ein Source-Pfad irgendwo im Segment: sonst blockte auch
+        # ``python src/tool.py < /tmp/in.json`` und ``node src/app.js < input.txt``.
+        # ``2<&1`` ist eine fd-Duplikation und liest nichts.
+        for _redir in re.finditer(
+            r"(?<!<)<(?!<)(?!&)\s*([^\s;|&<>]+)", _strip_quoted(raw_seg)
+        ):
+            if _SRC_PATH_RE.search(_redir.group(1)):
+                return "block"
         # Kommandoerkennung auf dem gestrippten Segment: das Wort steht evtl.
         # hinter einem Praefix (sudo/env/command), und der Programmtext in
         # Quotes darf nicht mitzaehlen. Die Pfadsuche laeuft im Roh-Segment —

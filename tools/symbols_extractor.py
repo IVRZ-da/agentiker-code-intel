@@ -165,7 +165,7 @@ def extract_symbols(
             continue
         seen.add(key)
 
-        kind = _classify_symbol_kind(def_node)
+        kind = _classify_symbol_kind(def_node, name_node)
         kind = _detect_if_method(def_node, kind)
 
         # React-specific classification for TSX:

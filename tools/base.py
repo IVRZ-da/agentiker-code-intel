@@ -362,7 +362,7 @@ def _classify_node(node, query_capture_name: str) -> str:
     return "symbol"
 
 
-def _classify_symbol_kind(def_node) -> str:
+def _classify_symbol_kind(def_node, name_node=None) -> str:
     """Determine symbol kind from AST node type.
 
     Handles ``decorated_definition`` (unwraps to inner node) and Go
@@ -381,10 +381,19 @@ def _classify_symbol_kind(def_node) -> str:
             if child_kind in ("struct", "interface"):
                 kind = child_kind
                 break
-    # R24-01: ``const f = () => …`` ist eine Funktion, keine Variable. Der
-    # Query fuer Top-Level-Variablen liefert denselben Knoten wie der
-    # Arrow-Block; ohne diese Ausnahme gewinnt je nach Reihenfolge "variable".
+    # R24-01/R25-01: ``const f = () => …`` ist eine Funktion, ``const a = 1`` eine
+    # Variable. Der Query liefert fuer beide denselben Statement-Knoten, deshalb
+    # entscheidet der Deklarator DIESES Symbols (``name_node.parent``) — nicht das
+    # ganze Statement. Vorher wurde bei ``const a = 1, f = () => 2`` jedes Symbol
+    # zur Funktion.
     if def_node.type == "lexical_declaration":
+        decl = name_node.parent if name_node is not None else None
+        if decl is not None and decl.type == "variable_declarator":
+            for inner in decl.children:
+                if inner.type in ("arrow_function", "function_expression"):
+                    return "function"
+            return kind
+        # Ohne Namen (Altaufrufer): Statement-weit, wie vor R25-01.
         for child in def_node.children:
             if child.type == "variable_declarator":
                 for inner in child.children:

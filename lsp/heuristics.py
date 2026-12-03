@@ -370,6 +370,9 @@ def _python_ast_analyze(content: str):
             for alias in node.names:
                 imported.add(alias.asname or alias.name.split(".")[0])
         elif isinstance(node, ast.ImportFrom):
+            # R25-07: ``from __future__ import annotations`` ist nie "unbenutzt".
+            if node.module == "__future__":
+                continue
             for alias in node.names:
                 imported.add(alias.asname or alias.name)
         elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):

@@ -84,6 +84,11 @@ _NODE_KIND_MAP = {
     # Ohne Eintrag hiessen sie "symbol", auch wenn der Query sie nun findet.
     "lexical_declaration": "variable",
     "var_spec": "variable",
+    # R25-04: Go-Konstanten (``const C = 2``, auch in Gruppen).
+    "const_spec": "constant",
+    # R25-06: Klassenfelder heissen je Grammatik anders.
+    "public_field_definition": "field",
+    "field_definition": "field",
     "field_declaration": "field",
 }
 
