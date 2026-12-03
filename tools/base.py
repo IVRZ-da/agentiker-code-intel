@@ -15,6 +15,7 @@ import os
 import threading
 from collections import OrderedDict
 from .. import _paths
+from .._paths import is_generated_file, iter_source_files  # noqa: F401 — re-export
 from .._atomic import atomic_write_json, quarantine_corrupt
 from pathlib import Path
 from typing import Dict, Optional
@@ -278,37 +279,11 @@ _EXT_TO_LANG = {
     ".hpp": "cpp",
 }
 
-# Node types that indicate specific symbol kinds
-_NODE_KIND_MAP = {
-    "function_definition": "function",
-    "function_declaration": "function",
-    "function_item": "function",
-    "arrow_function": "function",
-    "class_definition": "class",
-    "class_declaration": "class",
-    "interface_declaration": "interface",
-    "type_alias_declaration": "type",
-    "enum_declaration": "enum",
-    "enum_item": "enum",
-    "struct_item": "struct",
-    "struct_type": "struct",
-    "interface_type": "interface",
-    "trait_item": "trait",
-    "type_item": "type",
-    "type_alias": "type",
-    "type_spec": "type",
-    "method_definition": "method",
-    "method_declaration": "method",
-    "impl_item": "impl",
-    "mod_item": "module",
-    "assignment": "variable",
-    "variable_declaration": "variable",
-    "const_item": "constant",
-    "constant_item": "constant",
-    "var_declaration": "variable",
-    "var_spec": "variable",
-    "field_declaration": "field",
-}
+# Node types that indicate specific symbol kinds.
+# Eine Quelle: die Kopie hier und in ``tools/language.py`` liefen auseinander —
+# neue Knotentypen (TS `abstract_class_declaration`, `internal_module`) wirkten
+# nur dort, während symbols_extractor über diese Datei klassifiziert (R23-06).
+from .language import _NODE_KIND_MAP  # noqa: E402, F401 — re-export
 from .symbol_queries import _SYMBOL_QUERIES  # noqa: E402, F401
 
 # ── Language / parser helpers ─────────────────────────────────────────────

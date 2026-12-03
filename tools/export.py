@@ -14,6 +14,7 @@ from pathlib import Path
 from .._fmt import fmt_err, fmt_ok, fmt_report
 from .._import_graph import ImportGraph
 from .._logging import setup_logger as _setup_code_intel_logger
+from .._paths import iter_source_files
 
 # from ..code_tools import code_symbols_tool
 
@@ -78,7 +79,7 @@ def code_export_tool(
 
             seen_files = set()
             for ext in _EXT_TO_LANG:
-                for file_path in sorted(target_path.rglob(f"*{ext}")):
+                for file_path in iter_source_files(target_path, f"*{ext}"):
                     if not file_path.is_file() or file_path in seen_files:
                         continue
                     seen_files.add(file_path)

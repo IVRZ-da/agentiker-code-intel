@@ -110,8 +110,14 @@ def reject_symlink_target(path: object, *, verb: str = "Write") -> Optional[str]
 
     R7-21 pruefte nur das letzte Pfad-Element. Ein Link im **Elternverzeichnis**
     (``proj/linkdir/mod.py``) kam damit durch und schrieb in eine fremde Datei
-    (Bughunt Runde 9, R8-07). Deshalb wird die ganze Kette geprueft.
+    (Bughunt Runde 9, R8-07).
+
+    R23-07: ein NUL-Byte im Pfad liess ``lstat`` mit ``ValueError`` abstuerzen —
+    ungefangen, waehrend jeder andere Pfadfehler eine ``fmt_err``-Antwort
+    liefert. Der Check steht deshalb vor jedem Dateisystem-Zugriff.
     """
+    if "\x00" in str(path):
+        return f"{verb} denied: path contains a NUL byte."
     candidate = as_path(path)
     if candidate.is_symlink():
         return (

@@ -512,6 +512,52 @@ def _strip_quoted(command: str) -> str:
     return "".join(out)
 
 
+def _split_segments(command: str) -> list[str]:
+    """Zerlegt eine Shell-Zeile an ``|``, ``||``, ``&&``, ``;`` und Zeilenumbruechen
+    — aber nur ausserhalb von Anfuehrungszeichen.
+
+    Ein naives ``re.split`` traf auch Trenner im Programmtext von
+    ``python3 -c "…"``. Danach begann ein Segment mitten im String-Literal,
+    ``_strip_quoted`` verlor den Quote-Zustand und der Programmtext wurde als
+    Shell-Leseoperation gewertet (R23-02).
+    """
+    segs: list[str] = []
+    buf: list[str] = []
+    quote: Optional[str] = None
+    i = 0
+    while i < len(command):
+        ch = command[i]
+        if quote:
+            buf.append(ch)
+            if ch == "\\" and quote == '"' and i + 1 < len(command):
+                buf.append(command[i + 1])
+                i += 2
+                continue
+            if ch == quote:
+                quote = None
+            i += 1
+            continue
+        if ch in "\"'":
+            quote = ch
+            buf.append(ch)
+            i += 1
+            continue
+        if command[i:i + 2] in ("||", "&&"):
+            segs.append("".join(buf))
+            buf = []
+            i += 2
+            continue
+        if ch in "|;\n":
+            segs.append("".join(buf))
+            buf = []
+            i += 1
+            continue
+        buf.append(ch)
+        i += 1
+    segs.append("".join(buf))
+    return [s for s in segs if s.strip()]
+
+
 def classify_terminal_command(command: str) -> str:
     """``block`` | ``allow`` — warum eine Shell-Zeile durchgelassen wird.
 
@@ -555,31 +601,29 @@ def classify_terminal_command(command: str) -> str:
                 return "block"
         return "allow"
 
-    # Lese-Kommando auf einer Source-Datei. `sed -i` (aendert) und
-    # `cat > datei` (schreibt) bleiben erlaubt.
-    if not _SED_EDIT.search(low) and not _REDIRECT_OUT.search(low):
-        # Nur Segmente zaehlen, in denen das Lese-Kommando AM ANFANG steht.
-        # `python3 tools/x.py | head -40` ist keine Datei-Leseoperation — head
-        # konsumiert die Programmausgabe. Die zeilenweite Pruefung blockte das
-        # und traf damit die Token-Disziplin, die Hermes selbst empfiehlt
-        # (haeufigster False Positive, auch bei den Adoption-Messungen).
-        # Der Pfad wird im ROH-Segment gesucht: _strip_quoted entfernt den
-        # Inhalt von Quotes komplett (``cat 'src/app.ts'`` → ``cat ``), die
-        # Kommando-Erkennung laeuft deshalb auf dem gestrippten Segment.
-        for raw_seg in re.split(r"\|\||&&|;|\|", command.lower()):
-            seg = _strip_quoted(raw_seg).strip()
-            if not seg or not _READ_CMD.match(seg):
-                continue
-            if _BUILD_ARTIFACTS.search(raw_seg):
-                continue
-            # Pfad auch in Quotes/Globs finden: `cat 'src/app.ts'`,
-            # `cat src/*.ts`, `cat src/{a,b}.ts`.
-            if _SRC_PATH_RE.search(raw_seg) or _SRC_EXT.search(raw_seg) or _SRC_EXT.search(seg):
-                return "block"
-        # `find … -name '*.ts' | xargs cat` — Endung steht im Quote, cat laeuft
-        # ausserhalb. Gleiche Regel wie im grep-Zweig (R10-18).
-        if re.search(r"\b(find|xargs|parallel)\b", low) and _SRC_EXT.search(command.lower()):
+    # Lese-Kommando auf einer Source-Datei. Geprueft wird je Segment:
+    # ``python3 x.py | head -40`` bleibt frei (head konsumiert Programmausgabe),
+    # ``sudo cat src/app.ts`` rutscht nicht mehr durch (R23-03), und
+    # ``cat x > /dev/null; head src/y.ts`` wird nicht als Ganzes freigegeben
+    # (R23-04). ``sed -i`` und ``cat > datei`` bleiben im Segment erlaubt.
+    for raw_seg in _split_segments(command):
+        low_seg = raw_seg.lower()
+        if _BUILD_ARTIFACTS.search(raw_seg):
+            continue
+        # Kommandoerkennung auf dem gestrippten Segment: das Wort steht evtl.
+        # hinter einem Praefix (sudo/env/command), und der Programmtext in
+        # Quotes darf nicht mitzaehlen. Die Pfadsuche laeuft im Roh-Segment —
+        # ``cat 'src/app.ts'`` verliert den Pfad beim Strippen.
+        if not _READ_CMD.search(_strip_quoted(raw_seg)):
+            continue
+        if _SED_EDIT.search(low_seg) or _REDIRECT_OUT.search(low_seg):
+            continue
+        if _SRC_PATH_RE.search(raw_seg) or _SRC_EXT.search(low_seg):
             return "block"
+    # `find … -name '*.ts' | xargs cat` — Endung steht im Quote, cat laeuft
+    # ausserhalb. Gleiche Regel wie im grep-Zweig (R10-18).
+    if re.search(r"\b(find|xargs|parallel)\b", low) and _SRC_EXT.search(command.lower()):
+        return "block"
     return "allow"
 
 

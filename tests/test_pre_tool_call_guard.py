@@ -34,6 +34,17 @@ class TestBlocked:
         "cat src/app.ts | grep -A3 'useState'",
         "rg 'class Foo' src/components/Button.tsx",
         "cd /home/jo/ivory-green-poc && rg 'export default' --glob '*.jsx'",
+        # R23-03: Praefix vor dem Lese-Kommando darf den Guard nicht umgehen.
+        "sudo cat src/app.ts",
+        "time cat src/app.py",
+        "nice -n 5 cat src/app.py",
+        "env FOO=1 cat src/app.php",
+        "command cat src/app.rb",
+        "exec cat src/app.sql",
+        "{ cat src/app.py; }",
+        # R23-04: ein Redirect in einem anderen Segment gibt die Zeile nicht frei.
+        "cat /tmp/x.log > /dev/null; head -50 src/main.ts",
+        "cat /tmp/a.log >/dev/null && cat src/app.py",
     ])
     def test_source_grep_blocks(self, hooks, command):
         assert hooks.classify_terminal_command(command) == "block"
@@ -77,6 +88,10 @@ class TestAllowed:
         "cat README.md",
         "head -20 CHANGELOG.md",
         "uv pip list 2>/dev/null | tail -5",
+        # R23-02: Trenner im Programmtext eines -c-Aufrufs sind keine Segmente.
+        "python3 -c \"import os; print('a; cat b.py')\"",
+        "python3 -c \"print('x && cat y.py')\"",
+        "git commit -m 'docs: cat src/app.py example'",
     ])
     def test_allowed_commands_pass(self, hooks, command):
         assert hooks.classify_terminal_command(command) == "allow"

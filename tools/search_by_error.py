@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from .._fmt import fmt_err, fmt_json
 from .._logging import setup_logger as _setup_code_intel_logger
+from .._paths import iter_source_files
 
 logger = _setup_code_intel_logger(__name__)
 
@@ -161,7 +162,7 @@ def code_search_by_error_tool(
         files_to_search.append(search_path)
     else:
         for ext in [".py", ".ts", ".tsx", ".js", ".jsx", ".go", ".rs"]:
-            for f in search_path.rglob(f"*{ext}"):
+            for f in iter_source_files(search_path, f"*{ext}"):
                 rel = f.relative_to(search_path)
                 parts = rel.parts
                 if any(p in _ERROR_EXCLUDE_DIRS for p in parts):

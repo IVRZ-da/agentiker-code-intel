@@ -65,6 +65,14 @@ _NODE_KIND_MAP = {
     "type_spec": "type",
     "method_definition": "method",
     "method_declaration": "method",
+    # TypeScript: `export abstract class` und `namespace` haben eigene
+    # Knotentypen. Ohne Eintrag fielen sie auf "symbol" zurueck, und ein
+    # kind-Filter uebersah sie (R19-04-Nachlauf, R23-06).
+    "abstract_class_declaration": "class",
+    "internal_module": "module",
+    "abstract_method_signature": "method",
+    "method_signature": "method",
+    "property_signature": "field",
     "impl_item": "impl",
     "mod_item": "module",
     "assignment": "variable",

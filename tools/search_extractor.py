@@ -16,6 +16,7 @@ from .base import (
     _get_parser,
     detect_language,
 )
+from .base import iter_source_files
 
 logger = _setup_code_intel_logger(__name__)
 
@@ -338,6 +339,13 @@ def _identifier_search(
         "truncated": truncated,
         "results": hits,
     }
+    if truncated:
+        # R23-05: match_count ist hier der Deckel, nicht das Vorkommen.
+        data["match_count_is_capped"] = True
+        data["hint"] = (
+            "match_count ist der Ausgabe-Deckel (max_results), nicht die Zahl "
+            "der Vorkommen. Fuer die Gesamtzahl max_results erhoehen."
+        )
     return json.dumps(data) if _raw else fmt_ok(data)
 
 
@@ -362,7 +370,7 @@ def _code_search_directory(
     for ext in _EXT_TO_LANG:
         if remaining <= 0:
             break
-        for file_path in sorted(target.rglob(f"*{ext}")):
+        for file_path in iter_source_files(target, f"*{ext}"):
             if remaining <= 0:
                 break
             if not file_path.is_file():
@@ -432,6 +440,14 @@ def _code_search_directory(
         "truncated": remaining <= 0,
         "results": results,
     }
+    if remaining <= 0:
+        # R23-05: match_count ist dann der Deckel, nicht das Vorkommen. Das
+        # Feld bleibt aus Kompatibilitaetsgruenden, wird aber markiert.
+        data["match_count_is_capped"] = True
+        data["hint"] = (
+            "match_count ist der Ausgabe-Deckel (max_results), nicht die Zahl "
+            "der Vorkommen. Fuer die Gesamtzahl max_results erhoehen."
+        )
     return json.dumps(data) if _raw else fmt_ok(data)
 
 

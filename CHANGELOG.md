@@ -1,5 +1,104 @@
 # Changelog
 
+## [0.6.78] — 2026-12-03
+
+Bughunt Runde 23 (Werkstatt `/home/jo/dev/plugins/code_intel`, Session
+`53328dc2-565`). Fokus: Regressionen der Fixes 0.6.75–0.6.77, offene R19-Reste,
+Deckel-Semantik, Schreibpfade. Baseline 4281 passed / 41 skipped.
+
+### R23-01 — Suche und Symbole zogen weiter Build-Artefakte ein (P2)
+
+R21-01 schloss Vite/Webpack-Output nur in `_import_graph.py` aus. `search`,
+`symbols`, `overview`, `complexity`, `duplicates`, `unused`, `security`,
+`export` und `search_by_error` sammelten ihre Dateien weiter mit blankem
+`rglob` — im Fixture mit 7 Quelldateien und 10 Build-Ausgaben las `search`
+**13** Dateien und lieferte **5 von 6** Treffern aus
+`app.min.js`/`chunk-*`/`index-<hash>.js`/`storybook-static`.
+
+`_DEFAULT_EXCLUDE` und `_BUNDLE_FILE_RE` liegen jetzt in `_paths.py`
+(`DEFAULT_EXCLUDE_DIRS`, `BUNDLE_FILE_RE`) mit `is_generated_file()` und
+`iter_source_files()`. `_import_graph` re-exportiert sie, alle genannten Tools
+nutzen `iter_source_files`; `path_hints.walk_files` (der Pfad des
+Bezeichner-Fallbacks) prüft `is_generated_file` je Datei. `root` begrenzt die
+Prüfung, damit ein Projekt unter `~/build/…` nicht komplett verschwindet.
+
+Gemessen am selben Fixture: `files_scanned` 13 → 7, Treffer nur noch
+`src/main.ts`; `symbols` 11 → 2 Dateien.
+
+### R23-02 — Guard blockte `python3 -c`, wenn der Programmtext `;` enthielt (P2)
+
+Der Guard zerlegte das Rohkommando mit `re.split` an `| || && ;` und strippte
+Anführungszeichen **pro Segment**. Ein Segment begann damit mitten im
+String-Literal, der Quote-Zustand war verloren und `print('a; cat b.py')` wurde
+als Shell-Leseoperation gewertet. Neu: `_split_segments()` respektiert
+Anführungszeichen über die ganze Zeile (Backslash-Escapes inbegriffen).
+
+### R23-03 — Präfix vor dem Lese-Kommando umging den Guard (P3)
+
+`_READ_CMD.match(seg)` prüfte nur den Segmentanfang, seit 0.6.75 statt `search`
+über die Zeile. `sudo cat src/app.ts`, `time cat`, `nice -n 5 cat`,
+`env FOO=1 cat`, `command cat`, `exec cat`, `{ cat src/app.py; }` liefen durch.
+Jetzt `search` auf dem gestrippten Segment; die Pfadsuche bleibt im Roh-Segment
+(`cat 'src/app.ts'` verliert den Pfad beim Strippen).
+
+### R23-04 — Ein Redirect gab die ganze Zeile frei (P3)
+
+`_REDIRECT_OUT` galt zeilenweit: `cat /tmp/x.log > /dev/null; head -50
+src/main.ts` war erlaubt. Die Prüfung läuft jetzt je Segment.
+
+### R23-05 — `match_count` nannte den Deckel als Trefferzahl (P3, offen seit R19)
+
+8 Vorkommen, `max_results=2` → `match_count: 2`. Das Feld bleibt
+kompatibel, bekommt bei erreichtem Deckel aber `match_count_is_capped: true`
+und einen `hint` — in `_code_search_directory` und im Bezeichner-Fallback.
+
+### R23-06 — TypeScript-Kinds fielen auf `symbol` zurück (P3)
+
+`abstract class Base` → `kind: symbol`, `namespace MyNs` → `kind: symbol`.
+Ursache: `_NODE_KIND_MAP` existierte **zweimal** (`tools/language.py` und
+`tools/base.py`), `symbols_extractor` klassifiziert über `base`. Neu:
+`base` re-exportiert aus `language`, und die Map kennt
+`abstract_class_declaration` (class), `internal_module` (module),
+`abstract_method_signature`/`method_signature` (method), `property_signature`
+(field). Offen: `abstract run(): void;` fehlt weiter im Symbol-Baum — der Query
+erfasst den Knoten nicht (R23-06b).
+
+### R23-07 — Nullbyte im Pfad warf `ValueError` (P3)
+
+`Path(path).expanduser().resolve()` lief vor jedem Nullbyte-Check; alle anderen
+Pfadfehler liefern `fmt_err`. `reject_symlink_target` (9 Aufrufer) prüft jetzt
+vor jedem Dateisystem-Zugriff.
+
+### R23-08 — `overview` listete TS-Funktionen doppelt (P3)
+
+Der TypeScript-Query matcht `export function f()` zweimal (`export_statement`
+und `function_declaration`); `_build_overview_tree` sammelte beide Einträge.
+Dedupe über `(name, line, kind)`.
+
+### R23-10 — Die Testsuite lud das Live-Plugin (P2)
+
+40 Testdateien setzten auf Modulebene `sys.path.insert(0, "/home/jo/.hermes/plugins")`.
+Der erste solche Import belegte `sys.modules["code_intel"]` mit der **Live**-Fassung;
+alle folgenden Tests im selben Worker prüften damit den installierten Stand statt der
+Werkstatt. Symptom: neue Tests grün einzeln, in der Suite
+`ImportError: cannot import name 'is_generated_file' from
+'code_intel._paths' (/home/jo/.hermes/plugins/code_intel/_paths.py)`.
+
+Alle 40 Stellen zeigen jetzt auf `parents[2]` (Werkstatt). Damit testet
+`pytest tests` wieder den Code, den man gerade ändert — vorher war das Ergebnis
+davon abhängig, was zufällig installiert war.
+
+### Geprüft, kein Befund
+
+- R19-07 (Go-`references`) erledigt: gopls liefert 3 Referenzen, `character: 6`,
+  Kinds `struct`/`function`. Der R19-Befund war die fehlende gopls-Installation.
+- R19-01/02/05 halten: Rename-Kollision wird abgelehnt, Symlink-Ziel bleibt
+  unverändert, `replace_body` mit unparsebarem Code schreibt nicht.
+- Deckel: `dependency_graph`, `export` und `hot_paths` liefern Inhalt **und**
+  `truncated {dropped, of}`; der frühere `cap_output`-Fall (Nutzlast komplett
+  ersetzt) tritt nicht mehr auf.
+- `git_blame(ref=…)` wirft `TypeError` — laut, kein stilles Ignorieren.
+
 ## [0.6.77] — 2026-12-03
 
 ### R22-01 — Testartefakte erzeugten pro Lauf eine neue 1-GB-Env

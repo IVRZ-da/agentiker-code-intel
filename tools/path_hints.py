@@ -13,18 +13,24 @@ import time
 from pathlib import Path
 from typing import Iterable, Sequence
 
+from .._paths import is_generated_file
+
 _DEFAULT_LIMIT = 3
 # rglob im Home-Verzeichnis waere teuer; der Walk bricht hart ab.
 _MAX_DEPTH = 4
 _MAX_ENTRIES = 2500
 _TIME_BUDGET_S = 0.15
 
-# Verzeichnisse, in denen niemand seine Quelle sucht.
+# Verzeichnisse, in denen niemand seine Quelle sucht. `.`-Praefix und die
+# Liste aus _paths (node_modules, dist, build, coverage, vendor …) sind
+# dieselbe Semantik wie im Index.
 _SKIP_DIRS = frozenset({
     "node_modules", ".git", ".hg", ".svn", "dist", "build", ".next", ".nuxt",
     "__pycache__", ".cache", ".venv", "venv", "env", "site-packages",
     ".tox", ".mypy_cache", ".pytest_cache", ".ruff_cache", "coverage",
     "vendor", "target", ".gradle", ".idea",
+    # Build-Ausgaben, die keine Dot-Dirs sind (R23-01)
+    "storybook-static", "public_dist", ".output", ".svelte-kit",
 })
 
 
@@ -65,6 +71,10 @@ def walk_files(
                             stack.append((entry.path, depth + 1))
                         elif entry.is_file(follow_symlinks=False):
                             if wanted and not entry.name.lower().endswith(wanted):
+                                continue
+                            # Eine Semantik fuer alle Scans (R23-01): Vite-Chunks,
+                            # *.min.js und public/*/assets sind Build-Ausgabe.
+                            if is_generated_file(entry.path, root):
                                 continue
                             produced += 1
                             yield entry.path

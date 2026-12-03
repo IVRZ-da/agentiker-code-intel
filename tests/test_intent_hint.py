@@ -12,7 +12,7 @@ import json
 import re
 import sys
 
-sys.path.insert(0, "/home/jo/.hermes/plugins")
+sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parents[2]))  # Werkstatt, nicht Live (R23-10)
 
 from code_intel.hooks import (  # noqa: E402
     _build_intent_hint,

@@ -89,11 +89,11 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 <!-- README_AUTO -->
 
-[![Version](https://img.shields.io/badge/version-0.6.76-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-4427%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
+[![Version](https://img.shields.io/badge/version-0.6.78-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-4454%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
 
-**Version:** 0.6.76
+**Version:** 0.6.78
 
-**Tests:** 4427 tests
+**Tests:** 4454 tests
 
 **Tools (70):**
 
@@ -184,24 +184,21 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 ### Recent Changelog
 
-## [0.6.76] — 2026-12-03
+## [0.6.78] — 2026-12-03
 
-### R21-01 — Der Index zog Build-Artefakte ein
+Bughunt Runde 23 (Werkstatt `/home/jo/dev/plugins/code_intel`, Session
+`53328dc2-565`). Fokus: Regressionen der Fixes 0.6.75–0.6.77, offene R19-Reste,
+Deckel-Semantik, Schreibpfade. Baseline 4281 passed / 41 skipped.
 
-Beim Indexieren von `ivory-green-poc` standen **5.715 Dateien** im Graph, davon
-ueber 3.200 Vite-Chunks unter `public/admin/assets`. `code_graph op=hot_paths`
-lieferte danach 689 Caller auf ein Chunk und keinen Quellcode — die Rangliste
-war wertlos, `complexity` und `blast_radius` gleich mit.
+### R23-01 — Suche und Symbole zogen weiter Build-Artefakte ein (P2)
 
-Ursache: `_DEFAULT_EXCLUDE` filtert nur Verzeichnisnamen und kannte weder die
-Build-Ordner von Medusa/Vite/Storybook noch gebundelte Dateinamen. Neu
-ausgeschlossen: `.medusa`, `.turbo`, `.cache`, `coverage`, `storybook-static`,
-`.svelte-kit`, `.nuxt`, `.output`, `vendor`; zusaetzlich Dateinamen
-`*.min.{js,css}`, `chunk-*`, `index-<hash>.js` und alles unter `public/*/assets`.
-`src/assets/` bleibt indiziert — das ist kein Build-Ziel.
+R21-01 schloss Vite/Webpack-Output nur in `_import_graph.py` aus. `search`,
+`symbols`, `overview`, `complexity`, `duplicates`, `unused`, `security`,
+`export` und `search_by_error` sammelten ihre Dateien weiter mit blankem
+`rglob` — im Fixture mit 7 Quelldateien und 10 Build-Ausgaben las `search`
+**13** Dateien und lieferte **5 von 6** Treffern aus
+`app.min.js`/`chunk-*`/`index-<hash>.js`/`storybook-static`.
 
-Ergebnis auf ivory-green-poc: 5.715 → **491 Dateien**, 0 Build-Artefakte
-(312 .ts, 127 .tsx, 36 .py). Tests: `tests/test_import_graph_excludes.py`.
 
 <!-- END README_AUTO -->
 

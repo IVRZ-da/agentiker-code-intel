@@ -17,6 +17,7 @@ import json
 import sys
 
 import pytest
+from pathlib import Path
 
 #: Eingaben, bei denen kein Op erfolgreich sein kann: eine Datei ohne
 #: unterstuetzte Sprache und ein Pfad, den es nicht gibt.
@@ -38,7 +39,7 @@ SLOW_OPS = {
 @pytest.fixture(scope="module")
 def specs():
     """Die sieben Dispatcher mit Handler und Schema, wie der Agent sie sieht."""
-    sys.path.insert(0, "/home/jo/.hermes/plugins")
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))  # Werkstatt, nicht Live (R23-10)
     import code_intel
     from code_intel import namespaces as ns
     from code_intel.lsp_bridge import register_lsp_tools

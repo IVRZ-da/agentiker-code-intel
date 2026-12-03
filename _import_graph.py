@@ -12,7 +12,6 @@ Nutzt die existierenden tree-sitter Parser aus code_intel:
 
 import json
 import os
-import re
 from collections import defaultdict, deque
 from pathlib import Path
 from typing import Dict, List, Optional, Set
@@ -114,25 +113,13 @@ _IMPORT_QUERIES: Dict[str, str] = {
 
 _SUPPORTED_LANGUAGES = set(_IMPORT_QUERIES.keys())
 
-# Standard-Verzeichnisse die immer übersprungen werden
-_DEFAULT_EXCLUDE = {
-    "node_modules", ".venv", "venv", "__pycache__", ".git",
-    ".next", "dist", "build", "target", "out",
-    ".mypy_cache", ".pytest_cache", ".ruff_cache", ".hypothesis",
-    # Build-Output, der wie Quellcode aussieht. Ohne diese Ordner bestehen
-    # hot_paths/complexity aus Bundle-Chunks mit hunderten Aufrufern pro Datei
-    # (gemessen auf ivory-green-poc: 689 Caller auf ein Vite-Chunk), und der
-    # echte Quellcode verschwindet aus jeder Rangliste.
-    ".medusa", ".turbo", ".cache", "coverage", "storybook-static",
-    ".svelte-kit", ".nuxt", ".output", "vendor",
-}
-
-# Gebaute Dateien, die in einem Quellordner liegen (Vite/Webpack):
-# `chunk-DK4WIVY6-CYCbBMOO.js`, `index-BbCrwLSf.js`, `app.min.js`.
-_BUNDLE_FILE_RE = re.compile(
-    r"\.min\.(?:js|css)$"
-    r"|^chunk-[A-Za-z0-9_-]+\.(?:js|css)$"
-    r"|^index-[A-Za-z0-9_-]{8,}\.(?:js|css)$"
+# Eine Quelle für Index UND Tools: die Liste lag früher hier, während search und
+# symbols ihre Dateien mit blankem rglob sammelten (R23-01). Re-Export, damit
+# bestehende Importe von ``code_intel._import_graph._DEFAULT_EXCLUDE`` halten.
+from ._paths import (  # noqa: E402 — bewusst nach den Query-Tabellen
+    BUNDLE_FILE_RE as _BUNDLE_FILE_RE,
+    DEFAULT_EXCLUDE_DIRS as _DEFAULT_EXCLUDE,
+    is_generated_file,  # noqa: F401 — re-export für ImportGraph-Nutzer
 )
 
 

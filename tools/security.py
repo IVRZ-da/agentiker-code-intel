@@ -21,6 +21,7 @@ from typing import Any, Dict, List, Optional, Set, Tuple
 
 from .._fmt import fmt_err, fmt_ok
 from .._logging import setup_logger as _setup_code_intel_logger
+from .._paths import iter_source_files
 
 logger = _setup_code_intel_logger(__name__)
 
@@ -372,7 +373,7 @@ def _collect_scan_files(scan_path: Path, patterns: List[Dict]) -> Set[Path]:
 
     for ext in sorted(glob_extensions):
         if ext.startswith("."):
-            for f in scan_path.rglob(f"*{ext}"):
+            for f in iter_source_files(scan_path, f"*{ext}"):
                 in_ignored = False
                 for parent in f.parents:
                     if parent == scan_path:

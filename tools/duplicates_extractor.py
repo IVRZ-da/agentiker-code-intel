@@ -15,6 +15,7 @@ from .base import (
     _get_parser,
     detect_language,
 )
+from .base import iter_source_files
 
 logger = _setup_code_intel_logger(__name__)
 
@@ -178,7 +179,7 @@ def _collect_function_definitions(root: Path, max_files: int, timeout: int, min_
         source_files = [root]
     elif root.is_dir():
         for ext in (".py", ".ts", ".tsx", ".js", ".jsx", ".go", ".rs", ".java"):
-            for f in sorted(root.rglob(f"*{ext}")):
+            for f in iter_source_files(root, f"*{ext}"):
                 # Symlinkte Dateien sind keine eigenstaendigen Quellen: sonst
                 # meldet das Tool dieselbe Funktion als Duplikat ihrer selbst
                 # und zaehlt sie doppelt (R7-19).

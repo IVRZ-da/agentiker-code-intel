@@ -23,6 +23,7 @@ from .base import (
     _setup_query,
     detect_language,
 )
+from .base import iter_source_files
 
 logger = _setup_code_intel_logger(__name__)
 
@@ -296,7 +297,7 @@ def _symbols_scan_directory(
     for ext in _EXT_TO_LANG:
         if done:
             break
-        for file_path in sorted(target.rglob(f"*{ext}")):
+        for file_path in iter_source_files(target, f"*{ext}"):
             if not file_path.is_file():
                 continue
             file_lang = detect_language(str(file_path), language)

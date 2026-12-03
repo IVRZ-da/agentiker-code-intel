@@ -12,7 +12,7 @@ import sys
 
 import pytest
 
-sys.path.insert(0, "/home/jo/.hermes/plugins")
+sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parents[2]))  # Werkstatt, nicht Live (R23-10)
 
 from code_intel._fmt import set_output_mode  # noqa: E402
 from code_intel.tools.overview import code_overview_tool  # noqa: E402

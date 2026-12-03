@@ -11,7 +11,7 @@ from __future__ import annotations
 import sys
 import time
 
-sys.path.insert(0, "/home/jo/.hermes/plugins")
+sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parents[2]))  # Werkstatt, nicht Live (R23-10)
 
 from code_intel.lsp.bridge import pool as pool_mod  # noqa: E402
 from code_intel.lsp.bridge.pool import LSPManager  # noqa: E402

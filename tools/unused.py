@@ -24,6 +24,7 @@ from .base import (  # noqa: E402
     _get_parser,
     detect_language,
 )
+from .base import iter_source_files  # noqa: E402 — Import-Block endet erst hier
 
 # ---------------------------------------------------------------------------
 # Module-level constants
@@ -337,7 +338,7 @@ def _find_unused_imports(path: str, depth: int = 5, max_files: int = 0) -> list:
     files_scanned = 0
     limit_reached = False
     for ext in (".py", ".ts", ".tsx", ".js", ".jsx"):
-        for f in sorted(root.rglob(f"*{ext}")):
+        for f in iter_source_files(root, f"*{ext}"):
             if f.is_symlink():
                 continue  # keine Doppelzaehlung ueber Symlinks (R7-19)
             if max_files > 0 and files_scanned >= max_files:
@@ -410,7 +411,7 @@ def _extract_functions_from_file(
         source_files = [root]
     elif root.is_dir():
         for ext in (".py", ".ts", ".tsx", ".js", ".jsx", ".go", ".rs", ".java"):
-            for f in sorted(root.rglob(f"*{ext}")):
+            for f in iter_source_files(root, f"*{ext}"):
                 rel = f.relative_to(root)
                 parts = rel.parts
                 if any(

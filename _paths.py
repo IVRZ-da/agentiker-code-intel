@@ -18,11 +18,84 @@ zentral ausgewertet.
 from __future__ import annotations
 
 import os
+import re
 from pathlib import Path
 
-__all__ = ["plugin_data_dir", "cache_dir"]
+__all__ = [
+    "plugin_data_dir",
+    "cache_dir",
+    "DEFAULT_EXCLUDE_DIRS",
+    "BUNDLE_FILE_RE",
+    "is_generated_file",
+    "iter_source_files",
+]
 
 PLUGIN_SLUG = "agentiker-code-intel"
+
+# ─── Scan-Filter ────────────────────────────────────────────────────────────
+# Eine Quelle für alle Verzeichnis-Scans. Vorher filterte nur ``ImportGraph``,
+# während ``search``/``symbols``/``overview`` weiter Vite-Chunks und
+# ``node_modules`` lasen: 5 von 6 Treffern kamen aus Build-Output, und
+# ``files_scanned`` sprengte den Ausgabe-Deckel, bevor echter Code drankam
+# (Bughunt Runde 23, R23-01).
+DEFAULT_EXCLUDE_DIRS = {
+    "node_modules", ".venv", "venv", "__pycache__", ".git",
+    ".next", "dist", "build", "target", "out",
+    ".mypy_cache", ".pytest_cache", ".ruff_cache", ".hypothesis",
+    # Build-Output, der wie Quellcode aussieht. Ohne diese Ordner bestehen
+    # hot_paths/complexity aus Bundle-Chunks mit hunderten Aufrufern pro Datei
+    # (gemessen auf ivory-green-poc: 689 Caller auf ein Vite-Chunk).
+    ".medusa", ".turbo", ".cache", "coverage", "storybook-static",
+    ".svelte-kit", ".nuxt", ".output", "vendor",
+}
+
+# Gebaute Dateien, die in einem Quellordner liegen (Vite/Webpack):
+# `chunk-DK4WIVY6-CYCbBMOO.js`, `index-BbCrwLSf.js`, `app.min.js`.
+BUNDLE_FILE_RE = re.compile(
+    r"\.min\.(?:js|css)$"
+    r"|^chunk-[A-Za-z0-9_-]+\.(?:js|css)$"
+    r"|^index-[A-Za-z0-9_-]{8,}\.(?:js|css)$"
+)
+
+
+def is_generated_file(path, root=None) -> bool:
+    """True, wenn *path* Build-Ausgabe ist und in einem Verzeichnis-Scan nicht
+    als Quellcode zaehlen soll.
+
+    ``root`` begrenzt die Verzeichnispruefung auf den Scan-Bereich — sonst
+    wuerde ein Projekt unter ``~/build/mein-repo`` komplett verworfen.
+    """
+    p = Path(path)
+    if root is not None:
+        try:
+            parts = p.relative_to(root).parts
+        except ValueError:
+            parts = p.parts
+    else:
+        parts = p.parts
+    if any(part in DEFAULT_EXCLUDE_DIRS for part in parts[:-1]):
+        return True
+    if BUNDLE_FILE_RE.search(p.name):
+        return True
+    # Gebautes Frontend liegt in public/*/assets (Vite, Rails, Hugo):
+    # sprechende Namen mit Hash-Suffix, die keine Regex sicher von Quellcode
+    # trennt.
+    if "public" in parts[:-1] and "assets" in parts[:-1]:
+        return True
+    return False
+
+
+def iter_source_files(root, pattern: str = "*") -> list[Path]:
+    """Quelldateien unter *root*, Build-Ausgabe ausgenommen.
+
+    Ersatz für ``target.rglob(f"*{ext}")`` in allen Tools — dieselbe Semantik
+    wie ``ImportGraph.scan``.
+    """
+    root_path = Path(root)
+    return [
+        f for f in sorted(root_path.rglob(pattern))
+        if f.is_file() and not is_generated_file(f, root_path)
+    ]
 
 
 def _hermes_home() -> Path:

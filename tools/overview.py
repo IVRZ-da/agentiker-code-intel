@@ -21,6 +21,7 @@ from .base import (
     _setup_query,
     detect_language,
 )
+from .base import iter_source_files
 
 logger = _setup_code_intel_logger(__name__)
 
@@ -96,6 +97,7 @@ def _build_overview_tree(
     source_lines = source.split(b"\n")
 
     top_level: List[dict] = []
+    _seen: set[tuple] = set()
 
     for _pidx, caps in qc.matches(tree.root_node):
         name_nodes = caps.get("name", [])
@@ -137,6 +139,14 @@ def _build_overview_tree(
             "signature": signature,
             "children": [],
         }
+
+        # Der TypeScript-Query matcht `export function f()` zweimal
+        # (export_statement und function_declaration): dasselbe Symbol, gleiche
+        # Zeile. Vorher stand jede Funktion doppelt im Ueberblick (R23-08).
+        _key = (entry["name"], entry["line"], entry["kind"])
+        if _key in _seen:
+            continue
+        _seen.add(_key)
 
         # Determine nesting level based on parent chain
         _parent = def_node.parent
@@ -276,7 +286,7 @@ def code_overview_tool(
         count = 0
         skipped_by_limit = 0
         for ext, lang_key in sorted(_EXT_TO_LANG.items(), key=lambda x: x[0]):
-            for f in sorted(target.rglob(f"*{ext}")):
+            for f in iter_source_files(target, f"*{ext}"):
                 if not f.is_file() or f.is_symlink():
                     continue
                 try:

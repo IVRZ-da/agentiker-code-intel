@@ -19,6 +19,7 @@ from .base import (
 )
 from .cache import _DIR_SYMBOL_CACHE, _SYMBOL_CACHE, _set_cache, _set_dir_cache
 from .._limits import MAX_FILE_BYTES, is_too_large
+from .base import iter_source_files
 
 logger = _setup_code_intel_logger(__name__)
 
@@ -331,7 +332,7 @@ def _resolve_symbol_in_tree(
     for ext, lang_key in _EXT_TO_LANG.items():
         if language and lang_key != language:
             continue
-        for file in sorted(target.rglob(f"*{ext}")):
+        for file in iter_source_files(target, f"*{ext}"):
             if not file.is_file():
                 continue
             seen += 1
@@ -532,7 +533,7 @@ def _dir_signature(target: Path) -> tuple:
     """
     entries = []
     for ext in _EXT_TO_LANG:
-        for path in sorted(target.rglob(f"*{ext}")):
+        for path in iter_source_files(target, f"*{ext}"):
             try:
                 if not path.is_file():
                     continue
@@ -577,7 +578,7 @@ def _symbols_scan_directory(
     for ext in _EXT_TO_LANG:
         if done:
             break
-        for file_path in sorted(target.rglob(f"*{ext}")):
+        for file_path in iter_source_files(target, f"*{ext}"):
             if not file_path.is_file():
                 continue
             file_lang = detect_language(str(file_path), language)

@@ -13,6 +13,7 @@ import json
 import pytest
 
 from code_intel.namespaces import _ensure_status
+from pathlib import Path
 
 
 def _payload(out: str) -> dict:
@@ -55,7 +56,7 @@ def dispatch():
     """Baut die echten Namespace-Handler (wie der Agent sie sieht)."""
     import sys
 
-    sys.path.insert(0, "/home/jo/.hermes/plugins")
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))  # Werkstatt, nicht Live (R23-10)
     import code_intel
     from code_intel import namespaces as ns
     from code_intel.lsp_bridge import register_lsp_tools
