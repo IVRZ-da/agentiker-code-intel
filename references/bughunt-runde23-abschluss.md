@@ -26,7 +26,8 @@ Proben: `~/.hermes/cache/scratch/r23/*.py`, Rohlogs `r23-baseline.log`,
 | R23-03 | P3 | `hooks.py:571` | gefixt |
 | R23-04 | P3 | `hooks.py:560` | gefixt |
 | R23-05 | P3 | `tools/search_extractor.py:429`, `:339` | gefixt |
-| R23-06 | P3 | `tools/base.py:283` + `tools/language.py:48` | gefixt, R23-06b offen |
+| R23-06 | P3 | `tools/base.py:283` + `tools/language.py:48` | gefixt (0.6.78) |
+| R23-06b | P3 | `tools/symbol_queries.py:126` | gefixt (0.6.79) |
 | R23-07 | P3 | `_write_guard.py:103` | gefixt |
 | R23-08 | P3 | `tools/overview.py:133` | gefixt |
 | R23-09 | P3 | `tools/base.py:283` (Duplikat der Map) | gefixt |
