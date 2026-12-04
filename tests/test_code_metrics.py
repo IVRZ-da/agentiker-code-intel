@@ -55,15 +55,14 @@ class TestCountFileLines:
         assert _count_file_lines(src, "python") == (1, 0, 0, 1)
 
     def test_python_block_comment_docstring(self):
-        """Triple-quote docstring that opens a block comment.
+        """Triple-quote docstring opens a block that the closing quote ends.
 
-        Note: the code only closes block comments on ``*/`` (C-style),
-        so the ``x = 1`` after the closing ``\"\"\"`` is still counted as
-        a comment.  This is a known limitation of the current logic.
+        R28-07: vorher schloss nur ``*/`` den Block, der ``x = 1`` danach galt
+        als Kommentar. Der Block merkt sich jetzt sein eigenes Delimiter.
         """
         src = '"""Module docstring.\nMore docstring.\n"""\nx = 1\n'
         result = _count_file_lines(src, "python")
-        assert result == (4, 0, 0, 4)
+        assert result == (4, 1, 0, 3)
 
     def test_python_single_line_triple_quote(self):
         """"""'"""'""" on one line counts as comment, doesn't open block."""
@@ -73,14 +72,14 @@ class TestCountFileLines:
         assert result == (2, 1, 0, 1)
 
     def test_python_single_quote_block_comment_opens(self):
-        """Single-line ''' that opens a block comment (count < 2)."""
+        """Single-line ''' that opens a block — das schliessende ''' beendet ihn (R28-07)."""
         src = "'''module docstring\nrest\n'''\nx = 1\n"
         result = _count_file_lines(src, "python")
-        # line 1: opens block (count of ''' < 2)
-        # line 2: inside block comment
-        # line 3: still inside block (closing ''' not detected)
-        # line 4: still inside block
-        assert result == (4, 0, 0, 4)
+        # line 1: oeffnet den Block (count of ''' < 2)
+        # line 2: im Block
+        # line 3: schliesst den Block
+        # line 4: Code
+        assert result == (4, 1, 0, 3)
 
     def test_python_single_quote_single_line(self):
         """Single-line ''' with count >= 2 stays on one line."""

@@ -30,9 +30,11 @@ from typing import Any, Optional
 from rich import box as rich_box
 from rich.console import Console
 from rich.markdown import Markdown
+from rich.markup import escape as _escape
 from rich.panel import Panel
 from rich.syntax import Syntax
 from rich.table import Table
+from rich.text import Text as _Text
 from rich.tree import Tree
 
 # ─── Globale Console (erkennt Terminal-Breite automatisch) ──────
@@ -104,6 +106,17 @@ def _capture(renderable) -> str:
 # ═══════════════════════════════════════════════════════════════════
 # Standard-Responses: fmt_ok / fmt_err
 # ═══════════════════════════════════════════════════════════════════
+
+def _cell(value: Any) -> _Text:
+    """Zellinhalt ohne Markup-Deutung (R28-02).
+
+    Rich parst jeden ``str``, den es in einer Tabelle oder einem Panel
+    rendert, als Markup. Symbolnamen, Signaturen und Docstrings enthalten
+    aber ``[…]`` — ein ``[/…]`` wirft dann ``MarkupError`` und die ganze Op
+    stirbt am Anzeigeformat. ``Text`` wird nie als Markup gelesen.
+    """
+    return _Text(str(value))
+
 
 _DEFAULT_OK_TITLE = "✅ Success"
 
@@ -205,10 +218,10 @@ def fmt_table(rows: list[dict],
                   header_style=header_style)
 
     for col in cols:
-        table.add_column(col)
+        table.add_column(_escape(str(col)))
 
     for row in rows:
-        table.add_row(*[str(row.get(col, "")) for col in cols])
+        table.add_row(*[_cell(row.get(col, "")) for col in cols])
 
     return _capture(table)
 
@@ -222,9 +235,9 @@ def fmt_table_simple(rows: list,
     table = Table(title=title or None, box=rich_box.SIMPLE,
                   header_style=STYLE_TITLE)
     for col in columns:
-        table.add_column(col)
+        table.add_column(_escape(str(col)))
     for row in rows:
-        table.add_row(*[str(c) for c in row])
+        table.add_row(*[_cell(c) for c in row])
     return _capture(table)
 
 
@@ -238,7 +251,7 @@ def fmt_tree(label: str, symbols: list[dict],
     """Format a symbol tree as rich Tree (JSON im Agenten-Modus)."""
     if json_mode():
         return fmt_json({"label": label, "symbols": symbols})
-    tree = Tree(label, guide_style=STYLE_DIM)
+    tree = Tree(_escape(str(label)), guide_style=STYLE_DIM)
     for sym in symbols:
         _add_symbol_node(tree, sym, kind_style, name_style)
     return _capture(tree)
@@ -255,8 +268,8 @@ def _add_symbol_node(parent, sym: dict,
                                       if sym.get('end_line') and sym['end_line'] != sym['line']
                                       else "")
 
-    label = (f"[{kind_style}]{icon} {sym['kind']}[/] "
-             f"[{name_style}]{sym['name']}[/] "
+    label = (f"[{kind_style}]{icon} {_escape(str(sym['kind']))}[/] "
+             f"[{name_style}]{_escape(str(sym['name']))}[/] "
              f"[{STYLE_DIM}]({line_info})[/]")
     node = parent.add(label)
 
@@ -304,7 +317,7 @@ def _dict_to_table(data: dict, title: str = "") -> Table:
     table.add_column("Key", style=STYLE_TITLE)
     table.add_column("Value")
     for key, value in data.items():
-        table.add_row(str(key), str(value))
+        table.add_row(_cell(key), _cell(value))
     return table
 
 
@@ -350,16 +363,16 @@ def _report_renderable(data: Any):
             return Panel("(leer)")
         rows = [row for row in data if isinstance(row, dict)]
         if not rows:
-            return Panel(str(data[: _REPORT_PANEL_MAX_ITEMS]))
+            return Panel(_cell(data[: _REPORT_PANEL_MAX_ITEMS]))
         table = Table(show_header=True, header_style=STYLE_TITLE)
         for column in rows[0].keys():
-            table.add_column(str(column))
+            table.add_column(_escape(str(column)))
         for row in rows[:_REPORT_PANEL_MAX_ITEMS]:
-            table.add_row(*(str(row.get(col, "")) for col in rows[0].keys()))
+            table.add_row(*(_cell(row.get(col, "")) for col in rows[0].keys()))
         if len(rows) > _REPORT_PANEL_MAX_ITEMS:
             table.caption = f"{len(rows)} Einträge — format=json zeigt alle"
         return table
-    return Panel(str(data))
+    return Panel(_cell(data))
 
 
 def fmt_report(data: Any, title: str = "") -> str:

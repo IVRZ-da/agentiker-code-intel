@@ -19,7 +19,7 @@ from __future__ import annotations
 import re
 from typing import Optional
 
-__all__ = ["validate_git_ref", "check_git_refs"]
+__all__ = ["validate_git_ref", "check_git_refs", "check_git_refs_exist"]
 
 # Erlaubte Zeichen in einem Ref/Range: Buchstaben, Zahlen und die ueblichen
 # git-Operatoren. Bewusst streng — seltene Sonderformen sind kein Tool-Input.
@@ -50,4 +50,26 @@ def check_git_refs(*, base: str, head: str) -> Optional[str]:
         error = validate_git_ref(ref, label=label)
         if error:
             return error
+    return None
+
+
+def check_git_refs_exist(*, repo: str, base: str, head: str) -> Optional[str]:
+    # R28-05: Form gueltig heisst nicht vorhanden. Die Form-Pruefung oben laesst
+    # 'zzz-no-such-ref' durch; 'git diff' scheiterte danach leise und der
+    # Aufrufer meldete status ok + "No changes detected".
+    import subprocess
+
+    for label, ref in (("base", base), ("head", head)):
+        try:
+            result = subprocess.run(
+                ["git", "rev-parse", "--verify", "--quiet", "--end-of-options",
+                 f"{ref}^{{commit}}"],
+                cwd=repo, capture_output=True, text=True, timeout=10,
+            )
+        except (OSError, subprocess.SubprocessError) as exc:
+            return f"cannot resolve {label} '{ref}': {exc}"
+        if result.returncode != 0:
+            detail = (result.stderr or "").strip().splitlines()
+            suffix = f" ({detail[0]})" if detail else ""
+            return f"unknown {label} ref '{ref}' — not found in {repo}{suffix}"
     return None

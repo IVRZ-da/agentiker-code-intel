@@ -367,13 +367,15 @@ class TestHandleCodeExport:
     """_handle_code_export(args, **kw) — line 149-154."""
 
     def test_defaults(self):
-        """Defaults: path='.', fmt='json', kind='all'."""
+        """Defaults: path='.', fmt=None → json, kind='all'."""
         from code_intel.tools.export import _handle_code_export
 
         with patch("code_intel.tools.export.code_export_tool") as mock_tool:
             mock_tool.return_value = '{"status": "ok"}'
             _handle_code_export({})
-        mock_tool.assert_called_once_with(path=".", fmt="json", kind="all")
+        mock_tool.assert_called_once_with(
+            path=".", fmt="json", kind="all", force_json=False,
+        )
 
     def test_all_args(self):
         """Pass all args through."""
@@ -382,7 +384,9 @@ class TestHandleCodeExport:
         with patch("code_intel.tools.export.code_export_tool") as mock_tool:
             mock_tool.return_value = '{"status": "ok"}'
             _handle_code_export({"path": "/some/path", "fmt": "markdown", "kind": "class"})
-        mock_tool.assert_called_once_with(path="/some/path", fmt="markdown", kind="class")
+        mock_tool.assert_called_once_with(
+            path="/some/path", fmt="markdown", kind="class", force_json=False,
+        )
 
     def test_partial_args(self):
         """Partial args use defaults."""
@@ -391,7 +395,9 @@ class TestHandleCodeExport:
         with patch("code_intel.tools.export.code_export_tool") as mock_tool:
             mock_tool.return_value = '{"status": "ok"}'
             _handle_code_export({"path": "/some/path"})
-        mock_tool.assert_called_once_with(path="/some/path", fmt="json", kind="all")
+        mock_tool.assert_called_once_with(
+            path="/some/path", fmt="json", kind="all", force_json=False,
+        )
 
     def test_empty_path(self):
         """Empty path → passed through as empty string."""
@@ -400,7 +406,20 @@ class TestHandleCodeExport:
         with patch("code_intel.tools.export.code_export_tool") as mock_tool:
             mock_tool.return_value = '{"status": "ok"}'
             _handle_code_export({"path": "", "fmt": "summary"})
-        mock_tool.assert_called_once_with(path="", fmt="summary", kind="all")
+        mock_tool.assert_called_once_with(
+            path="", fmt="summary", kind="all", force_json=False,
+        )
+
+    def test_explicit_json_forces_json(self):
+        """R28-03: ein explizites fmt=json gewinnt gegen den Panel-Modus."""
+        from code_intel.tools.export import _handle_code_export
+
+        with patch("code_intel.tools.export.code_export_tool") as mock_tool:
+            mock_tool.return_value = '{"status": "ok"}'
+            _handle_code_export({"path": "x", "fmt": "json"})
+        mock_tool.assert_called_once_with(
+            path="x", fmt="json", kind="all", force_json=True,
+        )
 
 
 # ═══════════════════════════════════════════════════════════════════════════

@@ -682,30 +682,40 @@ def classify_terminal_command(command: str) -> str:
         return "allow"
 
     if _GREP.search(low):
-        # R10-18: "find . -name '*.py' | xargs grep foo" — die Source-Endung
-        # steht in Anfuehrungszeichen und wird von _strip_quoted entfernt,
-        # grep laeuft ausserhalb. Bei find/xargs zaehlt die ungefilterte Zeile.
-        if _SRC_EXT.search(command.lower()) and re.search(r"\b(find|xargs|parallel)\b", low):
-            return "block"
-        # Source-Endung irgendwo in der Pipeline — aber nur ausserhalb von
-        # Anfuehrungszeichen: `cat src/app.ts | grep …` ist ein Code-Scan,
-        # `python3 -c "…app.py…" | grep …` nicht (R9A-06).
-        if _SRC_EXT.search(low):
-            return "block"
-        for segment in re.split(r"\|\||&&|;|\|", low):
-            if not _GREP.search(segment):
+        # R28-08: geprueft wird je Kommando-Einheit (Pipe bleibt zusammen,
+        # ``;``/``&&``/``||`` trennen). Vorher galt eine Source-Endung irgendwo
+        # in der Zeile fuer den ganzen Aufruf: ``python3 gen.py > out.log;
+        # grep hits out.log`` wurde geblockt, obwohl grep nur eine Log-Datei liest.
+        for unit in _split_segments(command, split_pipes=False):
+            unit_stripped = _strip_quoted(unit).lower()
+            if not _GREP.search(unit_stripped):
                 continue
-            grep_flag = re.search(r"\bgrep\s+(-[a-z]+)", segment)
-            # R26-02: ``git grep`` ist immer rekursiv; es hat nur kein ``-r``,
-            # an dem die Erkennung haengen koennte.
-            recursive_cmd = (
-                bool(grep_flag and "r" in grep_flag.group(1))
-                or bool(re.search(r"\brg\b", segment))
-                or bool(re.search(r"\bgit\s+grep\b", segment))
-            )
-            # Ein rekursiver Lauf ist immer ein Baum-Scan — `src/` wie `.`.
-            if recursive_cmd:
+            # R10-18: "find . -name '*.py' | xargs grep foo" — die Source-Endung
+            # steht in Anfuehrungszeichen und wird von _strip_quoted entfernt,
+            # grep laeuft ausserhalb. Bei find/xargs zaehlt die ungefilterte Form.
+            if _SRC_EXT.search(unit.lower()) and re.search(
+                r"\b(find|xargs|parallel)\b", unit_stripped
+            ):
                 return "block"
+            # Source-Endung in derselben Pipeline — aber nur ausserhalb von
+            # Anfuehrungszeichen: `cat src/app.ts | grep …` ist ein Code-Scan,
+            # `python3 -c "…app.py…" | grep …` nicht (R9A-06).
+            if _SRC_EXT.search(unit_stripped):
+                return "block"
+            for segment in re.split(r"\|\||&&|;|\|", unit_stripped):
+                if not _GREP.search(segment):
+                    continue
+                grep_flag = re.search(r"\bgrep\s+(-[a-z]+)", segment)
+                # R26-02: ``git grep`` ist immer rekursiv; es hat nur kein ``-r``,
+                # an dem die Erkennung haengen koennte.
+                recursive_cmd = (
+                    bool(grep_flag and "r" in grep_flag.group(1))
+                    or bool(re.search(r"\brg\b", segment))
+                    or bool(re.search(r"\bgit\s+grep\b", segment))
+                )
+                # Ein rekursiver Lauf ist immer ein Baum-Scan — `src/` wie `.`.
+                if recursive_cmd:
+                    return "block"
         return "allow"
 
     # Lese-Kommando auf einer Source-Datei. Geprueft wird je Segment:

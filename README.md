@@ -89,11 +89,11 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 <!-- README_AUTO -->
 
-[![Version](https://img.shields.io/badge/version-0.6.85-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-4543%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
+[![Version](https://img.shields.io/badge/version-0.6.86-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-4581%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
 
-**Version:** 0.6.85
+**Version:** 0.6.86
 
-**Tests:** 4543 tests
+**Tests:** 4581 tests
 
 **Tools (70):**
 
@@ -184,25 +184,25 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 ### Recent Changelog
 
-## [0.6.85] — 2026-12-03
+## [0.6.86] — 2026-12-04
 
-Runde 27 — die drei Restpunkte aus Runde 26. Sechs Vertragstests.
+Fixwelle zu Bughunt Runde 28, Basis 0.6.85. Neun Befunde, 36 neue Tests.
 
-### R26-19 — Nur noch eine Kind-Map
+### R28-02 — Rich-Panels escapen Markup nicht (P2)
 
-`_NODE_KIND_MAP` lag doppelt: in `code_tools.py` (37 Eintraege) und in
-`tools/language.py` (44 Eintraege). Live gelesen wurde nur die Kopie in
-`language.py` — Aenderungen am anderen Ort blieben wirkungslos, Symbole hiessen dann
-`symbol`. Beide Module importieren jetzt `code_intel/_kind_map.py` (importiert selbst
-nichts, deshalb kein Zyklusrisiko beim fruehen Laden). Der Test prueft Identitaet
-(`is`), nicht nur Gleichheit — damit kann keine Kopie mehr entstehen.
+`code_meta op=export format=panel` starb am eigenen Repo mit ``MarkupError``:
+ein Docstring enthaelt ``[/parts…]``, und Rich parst jeden ``str`` in Tabelle
+und Panel als Markup. Alle Zellpfade (`_dict_to_table`, `_report_renderable`,
+`fmt_table`, `fmt_table_simple`) laufen jetzt ueber ``_cell()`` (``rich.text.Text``),
+Baum- und Spaltenbeschriftungen ueber ``rich.markup.escape``.
 
-### R26-20 — depth war kein Bug (Fehlbefund)
+### R28-01 — ``_ensure_status`` las das Erfolgsfeld ``error`` als Fehler (P2)
 
-Gemessen an `tools/base.py` lieferten `depth=0/1/2` identische Ausgabe — dort gibt es
-aber keine Klassen, also auch keine Kindknoten. Mit einer Klasse im Modul wirkt depth
-korrekt (`depth=0` zeigt nur `class A`, `depth=1` die Methoden). Das Verhalten ist
-jetzt als Vertrag getestet, der Befund ist als `false_positive` geschlossen.
+``search_by_error`` legte den **gesuchten** Fehlertyp unter ``error`` ab, die
+Envelope-Regel setzte damit ``status: error`` auf einem Treffer. Das Feld heisst
+jetzt ``error_type``; der Parameter bleibt ``error=``.
+
+### R28-05 — ungueltige Git-Refs lieferten ``status: ok`` (P2)
 
 
 <!-- END README_AUTO -->

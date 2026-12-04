@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from .._fmt import fmt_err, fmt_ok
-from .._refs import check_git_refs
+from .._refs import check_git_refs, check_git_refs_exist
 from .._logging import setup_logger as _setup_code_intel_logger
 
 logger = _setup_code_intel_logger(__name__)
@@ -52,16 +52,21 @@ CODE_DIFF_ANALYSIS_SCHEMA = {
 }
 
 
-def _git_diff_files(repo: Path, base: str, head: str) -> list:
-    """Get list of changed files between two refs."""
+def _git_diff_files(repo: Path, base: str, head: str) -> tuple[list, str]:
+    """Get list of changed files between two refs — ``(files, error)``.
+
+    R28-05: ein Git-Fehler wurde zu ``[]`` und der Aufrufer meldete
+    "No changes detected". Der Fehler muss beim Aufrufer ankommen.
+    """
     result = subprocess.run(
         ["git", "diff", "--name-only", "--end-of-options", f"{base}..{head}"],
         cwd=str(repo),
         capture_output=True, text=True, timeout=30,
     )
     if result.returncode != 0:
-        return []
-    return [f for f in result.stdout.strip().split("\n") if f]
+        detail = (result.stderr or "").strip()[:200]
+        return [], f"git diff failed (exit {result.returncode}): {detail or 'no stderr'}"
+    return [f for f in result.stdout.strip().split("\n") if f], ""
 
 
 def _git_diff_stat(repo: Path, base: str, head: str) -> str:
@@ -94,8 +99,16 @@ def code_diff_analysis_tool(
     if _ref_error:
         return fmt_err(_ref_error)
 
+    # R28-05: die Form-Prüfung lässt 'zzz-no-such-ref' durch. git diff scheiterte
+    # danach und der Fehler wurde zu "No changes detected".
+    _missing = check_git_refs_exist(repo=str(repo), base=base, head=head)
+    if _missing:
+        return fmt_err(_missing)
+
     # Get changed files
-    changed_files = _git_diff_files(repo, base, head)
+    changed_files, diff_error = _git_diff_files(repo, base, head)
+    if diff_error:
+        return fmt_err(diff_error)
     if not changed_files:
         return fmt_ok({"files_changed": 0, "summary": "No changes detected"})
 

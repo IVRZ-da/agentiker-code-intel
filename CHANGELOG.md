@@ -1,5 +1,74 @@
 # Changelog
 
+## [0.6.86] — 2026-12-04
+
+Fixwelle zu Bughunt Runde 28, Basis 0.6.85. Neun Befunde, 36 neue Tests.
+
+### R28-02 — Rich-Panels escapen Markup nicht (P2)
+
+`code_meta op=export format=panel` starb am eigenen Repo mit ``MarkupError``:
+ein Docstring enthaelt ``[/parts…]``, und Rich parst jeden ``str`` in Tabelle
+und Panel als Markup. Alle Zellpfade (`_dict_to_table`, `_report_renderable`,
+`fmt_table`, `fmt_table_simple`) laufen jetzt ueber ``_cell()`` (``rich.text.Text``),
+Baum- und Spaltenbeschriftungen ueber ``rich.markup.escape``.
+
+### R28-01 — ``_ensure_status`` las das Erfolgsfeld ``error`` als Fehler (P2)
+
+``search_by_error`` legte den **gesuchten** Fehlertyp unter ``error`` ab, die
+Envelope-Regel setzte damit ``status: error`` auf einem Treffer. Das Feld heisst
+jetzt ``error_type``; der Parameter bleibt ``error=``.
+
+### R28-05 — ungueltige Git-Refs lieferten ``status: ok`` (P2)
+
+``check_git_refs`` prueft nur die Form von ``base``/``head``. ``zzz-no-such-ref``
+kam durch, ``git diff`` scheiterte, ``_git_changed_files`` gab ``[]`` zurueck und
+``diff_analysis``/``review_assistant`` meldeten „No changes detected". Neu:
+``check_git_refs_exist`` (``git rev-parse --verify``) und ``(files, error)``-
+Rueckgaben statt stillem Leerwert.
+
+### R28-04 — ``impact`` ignorierte ``symbol=`` (P2)
+
+Das Gruppenschema bewirbt ``symbol``; ``impact`` hatte den Parameter nicht und
+antwortete dateiweit mit ``risk_level: low``. ``symbol`` wird jetzt ueber
+``locate_symbol`` aufgeloest (Fehler bei unbekanntem oder mehrdeutigem Namen).
+
+### R28-07 — ``metrics`` zaehlte nach dem ersten Docstring alles als Kommentar (P3)
+
+Der Block-Zustand oeffnete bei ``"""``, schloss aber nur bei ``*/``. Fuer
+``namespaces.py`` standen ``code=0``/``comment=840`` statt ``code≈732``/``comment=108``.
+Der Block merkt sich jetzt sein eigenes Schliess-Delimiter.
+
+### R28-06 — ``call_hierarchy`` meldete ``ok`` + ``(none)`` ohne Daten (P3)
+
+pylsp liefert keine ``callHierarchy``-Daten; an derselben Zeile findet ``callees``
+ueber den AST-Fallback 117 Aufrufe. Ein leeres Ergebnis traegt jetzt
+``status: partial`` und einen Hinweis auf ``callers``/``callees``.
+
+### R28-09 — ``callees`` mit Verzeichnis als ``path`` (P3)
+
+``resolve_target_line`` lieferte die Datei, ``code_callees_tool`` las aber weiter
+``target`` (das Verzeichnis) und der AST-Fallback endete in
+„[Errno 21] Is a directory" bei ``status: ok``. ``target`` wird jetzt nach der
+Aufloesung neu gesetzt.
+
+### R28-08 — Guard blockte Log-grep wegen einer ``.py`` im selben Kommando (P3)
+
+Die Source-Endung galt fuer die ganze Zeile. ``python3 gen.py > out.log;
+grep hits out.log`` wurde geblockt. Geprueft wird jetzt je Kommando-Einheit
+(Pipe bleibt zusammen, ``;``/``&&``/``||`` trennen).
+
+### R28-03 — ``export``-Parameter ``fmt=json`` war wirkungslos (P3)
+
+Der json-Zweig entschied nur nach dem globalen Ausgabe-Modus. Ein explizit
+gesetztes ``fmt=json`` erzwingt jetzt JSON (``force_json``), ohne Angabe bleibt
+der Modus zustaendig.
+
+### Tests
+
+`tests/test_bughunt_r28_fixes.py` (36 Tests). Vakuum-Probe: 21 der 36 schlagen
+ohne die Fixes fehl, die uebrigen 15 sind Gegenproben (erwartete Blocks,
+unveraenderte Erfolgsfaelle). Volle Suite: 4435 passed, 41 skipped.
+
 ## [0.6.85] — 2026-12-03
 
 Runde 27 — die drei Restpunkte aus Runde 26. Sechs Vertragstests.

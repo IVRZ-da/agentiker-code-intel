@@ -255,7 +255,11 @@ def code_search_by_error_tool(
 
     total_findings = len(raise_sites) + len(catch_sites) + len(custom_sites)
     result = {
-        "error": error,
+        # R28-01: das Feld hiess ``error`` — genau wie die Fehler-Envelope von
+        # ``fmt_err``. ``_ensure_status`` setzte deshalb auf einem erfolgreichen
+        # Lauf ``status: error``, und ein Agent, der darauf verzweigt, verwarf
+        # das Ergebnis. Hier steht der GESUCHTE Typ, nicht ein Fehler.
+        "error_type": error,
         "results": {
             "raise/throw": sorted(raise_sites, key=lambda x: x["file"]),
             "catch/except": sorted(catch_sites, key=lambda x: x["file"]),

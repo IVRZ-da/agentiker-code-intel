@@ -2028,7 +2028,7 @@ class TestAllSchemaParamsCoverage:
 
     def test_code_impact_handler_args_match_schema(self):
         params = set(CODE_IMPACT_SCHEMA["parameters"]["properties"].keys())
-        handler_params = {"path", "line", "language"}
+        handler_params = {"path", "line", "language", "symbol"}
         assert params == handler_params
 
     def test_code_tests_for_symbol_handler_args_match_schema(self):

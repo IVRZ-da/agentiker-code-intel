@@ -33,6 +33,10 @@ CODE_IMPACT_SCHEMA = {
         "properties": {
             "path": {"type": "string", "description": "Absolute file or directory path"},
             "line": {"type": "integer", "description": "1-based line number of the symbol to analyze"},
+            "symbol": {
+                "type": "string",
+                "description": "Symbol name — resolved when line= is omitted.",
+            },
             "language": {"type": "string", "description": "Language override"},
         },
         "required": ["path"],
@@ -61,13 +65,38 @@ def _impact_file_level(target, language, base_r, _json):
         return fmt_err(f"Unable to analyze imports: {exc}")
 
 
-def code_impact_tool(path: str, line: int = 0, language: Optional[str] = None) -> str:
-    """Impact analysis for a symbol or file. Returns affected files, reference counts, test coverage."""
+def code_impact_tool(
+    path: str, line: int = 0, language: Optional[str] = None,
+    symbol: Optional[str] = None,
+) -> str:
+    """Impact analysis for a symbol or file. Returns affected files, reference counts, test coverage.
+
+    R28-04: ``symbol`` stand im Gruppenschema (fuer callers/callees), wurde hier
+    aber nicht gelesen. Der Aufruf kam als dateiweite Analyse mit
+    ``risk_level: low`` und ``status: ok`` zurueck — eine falsche Antwort auf
+    "was bricht, wenn ich X aendere".
+    """
     import json as _json
 
     target = Path(path).expanduser().resolve()
     if not target.exists():
         return fmt_err(f"Path not found: {path}")
+
+    if symbol and not line:
+        from .symbols_extractor import locate_symbol
+
+        resolved_file, resolved_line, resolve_error = locate_symbol(
+            str(target), symbol, language,
+        )
+        if resolve_error:
+            return fmt_err(resolve_error)
+        if resolved_file:
+            target = Path(resolved_file).expanduser().resolve()
+        line = int(resolved_line or 0)
+        if not line:
+            return fmt_err(
+                f"Symbol '{symbol}' konnte nicht auf eine Zeile aufgeloest werden — pass line="
+            )
 
     base_r = {
         "path": str(target),
@@ -143,6 +172,7 @@ def _handle_code_impact(args, **kw):
         path=args.get("path", ""),
         line=args.get("line", 0),
         language=args.get("language"),
+        symbol=args.get("symbol"),
     )
 
 

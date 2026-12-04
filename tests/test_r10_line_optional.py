@@ -152,7 +152,7 @@ class TestOpsAcceptSymbolOnly:
             "format": "json",
         }))
 
-        assert out["status"] == "ok", out
+        assert out["status"] in ("ok", "partial"), out
         assert out["line"] == 1, out
 
     def test_diagram_symbol_requires_line_or_symbol(self, dispatch, tmp_path):

@@ -48,7 +48,10 @@ def _count_file_lines(source_text: str, lang_key: str) -> tuple:
     file_code = 0
     file_blank = 0
     file_comment = 0
-    in_block_comment = False
+    # R28-07: der Block braucht sein eigenes Schliess-Delimiter. Vorher wurde ein
+    # Python-Docstring geoeffnet, aber nur ``*/`` konnte ihn wieder schliessen —
+    # ab dem ersten Docstring galt jede Zeile der Datei als Kommentar.
+    block_end = ""
     comment_prefixes = _COMMENT_PREFIXES.get(lang_key, ())
 
     for line in lines:
@@ -56,14 +59,14 @@ def _count_file_lines(source_text: str, lang_key: str) -> tuple:
         if not stripped:
             file_blank += 1
             continue
-        if in_block_comment:
+        if block_end:
             file_comment += 1
-            if "*/" in stripped:
-                in_block_comment = False
+            if block_end in stripped:
+                block_end = ""
             continue
         if "/*" in stripped and "*/" not in stripped:
             file_comment += 1
-            in_block_comment = True
+            block_end = "*/"
             continue
         if stripped.startswith("/*") and stripped.endswith("*/"):
             file_comment += 1
@@ -73,8 +76,9 @@ def _count_file_lines(source_text: str, lang_key: str) -> tuple:
             continue
         if lang_key == "python" and (stripped.startswith('"""') or stripped.startswith("'''")):
             file_comment += 1
-            if stripped.count('"""') < 2 and stripped.count("'''") < 2:
-                in_block_comment = True
+            delim = '"""' if stripped.startswith('"""') else "'''"
+            if stripped.count(delim) < 2:
+                block_end = delim
             continue
         file_code += 1
 

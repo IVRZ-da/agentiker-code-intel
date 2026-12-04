@@ -257,14 +257,25 @@ class TestCodeImpactTool:
             mock_tool.return_value = json.dumps({"status": "ok"})
             result = _handle_code_impact({"path": "/p", "line": 2, "language": "python"})
         _load(result)
-        mock_tool.assert_called_once_with(path="/p", line=2, language="python")
+        mock_tool.assert_called_once_with(
+            path="/p", line=2, language="python", symbol=None,
+        )
 
     def test_handler_defaults(self):
         """_handle_code_impact with empty args."""
         with patch("code_intel.tools.impact.code_impact_tool") as mock_tool:
             mock_tool.return_value = json.dumps({"status": "ok"})
             _handle_code_impact({})
-        mock_tool.assert_called_once_with(path="", line=0, language=None)
+        mock_tool.assert_called_once_with(path="", line=0, language=None, symbol=None)
+
+    def test_handler_passes_symbol(self):
+        """R28-04: symbol= wird an das Tool durchgereicht."""
+        with patch("code_intel.tools.impact.code_impact_tool") as mock_tool:
+            mock_tool.return_value = json.dumps({"status": "ok"})
+            _handle_code_impact({"path": "/p", "symbol": "foo"})
+        mock_tool.assert_called_once_with(
+            path="/p", line=0, language=None, symbol="foo",
+        )
 
 
 # ═══════════════════════════════════════════════════════════════════════════

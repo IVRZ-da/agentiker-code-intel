@@ -197,6 +197,10 @@ def code_callees_tool(
     if not line:
         return fmt_err("code_callees: line or symbol required — pass symbol= or line=")
     path = target_path or path
+    # R28-09: hier wurde nur ``path`` weitergereicht, gelesen wurde weiter
+    # ``target`` — bei ``path=<projekt> symbol=x`` blieb das also das Verzeichnis
+    # und der AST-Fallback lief in "[Errno 21] Is a directory".
+    target = Path(path).expanduser().resolve()
     line = int(line)
 
     from .bridge import _detect_language_for_lsp as _dl
@@ -387,6 +391,17 @@ def code_call_hierarchy_tool(
         for w in warnings:
             result_lines.append(f"⚠️ {w}")
 
+    # R28-06: pylsp liefert keine callHierarchy-Daten. Dann stand hier
+    # "(none)" mit status ok — an derselben Zeile findet ``callees`` über den
+    # AST-Fallback 117 Aufrufe. Ein leeres Ergebnis ist keine Aussage.
+    if not incoming and not outgoing:
+        warnings.append(
+            "no call-hierarchy data from the LSP server — use code_graph "
+            "op=callers / op=callees (AST fallback) for a populated answer"
+        )
+        result_lines.append("")
+        result_lines.append(f"⚠️ {warnings[-1]}")
+
     # R10-D5: war das einzige Op der Gruppe ohne Envelope — `format=json`
     # lieferte Prosa und `json.loads` scheiterte. `rendered` bleibt die
     # Baumdarstellung fuer Menschen, die Listen sind der Agenten-Pfad.
@@ -400,6 +415,10 @@ def code_call_hierarchy_tool(
     }
     if warnings:
         payload["warnings"] = warnings
+    if not incoming and not outgoing:
+        # R28-06: status partial, damit ein Agent die leere Antwort nicht fuer
+        # "niemand ruft das auf" haelt.
+        payload["status"] = "partial"
     return fmt_ok(payload)
 
 

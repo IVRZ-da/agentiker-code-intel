@@ -11,7 +11,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from .._fmt import fmt_err, fmt_ok, fmt_report
+from .._fmt import fmt_err, fmt_json, fmt_ok, fmt_report
 from .._import_graph import ImportGraph
 from .._logging import setup_logger as _setup_code_intel_logger
 from .._paths import iter_source_files
@@ -30,6 +30,7 @@ def code_export_tool(
     path: str = ".",
     fmt: str = "json",
     kind: str = "all",
+    force_json: bool = False,
 ) -> str:
     """Export symbol index from a project as JSON or Markdown.
 
@@ -40,6 +41,9 @@ def code_export_tool(
         path: Project or file path to export symbols from.
         fmt: Output format: "json", "markdown", or "summary" (default: json).
         kind: Filter by symbol kind: "all", "function", "class", "method" (default: all).
+        force_json: R28-03 — ``fmt="json"`` war wirkungslos, weil der json-Zweig
+            nur nach dem globalen Ausgabe-Modus entschied. Explizit gesetzt gewinnt
+            die Op (R10-13).
 
     Returns:
         Formatted symbol index output.
@@ -179,6 +183,8 @@ def code_export_tool(
         result["file_errors"] = len(file_errors)
         result["file_error_details"] = [f"{p}: {e}" for p, e in file_errors[:5]]
         result["status"] = "partial"
+    if force_json:
+        return fmt_json(result)
     return fmt_report(result, title="📦 Export")
 
 
@@ -215,6 +221,9 @@ def _handle_code_export(args, **kw):
         path=args.get("path", "."),
         fmt=args.get("fmt", "json"),
         kind=args.get("kind", "all"),
+        # R28-03: nur ein EXPLIZIT gesetztes fmt=json erzwingt JSON; ohne Angabe
+        # entscheidet weiter der Ausgabe-Modus (Panel fuer Menschen).
+        force_json=args.get("fmt") == "json",
     )
 
 

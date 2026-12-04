@@ -77,7 +77,7 @@ _ROWS: tuple[tuple[Any, ...], ...] = (
     ("callees", "code_graph", 1, ("path",), ("language", "line", "symbol"), 100, 1500, "Graph-Ergebnis: Knoten, Kanten, Zaehler", ("impact",)),
     ("call_hierarchy", "code_graph", 2, ("path",), ("character", "direction", "language", "line", "max_callers_per_level", "max_depth", "symbol"), 50, 2000, "Graph-Ergebnis: Knoten, Kanten, Zaehler", ()),
     ("blast_radius", "code_graph", 2, ("path",), ("character", "depth", "language", "line", "symbol", "test_coverage"), 50, 2000, "Graph-Ergebnis: Knoten, Kanten, Zaehler", ()),
-    ("impact", "code_graph", 1, ("path",), ("language", "line"), 100, 1500, "Betroffene Symbole/Dateien, Risikostufe, Testabdeckung", ("tests_for_symbol",)),
+    ("impact", "code_graph", 1, ("path",), ("language", "line", "symbol"), 100, 1500, "Betroffene Symbole/Dateien, Risikostufe, Testabdeckung", ("tests_for_symbol",)),
     ("dependency_graph", "code_graph", 2, ("path",), ("depth", "direction", "format", "module_level"), 200, 2000, "Graph-Ergebnis: Knoten, Kanten, Zaehler", ("cycle_detector",)),
     ("graph_query", "code_graph", 2, ("path", "query"), ("symbol", "top_n"), 50, 2000, "Graph-Ergebnis: Knoten, Kanten, Zaehler", ()),
     ("cycle_detector", "code_graph", 2, ("path",), ("depth", "max_cycles"), 20, 1500, "Graph-Ergebnis: Knoten, Kanten, Zaehler", ("dependency_graph",)),

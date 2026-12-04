@@ -91,6 +91,7 @@ class TestCallHierarchyEnvelope:
         })
         data = json.loads(out)  # vorher: "Expecting value: line 1 column 1"
 
-        assert data["status"] == "ok", data
+        # R28-06: ein leeres Ergebnis ist "partial", nicht "ok".
+        assert data["status"] in ("ok", "partial"), data
         assert "incoming" in data and "outgoing" in data
         assert data["direction"] in ("incoming", "outgoing", "both")

@@ -17,23 +17,28 @@ from code_intel.tools.diff_analysis import (
 
 @patch("subprocess.run")
 def test_git_diff_files_with_changes(mock_run):
-    mock_run.return_value = MagicMock(stdout="file1.py\nfile2.py\n", returncode=0)
-    result = _git_diff_files("/fake/repo", "main", "HEAD")
-    assert result == ["file1.py", "file2.py"]
+    mock_run.return_value = MagicMock(stdout="file1.py\nfile2.py\n", returncode=0, stderr="")
+    files, error = _git_diff_files("/fake/repo", "main", "HEAD")
+    assert files == ["file1.py", "file2.py"]
+    assert error == ""
 
 
 @patch("subprocess.run")
 def test_git_diff_files_no_changes(mock_run):
-    mock_run.return_value = MagicMock(stdout="", returncode=0)
-    result = _git_diff_files("/fake/repo", "main", "HEAD")
-    assert result == []
+    mock_run.return_value = MagicMock(stdout="", returncode=0, stderr="")
+    files, error = _git_diff_files("/fake/repo", "main", "HEAD")
+    assert files == []
+    assert error == ""
 
 
 @patch("subprocess.run")
 def test_git_diff_files_error(mock_run):
-    mock_run.return_value = MagicMock(returncode=1, stdout="")
-    result = _git_diff_files("/fake/repo", "main", "HEAD")
-    assert result == []
+    """R28-05: ein Git-Fehler wird durchgereicht, nicht zu [] verschluckt."""
+    mock_run.return_value = MagicMock(returncode=1, stdout="", stderr="unknown revision")
+    files, error = _git_diff_files("/fake/repo", "main", "HEAD")
+    assert files == []
+    assert "git diff failed" in error
+    assert "unknown revision" in error
 
 
 @patch("subprocess.run")
