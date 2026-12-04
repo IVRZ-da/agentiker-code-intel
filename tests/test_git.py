@@ -207,6 +207,9 @@ class TestGitLogSymbol:
     def mock_source_file(self, mock_path_for_file):
         """Ergänzt read_text für die _find_symbol_line-Helfer-Funktion."""
         mock_path_for_file.read_text.return_value = "def my_function():\n    pass\n"
+        # R29-02: die Op weist Verzeichnisse ab; der MagicMock-Path muss als
+        # Datei gelten, sonst greift die neue is_dir()-Pruefung.
+        mock_path_for_file.is_dir.return_value = False
         return mock_path_for_file
 
     def test_happy_path(self, mock_git_root, mock_subprocess, mock_source_file):

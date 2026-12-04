@@ -1,5 +1,60 @@
 # Changelog
 
+## [0.6.87] — 2026-12-04
+
+Fixwelle zu Bughunt Runde 29, Basis 0.6.86. Sechs Befunde (1× P2, 5× P3),
+11 neue Tests in `tests/test_bughunt_r29_fixes.py`. Jeder Fix wurde einzeln
+per Vakuum-Probe geprueft: ohne den Fix ist der zugehoerige Test rot
+(bei R29-06 laeuft der Test ohne Fix in den Timeout statt zu scheitern).
+
+### R29-06 — AST-Fallback scannte unbegrenzten Elternbaum (P2)
+
+`_ast_fallback_definition` nahm die „Workspace-Wurzel“ als Suchziel. Fuer eine
+Datei ohne Projektmarker ist das ein Elternverzeichnis (z.B. `TMPDIR`) mit
+Tausenden Dateien; der Scan lief ungebremst und die Testsuite hing daran
+(gemessen: 13 min Stillstand, `faulthandler` zeigte
+`search_extractor._search_single_file` unter `heuristics._ast_fallback_definition`).
+Jetzt:
+
+- `_ast_fallback_definition` durchsucht nur das Verzeichnis der Datei.
+- `_code_search_directory` nutzt `walk_files` mit hartem Budget
+  (`max_files=3000`, `max_depth=12`, `time_budget_s=5`) statt eines `rglob`
+  je Endung; die Antwort traegt `scan_budget` und `scan_truncated`, bei
+  erreichtem Budget zusaetzlich `scan_hint`.
+
+Gemessen: derselbe Fallback-Aufruf 5-s-Timeout + Traceback vorher, 0,24 s nachher;
+`test_go_function_definition` 1,24 s statt Haenger.
+
+### R29-01 — `tests_for_symbol` akzeptiert `symbol`
+
+Das Gruppenschema bewarb `symbol`, die Op verlangte `line` („unbekannt: symbol“).
+`code_tests_for_symbol_tool(..., symbol=...)` loest jetzt via `locate_symbol`
+auf (Muster aus R28-04); `op_meta` fuehrt `symbol` als optionales Feld,
+`line` ist nicht mehr Pflicht.
+
+### R29-02 — Verzeichnis als `path` in `git_log_symbol`/`timeline`
+
+`git_log_symbol` leakte `[Errno 21] Is a directory`, `timeline` meldete fuer
+ein Verzeichnis Erfolg mit null Commits. Beide Ops weisen jetzt auf eine Datei
+hin, statt zu raten („pass a file“).
+
+### R29-03 — `code_lsp op=diagnostics` auf Verzeichnis: `status: error`
+
+Der Lesefehler stand nur im `warning`, der Dispatcher setzte `status: ok` —
+das sah wie „0 Diagnostics“ aus. `_read_file_safe` liefert jetzt zusaetzlich
+`error` (Klasse R28-09).
+
+### R29-04 — `code_graph op=complexity` mit Verzeichnis ohne `directory=true`
+
+Vorher „Could not detect language“ (klingt nach fehlender Sprachunterstuetzung).
+Jetzt nennt der Fehler das Flag; mit `directory=true` unveraendert.
+
+### R29-05 — `rename` ausserhalb eines Projekts: falsche Ursache im Fehlertext
+
+pylsp liefert ohne Projekt-/Workspace-Kontext keine Edits, auch fuer ein
+eindeutig umbenennbares Symbol. Die Meldung nennt jetzt beide Ursachen und
+die Text-AST-Alternative `code_edit op=refactor`.
+
 ## [0.6.86] — 2026-12-04
 
 Fixwelle zu Bughunt Runde 28, Basis 0.6.85. Neun Befunde, 36 neue Tests.

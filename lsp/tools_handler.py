@@ -586,9 +586,17 @@ def code_rename_tool(
                 path, line, character, new_name, dry_run)
     workspace_edit = bridge.rename(str(target), lsp_line, lsp_char, new_name)
     if not workspace_edit:
+        # R29-05: „symbol not renameable“ war die haeufigste, aber nicht die
+        # einzige Ursache. pylsp liefert auch fuer ein eindeutig umbenennbares
+        # Symbol keine Edits, wenn die Datei in keinem Projekt/Workspace liegt
+        # (z.B. Temp-Verzeichnis) — dann fehlt dem Server der Projektkontext.
         return fmt_err(
-            "LSP rename returned no edits (symbol not renameable or not found) — "
-            f"path={target} line={line} character={character} new_name={new_name}"
+            "LSP rename returned no edits. Haeufigste Ursachen: (a) die Datei "
+            "liegt in keinem Projekt/Workspace (z.B. Temp-Verzeichnis) — der "
+            "Language-Server braucht Projektkontext, (b) das Symbol an dieser "
+            "Position ist nicht umbenennbar. "
+            f"path={target} line={line} character={character} new_name={new_name}. "
+            "Text-AST-Alternative ohne Projekt: code_edit op=refactor."
         )
 
     edits_by_file = _parse_workspace_edit(workspace_edit)

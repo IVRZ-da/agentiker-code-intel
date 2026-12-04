@@ -356,6 +356,16 @@ def code_git_log_symbol_tool(
     if not target.exists():
         return fmt_err(f"Path not found: {path}")
 
+    # R29-02: ein Verzeichnis hat keine Zeile und keine Datei-Historie. Vorher
+    # lief `_find_symbol_line` in einen IsADirectoryError, der als rohes
+    # "[Errno 21] Is a directory" beim Aufrufer ankam.
+    if target.is_dir():
+        return fmt_err(
+            f"'{path}' is a directory — git_log_symbol braucht eine Datei. "
+            'Datei waehlen oder mit code_search op=overview path="<ordner>" '
+            "in den Baum schauen."
+        )
+
     git_root = _find_git_root(str(target))
     if not git_root:
         return fmt_err(f"Not inside a git repository: {path}")

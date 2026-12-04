@@ -31,11 +31,12 @@ CODE_TESTS_FOR_SYMBOL_SCHEMA = {
     "parameters": {
         "type": "object",
         "properties": {
-            "path": {"type": "string", "description": "Absolute file path containing the symbol"},
-            "line": {"type": "integer", "description": "1-based line number where the symbol is defined"},
-            "language": {"type": "string", "description": "Language override"},
+            "path": {"type": "string", "description": "File with symbol"},
+            "line": {"type": "integer", "description": "1-based line (optional with symbol)"},
+            "symbol": {"type": "string"},
+            "language": {"type": "string", "description": "Language"},
         },
-        "required": ["path", "line"],
+        "required": ["path"],
     },
 }
 
@@ -153,12 +154,35 @@ def _tests_calc_coverage(test_entries: list) -> str:
 
 
 def code_tests_for_symbol_tool(
-    path: str, line: int, language: Optional[str] = None, _raw: bool = False
+    path: str, line: int = 0, language: Optional[str] = None, _raw: bool = False,
+    symbol: Optional[str] = None,
 ) -> str:
-    """Find and prioritize tests related to a symbol. Returns test files with relevance scores."""
+    """Find and prioritize tests related to a symbol. Returns test files with relevance scores.
+
+    ``symbol`` (R29-01): loest den Namen auf Datei/Zeile auf, damit die
+    naheliegende Frage ``tests_for_symbol symbol=main`` ohne Zwischenschritt
+    ueber ``code_search op=symbols`` funktioniert — gleiches Muster wie
+    ``code_impact_tool`` (R28-04).
+    """
     target = Path(path).expanduser().resolve()
     if not target.exists():
         return fmt_err(f"Path not found: {path}")
+
+    if symbol and not line:
+        from .symbols_extractor import locate_symbol
+
+        resolved_file, resolved_line, resolve_error = locate_symbol(
+            str(target), symbol, language,
+        )
+        if resolve_error:
+            return fmt_err(resolve_error)
+        if resolved_file:
+            target = Path(resolved_file).expanduser().resolve()
+        line = int(resolved_line or 0)
+        if not line:
+            return fmt_err(
+                f"Symbol '{symbol}' konnte nicht auf eine Zeile aufgeloest werden — pass line="
+            )
 
     try:
         from ..lsp_bridge import code_references_tool  # noqa: F401
@@ -193,8 +217,10 @@ def code_tests_for_symbol_tool(
 def _handle_code_tests_for_symbol(args, **kw):
     return code_tests_for_symbol_tool(
         path=args.get("path", ""),
-        line=args.get("line", 0),
+        line=args.get("line") or 0,
         language=args.get("language"),
+        # R29-01: symbol alternativ zu line (Aufloesung via locate_symbol)
+        symbol=args.get("symbol"),
         # siehe _handle_code_symbols: maschinenlesbares JSON nur mit _raw
         _raw=bool(args.get("_raw", False)),
     )

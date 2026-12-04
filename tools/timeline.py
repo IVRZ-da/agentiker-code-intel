@@ -114,6 +114,14 @@ def code_timeline_tool(
     if not file_path.exists():
         return fmt_err(f"File not found: {path}")
 
+    # R29-02: fuer ein Verzeichnis lief die Op durch und meldete Erfolg mit
+    # null Commits — die Zeile bezieht sich aber auf eine Datei.
+    if file_path.is_dir():
+        return fmt_err(
+            f"'{path}' is a directory — timeline braucht eine Datei "
+            '(z.B. code_search op=overview path="<ordner>" fuer die Liste).'
+        )
+
     # Get git repo root
     try:
         repo_root = subprocess.run(

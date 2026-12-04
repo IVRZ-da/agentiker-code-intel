@@ -102,7 +102,7 @@ _ROWS: tuple[tuple[Any, ...], ...] = (
     ("security_scan", "code_review", 2, ("path",), ("pattern_ids", "severity"), 100, 2000, "Funde: pattern_id, severity, path, line", ("unused_finder",)),
     ("unused_finder", "code_review", 2, ("path",), ("depth", "kinds", "max_files", "timeout"), 100, 2000, "ungenutzte Symbole/Importe", ()),
     ("duplicates", "code_review", 2, ("path",), ("max_files", "min_lines", "similarity_threshold", "timeout", "top_n"), 50, 2000, "Gruppen aehnlicher Bloecke: score, locations", ()),
-    ("tests_for_symbol", "code_review", 2, ("path", "line"), ("language",), 50, 1500, "Testdateien/-funktionen, die das Symbol abdecken", ()),
+    ("tests_for_symbol", "code_review", 2, ("path",), ("language", "line", "symbol"), 50, 1500, "Testdateien/-funktionen, die das Symbol abdecken", ()),
     ("git_blame", "code_git", 1, ("path",), ("limit", "line"), 100, 1500, "Zeilen mit commit, author, date", ("git_log_symbol",)),
     ("git_diff_file", "code_git", 1, ("path",), ("context_lines", "staged"), 50, 2000, "Hunks mit alt/neu-Zeilen", ()),
     ("git_log_symbol", "code_git", 2, ("path", "line"), ("max_count",), 50, 2000, "Git-Ergebnis: commit, author, line", ("timeline",)),

@@ -89,11 +89,11 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 <!-- README_AUTO -->
 
-[![Version](https://img.shields.io/badge/version-0.6.86-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-4581%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
+[![Version](https://img.shields.io/badge/version-0.6.87-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-4592%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
 
-**Version:** 0.6.86
+**Version:** 0.6.87
 
-**Tests:** 4581 tests
+**Tests:** 4592 tests
 
 **Tools (70):**
 
@@ -184,25 +184,21 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 ### Recent Changelog
 
-## [0.6.86] — 2026-12-04
+## [0.6.87] — 2026-12-04
 
-Fixwelle zu Bughunt Runde 28, Basis 0.6.85. Neun Befunde, 36 neue Tests.
+Fixwelle zu Bughunt Runde 29, Basis 0.6.86. Sechs Befunde (1× P2, 5× P3),
+11 neue Tests in `tests/test_bughunt_r29_fixes.py`. Jeder Fix wurde einzeln
+per Vakuum-Probe geprueft: ohne den Fix ist der zugehoerige Test rot
+(bei R29-06 laeuft der Test ohne Fix in den Timeout statt zu scheitern).
 
-### R28-02 — Rich-Panels escapen Markup nicht (P2)
+### R29-06 — AST-Fallback scannte unbegrenzten Elternbaum (P2)
 
-`code_meta op=export format=panel` starb am eigenen Repo mit ``MarkupError``:
-ein Docstring enthaelt ``[/parts…]``, und Rich parst jeden ``str`` in Tabelle
-und Panel als Markup. Alle Zellpfade (`_dict_to_table`, `_report_renderable`,
-`fmt_table`, `fmt_table_simple`) laufen jetzt ueber ``_cell()`` (``rich.text.Text``),
-Baum- und Spaltenbeschriftungen ueber ``rich.markup.escape``.
-
-### R28-01 — ``_ensure_status`` las das Erfolgsfeld ``error`` als Fehler (P2)
-
-``search_by_error`` legte den **gesuchten** Fehlertyp unter ``error`` ab, die
-Envelope-Regel setzte damit ``status: error`` auf einem Treffer. Das Feld heisst
-jetzt ``error_type``; der Parameter bleibt ``error=``.
-
-### R28-05 — ungueltige Git-Refs lieferten ``status: ok`` (P2)
+`_ast_fallback_definition` nahm die „Workspace-Wurzel“ als Suchziel. Fuer eine
+Datei ohne Projektmarker ist das ein Elternverzeichnis (z.B. `TMPDIR`) mit
+Tausenden Dateien; der Scan lief ungebremst und die Testsuite hing daran
+(gemessen: 13 min Stillstand, `faulthandler` zeigte
+`search_extractor._search_single_file` unter `heuristics._ast_fallback_definition`).
+Jetzt:
 
 
 <!-- END README_AUTO -->

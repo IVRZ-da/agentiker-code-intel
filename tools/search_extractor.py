@@ -3,22 +3,30 @@ from __future__ import annotations
 
 import json
 import re
+import time
 from pathlib import Path
 from typing import Optional
 
 from .._dep_hint import missing_message
 from .._fmt import fmt_err, fmt_ok
 from .._logging import setup_logger as _setup_code_intel_logger
-from .path_hints import path_error
+from .path_hints import path_error, walk_files
 from .base import (
     _EXT_TO_LANG,
     _get_language,
     _get_parser,
     detect_language,
 )
-from .base import iter_source_files
 
 logger = _setup_code_intel_logger(__name__)
+
+# R29-06: harte Schranken fuer den Verzeichnis-Scan. Ohne sie lief pro Endung
+# ein ungebremstes rglob ueber den ganzen Baum; lag die „Wurzel“ im Elternbaum
+# eines Temp-Verzeichnisses, blockierte der Aufruf minutenlang (die Testsuite
+# hing an test_go_function_definition).
+_DIR_SCAN_MAX_FILES = 3000
+_DIR_SCAN_MAX_DEPTH = 12
+_DIR_SCAN_TIME_S = 5.0
 
 
 # ---------------------------------------------------------------------------
@@ -366,31 +374,45 @@ def _code_search_directory(
     # Wert alle Treffer lieferte.
     remaining = max_results if isinstance(max_results, int) and max_results > 0 else 10**9
     query_errors: list[str] = []
+    scan_truncated = False
+    walked = 0
+    scan_start = time.monotonic()
 
-    for ext in _EXT_TO_LANG:
+    # R29-06: begrenzter Walk statt eines rglob je Endung.
+    for path_str in walk_files(
+        str(target),
+        tuple(_EXT_TO_LANG),
+        max_files=_DIR_SCAN_MAX_FILES,
+        max_depth=_DIR_SCAN_MAX_DEPTH,
+        time_budget_s=_DIR_SCAN_TIME_S,
+    ):
         if remaining <= 0:
             break
-        for file_path in iter_source_files(target, f"*{ext}"):
-            if remaining <= 0:
-                break
-            if not file_path.is_file():
-                continue
-            file_lang = detect_language(str(file_path), language)
-            if file_lang is None:
-                continue
+        walked += 1
+        file_path = Path(path_str)
+        if not file_path.is_file():
+            continue
+        file_lang = detect_language(str(file_path), language)
+        if file_lang is None:
+            continue
 
-            file_matches = _search_single_file(file_path, file_lang, query, preset,
-                                                pattern, remaining)
-            if file_matches is None:
-                continue
-            if file_matches.get("error"):
-                if file_matches["error"] not in query_errors:
-                    query_errors.append(file_matches["error"])
-                continue
+        file_matches = _search_single_file(file_path, file_lang, query, preset,
+                                            pattern, remaining)
+        if file_matches is None:
+            continue
+        if file_matches.get("error"):
+            if file_matches["error"] not in query_errors:
+                query_errors.append(file_matches["error"])
+            continue
 
-            files_scanned += 1
-            results.extend(file_matches["results"])
-            remaining = file_matches["remaining"]
+        files_scanned += 1
+        results.extend(file_matches["results"])
+        remaining = file_matches["remaining"]
+
+    scan_truncated = bool(
+        walked >= _DIR_SCAN_MAX_FILES
+        or (time.monotonic() - scan_start) >= _DIR_SCAN_TIME_S
+    )
 
     if not results and query_errors:
         # Kein einziges file war auswertbar: das ist ein Query-Fehler, kein
@@ -417,7 +439,20 @@ def _code_search_directory(
             "files_scanned": files_scanned,
             "files_with_matches": 0,
             "match_count": 0,
+            # R29-06: der Scan ist begrenzt — sonst sah „No matches“ aus wie
+            # ein vollstaendiges Ergebnis ueber den ganzen Baum.
+            "scan_budget": {
+                "max_files": _DIR_SCAN_MAX_FILES,
+                "time_budget_s": _DIR_SCAN_TIME_S,
+            },
+            "scan_truncated": scan_truncated,
         }
+        if scan_truncated:
+            data["scan_hint"] = (
+                "Scan-Budget erreicht (Dateizahl/Zeit) — es wurden nicht alle "
+                "Dateien geprueft. Fuer gezielte Suche path=<datei> oder eine "
+                "Op mit Index (symbols) nutzen."
+            )
         if pattern:
             # R8-16: `pattern` ist ein Substring-Filter, keine Regex. Wer hier
             # `def f([a-z` uebergibt, bekommt "No matches" — wahr, aber
@@ -438,6 +473,13 @@ def _code_search_directory(
         # Ohne dieses Feld war nicht erkennbar, dass die Liste am Limit
         # abgeschnitten wurde — der Agent hielt 1 Treffer fuer das Ganze.
         "truncated": remaining <= 0,
+        # R29-06: Scan-Budget macht sichtbar, dass der Baum nicht komplett
+        # durchsucht wurde.
+        "scan_budget": {
+            "max_files": _DIR_SCAN_MAX_FILES,
+            "time_budget_s": _DIR_SCAN_TIME_S,
+        },
+        "scan_truncated": scan_truncated,
         "results": results,
     }
     if remaining <= 0:

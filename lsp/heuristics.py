@@ -233,8 +233,12 @@ def _ast_fallback_definition(
             "suggestion": "Ensure line and character point to a valid identifier.",
         })
 
-    # Search for the definition in the file tree
-    root = _find_workspace_root(file_path)
+    # R29-06: nur das Verzeichnis der Datei durchsuchen. Frueher war die
+    # „Workspace-Wurzel“ das Suchziel; fuer eine Datei ohne Projektmarker ist
+    # das ein Elternverzeichnis (z.B. TMPDIR) mit Tausenden Dateien und der
+    # Scan blockierte minutenlang. Der Fallback ist ohnehin eine Naeherung —
+    # das ``warning`` in der Antwort sagt das.
+    root = str(Path(file_path).resolve().parent)
     from ..code_tools import code_search_tool  # late import: avoids circular import at module load
     result_str = code_search_tool(
         path=root,
@@ -334,13 +338,23 @@ def _ast_fallback_references(
 
 
 def _read_file_safe(file_path: str):
-    """Read file content, returning ``(content, None)`` or ``(None, error_json)``."""
+    """Read file content, returning ``(content, None)`` or ``(None, error_json)``.
+
+    R29-03: Der Fehler stand nur im ``warning``-Feld, der Dispatcher setzte
+    deshalb ``status: ok`` — eine Diagnostics-Antwort auf ein Verzeichnis sah
+    wie „0 Diagnostics“ aus. Der ``error``-Schluessel macht daraus einen
+    Fehlerstatus; ``warning`` bleibt fuer bestehende Aufrufer erhalten.
+    """
     try:
         content = Path(file_path).read_text("utf-8", errors="replace")
         return content, None
     except Exception as exc:
+        message = f"cannot read {file_path}: {exc}"
         return None, _json.dumps({
-            "path": file_path, "method": "fallback", "warning": str(exc),
+            "path": file_path,
+            "method": "fallback",
+            "warning": str(exc),
+            "error": message,
         })
 
 

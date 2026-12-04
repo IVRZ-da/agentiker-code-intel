@@ -798,7 +798,10 @@ class TestSchemaDefinitions:
         assert CODE_IMPACT_SCHEMA["name"] == "code_impact"
 
     def test_code_tests_for_symbol_schema(self):
-        self._check_schema(CODE_TESTS_FOR_SYMBOL_SCHEMA, ["path", "line"])
+        # R29-01: line optional, symbol neu.
+        self._check_schema(CODE_TESTS_FOR_SYMBOL_SCHEMA, ["path"])
+        assert "line" in CODE_TESTS_FOR_SYMBOL_SCHEMA["parameters"]["properties"]
+        assert "symbol" in CODE_TESTS_FOR_SYMBOL_SCHEMA["parameters"]["properties"]
         assert CODE_TESTS_FOR_SYMBOL_SCHEMA["name"] == "code_tests_for_symbol"
 
     def test_code_query_schema(self):
@@ -1502,7 +1505,8 @@ class TestAllSchemaParamsCoverage:
 
     def test_code_tests_for_symbol_handler_args_match_schema(self):
         params = set(CODE_TESTS_FOR_SYMBOL_SCHEMA["parameters"]["properties"].keys())
-        handler_params = {"path", "line", "language"}
+        # R29-01: symbol ergaenzt (Aufloesung via locate_symbol).
+        handler_params = {"path", "line", "language", "symbol"}
         assert params == handler_params
 
     def test_code_query_handler_args_match_schema(self):

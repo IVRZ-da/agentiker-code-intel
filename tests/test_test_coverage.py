@@ -686,7 +686,9 @@ class TestSchema:
         assert schema["parameters"]["type"] == "object"
         assert "path" in schema["parameters"]["properties"]
         assert "line" in schema["parameters"]["properties"]
-        assert schema["parameters"]["required"] == ["path", "line"]
+        assert "symbol" in schema["parameters"]["properties"]
+        # R29-01: line ist optional, symbol loest die Position auf.
+        assert schema["parameters"]["required"] == ["path"]
 
     def test_schema_properties(self):
         mod = _import_mod()

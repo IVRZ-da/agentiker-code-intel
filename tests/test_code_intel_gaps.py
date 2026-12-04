@@ -1243,7 +1243,9 @@ class TestSchemaGapCoverage:
     def test_code_tests_for_symbol_schema_required(self):
         required = CODE_TESTS_FOR_SYMBOL_SCHEMA["parameters"]["required"]
         assert "path" in required
-        assert "line" in required
+        # R29-01: line ist nicht mehr Pflicht (symbol loest die Position auf).
+        assert "line" not in required
+        assert "symbol" in CODE_TESTS_FOR_SYMBOL_SCHEMA["parameters"]["properties"]
 
     def test_code_query_schema_required(self):
         required = CODE_QUERY_SCHEMA["parameters"]["required"]

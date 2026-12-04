@@ -468,12 +468,15 @@ class TestEdgeCases:
         assert "error" in data
 
     def test_oserror_in_analyze_returns_json_error(self):
-        """OSError in _analyze_file_complexity_single returns JSON error
-        during pytest (due to rich Console non-TTY behavior)."""
+        """Unlesbare Datei → JSON-Fehler (OSError beim Lesen)."""
         tmp = tempfile.mkdtemp()
         d = Path(tmp) / "test.py"
-        d.mkdir()
-        result = code_complexity_tool(path=str(d))
+        d.write_text("def f():\n    pass\n")
+        d.chmod(0o000)
+        try:
+            result = code_complexity_tool(path=str(d))
+        finally:
+            d.chmod(0o644)
         import json
         data = json.loads(result)
         assert data["status"] == "error"

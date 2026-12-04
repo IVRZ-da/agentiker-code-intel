@@ -371,6 +371,16 @@ def code_complexity_tool(
     if not target.exists():
         return fmt_err(f"Path not found: {path}")
 
+    # R29-04: Ein Verzeichnis laesst sich nur mit directory=true scannen.
+    # Vorher lief der Aufruf in die Sprach-Erkennung und meldete
+    # "Could not detect language" — das klingt nach fehlender
+    # Sprachunterstuetzung statt nach einem fehlenden Flag.
+    if target.is_dir() and not directory:
+        return fmt_err(
+            f"'{path}' is a directory — pass directory=true to scan it "
+            "(hot_paths and metrics take a directory without a flag)."
+        )
+
     # Grosse Datei nicht in den Speicher ziehen (R8-13). Der Nachbarpfad in
     # tools/symbols_extractor.py prueft das laengst; hier fehlte der Deckel.
     from .._limits import MAX_FILE_BYTES, is_too_large
