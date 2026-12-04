@@ -218,6 +218,16 @@ in 0.6.83 synchron (44 Einträge); ein Test, der die Gleichheit erzwingt, fehlt 
 - Java: Klasse und Konstruktor mit gleichem Namen in derselben Zeile teilen `(name, line)`,
   der Dedupe-Schlüssel verwirft den zweiten Treffer.
 
+## Runde 27 (0.6.85) — Restpunkte abgeschlossen
+
+| Befund | Ergebnis |
+|---|---|
+| R26-19 Kind-Map doppelt | **gefixt**: eine Quelle `code_intel/_kind_map.py`, Test prueft Identitaet (`is`). Die alte `code_tools.py`-Kopie hatte 37 statt 44 Eintraege — echte Drift, kein Schoenheitsfehler. |
+| R26-20 `depth` wirkungslos | **Fehlbefund** (`false_positive`): depth wirkt, sobald es Kindknoten gibt. An `tools/base.py` (klassenlos) sind 0/1/2 zwangslaeufig gleich. Vertrag jetzt getestet. |
+| R26-21 Sprachliste | **gefixt**: Liste kommt aus `_SYMBOL_QUERIES` (c/cpp haben keine Query). |
+
+6 Vertragstests in `tests/test_runde27_contracts.py`, volle Suite 4397 passed.
+
 ## Offen für Runde 27
 
 ### Fix-Status C+E (0.6.84)

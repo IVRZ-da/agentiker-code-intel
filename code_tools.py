@@ -71,45 +71,9 @@ _EXT_TO_LANG = {
 
 
 # Node types that indicate specific symbol kinds
-_NODE_KIND_MAP = {
-    "function_definition": "function",
-    "function_declaration": "function",
-    "function_item": "function",
-    "arrow_function": "function",
-    "class_definition": "class",
-    "class_declaration": "class",
-    "interface_declaration": "interface",
-    "type_alias_declaration": "type",
-    "enum_declaration": "enum",
-    "enum_item": "enum",
-    "struct_item": "struct",
-    "struct_type": "struct",
-    "interface_type": "interface",
-    "trait_item": "trait",
-    "type_item": "type",
-    "type_alias": "type",
-    "type_spec": "type",
-    "method_definition": "method",
-    "method_declaration": "method",
-    "function_signature": "function",
-    "impl_item": "impl",
-    "mod_item": "module",
-    "assignment": "variable",
-    "variable_declaration": "variable",
-    "const_item": "constant",
-    "constant_item": "constant",
-    "var_declaration": "variable",
-    "var_spec": "variable",
-    "field_declaration": "field",
-    # R26-13: Java
-    "constructor_declaration": "method",
-    "record_declaration": "class",
-    "annotation_type_declaration": "interface",
-    # R26-12: Rust
-    "static_item": "variable",
-    "union_item": "struct",
-    "macro_definition": "macro",
-}
+# R26-19: Die Kopie an dieser Stelle (37 Eintraege) war toter Code — rund 330 Zeilen
+# weiter unten importiert dieses Modul `_NODE_KIND_MAP` aus `.tools.language`, das
+# seinerseits aus `_kind_map.py` liest. Eine Quelle, ein Objekt.
 # ---------------------------------------------------------------------------
 
 # Language → AST query for class extends/implements detection

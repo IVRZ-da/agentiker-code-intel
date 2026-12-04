@@ -242,9 +242,14 @@ def code_symbols_tool(
     # R26-15: Ein expliziter Override, den keine Query kennt ('py' statt 'python'),
     # lieferte bisher still eine leere Symbol-Liste mit "No symbols found".
     if _setup_query(lang_key) is None:
+        # R26-21: nur Sprachen mit eigener Symbol-Query nennen — c und cpp stehen
+        # in _EXT_TO_LANG, haben aber keine Query und wuerden in dieselbe Leere
+        # fuehren, aus der die Meldung heraushelfen soll.
+        from .symbol_queries import _SYMBOL_QUERIES
+
         return fmt_err(
             f"Unknown language '{lang_key}' for '{path}'. "
-            f"Supported languages: {', '.join(sorted(set(_EXT_TO_LANG.values())))}"
+            f"Supported languages: {', '.join(sorted(_SYMBOL_QUERIES))}"
         )
 
     symbols, total_lines = _symbols_extract_single(target, lang_key, pattern, kind, include_body, max_results)

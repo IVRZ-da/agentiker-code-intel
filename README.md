@@ -3,7 +3,7 @@
 > **AST-aware code intelligence for Hermes Agent** — tree-sitter + ast-grep + LSP
 > 70 tools that understand your code's *structure*, not just its text. 10–50× fewer tokens for code navigation.
 
-> **Forked** from [`rewasa/hermes-code-intel-plugin`](https://github.com/rewasa/hermes-code-intel-plugin) — extended for [agentiker.de](https://agentiker.de) (70 Tools, 4537 Tests)
+> **Forked** from [`rewasa/hermes-code-intel-plugin`](https://github.com/rewasa/hermes-code-intel-plugin) — extended for [agentiker.de](https://agentiker.de) (70 Tools, 4543 Tests)
 
 
 
@@ -89,11 +89,11 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 <!-- README_AUTO -->
 
-[![Version](https://img.shields.io/badge/version-0.6.84-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-4537%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
+[![Version](https://img.shields.io/badge/version-0.6.85-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-4543%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
 
-**Version:** 0.6.84
+**Version:** 0.6.85
 
-**Tests:** 4537 tests
+**Tests:** 4543 tests
 
 **Tools (70):**
 
@@ -184,23 +184,25 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 ### Recent Changelog
 
-## [0.6.84] — 2026-12-03
+## [0.6.85] — 2026-12-03
 
-Fixwelle C+E zu Bughunt Runde 26, Basis 0.6.83. Acht Befunde, 15 Tests.
+Runde 27 — die drei Restpunkte aus Runde 26. Sechs Vertragstests.
 
-### R26-04 — Guard: gequotetes Redirect-Ziel (P3)
+### R26-19 — Nur noch eine Kind-Map
 
-Der Redirect-Check lief nur auf `_strip_quoted(raw_seg)`; `< "src/app.py"` war damit frei.
-Geprueft werden jetzt Roh- und Stripped-Form.
+`_NODE_KIND_MAP` lag doppelt: in `code_tools.py` (37 Eintraege) und in
+`tools/language.py` (44 Eintraege). Live gelesen wurde nur die Kopie in
+`language.py` — Aenderungen am anderen Ort blieben wirkungslos, Symbole hiessen dann
+`symbol`. Beide Module importieren jetzt `code_intel/_kind_map.py` (importiert selbst
+nichts, deshalb kein Zyklusrisiko beim fruehen Laden). Der Test prueft Identitaet
+(`is`), nicht nur Gleichheit — damit kann keine Kopie mehr entstehen.
 
-### R26-05 — Heredoc-Delimiter (P3)
+### R26-20 — depth war kein Bug (Fehlbefund)
 
-`<<\EOF` und `<<'END-OF-TEXT'` sind gueltige Heredocs, wurden aber nicht erkannt (Body galt als
-Shell -> Fehlblockade). Umgekehrt wurde `bash <<EOF` gestrippt, obwohl der Body AUSGEFUEHRT wird
--> Bypass. Neu: Backslash und Bindestrich im Delimiter; bei Shell-/Interpreter-Empfaenger
-(bash, sh, python, node, …) wird der Body nicht mehr gestrippt.
-
-### R26-06 — Guard: for-Schleife (P3)
+Gemessen an `tools/base.py` lieferten `depth=0/1/2` identische Ausgabe — dort gibt es
+aber keine Klassen, also auch keine Kindknoten. Mit einer Klasse im Modul wirkt depth
+korrekt (`depth=0` zeigt nur `class A`, `depth=1` die Methoden). Das Verhalten ist
+jetzt als Vertrag getestet, der Befund ist als `false_positive` geschlossen.
 
 
 <!-- END README_AUTO -->

@@ -1,5 +1,35 @@
 # Changelog
 
+## [0.6.85] — 2026-12-03
+
+Runde 27 — die drei Restpunkte aus Runde 26. Sechs Vertragstests.
+
+### R26-19 — Nur noch eine Kind-Map
+
+`_NODE_KIND_MAP` lag doppelt: in `code_tools.py` (37 Eintraege) und in
+`tools/language.py` (44 Eintraege). Live gelesen wurde nur die Kopie in
+`language.py` — Aenderungen am anderen Ort blieben wirkungslos, Symbole hiessen dann
+`symbol`. Beide Module importieren jetzt `code_intel/_kind_map.py` (importiert selbst
+nichts, deshalb kein Zyklusrisiko beim fruehen Laden). Der Test prueft Identitaet
+(`is`), nicht nur Gleichheit — damit kann keine Kopie mehr entstehen.
+
+### R26-20 — depth war kein Bug (Fehlbefund)
+
+Gemessen an `tools/base.py` lieferten `depth=0/1/2` identische Ausgabe — dort gibt es
+aber keine Klassen, also auch keine Kindknoten. Mit einer Klasse im Modul wirkt depth
+korrekt (`depth=0` zeigt nur `class A`, `depth=1` die Methoden). Das Verhalten ist
+jetzt als Vertrag getestet, der Befund ist als `false_positive` geschlossen.
+
+### R26-21 — Sprachliste nennt nur Sprachen mit Query
+
+Die Fehlermeldung fuer einen unbekannten `language`-Override listete `c` und `cpp` aus
+`_EXT_TO_LANG`; beide haben keine Symbol-Query — wer der Meldung folgte, landete wieder
+bei „No symbols found". Die Liste kommt jetzt aus `_SYMBOL_QUERIES`.
+
+### Tests
+
+`tests/test_runde27_contracts.py` (6 Tests). Volle Suite: 4397 passed, 41 skipped.
+
 ## [0.6.84] — 2026-12-03
 
 Fixwelle C+E zu Bughunt Runde 26, Basis 0.6.83. Acht Befunde, 15 Tests.
