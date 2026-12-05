@@ -89,11 +89,11 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 <!-- README_AUTO -->
 
-[![Version](https://img.shields.io/badge/version-0.6.90-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-4675%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
+[![Version](https://img.shields.io/badge/version-0.6.90-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-4678%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
 
 **Version:** 0.6.90
 
-**Tests:** 4675 tests
+**Tests:** 4678 tests
 
 **Tools (70):**
 
@@ -186,7 +186,7 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 ## [0.6.90] — 2026-12-05
 
-Bughunt Runde 31, Fixwelle. 13 Befunde (2× P1, 2× P2, 9× P3) aus drei neuen
+Bughunt Runde 31, Fixwelle. 15 Befunde (2× P1, 4× P2, 9× P3) aus drei neuen
 Probenachsen: Schreibpfade (27 Faelle), Cross-Op-Konsistenz (4 Fixture-Lagen),
 R30-Regression (32 Messungen). Rundenbericht: `references/bughunt-runde31.md`,
 Proben: `-a-schreibpfade.md`, `-b-konsistenz.md`, `-c-regression.md`.

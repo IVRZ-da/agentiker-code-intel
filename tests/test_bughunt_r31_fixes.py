@@ -255,3 +255,74 @@ def test_r31_13_replace_body_writes_read_only_file(tmp_path):
     )
     assert out["status"] == "ok"
     assert _stat.S_IMODE(f.stat().st_mode) == 0o444
+
+
+def test_r31_14_empty_call_hierarchy_falls_back(tmp_path, monkeypatch):
+    """R31-14: ein leeres LSP-callHierarchy-Ergebnis blockiert den Fallback nicht."""
+    import code_intel.lsp.call_hierarchy as ch
+
+    f = tmp_path / "a.py"
+    f.write_text("def target(x):\n    return x\n", encoding="utf-8")
+    monkeypatch.setattr(ch, "_try_lsp_callers", lambda *a, **k: ([], None))
+    monkeypatch.setattr(
+        ch,
+        "_callers_from_text_references",
+        lambda *a, **k: [{"file": str(f), "line": 5, "column": 1, "text": "return target(1)"}],
+    )
+
+    out = json.loads(ch.code_callers_tool(path=str(f), symbol="target"))
+    assert out["caller_count"] == 1
+
+
+def test_r31_14_empty_references_falls_back(tmp_path, monkeypatch):
+    """R31-14: initialisierter Server mit [] blockiert den Text-Fallback nicht."""
+    import code_intel.lsp.call_hierarchy as ch
+
+    f = tmp_path / "a.py"
+    f.write_text("def target(x):\n    return x\n", encoding="utf-8")
+
+    class _Bridge:
+        command = "pylsp"
+
+        def ensure_initialized(self):
+            return True
+
+        def find_references(self, *a, **k):
+            return []
+
+    class _Manager:
+        def get_bridge(self, *a, **k):
+            return _Bridge()
+
+    monkeypatch.setattr(ch, "get_lsp_manager", lambda: _Manager())
+    monkeypatch.setattr(ch, "_callers_from_text_references", lambda *a, **k: [{"file": "x", "line": 1}])
+
+    found = ch._fallback_reference_callers(str(f), 1, 5, "python")
+    assert len(found) == 1
+
+
+def test_r31_15_capsule_falls_back_without_lsp(tmp_path, monkeypatch):
+    """R31-15: capsule nimmt den Text-Fallback, wenn der LSP-Befund leer ist."""
+    import code_intel.lsp.bridge as bridge_mod
+    import code_intel.lsp.call_hierarchy as ch
+    import code_intel.tools.capsule as caps
+
+    f = tmp_path / "a.py"
+    f.write_text("def target(x):\n    return x\n", encoding="utf-8")
+
+    class _Bridge:
+        def find_references(self, *a, **k):
+            return []
+
+    class _Manager:
+        def get_bridge(self, *a, **k):
+            return _Bridge()
+
+    monkeypatch.setattr(bridge_mod, "get_lsp_manager", lambda: _Manager())
+    monkeypatch.setattr(
+        ch, "_callers_from_text_references", lambda *a, **k: [{"file": str(f), "line": 5}]
+    )
+
+    out = caps._capsule_get_references(str(f), 1, {"start_column": 5}, "python")
+    assert out["total"] == 1
+    assert out["top"][0]["lines"] == [5]

@@ -2,7 +2,7 @@
 
 ## [0.6.90] — 2026-12-05
 
-Bughunt Runde 31, Fixwelle. 13 Befunde (2× P1, 2× P2, 9× P3) aus drei neuen
+Bughunt Runde 31, Fixwelle. 15 Befunde (2× P1, 4× P2, 9× P3) aus drei neuen
 Probenachsen: Schreibpfade (27 Faelle), Cross-Op-Konsistenz (4 Fixture-Lagen),
 R30-Regression (32 Messungen). Rundenbericht: `references/bughunt-runde31.md`,
 Proben: `-a-schreibpfade.md`, `-b-konsistenz.md`, `-c-regression.md`.
@@ -72,6 +72,18 @@ Aufruf. Der alte Umbruch wird jetzt mit ersetzt. Test: `test_r31_12`.
 ### R31-13 — 0444-Dateien gegensaetzlich behandelt
 `replace_body` scheiterte per `write_bytes`, `rename` ueberschrieb still. Beide
 gehen jetzt ueber `write_source` (atomar, Modus-Erhalt). Test: `test_r31_13`.
+
+### R31-14 (P2, beim Live-Anker) — callers bei leerem LSP-Befund
+Ein leeres `callHierarchy`-Ergebnis (pylsp ohne Projektkontext) galt als Urteil
+und blockierte den Referenz-Fallback: `callers` meldete 0, waehrend
+`code_references` fuer dieselbe Datei zwei Aufrufe fand. Jetzt entscheidet der
+Fallback, wenn das LSP-Ergebnis leer bleibt. Tests: `test_r31_14` (2).
+
+### R31-15 (P2, beim Live-Anker) — capsule bei leerem LSP-Befund
+`capsule` gab bei leerer Referenzliste `0` zurueck, ohne den Text-Fallback zu
+fragen — dieselbe Fehlerklasse wie R31-14. Jetzt liefert der AST-gefilterte
+Fallback die Aufrufstellen; `capsule` zaehlt damit 2 statt 0. Test:
+`test_r31_15`.
 
 ## [0.6.89] — 2026-12-05
 

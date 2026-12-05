@@ -86,7 +86,16 @@ def _capsule_get_references(
         return {"total": 0, "top": [], "files": 0}
 
     if not refs:
-        return {"total": 0, "top": [], "files": 0}
+        # R31-15: ein leerer LSP-Befund ist kein Beweis — pylsp liefert fuer
+        # Dateien ohne Projektkontext regelmaessig nichts (R29-05). Der
+        # AST-gefilterte Text-Fallback liefert nur echte Aufrufstellen.
+        try:
+            from ..lsp.call_hierarchy import _callers_from_text_references
+
+            refs = _callers_from_text_references(target, line, char + 1, lang) or []
+        except Exception:
+            logger.debug("capsule: Text-Fallback failed")
+            refs = []
 
     # Gruppiere nach Datei
     by_file: Dict[str, list] = {}

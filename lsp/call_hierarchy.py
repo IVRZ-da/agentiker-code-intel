@@ -175,11 +175,8 @@ def _fallback_reference_callers(target, line, character, lang):
         except Exception:
             logger.debug("_fallback_reference_callers: find_references failed")
     if not locations:
-        if lsp_ready:
-            # Der Server hat geantwortet: "keine Referenzen" ist sein Urteil.
-            return []
-        # R30-03: ohne Language-Server war die Antwort vorher leer, obwohl der
-        # Text-Fallback von ``code_references_tool`` die Aufrufe findet.
+        # R31-14: auch ein initialisierter Server, der [] liefert, ist kein
+        # Beweis — der Text-Fallback findet die Stellen und bleibt sonst leer.
         return _callers_from_text_references(str(target), int(line), character, lang)
 
     by_file: Dict[str, list] = {}
@@ -244,7 +241,10 @@ def code_callers_tool(
 
     # ── Try LSP callHierarchy first ──
     callers, _ = _try_lsp_callers(target, lang, line, col)
-    if callers is not None:
+    # R31-14: ein leeres callHierarchy-Ergebnis ist kein Beweis — pylsp liefert
+    # fuer Dateien ohne Projektkontext regelmaessig [], obwohl Aufrufe existieren
+    # (R29-05). Der Referenz-Fallback entscheidet dann.
+    if callers:
         result = {
             "path": str(target), "method": "lsp_call_hierarchy",
             "query": {"line": line, "character": col},
