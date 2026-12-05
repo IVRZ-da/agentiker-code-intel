@@ -29,7 +29,9 @@ Gegenfall; P1/P2 zusaetzlich im Hauptprozess nachgestellt.
 | B Cross-Op-Konsistenz | ein Symbol durch 6 Lese-Ops, 4 Fixture-Lagen | `bughunt-runde31-b-konsistenz.md` |
 | C R30-Regression | 32 Messungen an den Rueckfallpfaden der letzten Fixwelle | `bughunt-runde31-c-regression.md` |
 
-Ergebnis: **13 Befunde — 2× P1, 2× P2, 9× P3.** Vier R30-Fixes halten im Regelfall.
+Ergebnis: **15 Befunde — 2× P1, 4× P2, 9× P3.** Vier R30-Fixes halten im Regelfall.
+R31-14 und R31-15 fielen erst beim Live-Anker nach dem Deploy auf (leerer LSP-Befund
+blockiert den Referenz-Fallback) und sind in 0.6.90 mitgefixt.
 
 ## Befunde
 
@@ -48,6 +50,8 @@ Ergebnis: **13 Befunde — 2× P1, 2× P2, 9× P3.** Vier R30-Fixes halten im Re
 | R31-11 | P3 | `rename`-Preview zaehlt Dateien statt Aenderungen und nennt immer Zeile 1 | `lsp/bridge/server.py:251` |
 | R31-12 | P3 | `replace_body` haengt je Aufruf eine Leerzeile an (unbounded growth) | `tools/ast_edit_tools/replace_body.py:180` |
 | R31-13 | P3 | `rename`/`refactor` ueberschreiben 0444-Dateien still, `replace_body` scheitert — gegensaetzlich | `tools/ast_edit_tools/_offsets.py:177` |
+| R31-14 | P2 | `callers`: leeres `callHierarchy`-Ergebnis galt als Urteil und blockierte den Referenz-Fallback | `lsp/call_hierarchy.py:246` |
+| R31-15 | P2 | `capsule`: leerer LSP-Befund lieferte 0, ohne den Text-Fallback zu fragen | `tools/capsule.py:88` |
 
 ### R31-01 (P1) — Scan-Wurzel ueber Elternmarker
 
@@ -117,25 +121,19 @@ R31-05 `character=0`). Die Fixwelle muss nach jedem Fix die Fehlerklasse suchen
 (`code_search op=search` auf das gefixte Praedikat, `code_graph op=callers` auf den Helfer),
 nicht nur den gemeldeten Ort.
 
+## Fixwelle (0.6.90, erledigt)
+
+Deployt am 2026-12-05: `fe25279` (13 Fixes) + `160bda2` (R31-14/R31-15), Tag `v0.6.90`,
+Live-Kopie identisch. Gates: volle Suite gruen, `debug_all_ops` 68 ok / 2 bekannt,
+Coverage 91 %, `version_check` konsistent. Live-Anker am Fixture
+`~/.hermes/cache/scratch/r31/proj-home`: `references` 4 Treffer / 2 Dateien mit
+`scan_root` (vorher 1109/763), `callers` 2 (vorher 0), `capsule` 2 mit Zeilen
+`[5]`/`[12]` (vorher 0 und `[null]`).
+
 ## Naechster Schritt
 
-1. **Fixwelle in 0.6.89** (nach Freigabe), Reihenfolge: R31-01 und R31-02 zuerst (P1), dann
-   R31-03/R31-04, dann die neun P3 in einer Sammelwelle.
-2. R31-01: Fallback-Wurzel auf `Path(file_path).parent` (bzw. naechsten Marker **oberhalb der
-   Datei**) begrenzen; `scan_root` im Payload melden; `callers`/`impact`/`capsule` denselben
-   Root geben. Regressionstest: Fixture unter einem Elternverzeichnis mit `package.json`,
-   Erwartung 2 statt 0.
-3. R31-02: vor dem Schreiben `edits_by_file` gegen die Referenzliste abgleichen; fehlt eine
-   Datei oder deckt die Edit-Zahl die Referenzen nicht → `status: partial` + `missing_files`,
-   kein stilles `ok`. Alternativ Kurznamen (`len < 3`) hart ablehnen und auf `op=refactor`
-   verweisen.
-4. R31-03: `detect_encoding(source_bytes)` vor dem Schreiben, `new_body` damit kodieren;
-   nicht darstellbar → `fmt_err` statt mischen.
-5. R31-04: Zeile per tree-sitter/`ast` pruefen, nur `call`-Knoten mit passendem `function`-Kind
-   akzeptieren; ohne Parser das `warning`-Feld setzen, das `code_references` schon hat.
-6. Gates: volle Suite (>= 4456), `debug_all_ops` (68 ok / 2 bekannt), VERSION 0.6.89,
-   CHANGELOG, Tag `v0.6.89`, Deploy, Live-Anker (`catalog_size 70`).
-
-Offen fuer R32: R31-02 gegen pyright statt pylsp; gilt die Schwelle auch fuer Methoden/TS/Go;
-`insert_before`/`insert_after`/`move`/`safe_delete`/`format`/`migration` sind ungepruefte
-Schreibpfade (27 Faelle deckten nur `rename`/`refactor`/`replace_body` ab).
+1. R32: `insert_before`/`insert_after`/`move`/`safe_delete`/`format`/`migration` sind
+   ungepruefte Schreibpfade (die 27 Faelle deckten nur rename/refactor/replace_body).
+2. R31-02 gegen pyright/tsc wiederholen; die Schwelle war pylsp-spezifisch.
+3. `_syntax_error` dekodiert weiter hart UTF-8 — latin-1-Dateien werden mit
+   Ersatzzeichen geparst (R31-03 hat nur den Schreibpfad geheilt).
