@@ -1,5 +1,78 @@
 # Changelog
 
+## [0.6.90] — 2026-12-05
+
+Bughunt Runde 31, Fixwelle. 13 Befunde (2× P1, 2× P2, 9× P3) aus drei neuen
+Probenachsen: Schreibpfade (27 Faelle), Cross-Op-Konsistenz (4 Fixture-Lagen),
+R30-Regression (32 Messungen). Rundenbericht: `references/bughunt-runde31.md`,
+Proben: `-a-schreibpfade.md`, `-b-konsistenz.md`, `-c-regression.md`.
+
+### R31-01 (P1) — Scanwurzel des Text-Fallbacks
+`_ast_fallback_references` nahm `_find_workspace_root` (erster Marker im
+Elternbaum). Eine `package.json` in `~/.hermes/cache/scratch` machte den
+5470-Eintraege-Baum zur Wurzel: `references` lieferte 1109 Fremdtreffer aus 763
+Dateien, `callers`/`impact`/`capsule` fuer dieselbe Datei still 0. R29-06 hatte
+die Geschwisterfunktion `_ast_fallback_definition` bereits umgestellt. Jetzt
+`Path(file_path).parent`, `scan_root` im Payload. Test: `test_r31_01`.
+
+### R31-02 (P1) — rename deckt nicht alle Dateien
+`rename f→zz` aenderte nur die Definitionsdatei, meldete `status: ok`, der Import
+des Aufrufers brach (`py_compile` blieb gruen). Jetzt wird das WorkspaceEdit
+gegen `find_references` geprueft: fehlt eine referenzierende Datei, kommt
+`status: partial` + `missing_files`, und es wird nichts geschrieben. Test:
+`test_r31_02`.
+
+### R31-03 (P2) — replace_body mischte Kodierungen
+`new_body` wurde hart als UTF-8 angehaengt; eine latin-1-Datei war danach als
+UTF-8 nicht dekodierbar. Jetzt `_detect_source_encoding` (UTF-8 wenn dekodierbar,
+sonst latin-1), Diff und Write in derselben Kodierung. Test: `test_r31_03`.
+
+### R31-04 (P2) — callers zaehlte Zeichen statt Aufrufe
+Zeilen mit `(`, `=` oder `return` galten als Call-Site — `x = target`,
+`# target(x)`, `print(f'{target}')` inklusive. Jetzt AST (`ast.Call` mit
+passendem Funktionsnamen) fuer Python, Wort-Regex plus Kommentarfilter sonst.
+Tests: `test_r31_04` (2).
+
+### R31-05 — completion verschluckte Spalte 0
+`character or 0` machte aus einer expliziten 0 eine -1, `character_defaulted`
+meldete `false`. `_lsp_column` in allen vier betroffenen LSP-Ops
+(completion, selection_range, linked_editing, prepare_rename). Test:
+`test_r31_05`.
+
+### R31-06 — pr_impact zaehlte doppelt
+Blast-Radius wurde je Funktion neu summiert (eine importierende Datei zaehlte
+fuer jede Funktion). Jetzt einmal je Datei; `changed_functions` enthaelt nur
+Funktionen, deren Zeilenbereich ein Diff-Hunk beruehrt. Test: `test_r31_06`.
+
+### R31-07 — scan_truncated aus der Laufzeit
+Der Scan galt als abgeschnitten, wenn die Auswertung das Zeitbudget riss, obwohl
+der Walk vollstaendig war. Entscheidung kommt jetzt nur aus den Walk-Stats
+(`_scan_truncated`). Test: `test_r31_07`.
+
+### R31-08 — walk_files off-by-one
+`max_files` exakt erreicht meldete `truncated`. Der Abbruch prueft jetzt erst,
+wenn wirklich eine weitere Datei vorliegt. Test: `test_r31_08`.
+
+### R31-09/R31-10 — capsule-Zeilen
+`top_references[].lines` las `loc["line"]`, LSP-Locations tragen
+`range.start.line` — das Feld war immer `[null]`. Jetzt `_location_line`
+(1-basiert). Payload nennt `line_base: "1-based"`, die rohe LSP-Range in
+`definition` traegt `line_base: "0-based (LSP raw)"`. Tests: `test_r31_09`,
+`test_r31_10`.
+
+### R31-11 — rename-preview zaehlte Dateien
+pylsp liefert einen Volltext-TextEdit je Datei; `edit_count` war immer 1 und die
+Zeile immer 1. Bei einem Volltext-Edit werden geaenderte Zeilen und Ersetzungen
+per Zeilenvergleich bestimmt. Test: `test_r31_11`.
+
+### R31-12 — replace_body wuchs je Aufruf
+Der abschliessende Umbruch des Rumpfs plus der alte ergaben eine Leerzeile pro
+Aufruf. Der alte Umbruch wird jetzt mit ersetzt. Test: `test_r31_12`.
+
+### R31-13 — 0444-Dateien gegensaetzlich behandelt
+`replace_body` scheiterte per `write_bytes`, `rename` ueberschrieb still. Beide
+gehen jetzt ueber `write_source` (atomar, Modus-Erhalt). Test: `test_r31_13`.
+
 ## [0.6.89] — 2026-12-05
 
 Adoption, Paket C. Basis: `state.db`, 30 Tage, 50.515 Tool-Calls — korrigierte

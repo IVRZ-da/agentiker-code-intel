@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import json
 import re
-import time
 from pathlib import Path
 from typing import Optional
 
@@ -417,6 +416,16 @@ def _identifier_search(
     return json.dumps(data) if _raw else fmt_ok(data)
 
 
+def _scan_truncated(scan_stats: dict) -> bool:
+    """R31-07: nur der Walk entscheidet ueber 'truncated', nicht die Laufzeit.
+
+    Vorher galt der Scan auch dann als abgeschnitten, wenn der Walk vollstaendig
+    durchlief und nur die Auswertung das Zeitbudget riss — ``scan_reason`` nannte
+    dann ``time_budget`` und der Hinweis behauptete ungepruefte Unterbaeume.
+    """
+    return bool(scan_stats.get("truncated"))
+
+
 def _code_search_directory(
     target: Path,
     query: Optional[str] = None,
@@ -436,7 +445,6 @@ def _code_search_directory(
     query_errors: list[str] = []
     scan_truncated = False
     walked = 0
-    scan_start = time.monotonic()
     scan_stats: dict = {}
 
     # R29-06: begrenzter Walk statt eines rglob je Endung.
@@ -471,14 +479,8 @@ def _code_search_directory(
         results.extend(file_matches["results"])
         remaining = file_matches["remaining"]
 
-    scan_truncated = bool(
-        scan_stats.get("truncated")
-        or walked >= _DIR_SCAN_MAX_FILES
-        or (time.monotonic() - scan_start) >= _DIR_SCAN_TIME_S
-    )
+    scan_truncated = _scan_truncated(scan_stats)
     scan_reason = scan_stats.get("reason")
-    if scan_truncated and not scan_reason:
-        scan_reason = "max_files" if walked >= _DIR_SCAN_MAX_FILES else "time_budget"
 
     if not results and query_errors:
         # Kein einziges file war auswertbar: das ist ein Query-Fehler, kein

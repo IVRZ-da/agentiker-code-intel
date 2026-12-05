@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 from typing import Any, List, Optional
+from urllib.parse import unquote
 
 from .._fmt import fmt_err, fmt_ok
 from .._offsets import line_starts, position_to_offset, read_source, write_source
@@ -508,6 +509,36 @@ def _rename_conflicts(edits_by_file: dict, new_name: str,
     return found
 
 
+def _rename_missing_files(
+    bridge, target: str, lsp_line: int, lsp_char: int, edits_by_file: dict
+) -> list:
+    """R31-02: Dateien, die das Symbol referenzieren, aber im WorkspaceEdit fehlen.
+
+    ``rename`` deckte bei einem 1-Zeichen-Namen nur die Definitionsdatei ab; die
+    Antwort war trotzdem ``status: ok`` und der Import des Aufrufers brach. Die
+    semantische Referenzliste ist die Gegenprobe: was sie nennt, muss das
+    WorkspaceEdit enthalten.
+    """
+    try:
+        refs = bridge.find_references(
+            target, lsp_line, lsp_char, include_declaration=False
+        ) or []
+    except Exception:
+        logger.debug("rename: Deckungspruefung nicht moeglich (find_references failed)")
+        return []
+    covered = {str(Path(fp).resolve()) for fp in edits_by_file}
+    missing: dict = {}
+    for loc in refs:
+        uri = loc.get("uri") or loc.get("file") or ""
+        if not uri:
+            continue
+        fp = unquote(uri[7:]) if uri.startswith("file://") else uri
+        resolved = str(Path(fp).resolve())
+        if resolved not in covered:
+            missing[resolved] = missing.get(resolved, 0) + 1
+    return [f"{fp} ({n} refs)" for fp, n in sorted(missing.items())]
+
+
 def code_rename_tool(
     path: str,
     line: Optional[int] = None,
@@ -601,6 +632,30 @@ def code_rename_tool(
 
     edits_by_file = _parse_workspace_edit(workspace_edit)
 
+    # R31-02: Deckungspruefung vor jedem Schreiben (auch im Preview). Fehlt eine
+    # referenzierende Datei im WorkspaceEdit, ist der Rename unvollstaendig —
+    # frueher kam trotzdem status: ok und der Import des Aufrufers brach.
+    missing_files = _rename_missing_files(
+        bridge, str(target), lsp_line, lsp_char, edits_by_file
+    )
+    if missing_files:
+        return fmt_ok({
+            "status": "partial",
+            "dry_run": dry_run,
+            "new_name": new_name,
+            "files_affected": len(edits_by_file),
+            "missing_files": missing_files,
+            "applied": [],
+            "message": (
+                "Rename aborted: the LSP workspace edit does not cover every file "
+                "that references this symbol. Nothing was written."
+            ),
+            "hint": (
+                "Use a longer, unambiguous symbol name, or run code_edit op=refactor "
+                "for a text-level rename. The files above are the missing ones."
+            ),
+        })
+
     # R19-01: ein bereits belegter Zielname erzeugt zwei gleichnamige
     # Definitionen. In der Zieldatei ist das ein harter Abbruch (die Datei
     # bliebe semantisch kaputt); in anderen Dateien nur eine Warnung.
@@ -614,7 +669,7 @@ def code_rename_tool(
             "end up with the same name and calls resolve to the wrong one."
         )
 
-    preview = _build_rename_preview(edits_by_file)
+    preview = _build_rename_preview(edits_by_file, new_name)
 
     result = {
         "dry_run": dry_run,

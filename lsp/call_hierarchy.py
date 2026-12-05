@@ -51,6 +51,49 @@ def _try_lsp_callers(target, lang, line, col):
         return None, None
 
 
+def _regex_call(text: str, identifier: str) -> bool:
+    """Grobe Aufruf-Erkennung ohne Parser: ``name(`` als ganzes Wort."""
+    import re as _re
+
+    return _re.search(rf"\b{_re.escape(identifier)}\s*\(", text) is not None
+
+
+def _looks_like_call(line_text: str, identifier: str, lang: Optional[str]) -> bool:
+    """R31-04: echte Aufrufstelle statt Zeichen-Heuristik.
+
+    Vorher galt jede Zeile mit ``(``, ``=`` oder ``return`` als Aufruf — damit
+    waren ``x = target``, ``# target(x) ist alt`` und ``print(f'{target}')``
+    Call-Sites. Fuer Python entscheidet jetzt der AST (ein ``Call``, dessen
+    Funktion den Namen traegt), fuer andere Sprachen ein Wort-Regex plus
+    Kommentarfilter.
+    """
+    stripped = line_text.strip()
+    if not stripped or stripped.startswith(("#", "//", "/*", "*", "<!--")):
+        return False
+    if not identifier:
+        return "(" in stripped
+    if lang == "python":
+        import ast as _ast
+        import textwrap as _tw
+
+        try:
+            tree = _ast.parse(_tw.dedent(stripped))
+        except SyntaxError:
+            return _regex_call(stripped, identifier)
+        for node in _ast.walk(tree):
+            if isinstance(node, _ast.Call):
+                func = node.func
+                name = (
+                    func.id if isinstance(func, _ast.Name)
+                    else func.attr if isinstance(func, _ast.Attribute)
+                    else ""
+                )
+                if name == identifier:
+                    return True
+        return False
+    return _regex_call(stripped, identifier)
+
+
 def _callers_from_text_references(
     target: str, line: int, character: Optional[int], lang: Optional[str]
 ) -> List[dict]:
@@ -74,6 +117,7 @@ def _callers_from_text_references(
 
     callers: List[dict] = []
     decl = Path(target).resolve()
+    identifier = str((data.get("query") or {}).get("identifier") or "")
     for ref in data.get("references") or []:
         fpath = ref.get("file")
         ref_line = ref.get("line")
@@ -90,7 +134,7 @@ def _callers_from_text_references(
         stripped = text.strip()
         if stripped.startswith(("def ", "async def ", "class ", "from ", "import ")):
             continue
-        if "(" in stripped or "=" in stripped or "return" in stripped:
+        if _looks_like_call(stripped, identifier, lang):
             callers.append({
                 "file": fpath,
                 "line": ref_line,
@@ -103,7 +147,14 @@ def _callers_from_text_references(
 def _fallback_reference_callers(target, line, character, lang):
     """Fallback: use LSP find_references + heuristic filter to find callers."""
     from .bridge import LSPBridge
-    from .heuristics import _auto_detect_identifier_column
+    from .heuristics import _auto_detect_identifier_column, _extract_identifier
+
+    # R31-04: der Aufrufname wird fuer die AST-Pruefung der Kandidatenzeilen
+    # gebraucht (vorher entschied nur das Vorhandensein von "(" / "=" / "return").
+    try:
+        identifier = _extract_identifier(str(target), int(line), character) or ""
+    except Exception:
+        identifier = ""
 
     manager = get_lsp_manager()
     bridge = manager.get_bridge(lang, str(target)) if lang else None
@@ -148,8 +199,7 @@ def _fallback_reference_callers(target, line, character, lang):
                 ln = loc.get("line", 0)
                 if 1 <= ln <= len(lines_list):
                     line_text = lines_list[ln - 1]
-                    stripped = line_text.strip()
-                    if '(' in stripped or '=' in stripped or 'return' in stripped:
+                    if _looks_like_call(line_text, identifier, lang):
                         callers.append({
                             "file": file_path, "line": ln,
                             "column": loc.get("column"), "text": line_text[:120],

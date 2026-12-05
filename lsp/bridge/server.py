@@ -248,12 +248,56 @@ def _parse_workspace_edit(workspace_edit: dict) -> Dict[str, list]:
     return edits_by_file
 
 
-def _build_rename_preview(edits_by_file: Dict[str, list]) -> List[dict]:
-    """Build a human-readable preview of rename edits."""
+def _build_rename_preview(edits_by_file: Dict[str, list], new_name: str = "") -> List[dict]:
+    """Build a human-readable preview of rename edits.
+
+    R31-11: pylsp liefert *einen* Volltext-TextEdit je Datei (``start 0:0``,
+    ``newText`` = ganzer Inhalt). ``len(tedits)`` war deshalb immer 1 und die
+    Zeile immer 1. Bei einem Volltext-Edit werden die geaenderten Zeilen per
+    Zeilenvergleich gegen den Dateiinhalt bestimmt.
+    """
     preview = []
     for fp, tedits in sorted(edits_by_file.items()):
-        lines = sorted({e.get("range", {}).get("start", {}).get("line", 0) + 1 for e in tedits})
-        preview.append({"file": fp, "edit_count": len(tedits), "lines": lines})
+        lines: set = set()
+        count = 0
+        for edit in tedits:
+            rng = edit.get("range") or {}
+            start = (rng.get("start") or {}).get("line", 0)
+            end = (rng.get("end") or {}).get("line", start)
+            text = edit.get("newText")
+            full_text_edit = (
+                isinstance(text, str)
+                and len(tedits) == 1
+                and start == 0
+                and end >= 1
+                and text.count("\n") >= end
+            )
+            if full_text_edit:
+                try:
+                    old = Path(fp).read_text(encoding="utf-8", errors="replace")
+                except OSError:
+                    old = ""
+                if old:
+                    old_lines = old.splitlines()
+                    new_lines = text.splitlines()
+                    changed = [
+                        i
+                        for i, (before, after) in enumerate(
+                            zip(old_lines, new_lines), start=1
+                        )
+                        if before != after
+                    ]
+                    changed += list(range(len(old_lines) + 1, len(new_lines) + 1))
+                    lines.update(changed)
+                    count += (
+                        sum(line.count(new_name) for line in new_lines)
+                        if new_name
+                        else len(changed)
+                    )
+                    continue
+            lines.add(start + 1)
+            count += 1
+        preview.append({"file": fp, "edit_count": count or len(tedits), "lines": sorted(lines)})
     return preview
 
 

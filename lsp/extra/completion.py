@@ -43,6 +43,15 @@ _LSP_COMPLETION_KIND = {
 }
 
 
+def _lsp_column(character: Optional[int]) -> int:
+    """R31-05: 1-basierte Eingabe -> LSP-Spalte (0-basiert).
+
+    ``character or 0`` machte aus einer expliziten 0 eine -1; ``max(0, ...)``
+    versteckte das. ``None`` heisst "nicht angegeben" und faellt auf Spalte 0.
+    """
+    return 0 if character is None else max(0, int(character) - 1)
+
+
 def code_completion_tool(
     path: str,
     line: int,
@@ -63,7 +72,7 @@ def code_completion_tool(
         return fmt_err("Could not auto-detect language")
 
     lsp_line = int(line) - 1
-    lsp_char = (character or 0) - 1
+    lsp_char = _lsp_column(character)
 
     manager = get_lsp_manager()
     bridge = manager.get_bridge(lang, str(target))
@@ -94,8 +103,9 @@ def code_completion_tool(
         {
             "path": str(target),
             "line": line,
-            # R30-08: nie null — bei fehlender Angabe wird Spalte 1 benutzt.
-            "character": int(character) if character else 1,
+            # R30-08/R31-05: nie null — Default ist Spalte 1, eine explizite 0
+            # bleibt 0 (und wird nicht als Default getarnt).
+            "character": 1 if character is None else int(character),
             "character_defaulted": character is None,
             "language": lang,
             "total": len(items),
@@ -538,7 +548,7 @@ def code_selection_range_tool(
         return fmt_err("Could not auto-detect language")
 
     lsp_line = int(line) - 1
-    lsp_char = (character or 0) - 1
+    lsp_char = _lsp_column(character)
 
     manager = get_lsp_manager()
     bridge = manager.get_bridge(lang, str(target))
@@ -641,7 +651,7 @@ def code_linked_editing_tool(
         return fmt_err("Could not auto-detect language")
 
     lsp_line = int(line) - 1
-    lsp_char = (character or 0) - 1
+    lsp_char = _lsp_column(character)
 
     manager = get_lsp_manager()
     bridge = manager.get_bridge(lang, str(target))
@@ -710,7 +720,7 @@ def code_prepare_rename_tool(
         return fmt_err("Could not auto-detect language")
 
     lsp_line = int(line) - 1
-    lsp_char = (character or 0) - 1
+    lsp_char = _lsp_column(character)
 
     manager = get_lsp_manager()
     bridge = manager.get_bridge(lang, str(target))

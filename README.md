@@ -89,11 +89,11 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 <!-- README_AUTO -->
 
-[![Version](https://img.shields.io/badge/version-0.6.89-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-4661%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
+[![Version](https://img.shields.io/badge/version-0.6.90-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-4675%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
 
-**Version:** 0.6.89
+**Version:** 0.6.90
 
-**Tests:** 4661 tests
+**Tests:** 4675 tests
 
 **Tools (70):**
 
@@ -184,20 +184,20 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 ### Recent Changelog
 
-## [0.6.89] — 2026-12-05
+## [0.6.90] — 2026-12-05
 
-Adoption, Paket C. Basis: `state.db`, 30 Tage, 50.515 Tool-Calls — korrigierte
-Zaehlung (siehe R33-06): code_* 902 Calls (1,79 %), davon 541 Ausfuehrungen
-durch den Guard. Code-nahe Calls 13.789, code_intel-Anteil 6,5 %. Ausweichwege:
-read_file 1.332 voll / 5.696 teil, search_files 2.853, grep auf Source 1.750,
-cat/sed auf Source 1.256. Von den 902 Calls stammen 482 aus Sessions im
-Plugin-Repo (Bughunt/Plugin-Bau) — der Alltagswert ist 420.
+Bughunt Runde 31, Fixwelle. 13 Befunde (2× P1, 2× P2, 9× P3) aus drei neuen
+Probenachsen: Schreibpfade (27 Faelle), Cross-Op-Konsistenz (4 Fixture-Lagen),
+R30-Regression (32 Messungen). Rundenbericht: `references/bughunt-runde31.md`,
+Proben: `-a-schreibpfade.md`, `-b-konsistenz.md`, `-c-regression.md`.
 
-Neu in diesem Release: die beiden groessten Ausweichwege bekommen denselben
-Zwang wie grep, und sie liefern das Ergebnis gleich mit. Dazu zwei Fehlerquellen
-weg (op=search-Sackgasse, unauffindbare Dispatcher in deutscher Sprache).
-
-### R33-01 — read_file-Guard fuer ganze Source-Dateien
+### R31-01 (P1) — Scanwurzel des Text-Fallbacks
+`_ast_fallback_references` nahm `_find_workspace_root` (erster Marker im
+Elternbaum). Eine `package.json` in `~/.hermes/cache/scratch` machte den
+5470-Eintraege-Baum zur Wurzel: `references` lieferte 1109 Fremdtreffer aus 763
+Dateien, `callers`/`impact`/`capsule` fuer dieselbe Datei still 0. R29-06 hatte
+die Geschwisterfunktion `_ast_fallback_definition` bereits umgestellt. Jetzt
+`Path(file_path).parent`, `scan_root` im Payload. Test: `test_r31_01`.
 
 
 <!-- END README_AUTO -->

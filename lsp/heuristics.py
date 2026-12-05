@@ -12,7 +12,6 @@ from typing import Dict, List, Optional
 from .._fmt import fmt_ok
 from .bridge import (
     _cached_read_lines,
-    _find_workspace_root,
     logger,
 )
 
@@ -313,7 +312,13 @@ def _ast_fallback_references(
             "warning": "Could not extract an identifier at the given position.",
         })
 
-    root = _find_workspace_root(file_path)
+    # R31-01: Scan-Wurzel ist das Verzeichnis der Datei. `_find_workspace_root`
+    # steigt am Elternbaum hoch und nimmt jeden Marker — in einem Sammelverzeichnis
+    # (Hermes-Scratch mit package.json) wurde daraus ein Scan ueber 5470 Eintraege
+    # mit 1109 Fremdtreffern; fuer dieselbe Datei lieferten callers/impact/capsule
+    # danach still 0. R29-06 hat dieselbe Klasse in `_ast_fallback_definition`
+    # behoben (``Path(file_path).parent``); hier fehlte sie.
+    root = str(Path(file_path).resolve().parent)
     refs = _rg_search(identifier, root)
 
     by_file: Dict[str, List[dict]] = {}
@@ -325,6 +330,7 @@ def _ast_fallback_references(
         "query": {"line": line, "character": character, "identifier": identifier},
         "method": "fallback_text",
         "warning": "LSP server unavailable, using text-based search. May include false positives.",
+        "scan_root": root,
         "reference_count": len(refs),
         "files_affected": len(by_file),
         "references": refs,

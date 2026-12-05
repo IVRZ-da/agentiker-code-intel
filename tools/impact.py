@@ -592,6 +592,9 @@ def code_pr_impact_tool(
 
     changed_functions = []
     total_blast = {"direct": 0, "transitive": 0}
+    # R31-06: nur Zeilen aus dem Diff zaehlen — vorher landeten alle Funktionen
+    # der geaenderten Datei in changed_functions, auch unveraenderte.
+    changed_map = _changed_line_ranges(diff_output)
 
     for cf in changed_list:
         abs_path = str((root / cf).resolve())
@@ -599,15 +602,28 @@ def code_pr_impact_tool(
             continue
 
         functions_in_file = _find_functions_in_file(abs_path)
-        for func in functions_in_file:
+        # R31-06: der Blast-Radius ist eine Eigenschaft der *Datei*. Wurde er je
+        # Funktion neu summiert, zaehlte eine importierende Datei mehrfach.
+        try:
+            tr = g.analyze_blast_radius(abs_path, depth=2)
+            file_transitive = tr.get("total", 0)
+        except Exception:
+            logger.debug("code_pr_impact: blast radius analysis failed for %s", cf)
+            file_transitive = 0
+        total_blast["transitive"] += file_transitive
+
+        changed_lines = changed_map.get(cf)
+        ordered = sorted(functions_in_file, key=lambda f: f.get("line", 0))
+        for idx, func in enumerate(ordered):
             func["file"] = cf
-            try:
-                tr = g.analyze_blast_radius(abs_path, depth=2)
-                func["transitive_importers"] = tr.get("total", 0)
-                total_blast["transitive"] += tr.get("total", 0)
-            except Exception:
-                logger.debug("code_pr_impact: blast radius analysis failed for %s", cf)
-                func["transitive_importers"] = 0
+            func["transitive_importers"] = file_transitive
+            if changed_lines is not None:
+                start = func.get("line", 0)
+                next_start = (
+                    ordered[idx + 1].get("line", 10**9) if idx + 1 < len(ordered) else 10**9
+                )
+                if not any(start <= ln < next_start for ln in changed_lines):
+                    continue
             changed_functions.append(func)
 
         try:
@@ -684,6 +700,27 @@ def code_pr_impact_tool(
         result["warning"] = f"Large diff ({total_changed} files) \u2014 showing top {max_files}"
 
     return fmt_report(result, title="🔀 PR Impact")
+
+
+def _changed_line_ranges(diff_text: str) -> dict:
+    """R31-06: geaenderte Zeilen je Datei aus einem unified diff (Zielseite)."""
+    import re as _re
+
+    out: dict = {}
+    current: Optional[str] = None
+    for line in diff_text.splitlines():
+        if line.startswith("+++ b/"):
+            current = line[6:]
+            out.setdefault(current, set())
+        elif line.startswith("+++ /dev/null"):
+            current = None
+        elif line.startswith("@@") and current is not None:
+            match = _re.search(r"\+(\d+)(?:,(\d+))?", line)
+            if match:
+                start = int(match.group(1))
+                count = int(match.group(2) or 1)
+                out[current].update(range(start, start + count))
+    return out
 
 
 def _find_functions_in_file(file_path: str) -> list:

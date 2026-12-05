@@ -63,9 +63,6 @@ def walk_files(
     stack: list[tuple[str, int]] = [(root, 0)]
     try:
         while stack:
-            if produced >= max_files:
-                reason = "max_files"
-                return
             if time.monotonic() > deadline:
                 reason = "time_budget"
                 return
@@ -76,9 +73,6 @@ def walk_files(
             try:
                 with os.scandir(directory) as it:
                     for entry in it:
-                        if produced >= max_files:
-                            reason = "max_files"
-                            return
                         if time.monotonic() > deadline:
                             reason = "time_budget"
                             return
@@ -95,6 +89,12 @@ def walk_files(
                                 # *.min.js und public/*/assets sind Build-Ausgabe.
                                 if is_generated_file(entry.path, root):
                                     continue
+                                # R31-08: erst abbrechen, wenn wirklich eine
+                                # weitere Datei vorliegt — sonst meldete ein
+                                # Baum mit exakt max_files Dateien truncated.
+                                if produced >= max_files:
+                                    reason = "max_files"
+                                    return
                                 produced += 1
                                 yield entry.path
                         except OSError:

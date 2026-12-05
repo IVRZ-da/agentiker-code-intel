@@ -47,6 +47,21 @@ def _capsule_get_definition(target: str, line: int, lang: Optional[str]) -> dict
         return {"error": str(exc)}
 
 
+def _location_line(loc: dict) -> Optional[int]:
+    """R31-09: Zeile einer LSP-Location (1-basiert fuer die Antwort).
+
+    LSP liefert ``range.start.line`` 0-basiert; ein Top-Level ``line`` gibt es
+    nicht — ``loc.get("line")`` war deshalb immer ``None``.
+    """
+    rng = loc.get("range") or {}
+    start = rng.get("start") or {}
+    line = start.get("line")
+    if isinstance(line, int):
+        return line + 1
+    fallback = loc.get("line")
+    return fallback if isinstance(fallback, int) else None
+
+
 def _capsule_get_references(
     target: str, line: int, matched: Optional[dict], lang: Optional[str]
 ) -> dict:
@@ -85,7 +100,8 @@ def _capsule_get_references(
         total_refs += len(locations)
         top_refs.append({
             "file": fpath,
-            "lines": [loc.get("line") for loc in locations[:3]],
+            # R31-09: LSP-Locations tragen range.start.line, kein Top-Level "line".
+            "lines": [_location_line(loc) for loc in locations[:3]],
             "count": len(locations),
         })
     return {"total": total_refs, "top": top_refs, "files": len(by_file)}
@@ -222,6 +238,9 @@ def code_capsule_tool(
     capsule = {
         "path": str(target),
         "line": line,
+        # R31-10: die Zeilenfelder dieses Payloads sind 1-basiert, die
+        # LSP-Range in 'definition' bleibt roh (0-basiert).
+        "line_base": "1-based",
         "symbol": matched.get("name") if matched else None,
         "kind": matched.get("kind") if matched else None,
         "signature": matched.get("signature") if matched else None,
@@ -235,6 +254,9 @@ def code_capsule_tool(
     # 5. Optional: find tests referencing this symbol
     if include_tests:
         capsule["test_files"] = _capsule_find_tests(str(target), line, matched, lang)
+
+    if isinstance(capsule.get("definition"), dict):
+        capsule["definition"]["line_base"] = "0-based (LSP raw)"
 
     return fmt_json(capsule)
 

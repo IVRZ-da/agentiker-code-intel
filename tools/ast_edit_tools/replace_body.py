@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import Optional
 
 from ..._fmt import fmt_err, fmt_ok
+from ..._offsets import write_source
 from .base import _find_symbol_in_ast
 from ..._write_guard import guard_write, reject_symlink_target
 from ._backup import (
@@ -26,6 +27,20 @@ def _first_error_node(node):
             if found is not None:
                 return found
     return None
+
+
+def _detect_source_encoding(data: bytes) -> str:
+    """R31-03: Kodierung einer Quelldatei fuer das Rueckschreiben bestimmen.
+
+    UTF-8, wenn das Original dekodierbar ist; sonst latin-1 (verlustfrei fuer
+    beliebige Bytes). Ein BOM bleibt im Prefix der Datei stehen, ``utf-8``
+    genuegt deshalb fuer den eingesetzten Rumpf.
+    """
+    try:
+        data.decode("utf-8")
+        return "utf-8"
+    except UnicodeDecodeError:
+        return "latin-1"
 
 
 def _syntax_error(content: bytes, path: str, language: Optional[str]) -> Optional[str]:
@@ -130,7 +145,14 @@ def code_replace_body_tool(
     _newline = "\r\n" if b"\r\n" in source_bytes else "\n"
     if _newline == "\r\n":
         new_body = new_body.replace("\r\n", "\n").replace("\n", "\r\n")
-    new_body_bytes = new_body.encode("utf-8")
+    _encoding = _detect_source_encoding(source_bytes)
+    try:
+        new_body_bytes = new_body.encode(_encoding)
+    except (UnicodeEncodeError, LookupError):
+        return fmt_err(
+            f"new_body cannot be encoded as {_encoding} (the file's encoding). "
+            "Nothing was written."
+        )
 
     if not include_decorators:
         lang_key2 = detect_language(str(target), language)
@@ -155,7 +177,7 @@ def code_replace_body_tool(
                         start_byte = _child.start_byte
                         break
 
-    old_text = source_bytes[start_byte:end_byte].decode("utf-8", errors="replace")
+    old_text = source_bytes[start_byte:end_byte].decode(_encoding, errors="replace")
 
     if dry_run:
         import difflib as _dl
@@ -177,6 +199,13 @@ def code_replace_body_tool(
         })
 
     # --- Apply ---
+    # R31-12: der Rumpf bringt seinen eigenen abschliessenden Umbruch mit; der
+    # alte blieb stehen und wurde zur Leerzeile (Datei wuchs je Aufruf um eine).
+    if new_body_bytes.endswith(b"\n"):
+        if source_bytes.startswith(b"\r\n", end_byte):
+            end_byte += 2
+        elif source_bytes.startswith(b"\n", end_byte):
+            end_byte += 1
     new_content = source_bytes[:start_byte] + new_body_bytes + source_bytes[end_byte:]
 
     # R19-05: ``new_body`` ersetzt die *komplette* Definition (inkl. def-Zeile).
@@ -196,8 +225,11 @@ def code_replace_body_tool(
         return fmt_err(backup_error)
 
     try:
-        target.write_bytes(new_content)
-    except (OSError, IOError) as e:
+        # R31-13: derselbe Schreibpfad wie rename/refactor — atomar und mit
+        # Modus-Erhalt. Vorher schrieb replace_body per write_bytes und scheiterte
+        # an 0444-Dateien, waehrend rename sie still ueberschrieb.
+        write_source(target, new_content.decode(_encoding), _encoding)
+    except (OSError, IOError, UnicodeDecodeError) as e:
         # Restore backup
         restore_from_backup(target, source_bytes)
         return fmt_err(f"Cannot write file: {e}")
