@@ -141,3 +141,27 @@ Fixwelle in dieser Reihenfolge (Nutzlast zuerst):
 **Vakuum-Probe:** Worktree `/home/jo/.hermes/cache/scratch/r30-vacuum/code_intel`
 auf `fb5d7bd`, Testdatei kopiert → **10 failed**; im Arbeitsbaum **10 passed**.
 Damit ist jeder Test an seinen Fix gebunden.
+
+## Release 0.6.88
+
+| Gate | Ergebnis |
+|---|---|
+| Suite (Dev-venv, `--no-cov`) | 4456 passed, 41 skipped |
+| Coverage | 90 % (Hook: 91 %) |
+| Pre-Commit-Hook (15 Checks) | alle bestanden, inkl. Release-Suite Python 3.14.9 |
+| Commit / Tag | `1f8d9ad` / `v0.6.88` |
+| Deploy | `plugin-deploy code_intel` → live 0.6.88, 7 Tools, 4 Hooks |
+| Push | origin + GitHub-Mirror (`main` + Tag) |
+
+**Live-Anker** (nach Deploy):
+
+- `code_graph op=blast_radius` liefert `transitive_importers` mit `unit: "files"`,
+  `method: "import_graph"` und dem `call_hierarchy`-Hinweis.
+- Frischprozess gegen `~/.hermes/plugins`: `walk_files(stats=…)` →
+  `{"reason": "depth", "truncated": true}`; `_cached_read_lines` liefert nach
+  einem Schreibvorgang sofort den neuen Inhalt; `_directory_error` sagt
+  „is a file, not a directory“.
+
+Lehren fuer die naechste Runde: `references/groundtruth-proben.md` im Skill
+`bug-hunt-ivory-green` (JSON-Modus erzwingen, `callers` liefert keine Namen,
+Fixture braucht Projektkontext, Vakuum-Worktree muss `code_intel` heissen).
