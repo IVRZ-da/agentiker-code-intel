@@ -178,7 +178,7 @@ _LANGUAGE_SERVERS: Dict[str, List[Dict[str, Any]]] = {
 # AST File-Read Cache
 # ---------------------------------------------------------------------------
 
-_ast_file_cache: dict = {}  # abs_path -> (lines, timestamp)
+_ast_file_cache: dict = {}  # abs_path -> (lines, timestamp, (mtime_ns, size))
 _AST_CACHE_TTL = 30    # seconds (was 5 — increased for better hit rate)
 _AST_CACHE_MAX = 100   # files (was 10 — increased for directory operations)
 
@@ -197,19 +197,33 @@ def _group_by_file(items: List[dict], file_key: str = "file") -> Dict[str, List[
     return result
 
 
-def _cached_read_lines(path: str) -> list[str]:
-    """Read file lines with a short-lived LRU cache (TTL 5s, max 10 files).
+def _stat_stamp(path: str):
+    """(mtime_ns, size) oder ``None``, wenn die Datei nicht lesbar ist."""
+    try:
+        st = os.stat(path)
+    except OSError:
+        return None
+    return (st.st_mtime_ns, st.st_size)
 
-    Multiple AST fallback functions (definition, references, diagnostics)
-    may read the same file in quick succession. This avoids redundant I/O.
+
+def _cached_read_lines(path: str) -> list[str]:
+    """Read file lines with a short cache keyed by path **and** stat stamp.
+
+    R30-02: der Cache war mtime-blind — nach einer Datei-Aenderung lieferten
+    definition/references/callers/diagnostics bis zu 30 s lang alte Zeilen mit
+    ``status: ok``. Der Stamp (mtime_ns, size) kostet einen ``stat`` und macht
+    die Antwort sofort frisch.
     """
     abs_path = os.path.abspath(path)
     now = time.monotonic()
+    stamp = _stat_stamp(abs_path)
     cached = _ast_file_cache.get(abs_path)
-    if cached and now - cached[1] < _AST_CACHE_TTL:
+    if cached and stamp is not None and len(cached) > 2 and cached[2] == stamp and now - cached[1] < _AST_CACHE_TTL:
         return cached[0]
     lines = Path(path).read_text("utf-8", errors="replace").split("\n")
-    _ast_file_cache[abs_path] = (lines, now)
+    if stamp is None:
+        stamp = _stat_stamp(abs_path)
+    _ast_file_cache[abs_path] = (lines, now, stamp)
     if len(_ast_file_cache) > _AST_CACHE_MAX:
         oldest = min(_ast_file_cache, key=lambda k: _ast_file_cache[k][1])
         del _ast_file_cache[oldest]

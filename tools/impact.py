@@ -367,9 +367,19 @@ def code_blast_radius_tool(
             "method": caller_method,
             "items": direct_callers[:50],
         },
-        "transitive_callers": {
+        "transitive_importers": {
+            # R30-01: das ist der Datei-Import-Graph (ImportGraph), nicht die
+            # Aufrufkette. Vorher hiess das Feld "transitive_callers" und
+            # lieferte Dateipfade, die ein Agent fuer Funktionen hielt.
             "count": tc,
+            "unit": "files",
+            "method": "import_graph",
             "levels": {str(k): v for k, v in transitive.get("levels", {}).items()},
+            "hint": (
+                "Dateien, die dieses Ziel transitiv importieren. Fuer transitive "
+                "Aufrufer: code_graph op=call_hierarchy direction=incoming "
+                "(braucht einen Language-Server)."
+            ),
         },
         "test_coverage": {
             "count": len(tests_found),
@@ -381,7 +391,7 @@ def code_blast_radius_tool(
     if impact == "HIGH":
         result["recommendation"] = "High impact — review all callers before making changes."
     elif tc > 0 and not tests_found:
-        result["recommendation"] = "Untested transitive callers — add tests first."
+        result["recommendation"] = "Untested transitive importers — add tests first."
     elif not direct_callers:
         result["recommendation"] = "Low impact — appears unused or private."
 
@@ -593,11 +603,11 @@ def code_pr_impact_tool(
             func["file"] = cf
             try:
                 tr = g.analyze_blast_radius(abs_path, depth=2)
-                func["transitive_callers"] = tr.get("total", 0)
+                func["transitive_importers"] = tr.get("total", 0)
                 total_blast["transitive"] += tr.get("total", 0)
             except Exception:
                 logger.debug("code_pr_impact: blast radius analysis failed for %s", cf)
-                func["transitive_callers"] = 0
+                func["transitive_importers"] = 0
             changed_functions.append(func)
 
         try:
@@ -661,7 +671,7 @@ def code_pr_impact_tool(
         "changed_functions": changed_functions[:50],
         "blast_radius": {
             "direct_callers": total_blast["direct"],
-            "transitive_callers": total_blast["transitive"],
+            "transitive_importers": total_blast["transitive"],
         },
         "test_gaps": len(test_gaps),
         "untested_functions": [

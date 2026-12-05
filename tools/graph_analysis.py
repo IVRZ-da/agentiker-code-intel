@@ -15,6 +15,24 @@ from .._logging import setup_logger as _setup_code_intel_logger
 logger = _setup_code_intel_logger(__name__)
 
 
+def _directory_error(path: str) -> str:
+    """Fehler fuer eine Op, die ein Verzeichnis braucht (R30-06).
+
+    Vorher hiess es auch fuer eine existierende Datei "Directory not found" —
+    das schickt den Agenten auf die Spur eines Tippfehlers.
+    """
+    try:
+        exists = Path(path).expanduser().exists()
+    except OSError:  # pragma: no cover — unlesbarer Pfad
+        exists = False
+    if exists:
+        return fmt_err(
+            f"{path} is a file, not a directory — this op scans a project tree. "
+            "Pass the project root or the parent directory."
+        )
+    return fmt_err(f"Path not found: {path}")
+
+
 # ═══════════════════════════════════════════════════════════════════════
 # code_hot_paths
 # ═══════════════════════════════════════════════════════════════════════
@@ -41,7 +59,7 @@ def code_hot_paths_tool(
 
     root = Path(path).expanduser().resolve()
     if not root.exists() or not root.is_dir():
-        return fmt_err(f"Directory not found: {path}")
+        return _directory_error(path)
 
     g = ImportGraph(str(root))
     g.scan(depth=depth)
@@ -112,7 +130,7 @@ def code_cycle_detector_tool(
 
     root = Path(path).expanduser().resolve()
     if not root.exists() or not root.is_dir():
-        return fmt_err(f"Directory not found: {path}")
+        return _directory_error(path)
 
     g = ImportGraph(str(root))
     g.scan(depth=depth)
@@ -208,7 +226,7 @@ def code_dependency_graph_tool(
 
     root = Path(path).expanduser().resolve()
     if not root.exists() or not root.is_dir():
-        return fmt_err(f"Directory not found: {path}")
+        return _directory_error(path)
 
     g = ImportGraph(str(root))
     g.scan(depth=depth)

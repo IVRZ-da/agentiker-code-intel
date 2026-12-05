@@ -169,10 +169,11 @@ class TestDirectoryScanBudget:
         calls = {}
 
         def fake_walk(root, suffixes=(), *, max_files=5000,
-                      max_depth=4, time_budget_s=0.15):
+                      max_depth=4, time_budget_s=0.15, stats=None):
             calls.update({
                 "root": root, "max_files": max_files,
                 "max_depth": max_depth, "time_budget_s": time_budget_s,
+                "stats": stats,
             })
             return iter(())
 

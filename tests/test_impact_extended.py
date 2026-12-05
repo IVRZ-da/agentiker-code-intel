@@ -327,7 +327,7 @@ class TestCodeBlastRadiusTool:
         data = _load(result)
         assert data["impact"] == "LOW"
         assert data["direct_callers"]["count"] == 0
-        assert data["transitive_callers"]["count"] == 0
+        assert data["transitive_importers"]["count"] == 0
         assert data["test_coverage"]["count"] == 0
         # LOW impact, no callers → "Low impact" recommendation
         assert "Low impact" in data.get("recommendation", "")
@@ -366,7 +366,7 @@ class TestCodeBlastRadiusTool:
         data = _load(result)
         assert data["impact"] == "MEDIUM"  # nc>0 → MEDIUM
         assert data["direct_callers"]["count"] == 1
-        assert data["transitive_callers"]["count"] == 1
+        assert data["transitive_importers"]["count"] == 1
         assert data["test_coverage"]["count"] == 1
 
     def test_high_impact(self, tmp_path):
@@ -400,7 +400,7 @@ class TestCodeBlastRadiusTool:
         assert "High impact" in data["recommendation"]
 
     def test_blast_high_via_transitive(self, tmp_path):
-        """>20 transitive callers → HIGH impact."""
+        """>20 transitive importers → HIGH impact."""
         f = _make_py_file(tmp_path)
 
         with (
@@ -452,7 +452,7 @@ class TestCodeBlastRadiusTool:
 
         data = _load(result)
         assert data["impact"] == "MEDIUM"
-        assert "Untested transitive callers" in data["recommendation"]
+        assert "Untested transitive importers" in data["recommendation"]
 
     def test_test_coverage_disabled(self, tmp_path):
         """test_coverage=False skips test lookup."""

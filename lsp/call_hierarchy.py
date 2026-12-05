@@ -51,6 +51,55 @@ def _try_lsp_callers(target, lang, line, col):
         return None, None
 
 
+def _callers_from_text_references(
+    target: str, line: int, character: Optional[int], lang: Optional[str]
+) -> List[dict]:
+    """Call-Sites aus dem Text-Fallback von ``code_references_tool`` (R30-03).
+
+    ``_fallback_reference_callers`` hatte nur ``bridge.find_references``; ohne
+    Language-Server war die Antwort deshalb leer. Der Text-Fallback findet die
+    Stellen auch dann — er liefert Import- und Deklarationszeilen mit, die hier
+    herausgefiltert werden.
+    """
+    try:
+        raw = code_references_tool(
+            target, line, character, lang, include_declaration=False, _raw=True
+        )
+        data = _json.loads(raw) if isinstance(raw, str) else raw
+    except Exception as exc:  # noqa: BLE001 — ein Fallback darf nie werfen
+        logger.debug("_callers_from_text_references: reference search failed: %s", exc)
+        return []
+    if not isinstance(data, dict) or data.get("status") == "error":
+        return []
+
+    callers: List[dict] = []
+    decl = Path(target).resolve()
+    for ref in data.get("references") or []:
+        fpath = ref.get("file")
+        ref_line = ref.get("line")
+        if not fpath or not isinstance(ref_line, int):
+            continue
+        try:
+            # Die Deklarationszeile ist kein Aufruf — der Text-Fallback kennt
+            # ``include_declaration=False`` nicht.
+            if ref_line == line and Path(fpath).resolve() == decl:
+                continue
+        except OSError:
+            pass
+        text = ref.get("text") or ""
+        stripped = text.strip()
+        if stripped.startswith(("def ", "async def ", "class ", "from ", "import ")):
+            continue
+        if "(" in stripped or "=" in stripped or "return" in stripped:
+            callers.append({
+                "file": fpath,
+                "line": ref_line,
+                "column": ref.get("column"),
+                "text": text[:120],
+            })
+    return callers
+
+
 def _fallback_reference_callers(target, line, character, lang):
     """Fallback: use LSP find_references + heuristic filter to find callers."""
     from .bridge import LSPBridge
@@ -59,7 +108,9 @@ def _fallback_reference_callers(target, line, character, lang):
     manager = get_lsp_manager()
     bridge = manager.get_bridge(lang, str(target)) if lang else None
     locations = []
-    if bridge and bridge.ensure_initialized():
+    lsp_ready = bool(bridge and bridge.ensure_initialized())
+    if lsp_ready:
+        assert bridge is not None  # fuer den Type-Checker
         try:
             # R10-B12: die Spalte wurde immer neu geraten, obwohl der Aufrufer
             # sie kennt — bei mehreren Symbolen in einer Zeile traf der
@@ -73,7 +124,12 @@ def _fallback_reference_callers(target, line, character, lang):
         except Exception:
             logger.debug("_fallback_reference_callers: find_references failed")
     if not locations:
-        return []
+        if lsp_ready:
+            # Der Server hat geantwortet: "keine Referenzen" ist sein Urteil.
+            return []
+        # R30-03: ohne Language-Server war die Antwort vorher leer, obwohl der
+        # Text-Fallback von ``code_references_tool`` die Aufrufe findet.
+        return _callers_from_text_references(str(target), int(line), character, lang)
 
     by_file: Dict[str, list] = {}
     for loc in locations:

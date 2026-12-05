@@ -94,7 +94,9 @@ def code_completion_tool(
         {
             "path": str(target),
             "line": line,
-            "character": character,
+            # R30-08: nie null — bei fehlender Angabe wird Spalte 1 benutzt.
+            "character": int(character) if character else 1,
+            "character_defaulted": character is None,
             "language": lang,
             "total": len(items),
             "completions": completions,

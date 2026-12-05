@@ -305,6 +305,7 @@ def _identifier_search(
     hits: list[dict] = []
     scanned = 0
     truncated = False
+    scan_stats: dict = {}
 
     # Kein sorted(rglob) pro Endung: das materialisierte den ganzen Baum und
     # lief in /home/jo nicht durch. walk_files hat Tiefe, Dateizahl, Zeit und
@@ -312,7 +313,8 @@ def _identifier_search(
     from .path_hints import walk_files
 
     for file_path in walk_files(
-        str(target), tuple(_EXT_TO_LANG), max_files=5000, time_budget_s=1.5
+        str(target), tuple(_EXT_TO_LANG), max_files=5000, time_budget_s=1.5,
+        stats=scan_stats,
     ):
         if detect_language(file_path, language) is None:
             continue
@@ -345,8 +347,18 @@ def _identifier_search(
         "files_scanned": scanned,
         "match_count": len(hits),
         "truncated": truncated,
+        # R30-04: der Bezeichner-Scan ist ebenfalls begrenzt.
+        "scan_truncated": bool(scan_stats.get("truncated")),
         "results": hits,
     }
+    if scan_stats.get("truncated"):
+        data["scan_reason"] = scan_stats.get("reason")
+        data["scan_hint"] = (
+            "Scan unvollstaendig (Grund: "
+            + str(scan_stats.get("reason"))
+            + ") — nicht alle Unterbaeume wurden geprueft; 0 Treffer heisst "
+            "hier nicht 'gibt es nicht'."
+        )
     if truncated:
         # R23-05: match_count ist hier der Deckel, nicht das Vorkommen.
         data["match_count_is_capped"] = True
@@ -377,6 +389,7 @@ def _code_search_directory(
     scan_truncated = False
     walked = 0
     scan_start = time.monotonic()
+    scan_stats: dict = {}
 
     # R29-06: begrenzter Walk statt eines rglob je Endung.
     for path_str in walk_files(
@@ -385,6 +398,7 @@ def _code_search_directory(
         max_files=_DIR_SCAN_MAX_FILES,
         max_depth=_DIR_SCAN_MAX_DEPTH,
         time_budget_s=_DIR_SCAN_TIME_S,
+        stats=scan_stats,
     ):
         if remaining <= 0:
             break
@@ -410,9 +424,13 @@ def _code_search_directory(
         remaining = file_matches["remaining"]
 
     scan_truncated = bool(
-        walked >= _DIR_SCAN_MAX_FILES
+        scan_stats.get("truncated")
+        or walked >= _DIR_SCAN_MAX_FILES
         or (time.monotonic() - scan_start) >= _DIR_SCAN_TIME_S
     )
+    scan_reason = scan_stats.get("reason")
+    if scan_truncated and not scan_reason:
+        scan_reason = "max_files" if walked >= _DIR_SCAN_MAX_FILES else "time_budget"
 
     if not results and query_errors:
         # Kein einziges file war auswertbar: das ist ein Query-Fehler, kein
@@ -448,10 +466,13 @@ def _code_search_directory(
             "scan_truncated": scan_truncated,
         }
         if scan_truncated:
+            # R30-04: auch ein Depth-Cut landet hier — der Grund steht im Feld.
+            data["scan_reason"] = scan_reason
             data["scan_hint"] = (
-                "Scan-Budget erreicht (Dateizahl/Zeit) — es wurden nicht alle "
-                "Dateien geprueft. Fuer gezielte Suche path=<datei> oder eine "
-                "Op mit Index (symbols) nutzen."
+                "Scan unvollstaendig (Grund: "
+                + str(scan_reason)
+                + ") — es wurden nicht alle Dateien geprueft. Fuer gezielte "
+                "Suche path=<datei> oder eine Op mit Index (symbols) nutzen."
             )
         if pattern:
             # R8-16: `pattern` ist ein Substring-Filter, keine Regex. Wer hier
@@ -482,6 +503,16 @@ def _code_search_directory(
         "scan_truncated": scan_truncated,
         "results": results,
     }
+    if scan_truncated:
+        # R30-04: der Walk kann auch an der Tiefe enden — dann fehlen
+        # Unterbaeume, ohne dass Datei- oder Zeitbudget erreicht sind.
+        data["scan_reason"] = scan_reason
+        data["scan_hint"] = (
+            "Scan unvollstaendig (Grund: "
+            + str(scan_reason)
+            + ") — nicht alle Unterbaeume wurden geprueft. Fuer gezielte "
+            "Suche path=<datei> nutzen."
+        )
     if remaining <= 0:
         # R23-05: match_count ist dann der Deckel, nicht das Vorkommen. Das
         # Feld bleibt aus Kompatibilitaetsgruenden, wird aber markiert.

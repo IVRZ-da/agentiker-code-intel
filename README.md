@@ -89,11 +89,11 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 <!-- README_AUTO -->
 
-[![Version](https://img.shields.io/badge/version-0.6.87-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-4592%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
+[![Version](https://img.shields.io/badge/version-0.6.88-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-4602%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
 
-**Version:** 0.6.87
+**Version:** 0.6.88
 
-**Tests:** 4592 tests
+**Tests:** 4602 tests
 
 **Tools (70):**
 
@@ -184,21 +184,25 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 ### Recent Changelog
 
-## [0.6.87] — 2026-12-04
+## [0.6.88] — 2026-12-05
 
-Fixwelle zu Bughunt Runde 29, Basis 0.6.86. Sechs Befunde (1× P2, 5× P3),
-11 neue Tests in `tests/test_bughunt_r29_fixes.py`. Jeder Fix wurde einzeln
-per Vakuum-Probe geprueft: ohne den Fix ist der zugehoerige Test rot
-(bei R29-06 laeuft der Test ohne Fix in den Timeout statt zu scheitern).
+Fixwelle zu Bughunt Runde 30, Basis 0.6.87. Acht Befunde (4× P2, 4× P3),
+10 neue Tests in `tests/test_bughunt_r30_fixes.py`. Vakuum-Probe im separaten
+Worktree auf `fb5d7bd`: alle 10 Tests rot, im Arbeitsbaum gruen.
 
-### R29-06 — AST-Fallback scannte unbegrenzten Elternbaum (P2)
+### R30-01 — `blast_radius` verkaufte Datei-Importeure als transitive Aufrufer (P2)
 
-`_ast_fallback_definition` nahm die „Workspace-Wurzel“ als Suchziel. Fuer eine
-Datei ohne Projektmarker ist das ein Elternverzeichnis (z.B. `TMPDIR`) mit
-Tausenden Dateien; der Scan lief ungebremst und die Testsuite hing daran
-(gemessen: 13 min Stillstand, `faulthandler` zeigte
-`search_extractor._search_single_file` unter `heuristics._ast_fallback_definition`).
-Jetzt:
+`transitive_callers` kam aus `ImportGraph.analyze_blast_radius()` — laut Docstring
+„transitive Importeure **einer Datei**“. Die Ebenen enthielten Dateipfade, `count`
+zaehlte Dateien, direkt daneben zaehlte `direct_callers` Funktionen. In einer Datei
+ohne Importeure blieb `count` 0, obwohl eine Aufrufkette existiert; die Empfehlung
+„Untested transitive callers“ verstaerkte die falsche Lesart.
+
+Neu: `transitive_importers` mit `unit: "files"`, `method: "import_graph"` und einem
+`hint`, der fuer transitive Aufrufer auf `code_graph op=call_hierarchy
+direction=incoming` verweist. `pr_impact` fuehrt dasselbe Feld.
+
+### R30-02 — Datei-Cache war mtime-blind (P2)
 
 
 <!-- END README_AUTO -->

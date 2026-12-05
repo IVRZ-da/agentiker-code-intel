@@ -11,7 +11,7 @@ from __future__ import annotations
 import os
 import time
 from pathlib import Path
-from typing import Iterable, Sequence
+from typing import Iterable, Optional, Sequence
 
 from .._paths import is_generated_file
 
@@ -41,47 +41,72 @@ def walk_files(
     max_files: int = 5000,
     max_depth: int = _MAX_DEPTH,
     time_budget_s: float = _TIME_BUDGET_S,
+    stats: Optional[dict] = None,
 ) -> Iterable[str]:
     """Source-Dateien unter ``root`` — BFS, harte Schranken, kein ``sorted``.
 
     ``Path.rglob`` ueber ``/home/jo`` brauchte 27,7 s und lieferte Treffer aus
     ``~/.cache/uv``. Dieser Generator respektiert Skip-Dirs, Tiefe, Dateizahl
     und ein Zeitbudget und materialisiert nichts.
+
+    ``stats`` (optional) wird beim Beenden gefuellt:
+    ``files``, ``truncated``, ``reason`` (max_files | time_budget | depth |
+    None) und ``depth_limited`` (Zahl der wegen ``max_depth`` verworfenen
+    Verzeichnisse). R30-04: ohne diesen Kanal war ein Depth-Cut unsichtbar —
+    ``scan_truncated`` blieb false, waehrend Unterbaeume fehlten.
     """
     wanted = tuple(s.lower() for s in suffixes)
     deadline = time.monotonic() + time_budget_s
     produced = 0
+    depth_limited = 0
+    reason: Optional[str] = None
     stack: list[tuple[str, int]] = [(root, 0)]
-    while stack:
-        if produced >= max_files or time.monotonic() > deadline:
-            return
-        directory, depth = stack.pop()
-        if depth > max_depth:
-            continue
-        try:
-            with os.scandir(directory) as it:
-                for entry in it:
-                    if produced >= max_files or time.monotonic() > deadline:
-                        return
-                    try:
-                        if entry.is_dir(follow_symlinks=False):
-                            name = entry.name
-                            if name.startswith(".") or name in _SKIP_DIRS:
-                                continue
-                            stack.append((entry.path, depth + 1))
-                        elif entry.is_file(follow_symlinks=False):
-                            if wanted and not entry.name.lower().endswith(wanted):
-                                continue
-                            # Eine Semantik fuer alle Scans (R23-01): Vite-Chunks,
-                            # *.min.js und public/*/assets sind Build-Ausgabe.
-                            if is_generated_file(entry.path, root):
-                                continue
-                            produced += 1
-                            yield entry.path
-                    except OSError:
-                        continue
-        except OSError:
-            continue
+    try:
+        while stack:
+            if produced >= max_files:
+                reason = "max_files"
+                return
+            if time.monotonic() > deadline:
+                reason = "time_budget"
+                return
+            directory, depth = stack.pop()
+            if depth > max_depth:
+                depth_limited += 1
+                continue
+            try:
+                with os.scandir(directory) as it:
+                    for entry in it:
+                        if produced >= max_files:
+                            reason = "max_files"
+                            return
+                        if time.monotonic() > deadline:
+                            reason = "time_budget"
+                            return
+                        try:
+                            if entry.is_dir(follow_symlinks=False):
+                                name = entry.name
+                                if name.startswith(".") or name in _SKIP_DIRS:
+                                    continue
+                                stack.append((entry.path, depth + 1))
+                            elif entry.is_file(follow_symlinks=False):
+                                if wanted and not entry.name.lower().endswith(wanted):
+                                    continue
+                                # Eine Semantik fuer alle Scans (R23-01): Vite-Chunks,
+                                # *.min.js und public/*/assets sind Build-Ausgabe.
+                                if is_generated_file(entry.path, root):
+                                    continue
+                                produced += 1
+                                yield entry.path
+                        except OSError:
+                            continue
+            except OSError:
+                continue
+    finally:
+        if stats is not None:
+            stats["files"] = produced
+            stats["depth_limited"] = depth_limited
+            stats["reason"] = reason or ("depth" if depth_limited else None)
+            stats["truncated"] = stats["reason"] is not None
 
 
 def suggest_paths(

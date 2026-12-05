@@ -1,5 +1,81 @@
 # Changelog
 
+## [0.6.88] — 2026-12-05
+
+Fixwelle zu Bughunt Runde 30, Basis 0.6.87. Acht Befunde (4× P2, 4× P3),
+10 neue Tests in `tests/test_bughunt_r30_fixes.py`. Vakuum-Probe im separaten
+Worktree auf `fb5d7bd`: alle 10 Tests rot, im Arbeitsbaum gruen.
+
+### R30-01 — `blast_radius` verkaufte Datei-Importeure als transitive Aufrufer (P2)
+
+`transitive_callers` kam aus `ImportGraph.analyze_blast_radius()` — laut Docstring
+„transitive Importeure **einer Datei**“. Die Ebenen enthielten Dateipfade, `count`
+zaehlte Dateien, direkt daneben zaehlte `direct_callers` Funktionen. In einer Datei
+ohne Importeure blieb `count` 0, obwohl eine Aufrufkette existiert; die Empfehlung
+„Untested transitive callers“ verstaerkte die falsche Lesart.
+
+Neu: `transitive_importers` mit `unit: "files"`, `method: "import_graph"` und einem
+`hint`, der fuer transitive Aufrufer auf `code_graph op=call_hierarchy
+direction=incoming` verweist. `pr_impact` fuehrt dasselbe Feld.
+
+### R30-02 — Datei-Cache war mtime-blind (P2)
+
+`_cached_read_lines` cacht Dateiinhalte mit 30-s-TTL und Schluessel = Pfad allein.
+Nach einer Aenderung lieferten `definition`/`references`/`callers`/`diagnostics`
+bis zu 30 s alte Zeilen mit `status: ok`. Belegt: `callers` nannte nach dem Leeren
+von `b.py` weiterhin `b.py`, ein Frischprozess nannte korrekt `c.py`.
+
+Neu: Cache-Schluessel enthaelt `(mtime_ns, size)` aus einem `stat`; ein Treffer
+setzt unveraenderte Datei voraus. Docstring beschreibt jetzt den echten Vertrag.
+
+Nachtrag zur Chronik: R7 hatte den Cache geprueft und als wirkungslos verworfen
+(„null Produktionsaufrufer“) — tatsaechlich gibt es vier
+(`heuristics.py:65/152`, `call_hierarchy.py:90`, `tools_core.py:191`).
+
+### R30-03 — `callers` war ohne Language-Server blind (P2)
+
+`_fallback_reference_callers` nutzte nur `bridge.find_references`; ohne
+initialisierte Bridge war `locations` leer und die Funktion gab `[]` zurueck.
+Belegt im Live-Dispatcher: `code_lsp references` fand 3 Stellen (darunter den
+echten Aufruf), `code_graph callers` auf dasselbe Symbol `[]` mit
+„Could not identify call sites via LSP/AST. Use code_references for raw usages.“
+
+Neu: `_callers_from_text_references` nutzt den Text-Fallback von
+`code_references_tool(..., _raw=True)`, filtert Import-/Deklarationszeilen und
+liefert dieselbe Struktur. `impact`/`blast_radius` profitieren ueber denselben
+Fallback.
+
+### R30-04 — Depth-Cut im Verzeichnis-Scan war unsichtbar (P2)
+
+`walk_files` brach bei `depth > max_depth` ohne Signal ab; der Scan meldete
+`scan_truncated: false`. Ein Baum mit 14 Ebenen und einer Trefferdatei in Ebene 14
+ergab `match_count: 0` bei `status: ok` — ein stilles falsches Negativ.
+
+Neu: `walk_files(..., stats=...)` fuellt `files`, `truncated`, `reason`
+(`max_files`/`time_budget`/`depth`) und `depth_limited`. `_code_search_directory`
+und `_identifier_search` geben `scan_reason` und `scan_hint` aus.
+
+### R30-05 — `unused_finder` labelte Klassen als Funktionen (P3)
+
+Der functions-Zweig kannte nur `(name, zeile)` und schrieb immer
+`kind: "function"`. `_definition_kind` liest die Quellzeile und liefert `class`
+fuer `class ...`.
+
+### R30-06 — `cycle_detector`/`hot_paths`/`dependency_graph`: falsche Pfad-Diagnose (P3)
+
+Fuer eine existierende Datei hiess es „Directory not found“. `_directory_error`
+unterscheidet jetzt „is a file, not a directory“ (mit Hinweis auf das Projekt-
+Verzeichnis) von „Path not found“.
+
+### R30-07 — `implementations` verwies auf „caller analysis“ (P3)
+
+Fehlertext stammte aus der Aufrufer-Analyse. Jetzt: „No implementations found …“.
+
+### R30-08 — `completion` lieferte `character: null` (P3)
+
+Im Erfolgsfall steht jetzt die benutzte Spalte (Default 1) plus
+`character_defaulted`.
+
 ## [0.6.87] — 2026-12-04
 
 Fixwelle zu Bughunt Runde 29, Basis 0.6.86. Sechs Befunde (1× P2, 5× P3),

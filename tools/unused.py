@@ -547,6 +547,20 @@ def _walk_ast_for_function_ref(
     return ref_count
 
 
+def _definition_kind(text: str, def_line: int) -> str:
+    """``class`` oder ``function`` fuer die Zeile der Definition (R30-05).
+
+    Der functions-Zweig kennt nur (name, zeile); ohne diesen Blick auf die
+    Quellzeile wurden Klassen als ``kind: "function"`` gemeldet.
+    """
+    lines = text.splitlines()
+    if 1 <= def_line <= len(lines):
+        stripped = lines[def_line - 1].lstrip()
+        if stripped.startswith("class "):
+            return "class"
+    return "function"
+
+
 def _check_functions_for_unused(file_functions: dict, all_texts: dict,
                                 timeout: float = 0) -> list:
     """Check extracted functions for unused references across all texts.
@@ -605,7 +619,7 @@ def _check_functions_for_unused(file_functions: dict, all_texts: dict,
                         "name": func_name,
                         "file": fpath,
                         "line": def_line,
-                        "kind": "function",
+                        "kind": _definition_kind(all_texts.get(fpath, ""), def_line),
                         "total_references": total_refs,
                     }
                 )

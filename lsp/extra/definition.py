@@ -197,7 +197,10 @@ def code_implementations_tool(
         return fmt_info("Implementations require LSP — no AST fallback available", title="Implementations")
 
     if not locs:
-        return fmt_err("Failed to resolve references for caller analysis")
+        return fmt_err(
+            "No implementations found: the language server returned no locations "
+            "for the symbol at this position (it may not be an interface/abstract method)."
+        )
 
     out = []
     for loc in locs:
