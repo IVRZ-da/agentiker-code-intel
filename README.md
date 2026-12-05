@@ -89,11 +89,11 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 <!-- README_AUTO -->
 
-[![Version](https://img.shields.io/badge/version-0.6.88-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-4602%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
+[![Version](https://img.shields.io/badge/version-0.6.89-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-4661%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
 
-**Version:** 0.6.88
+**Version:** 0.6.89
 
-**Tests:** 4602 tests
+**Tests:** 4661 tests
 
 **Tools (70):**
 
@@ -184,25 +184,20 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 ### Recent Changelog
 
-## [0.6.88] — 2026-12-05
+## [0.6.89] — 2026-12-05
 
-Fixwelle zu Bughunt Runde 30, Basis 0.6.87. Acht Befunde (4× P2, 4× P3),
-10 neue Tests in `tests/test_bughunt_r30_fixes.py`. Vakuum-Probe im separaten
-Worktree auf `fb5d7bd`: alle 10 Tests rot, im Arbeitsbaum gruen.
+Adoption, Paket C. Basis: `state.db`, 30 Tage, 50.515 Tool-Calls — korrigierte
+Zaehlung (siehe R33-06): code_* 902 Calls (1,79 %), davon 541 Ausfuehrungen
+durch den Guard. Code-nahe Calls 13.789, code_intel-Anteil 6,5 %. Ausweichwege:
+read_file 1.332 voll / 5.696 teil, search_files 2.853, grep auf Source 1.750,
+cat/sed auf Source 1.256. Von den 902 Calls stammen 482 aus Sessions im
+Plugin-Repo (Bughunt/Plugin-Bau) — der Alltagswert ist 420.
 
-### R30-01 — `blast_radius` verkaufte Datei-Importeure als transitive Aufrufer (P2)
+Neu in diesem Release: die beiden groessten Ausweichwege bekommen denselben
+Zwang wie grep, und sie liefern das Ergebnis gleich mit. Dazu zwei Fehlerquellen
+weg (op=search-Sackgasse, unauffindbare Dispatcher in deutscher Sprache).
 
-`transitive_callers` kam aus `ImportGraph.analyze_blast_radius()` — laut Docstring
-„transitive Importeure **einer Datei**“. Die Ebenen enthielten Dateipfade, `count`
-zaehlte Dateien, direkt daneben zaehlte `direct_callers` Funktionen. In einer Datei
-ohne Importeure blieb `count` 0, obwohl eine Aufrufkette existiert; die Empfehlung
-„Untested transitive callers“ verstaerkte die falsche Lesart.
-
-Neu: `transitive_importers` mit `unit: "files"`, `method: "import_graph"` und einem
-`hint`, der fuer transitive Aufrufer auf `code_graph op=call_hierarchy
-direction=incoming` verweist. `pr_impact` fuehrt dasselbe Feld.
-
-### R30-02 — Datei-Cache war mtime-blind (P2)
+### R33-01 — read_file-Guard fuer ganze Source-Dateien
 
 
 <!-- END README_AUTO -->

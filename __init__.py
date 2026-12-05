@@ -459,6 +459,20 @@ def _register_steering_section(ctx) -> None:  # noqa: F821
         "- Structural rewrites: `code_edit op=rename|refactor|replace_body`, dry_run=true "
         "first.\n"
         "read_file remains correct for exact line ranges and non-code files.\n"
+        # Deutsche Suchbegriffe: `tool_search` indexiert nur die Tool-Beschreibungen,
+        # und die sind am Schema-Budget (4.898/4.900 Tokens) ausgereizt — ein
+        # deutscher Satz pro Dispatcher kostet ~50 Tokens und reisst das Gate.
+        # Deshalb die Zuordnung hier: sie kostet kein Schema-Budget, und das
+        # Modell sucht danach mit dem *Namen*, was immer trifft. Gemessen:
+        # 7 von 7 deutschen Anfragen lieferten 0 Treffer, weil das seltenste
+        # Query-Wort in keiner Beschreibung stand.
+        "Deutsch -> Dispatcher: Referenzen / wer benutzt das / Definition / "
+        "Diagnose = `code_lsp`; Auswirkung / Aufrufer / Abhaengigkeiten = "
+        "`code_graph`; umbenennen / ersetzen / Refactoring = `code_edit`; "
+        "blame / Historie / wer hat das geaendert = `code_git`; Pruefung / "
+        "Review = `code_review`; Index / Metriken = `code_meta`; wo ist X / "
+        "Uebersicht / Symbole = `code_search`. Bei `tool_search` den "
+        "Dispatcher-Namen suchen, nicht die deutsche Formulierung.\n"
     )
     try:
         ctx.register_system_prompt_section(_STEERING_SECTION_ID, text)

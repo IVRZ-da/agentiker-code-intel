@@ -1,5 +1,99 @@
 # Changelog
 
+## [0.6.89] — 2026-12-05
+
+Adoption, Paket C. Basis: `state.db`, 30 Tage, 50.515 Tool-Calls — korrigierte
+Zaehlung (siehe R33-06): code_* 902 Calls (1,79 %), davon 541 Ausfuehrungen
+durch den Guard. Code-nahe Calls 13.789, code_intel-Anteil 6,5 %. Ausweichwege:
+read_file 1.332 voll / 5.696 teil, search_files 2.853, grep auf Source 1.750,
+cat/sed auf Source 1.256. Von den 902 Calls stammen 482 aus Sessions im
+Plugin-Repo (Bughunt/Plugin-Bau) — der Alltagswert ist 420.
+
+Neu in diesem Release: die beiden groessten Ausweichwege bekommen denselben
+Zwang wie grep, und sie liefern das Ergebnis gleich mit. Dazu zwei Fehlerquellen
+weg (op=search-Sackgasse, unauffindbare Dispatcher in deutscher Sprache).
+
+### R33-01 — read_file-Guard fuer ganze Source-Dateien
+
+1.351 Voll-Reads auf Source in 30 Tagen, davon **455 mit mehr als 300 Zeilen**
+(~277.000 Zeilen Kontext). Der grep-Guard sah davon nichts, weil er nur
+`terminal` kennt. Jetzt blockt `pre_tool_call` den ungeteilten Datei-Dump ab
+300 Zeilen und liefert die Symboluebersicht im Blocktext mit
+(`_replacement_payload`, dieselbe Mechanik wie beim grep-Guard: 541 Treffer in
+30 Tagen). Ein Zeilenbereich ist **immer** erlaubt — der Block nennt
+`read_file(path=…, offset=1, limit=120)` als ersten Ausweg. Schalter:
+`CODE_INTEL_READ_FILE_GUARD=0`, Master bleibt `CODE_INTEL_GREP_GUARD=0`.
+Tests: `tests/test_guard_read_file.py` (11).
+
+### R33-02 — search_files-Guard nur fuer Klartext-Bezeichner
+
+2.855 search_files-Calls in 30 Tagen: 2.390 mit Regex-Muster (bleiben frei,
+code_search ersetzt sie nicht), 92 mit `target=files`, **373 nackte
+Bezeichner**. Genau die blockt der Guard — und nur, wenn der Pfad eine
+Source-Datei ist oder ein Verzeichnis mit Source auf einer Ebene. Die Treffer
+kommen als `code_search op="search"`-Ausgabe mit. Schalter:
+`CODE_INTEL_SEARCH_FILES_GUARD=0`. Tests: `tests/test_guard_search_files.py` (10).
+
+### R33-03 — `op=search` scheitert nicht mehr an einem Bindestrich
+
+34 von 217 search-Calls endeten mit „Invalid tree-sitter query". Ursache war
+`re.fullmatch(r"[A-Za-z_][\w.]*", query)`: jeder Treffer mit Bindestrich,
+Leerzeichen oder `*` („tree-sitter", „def run", „code_*") fiel durch und bekam
+eine Belehrung statt eines Ergebnisses. Jetzt entscheidet die Syntax: enthaelt
+die Query Klammer oder `@`, ist sie ein tree-sitter-Pattern; sonst wird sie als
+Text gesucht (Bezeichner an Wortgrenzen, alles andere als Teilstring,
+case-insensitiv). `mode: "text-fallback"` steht im Ergebnis, damit die Semantik
+sichtbar bleibt. Tests: `tests/test_search_op_fallback.py` (17).
+
+### R33-04 — Deutsche Suchbegriffe: Zuordnung im System-Prompt
+
+`tools.tool_search_catalog` laesst ein Dokument nur zu, wenn der **seltenste**
+Query-Token darin vorkommt (`_gate_token`). Ein deutsches Wort, das in keiner
+Beschreibung steht, sperrt die ganze Suche aus: gemessen 7 von 7 Anfragen ->
+0 Treffer („wer benutzt diese funktion", „git blame zeile", „was bricht wenn
+ich das ändere").
+
+Der naheliegende Fix — deutsche Saetze in die sieben Beschreibungen — ist am
+Schema-Budget gescheitert: HEAD steht bei 4.898 von 4.900 Tokens, die sieben
+Zeilen kosteten 346 und landeten bei 5.244 (`assert_audit.py --max-eager 4900
+--max-tool-tokens code_edit=1000`). Budget erhoehen ist keine Option.
+
+Stattdessen steht die Zuordnung in der Steering-Sektion (System-Prompt, kein
+Schema-Budget): deutsches Wort -> Dispatcher-Name, plus der Satz „bei
+tool_search den Dispatcher-Namen suchen". Danach trifft die Suche immer.
+Englische Anfragen unveraendert. Tests: `tests/test_namespace_aliases.py` (14,
+mit Canary: loest der Host deutsche Anfragen selbst auf, faellt der Test und
+die Zeile darf raus).
+
+### R33-05 — Subagenten bekommen den konkreten Aufrufplan
+
+209 Subagenten-Sessions, 15.156 Tool-Calls, **3.834 read_file auf Source**
+(mehr als im Haupt-Agenten), 266 code_*-Calls. Sie hatten die generische
+Steering (sieben Dispatcher, kein Pfad) — also genau das, was den Haupt-Agenten
+bis 0.6.75 auch nicht bewegt hat. Neu: im ersten Turn setzt
+`_child_intent_hint` die Pfade aus dem Auftrag in denselben kopierfertigen Block
+ein, den der Haupt-Agent bekommt. Einmalig, nicht pro Turn. Tests:
+`tests/test_subagent_hint.py` (7).
+
+### R33-06 — Adoption-Report misst nicht mehr an sich selbst vorbei
+
+Drei Fehler in `~/.hermes/scripts/code_intel_adoption.py`, die die Zielgroesse
+verfaelscht haben:
+
+* **Bridge unsichtbar.** Der Report zaehlte `tool_call` als ein Tool und liess
+  die deferred Dispatcher fallen — 204 code_search-Calls fehlten. Jetzt wird
+  der Bridge ausgepackt (`_expand_call`).
+* **grep-Ziel statt Command-String.** `SRC_EXT.search(command)` zaehlte jeden
+  Log-Filter mit einer `.py` im Befehl als Source-grep (292 gemeldet, 70 real).
+  Jetzt wird pro Segment das Ziel aufgeloest (`_classify_grep`, quote-aware
+  Tokenizer).
+* **Guard zaehlte nicht.** 541 blockierte Aufrufe mit geliefertem Ergebnis sind
+  code_intel-Ausfuehrungen. Der Report nennt sie jetzt separat
+  (`code_intel_executions` = Calls + Guard) und markiert Selbstbezug: 71
+  Sessions im Plugin-Repo halten 482 der 902 Calls.
+
+Dazu: `cat/sed` wird segmentweise erkannt (kein `cat > datei`, kein `sed -i`).
+
 ## [0.6.88] — 2026-12-05
 
 Fixwelle zu Bughunt Runde 30, Basis 0.6.87. Acht Befunde (4× P2, 4× P3),

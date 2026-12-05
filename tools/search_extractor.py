@@ -108,6 +108,28 @@ _PRESET_ALIASES = {
 }
 
 
+# ---------------------------------------------------------------------------
+# Text-Fallback-Erkennung
+# ---------------------------------------------------------------------------
+# ``op=search`` wirbt mit "Suche", erwartet aber eine tree-sitter-Query.
+# Gemessen (30 Tage, state.db): 34 von 217 search-Calls endeten mit
+# "Invalid tree-sitter query" — jeder Treffer mit Bindestrich, Leerzeichen
+# oder Umlaut ("tree-sitter", "def foo", "code_*"). Ein Nicht-Pattern ist
+# aber eine legitime Suchanfrage und wird jetzt als Text gesucht.
+_TS_SYNTAX = re.compile(r"[()@]")
+_WORD_IDENT = re.compile(r"[A-Za-z_][\w.]*")
+
+
+def _looks_like_ts_query(query: str) -> bool:
+    """True, wenn der String tree-sitter-Syntax enthaelt (Klammer oder @-Capture)."""
+    return bool(_TS_SYNTAX.search(query or ""))
+
+
+def _is_plain_identifier(query: str) -> bool:
+    """True fuer ``createTask``/``os.path``: Wortgrenzen-Suche statt Teilstring."""
+    return bool(_WORD_IDENT.fullmatch((query or "").strip()))
+
+
 def _resolve_preset(preset: str, lang_key: str) -> Optional[str]:
     """Resolve a preset name to a tree-sitter query string."""
     canonical = _PRESET_ALIASES.get(preset, preset)
@@ -195,11 +217,15 @@ def _code_search_single_file(
         # query") — genau der Aufruf, den der Intent-Hint mit path=<datei>
         # bewirbt. Deshalb derselbe Fallback wie im Verzeichnis-Zweig.
         ident = (query or "").strip()
-        if re.fullmatch(r"[A-Za-z_][\w.]*", ident):
-            return _identifier_search_in_file(target, ident, max_results, _raw, lang_key)
+        if ident and not _looks_like_ts_query(ident):
+            return _identifier_search_in_file(
+                target, ident, max_results, _raw, lang_key,
+                literal=not _is_plain_identifier(ident),
+            )
         return fmt_err(
             f"Invalid tree-sitter query: {e}. Fuer einen Symbolnamen in dieser "
-            f'Datei: op="symbols" path="{target}" pattern="{ident[:40]}"'
+            f'Datei: op="symbols" path="{target}" pattern="{ident[:40]}". '
+            "Ohne Klammern und ohne @ wird die Anfrage als Text gesucht."
         )
 
     qc = QueryCursor(ts_query)
@@ -258,9 +284,18 @@ def _identifier_search_in_file(
     max_results: int,
     _raw: bool,
     language: Optional[str] = None,
+    literal: bool = False,
 ) -> str:
-    """Wortsuche in EINER Datei — Fallback fuer ``op=search`` auf einer Datei."""
-    rx = re.compile(rf"(?<![\w]){re.escape(symbol)}(?![\w])")
+    """Wortsuche in EINER Datei — Fallback fuer ``op=search`` auf einer Datei.
+
+    ``literal=True`` sucht den String als Teilstring (case-insensitiv) statt an
+    Wortgrenzen. Noetig fuer Anfragen mit Bindestrich, Leerzeichen oder ``*``
+    ("tree-sitter", "def foo", "code_*"), die an einer Wortgrenze nie treffen.
+    """
+    if literal:
+        rx = re.compile(re.escape(symbol), re.IGNORECASE)
+    else:
+        rx = re.compile(rf"(?<![\w]){re.escape(symbol)}(?![\w])")
     limit = max_results if isinstance(max_results, int) and max_results > 0 else 10**9
     hits: list[dict] = []
     try:
@@ -276,8 +311,13 @@ def _identifier_search_in_file(
         "path": str(target),
         "query": symbol,
         "language": language,
-        "mode": "identifier-fallback",
-        "note": "query war kein tree-sitter-Pattern — als Bezeichner gesucht",
+        "mode": "text-fallback" if literal else "identifier-fallback",
+        "note": (
+            "query war kein tree-sitter-Pattern — als Text gesucht (Teilstring, "
+            "case-insensitiv)"
+            if literal else
+            "query war kein tree-sitter-Pattern — als Bezeichner gesucht"
+        ),
         "match_count": len(hits),
         "truncated": len(hits) >= limit,
         "results": hits,
@@ -291,6 +331,7 @@ def _identifier_search(
     max_results: int,
     _raw: bool,
     language: Optional[str] = None,
+    literal: bool = False,
 ) -> str:
     """Wortsuche nach einem Bezeichner — Fallback fuer ``op=search``.
 
@@ -300,7 +341,9 @@ def _identifier_search(
     und das Modell wechselte zu grep/cat. Gemessen: 2 Fehlversuche in 30 Tagen,
     dazu jeder erste Kontakt mit dem Tool.
     """
-    rx = re.compile(rf"(?<![\w]){re.escape(symbol)}(?![\w])")
+    rx = re.compile(re.escape(symbol), re.IGNORECASE) if literal else re.compile(
+        rf"(?<![\w]){re.escape(symbol)}(?![\w])"
+    )
     limit = max_results if isinstance(max_results, int) and max_results > 0 else 10**9
     hits: list[dict] = []
     scanned = 0
@@ -342,8 +385,13 @@ def _identifier_search(
     data = {
         "path": str(target),
         "query": symbol,
-        "mode": "identifier-fallback",
-        "note": "query war kein tree-sitter-Pattern — als Bezeichner gesucht",
+        "mode": "text-fallback" if literal else "identifier-fallback",
+        "note": (
+            "query war kein tree-sitter-Pattern — als Text gesucht (Teilstring, "
+            "case-insensitiv)"
+            if literal else
+            "query war kein tree-sitter-Pattern — als Bezeichner gesucht"
+        ),
         "files_scanned": scanned,
         "match_count": len(hits),
         "truncated": truncated,
@@ -439,15 +487,17 @@ def _code_search_directory(
         # 0.6.70: Ein Bezeichner ist kein tree-sitter-Pattern. Statt einer
         # Belehrung die Wortsuche — 'wo ist X?' ist der haeufigste Aufruf.
         ident = (query or "").strip()
-        if ident and re.fullmatch(r"[A-Za-z_][\w.]*", ident):
-            return _identifier_search(target, ident, max_results, _raw, language)
+        if ident and not _looks_like_ts_query(ident):
+            return _identifier_search(
+                target, ident, max_results, _raw, language,
+                literal=not _is_plain_identifier(ident),
+            )
         return fmt_err(
             "code_search: query rejected by tree-sitter — "
             + query_errors[0]
-            + ". Check the pattern syntax (op=help shows presets), "
-            'or use search_files for plain regex. Fuer einen Symbolnamen: '
-            'code_search op="symbols" path=<datei> oder op="search" query=<name> '
-            "(wird automatisch als Bezeichner gesucht)."
+            + ". Check the pattern syntax (op=help shows presets). "
+            "Ohne Klammern und ohne @ wird die Anfrage als Text gesucht: "
+            'code_search op="search" query="<text>" path=<datei|verzeichnis>.'
         )
 
     if not results:

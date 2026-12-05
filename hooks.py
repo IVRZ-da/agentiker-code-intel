@@ -360,6 +360,9 @@ def on_pre_llm_call(**kwargs: Any) -> Optional[str]:
     steering = _child_steering_text(kwargs)
     if steering:
         parts.append(steering)
+    child_hint = _child_intent_hint(kwargs)
+    if child_hint:
+        parts.append(child_hint)
     hint = _code_intent_hint(kwargs)
     if hint:
         parts.append(hint)
@@ -418,6 +421,33 @@ def _child_steering_text(kwargs: dict) -> Optional[str]:
         return _STEERING_NAMESPACED if namespaces_enabled() else _STEERING_LEGACY
     except Exception:  # noqa: BLE001 — steering must never break a turn
         return _STEERING_LEGACY
+
+
+def _child_intent_hint(kwargs: dict) -> Optional[str]:
+    """Kopierfertiger Aufrufplan mit den Pfaden aus dem Child-Auftrag.
+
+    Die generische Steering oben nennt sieben Dispatcher, aber keinen Pfad —
+    ein Subagent liest dann doch die ganze Datei. Gemessen (30 Tage): 209
+    Subagenten-Sessions mit 15.156 Tool-Calls, davon 3.834 ``read_file`` auf
+    Source-Dateien (mehr als im Haupt-Agenten), bei 266 code_*-Calls. Der Block
+    setzt die konkreten Pfade ein, wie es der Haupt-Agent seit 0.6.75 bekommt.
+    Nur im ersten Turn: danach steht er in der Historie, und Kinder sind kurz.
+    """
+    if not kwargs.get("parent_session_id"):
+        return None
+    if not kwargs.get("is_first_turn"):
+        return None
+    msg = _last_user_text(kwargs)
+    if not msg or len(msg) > 4000:
+        return None
+    paths = _find_file_references(msg)
+    usable = [
+        p for p in paths
+        if not os.path.isabs(p) or _resolve_file_path(p) is not None
+    ]
+    if not usable:
+        return None
+    return _build_intent_hint(usable)
 
 
 # ─── pre_tool_call: terminal|grep auf Source-Code abfangen ───────────────────
@@ -484,6 +514,170 @@ _GUARD_MESSAGE = (
 
 def _guard_enabled() -> bool:
     return os.environ.get(_ENV_GUARD, "1").strip().lower() not in ("0", "false", "off", "no")
+
+
+# ---------------------------------------------------------------------------
+# read_file-Guard
+# ---------------------------------------------------------------------------
+# Gemessen (30 Tage, state.db): 1.351 Voll-Reads auf Source-Dateien, davon 455
+# mit mehr als 300 Zeilen (~277.000 Zeilen Kontext). Der grep-Guard sah davon
+# nichts, weil er nur ``terminal`` kennt. Ein Zeilenbereich bleibt immer frei —
+# geblockt wird nur der ungeteilte Datei-Dump, und der Block liefert die
+# Symboluebersicht gleich mit.
+_ENV_READ_FILE_GUARD = "CODE_INTEL_READ_FILE_GUARD"
+_READ_FILE_GUARD_MIN_LINES = 300
+
+_READ_FILE_GUARD_MESSAGE = (
+    "🚫 code_intel Guard: ganze Source-Datei ({lines} Zeilen) ist gesperrt.\n"
+    "Ein Zeilenbereich ist immer erlaubt:\n"
+    '  read_file(path="{path}", offset=1, limit=120)\n'
+    "Uebersicht statt Datei-Dump:\n"
+    '  code_search op="overview" path="{path}"    was steckt drin\n'
+    '  code_search op="symbols" path="{path}"     Symbole + Zeilennummern\n'
+    '  code_search op="capsule" path="{path}" symbol="<name>"   Signatur + Referenzen\n'
+    "Abschalten: CODE_INTEL_READ_FILE_GUARD=0"
+)
+
+
+def _read_file_guard_enabled() -> bool:
+    return _guard_enabled() and os.environ.get(
+        _ENV_READ_FILE_GUARD, "1"
+    ).strip().lower() not in ("0", "false", "off", "no")
+
+
+def _count_lines(path: str, limit: int) -> int:
+    """Zeilenzahl, hoechstens ``limit`` — grosse Dateien nicht komplett lesen."""
+    n = 0
+    try:
+        with open(path, "rb") as fh:
+            for chunk in iter(lambda: fh.read(65536), b""):
+                n += chunk.count(b"\n")
+                if n >= limit:
+                    return n
+    except OSError:
+        return 0
+    return n
+
+
+def _read_file_guard(kwargs: dict) -> Optional[dict]:
+    """pre_tool_call: blockt den Voll-Read einer grossen Source-Datei."""
+    if str(kwargs.get("tool_name") or "") != "read_file":
+        return None
+    if not _read_file_guard_enabled():
+        return None
+    args = kwargs.get("args") or {}
+    if not isinstance(args, dict):
+        return None
+    if args.get("offset") or args.get("limit"):
+        return None  # Zeilenbereich: genau das Verhalten, das wir wollen
+    raw_path = args.get("path")
+    if not isinstance(raw_path, str) or not _SRC_EXT.search(raw_path):
+        return None
+    if _BUILD_ARTIFACTS.search(raw_path):
+        return None
+    resolved = _resolve_file_path(raw_path)
+    if resolved is None:
+        return None
+    lines = _count_lines(resolved, _READ_FILE_GUARD_MIN_LINES + 1)
+    if lines <= _READ_FILE_GUARD_MIN_LINES:
+        return None
+    _logger.warning(
+        "code_intel read_file guard blocked: %s (%d Zeilen)", raw_path[:120], lines
+    )
+    message = _READ_FILE_GUARD_MESSAGE.format(path=raw_path, lines=lines)
+    payload = _replacement_payload(raw_path)
+    if payload:
+        message = message + "\n\n" + payload
+    return {"action": "block", "message": message}
+
+
+# ---------------------------------------------------------------------------
+# search_files-Guard (nur Klartext-Bezeichner auf Source-Pfaden)
+# ---------------------------------------------------------------------------
+# Gemessen (30 Tage): 2.855 search_files-Calls, davon 2.390 mit Regex-Muster —
+# die bleiben frei, code_search kann sie nicht ersetzen. 373 sind dagegen ein
+# nackter Bezeichner ("_HERMES_CORE_TOOLS", "active_plan_id"): genau das, was
+# ``code_search op=search`` als Wortsuche mit Symbolkontext liefert.
+_ENV_SEARCH_FILES_GUARD = "CODE_INTEL_SEARCH_FILES_GUARD"
+_PLAIN_IDENT = re.compile(r"^[A-Za-z_][\w.]*$")
+
+_SEARCH_FILES_GUARD_MESSAGE = (
+    "🚫 code_intel Guard: Suche nach einem Bezeichner ist gesperrt (Regex bleibt frei).\n"
+    "Gleiche Treffer, plus Symbolkontext, in einem Aufruf:\n"
+    '  code_search op="search" query="{pattern}" path="{path}"\n'
+    '  code_search op="symbols" path="<datei>" pattern="{pattern}"\n'
+    "Abschalten: CODE_INTEL_SEARCH_FILES_GUARD=0"
+)
+
+
+def _search_files_guard_enabled() -> bool:
+    return _guard_enabled() and os.environ.get(
+        _ENV_SEARCH_FILES_GUARD, "1"
+    ).strip().lower() not in ("0", "false", "off", "no")
+
+
+def _dir_has_source(path: str) -> bool:
+    """Gibt es im Verzeichnis (eine Ebene) ueberhaupt eine Source-Datei?"""
+    try:
+        with os.scandir(path) as it:
+            for entry in it:
+                if entry.is_file() and _SRC_EXT.search(entry.name):
+                    return True
+    except OSError:
+        return False
+    return False
+
+
+def _search_replacement(path: str, pattern: str) -> str:
+    """Die Treffer gleich mitliefern — best effort, nie den Guard aufhalten."""
+    try:
+        from .tools.search_extractor import code_search_tool
+
+        body = code_search_tool(path=path, query=pattern, max_results=20)
+        if not isinstance(body, str) or not body or "❌ Error" in body:
+            return ""
+        cut = body[:1800]
+        if len(body) > 1800:
+            cut = cut.rsplit("\n", 1)[0] + "\n… (gekuerzt)"
+        return (
+            f'--- code_search op="search" query="{pattern}" path="{path}" '
+            "(Ergebnis schon hier, kein Turn noetig) ---\n" + cut
+        )
+    except Exception:  # noqa: BLE001 — Ersatz darf nie brechen
+        return ""
+
+
+def _search_files_guard(kwargs: dict) -> Optional[dict]:
+    """pre_tool_call: Klartext-Bezeichnersuche auf Source -> code_search."""
+    if str(kwargs.get("tool_name") or "") != "search_files":
+        return None
+    if not _search_files_guard_enabled():
+        return None
+    args = kwargs.get("args") or {}
+    if not isinstance(args, dict):
+        return None
+    if str(args.get("target") or "content").strip().lower() != "content":
+        return None
+    pattern = str(args.get("pattern") or "").strip()
+    if not _PLAIN_IDENT.match(pattern):
+        return None  # Regex, Glob, Alternation: code_search ersetzt das nicht
+    raw_path = str(args.get("path") or ".")
+    resolved = _resolve_file_path(raw_path)
+    if resolved is None:
+        return None
+    if os.path.isdir(resolved):
+        if not _dir_has_source(resolved):
+            return None
+    elif not _SRC_EXT.search(resolved):
+        return None
+    _logger.warning(
+        "code_intel search_files guard blocked: %s in %s", pattern[:60], raw_path[:120]
+    )
+    message = _SEARCH_FILES_GUARD_MESSAGE.format(pattern=pattern, path=raw_path)
+    payload = _search_replacement(resolved, pattern)
+    if payload:
+        message = message + "\n\n" + payload
+    return {"action": "block", "message": message}
 
 
 def _strip_quoted(command: str) -> str:
@@ -844,6 +1038,14 @@ def on_grep_guard(**kwargs: Any) -> Optional[dict]:
     """
     if not _guard_enabled():
         return None
+    # read_file hat einen eigenen, engeren Guard: nur der ungeteilte Voll-Read
+    # einer grossen Source-Datei. Zeilenbereiche bleiben unberuehrt.
+    blocked = _read_file_guard(kwargs)
+    if blocked is not None:
+        return blocked
+    blocked = _search_files_guard(kwargs)
+    if blocked is not None:
+        return blocked
     if str(kwargs.get("tool_name") or "") != "terminal":
         return None
     args = kwargs.get("args") or {}
