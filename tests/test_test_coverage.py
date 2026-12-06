@@ -1,4 +1,4 @@
-"""tests/test_test_coverage.py — Comprehensive tests for tools/test_coverage.py.
+"""tests/test_test_coverage.py — Comprehensive tests for tools/symbol_tests.py.
 
 Covers all functions and edge cases to reach 90%+ coverage.
 """
@@ -16,18 +16,16 @@ import pytest
 # ---------------------------------------------------------------------------
 @pytest.fixture(autouse=True)
 def _clean_modules():
-    """Remove test_coverage module from sys.modules before each test."""
+    """Modul unter Test vor jedem Test frisch laden."""
     import sys
-    for key in list(sys.modules):
-        if "test_coverage" in key and key != "code_intel.tools.test_coverage":
-            pass
-    sys.modules.pop("code_intel.tools.test_coverage", None)
+
+    sys.modules.pop("code_intel.tools.symbol_tests", None)
     yield
 
 
 def _import_mod():
     """Import the module under test fresh."""
-    from code_intel.tools import test_coverage as m
+    from code_intel.tools import symbol_tests as m
     return m
 
 
@@ -518,7 +516,7 @@ class TestCodeTestsForSymbolTool:
         refs_by_file = {str(tmp_path / "test_my_func.py"): [{"line": 5}]}
 
         monkeypatch.setattr(
-            "code_intel.tools.test_coverage._tests_find_references",
+            "code_intel.tools.symbol_tests._tests_find_references",
             lambda *a, **kw: refs_by_file,
         )
 
@@ -594,7 +592,7 @@ class TestCodeTestsForSymbolTool:
             return {}
 
         monkeypatch.setattr(
-            "code_intel.tools.test_coverage._tests_find_references", mock_refs,
+            "code_intel.tools.symbol_tests._tests_find_references", mock_refs,
         )
 
         mod = _import_mod()
@@ -741,7 +739,7 @@ class TestRealFileOperations:
         )
 
         monkeypatch.setattr(
-            "code_intel.tools.test_coverage._tests_find_references",
+            "code_intel.tools.symbol_tests._tests_find_references",
             lambda *a, **kw: {str(test_file): [{"line": 5}]},
         )
         monkeypatch.setattr(

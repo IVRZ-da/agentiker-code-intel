@@ -1,5 +1,50 @@
 # Changelog
 
+## [0.6.94] — 2026-12-06
+
+Zwei Nacharbeiten aus 0.6.93 — beide erst durch Messung sauber eingeordnet.
+
+### Behoben
+
+- **R34-E1** LSP-Handler mit fehlendem `line` antworteten mit `status: ok` und
+  leerem Inhalt: `int(args.get("line", 0))` machte daraus `lsp_line = -1`,
+  `_auto_detect_identifier_column` gab korrekt `None` zurueck, und das Tool lief
+  ohne Ergebnis weiter. Ueber den Dispatcher fiel das nicht auf (der validiert
+  vorher), ueber interne Aufrufer und `_raw`-Subcalls schon. Neu:
+  `_require_line(args, op, allow_symbol=False)` in
+  `references`, `definition`, `hover`, `highlight`, `type_hierarchy`,
+  `callers`, `callees`, `call_hierarchy`. `symbol` wird bei den LSP-Primitiven
+  ausdruecklich abgelehnt (dort nicht implementiert) und bei
+  `callers`/`callees`/`call_hierarchy` akzeptiert. Fehlertext nennt den Weg zur
+  Zeile (`code_search op=symbols`).
+- **R34-E2** `op=help` sagt bei `definition`/`references` jetzt, *warum* kein
+  `symbol` geht (LSP-Primitive) statt nur „line (und character, sonst geraten)".
+- **R34-E3** `tools/test_coverage.py` → `tools/symbol_tests.py`. Der Name matchte
+  pytest's `test_*.py`, deshalb lief **Produktionscode** durch den
+  Assertion-Rewrite-Hook: vier pyc-Varianten (normal + `-pytest-*` je
+  Python-Version) statt einer, und bei jedem Import ein Neuparse der Quelle.
+  Wurde die Datei waehrend eines Laufs geschrieben, brachen alle Worker mit
+  `IndentationError` auf einer halb gelesenen Datei ab (in Runde 33: 51 Errors).
+  Nach dem Rename: eine pyc, kein Rewrite. Betroffen waren vier
+  Produktions-Importe und fuenf Testdateien.
+
+### Geklaert, kein Fix
+
+- **xdist ist kein Fehlerherd.** `-n4` ueber die volle Suite: 4605 passed,
+  0 Errors in 118,72 s. Die 51 Errors aus Runde 33 kamen aus dem parallelen
+  Editieren waehrend des Laufs (`test_coverage.py` war halb geschrieben).
+  `addopts` nutzt bereits `-n auto --dist loadfile`; `-n0` ist nur langsamer.
+- **`symbol=` bei `references`/`definition`** bleibt bewusst aussen vor
+  (`_REQUIRED_ANY` seit R17-19): das sind LSP-Primitiven, die Komfort-Ops
+  (`capsule`, `impact`, `callers`) loesen Symbole ueber `locate_symbol` auf.
+  Ein eigener `symbol`-Pfad haette das Schema-Budget (4.876/4.900) gesprengt.
+
+### Tests
+
+`tests/test_r34_line_guard.py` mit 18 Tests: fehlende/0/leere `line`,
+`symbol`-Ablehnung bei Primitiven, `symbol`-Akzeptanz bei `callers`, und alle
+Handler auf `status: error`.
+
 ## [0.6.93] — 2026-12-06
 
 Die 13 bewusst offen gelassenen Befunde aus Runde 33. Bericht:

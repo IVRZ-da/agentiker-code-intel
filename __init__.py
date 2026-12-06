@@ -298,7 +298,7 @@ def _register_ast_tools(ctx) -> None:
         _check_code_intel_reqs,
         _handle_code_symbols,
     )
-    from .tools.test_coverage import (
+    from .tools.symbol_tests import (
         CODE_TESTS_FOR_SYMBOL_SCHEMA,
         _handle_code_tests_for_symbol,
     )

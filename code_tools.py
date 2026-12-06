@@ -485,7 +485,7 @@ from .tools.symbols_extractor import (  # noqa: E402, F401
     code_symbols_tool,
     extract_symbols,
 )
-from .tools.test_coverage import (  # noqa: E402, F401
+from .tools.symbol_tests import (  # noqa: E402, F401
     CODE_TESTS_FOR_SYMBOL_SCHEMA,
     _calc_test_score,
     _handle_code_tests_for_symbol,

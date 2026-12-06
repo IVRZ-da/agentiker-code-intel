@@ -89,11 +89,11 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 <!-- README_AUTO -->
 
-[![Version](https://img.shields.io/badge/version-0.6.93-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-4751%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
+[![Version](https://img.shields.io/badge/version-0.6.94-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-4769%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
 
-**Version:** 0.6.93
+**Version:** 0.6.94
 
-**Tests:** 4751 tests
+**Tests:** 4769 tests
 
 **Tools (70):**
 
@@ -184,21 +184,11 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 ### Recent Changelog
 
-## [0.6.93] — 2026-12-06
+## [0.6.94] — 2026-12-06
 
-Die 13 bewusst offen gelassenen Befunde aus Runde 33. Bericht:
-`references/bughunt-runde33.md`.
+Zwei Nacharbeiten aus 0.6.93 — beide erst durch Messung sauber eingeordnet.
 
-### P2
-
-- **R33-B7b** `callers` fand `self.target()` und `@target` nicht: der
-  Referenz-Fallback verliert sie (kein Projektkontext, unaufgeloestes Symbol),
-  und `_looks_like_call` wertete einen Dekorator ohne Argumente nie als Aufruf.
-  Dritte Quelle `_callers_from_ast_tree` (AST-Referenzsuche + derselbe Filter),
-  immer zusaetzlich und dedupliziert; `method: fallback_heuristic+ast`. Beleg:
-  Fixture mit drei Aufrufstilen → vorher 1 Treffer, jetzt 3.
-
-### P3
+### Behoben
 
 
 <!-- END README_AUTO -->

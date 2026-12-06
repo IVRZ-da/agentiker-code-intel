@@ -1,4 +1,4 @@
-"""tools/test_coverage.py — TestsForSymbol tool.
+"""tools/symbol_tests.py — TestsForSymbol tool.
 
 Extracted from code_tools.py to reduce module size.
 Follows the same pattern as tools/impact.py.

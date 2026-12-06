@@ -217,8 +217,8 @@ def _fmt_values(values: tuple[str, ...] = ()) -> str:
 _REQUIRED_ANY: dict[str, str] = {
     "capsule": "line or symbol",
     "explain": "line or symbol",
-    "definition": "line (und character, sonst geraten)",
-    "references": "line (und character, sonst geraten)",
+    "definition": "line (kein symbol — LSP-Primitive), character sonst geraten",
+    "references": "line (kein symbol — LSP-Primitive), character sonst geraten",
     "callers": "line or symbol",
     "callees": "line or symbol",
     "call_hierarchy": "line or symbol",

@@ -23,7 +23,44 @@ from .tools_core import _auto_detect_identifier_column  # noqa: F401
 from .tools_extra import *  # noqa: F401, F403
 
 
+_LINE_HINT = (
+    'pass the 1-based line of the declaration — code_search op=symbols '
+    'path="<file>" lists them'
+)
+
+
+def _require_line(args, op: str, *, allow_symbol: bool = False) -> Optional[str]:
+    """R34-E1: ein fehlendes ``line`` lief mit ``lsp_line=-1`` zu ``status: ok`` durch.
+
+    ``references``/``definition``/``hover``/``highlight``/``type_hierarchy`` sind
+    LSP-Primitiven und kennen kein ``symbol`` (siehe ``op_meta._REQUIRED_ANY``).
+    ``callers``/``callees``/``call_hierarchy`` loesen Symbole selbst auf und
+    duerfen ohne ``line`` laufen.
+    """
+    if allow_symbol:
+        if args.get("symbol"):
+            return None
+        if args.get("line") in (None, ""):
+            return fmt_err(f"code_{op}: pass line or symbol — {_LINE_HINT}.")
+    elif args.get("symbol"):
+        return fmt_err(
+            f"code_{op}: symbol is not supported here — {_LINE_HINT}."
+        )
+    raw = args.get("line")
+    try:
+        line = int(raw)
+    except (TypeError, ValueError):
+        line = 0
+    if line < 1:
+        return fmt_err(
+            f"code_{op}: line is 1-based and required (got {raw!r}) — {_LINE_HINT}."
+        )
+    return None
+
+
 def _handle_code_highlight(args, **kw):
+    if (problem := _require_line(args, "highlight")) is not None:
+        return problem
     return code_highlight_tool(
         path=args.get("path", ""),
         line=int(args.get("line", 0)),
@@ -41,6 +78,8 @@ def _handle_code_inlay_hints(args, **kw):
 
 
 def _handle_code_type_hierarchy(args, **kw):
+    if (problem := _require_line(args, "type_hierarchy")) is not None:
+        return problem
     return code_type_hierarchy_tool(
         path=args.get("path", ""),
         line=int(args.get("line", 0)),
@@ -51,6 +90,8 @@ def _handle_code_type_hierarchy(args, **kw):
 
 
 def _handle_code_call_hierarchy(args, **kw):
+    if (problem := _require_line(args, "call_hierarchy", allow_symbol=True)) is not None:
+        return problem
     return code_call_hierarchy_tool(
         path=args.get("path", ""),
         line=args.get("line"),
@@ -71,6 +112,8 @@ def _handle_code_document_symbols(args, **kw):
 
 
 def _handle_code_definition(args, **kw):
+    if (problem := _require_line(args, "definition")) is not None:
+        return problem
     return code_definition_tool(
         path=args.get("path", ""),
         line=int(args.get("line", 0)),
@@ -80,6 +123,8 @@ def _handle_code_definition(args, **kw):
 
 
 def _handle_code_references(args, **kw):
+    if (problem := _require_line(args, "references")) is not None:
+        return problem
     return code_references_tool(
         path=args.get("path", ""),
         line=int(args.get("line", 0)),
@@ -103,6 +148,8 @@ def _handle_code_diagnostics(args, **kw):
 
 
 def _handle_code_callers(args, **kw):
+    if (problem := _require_line(args, "callers", allow_symbol=True)) is not None:
+        return problem
     return code_callers_tool(
         path=args.get("path", ""),
         line=int(args.get("line", 0)),
@@ -114,6 +161,8 @@ def _handle_code_callers(args, **kw):
 
 
 def _handle_code_callees(args, **kw):
+    if (problem := _require_line(args, "callees", allow_symbol=True)) is not None:
+        return problem
     return code_callees_tool(
         path=args.get("path", ""),
         line=int(args.get("line", 0)),
@@ -921,6 +970,8 @@ CODE_FORMAT_SCHEMA = {
 
 
 def _handle_code_hover(args, **kw):
+    if (problem := _require_line(args, "hover")) is not None:
+        return problem
     return code_hover_tool(
         path=args.get("path", ""),
         line=int(args.get("line", 0)),

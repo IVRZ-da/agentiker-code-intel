@@ -12,7 +12,7 @@ from typing import Optional
 from .._fmt import fmt_err, fmt_json, fmt_ok, fmt_report
 from .._logging import setup_logger as _setup_code_intel_logger
 from .language import _get_language, _get_parser, detect_language  # noqa: E402
-from .test_coverage import code_tests_for_symbol_tool  # noqa: E402
+from .symbol_tests import code_tests_for_symbol_tool  # noqa: E402
 
 logger = _setup_code_intel_logger(__name__)
 

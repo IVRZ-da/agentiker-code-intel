@@ -140,10 +140,10 @@ class TestTestsForSymbolContract:
     """R29-01: ``symbol`` wird akzeptiert und aufgeloest (statt nur ``line``)."""
 
     REPO = Path(__file__).resolve().parents[1]
-    TARGET = REPO / "tools" / "test_coverage.py"
+    TARGET = REPO / "tools" / "symbol_tests.py"
 
     def test_symbol_contract_resolves_without_line(self):
-        from code_intel.tools.test_coverage import code_tests_for_symbol_tool
+        from code_intel.tools.symbol_tests import code_tests_for_symbol_tool
 
         data = json.loads(code_tests_for_symbol_tool(
             str(self.TARGET), symbol="code_tests_for_symbol_tool", _raw=True))
@@ -151,7 +151,7 @@ class TestTestsForSymbolContract:
         assert data.get("total_tests_found", 0) >= 1
 
     def test_symbol_contract_handler_forwards_symbol(self):
-        from code_intel.tools.test_coverage import _handle_code_tests_for_symbol
+        from code_intel.tools.symbol_tests import _handle_code_tests_for_symbol
 
         data = json.loads(_handle_code_tests_for_symbol({
             "path": str(self.TARGET),

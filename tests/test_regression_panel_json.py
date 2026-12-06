@@ -148,13 +148,13 @@ class TestRawContract:
 
     def test_tests_find_symbol_name(self):
         """War None: Panel statt JSON + falsche Feldnamen (start_line)."""
-        from code_intel.tools.test_coverage import _tests_find_symbol_name
+        from code_intel.tools.symbol_tests import _tests_find_symbol_name
 
         assert _tests_find_symbol_name(str(FIXTURE), SYMBOL_LINE, "python") == "build_catalog"
 
     def test_tests_find_references_uses_bridge(self, monkeypatch):
         """Der Referenz-Lookup darf nicht mehr code_references_tool parsen."""
-        import code_intel.tools.test_coverage as tc
+        import code_intel.tools.symbol_tests as tc
 
         sentinel = {"file:///x.py": [{"line": 1}]}
         monkeypatch.setattr(tc, "_tests_find_references", lambda *a, **k: sentinel)

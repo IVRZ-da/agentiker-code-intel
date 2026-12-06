@@ -10,7 +10,7 @@ Belege (Stand 0.6.46):
     code_complexity_tool       <- tools/explain_extractor.py:49
     code_impact_tool           <- tools/impact.py:247 (tests_for_symbol)
     code_search_by_error_tool  <- tools/impact.py:50
-    code_symbols               <- tools/test_coverage.py:87
+    code_symbols               <- tools/symbol_tests.py:87
 
 Der Anker ist ``fmt_json()``: bliebe er nicht roh, bräche jede dieser Ketten.
 Deshalb prüft diese Datei gegen das ECHTE ``_fmt`` (nicht den conftest-Mock) —
@@ -129,7 +129,7 @@ def test_chain_map_covers_all_known_parsers():
     parsers = {
         "explain_extractor.py": 2,   # capsule + complexity
         "impact.py": 2,              # search_by_error + tests_for_symbol
-        "test_coverage.py": 1,       # symbols
+        "symbol_tests.py": 1,       # symbols
     }
     for filename, minimum in parsers.items():
         source = (PLUGIN_ROOT / "tools" / filename).read_text(encoding="utf-8")

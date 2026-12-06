@@ -54,7 +54,7 @@ def test_diagram_symbol_keeps_explicit_name(tmp_path):
 
 
 def test_tests_for_symbol_uses_text_fallback(tmp_path, monkeypatch):
-    from code_intel.tools import test_coverage as tc
+    from code_intel.tools import symbol_tests as tc
 
     repo = tmp_path / "proj"
     (repo / "src").mkdir(parents=True)

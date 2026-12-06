@@ -13,7 +13,7 @@ from .impact import (
     code_pr_impact_tool,
 )
 from .metrics import code_metrics_tool
-from .test_coverage import code_tests_for_symbol_tool
+from .symbol_tests import code_tests_for_symbol_tool
 from .unused import code_unused_finder_tool
 from .workspace import code_workspace_summary_tool
 
