@@ -237,3 +237,29 @@ R35-01/03/04 (irrefuehrende Antworten) → Rest.
 Reproduktion: `~/.hermes/cache/scratch/r35/` (meine Achse, `proben.json` + `verify.json`),
 `r35-lsp/verify_all.py`, `r35-write/` (Subagenten-Fixtures). Im Repo wurde nur diese
 Berichtsdatei angelegt.
+
+## Fixwelle 0.6.95 — nur P0/P1
+
+Behoben, je mit Regressionstests (`tests/test_r35_*.py`, 55 Tests):
+
+| Befund | Umsetzung | Beleg nach dem Fix |
+|---|---|---|
+| R35-W4 (P0) | `_offsets.check_edit_encoding` + `base._edit_encoding_problem`, Guard in `insert_*`/`safe_delete`/`replace_body`/`move` (nicht in `write_source` — `format` kann UTF-16 korrekt schreiben) | UTF-16-save_delete: `status: error`, 94 → 94 Byte |
+| R35-W1 | `batch._snapshot_files`/`_files_changed_since`; Fehlerpfad liefert `status: partial` + `files_changed_by_failed_run`, Erfolg zaehlt am Dateisystem | 0444-Set: `partial`, `files_actually_changed: 1`, nennt `a.py` |
+| R35-W2 | Kollisionspruefung gegen den Ziel-AST in `code_move_tool` (auch im Dry-Run) | `status: error`, Ziel behaelt 1 Definition |
+| R35-W3 | `move._missing_imports` (Python, `ast`), `missing_imports` + `status: partial` | `missing_imports: [{name: json, import: "import json"}]` |
+| R35-L1 | `lsp/tools_core.py`: `from ..code_tools` | `via AST analysis` erscheint, Supertypes gefuellt |
+| R35-L2 | `type_hierarchy._class_name_at_line` als Fallback | `Base` listet `Child`, `Child` listet `Grand` |
+| R35-L8 | `cached is not None` + `lsp_answered` | leere Server-Antwort → `method: lsp`, `diagnostic_count: 0`, keine Warnung |
+| R35-L5 | `heuristics.empty_lsp_answer` in `implementations`/`type_definition`/`linked_editing` | leer → `ok` + Notiz; frischer `last_failure` → `error` mit `kind` |
+| R35-W6 | `_offsets._cookie_encoding` (PEP 263, BOM gewinnt) + sauberer `UnicodeEncodeError` in `move` | latin-1-Ziel mit `→`: `error` mit Codec und Zeichen, Ziel unberuehrt |
+
+Drei bestehende Tests kodierten den alten Vertrag und wurden auf die neue Semantik
+umgestellt (`test_batch.py::test_non_dry_run_with_ast_grep`,
+`test_lsp_extra_tools.py::test_linked_editing_empty_result`,
+`test_bughunt_r30_fixes.py::test_error_message_names_implementations`); ein
+`write_source`-Test prueft jetzt, dass die Kodierung dort weiter funktioniert.
+
+Stand: Suite 4678 passed / 41 skipped (Dev-venv), Release-Suite in der Laufzeit-Env
+4666 passed / 43 skipped, 15/15 Pre-Commit-Checks, Tag `v0.6.95`, live deployed.
+Die P2/P3-Gruppe aus der Bilanz bleibt offen.
