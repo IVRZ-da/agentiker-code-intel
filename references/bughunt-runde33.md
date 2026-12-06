@@ -192,6 +192,20 @@ Angepasste Alt-Tests, die das alte Verhalten festschrieben: `test_risk_high_edge
 (`status` im raw-Zweig), `test_code_migration` (required), `test_test_coverage`/`test_tool_edge_cases`
 (Symbolname kommt jetzt immer aus dem AST).
 
+## Stand je Befund (0.6.92, live verifiziert)
+
+Behoben und deployt (19): C1a (FIFO, live: 0.00 s + „not a regular file“), C1 (`file_problem`
+unterscheidet now not_regular), S1 (`status`), S2 (`truncated{dropped,of}` live an
+`namespaces.py`: 148 Symbole, 113 gedroppt), B2, A9, B1, A1, C4, C5, C6, B6 (live:
+`/tmp/nope[/x].py` → „Path not found“), B7-migration, B8, A2, A7, A3, A5, B3.
+
+Bewusst offen (13, naechste Runde): B5 `git_blame` line+limit TypeError, S3 `matches:null`,
+callers `self.method()`/Dekorator (B7 war doppelt vergeben — nur migration ist gefixt),
+B10 `prepare_rename`, C11 `dependency_graph`-Groesse, A4 `index` auf Datei, A10 `explain`
+Zeilenbereich, A11 `graph_query` callers/importers, A12 `impact` Dateiebene, A13
+`blame`-Limit-Quantisierung, A14 `timeline max_commits=0`, B9 `line|symbol` anyOf,
+B10 `testgen` jest.
+
 ## Methodik-Lehren
 
 1. **Ein Fix an einer von vier Stellen ist keine Klassen-Heilung.** R32-C1 hat die Fundstellen
