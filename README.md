@@ -89,11 +89,11 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 <!-- README_AUTO -->
 
-[![Version](https://img.shields.io/badge/version-0.6.92-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-4737%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
+[![Version](https://img.shields.io/badge/version-0.6.93-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-4751%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
 
-**Version:** 0.6.92
+**Version:** 0.6.93
 
-**Tests:** 4737 tests
+**Tests:** 4751 tests
 
 **Tools (70):**
 
@@ -184,13 +184,21 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 ### Recent Changelog
 
-## [0.6.92] — 2026-12-06
+## [0.6.93] — 2026-12-06
 
-Bughunt Runde 33, Fixwelle in drei Paketen. 32 Befunde (1× P1, 18× P2, 13× P3) aus
-drei Achsen: Fixwellen-Pruefung 0.6.91, 70 Ops als Vertragsprobe, Schema/Handler/Doku
-und Schreib-/Lesepfade. Rundenbericht: `references/bughunt-runde33.md`.
+Die 13 bewusst offen gelassenen Befunde aus Runde 33. Bericht:
+`references/bughunt-runde33.md`.
 
-### Welle 1 — Guards (1× P1, 5× P2/P3)
+### P2
+
+- **R33-B7b** `callers` fand `self.target()` und `@target` nicht: der
+  Referenz-Fallback verliert sie (kein Projektkontext, unaufgeloestes Symbol),
+  und `_looks_like_call` wertete einen Dekorator ohne Argumente nie als Aufruf.
+  Dritte Quelle `_callers_from_ast_tree` (AST-Referenzsuche + derselbe Filter),
+  immer zusaetzlich und dedupliziert; `method: fallback_heuristic+ast`. Beleg:
+  Fixture mit drei Aufrufstilen → vorher 1 Treffer, jetzt 3.
+
+### P3
 
 
 <!-- END README_AUTO -->

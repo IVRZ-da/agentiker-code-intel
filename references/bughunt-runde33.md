@@ -206,6 +206,34 @@ Zeilenbereich, A11 `graph_query` callers/importers, A12 `impact` Dateiebene, A13
 `blame`-Limit-Quantisierung, A14 `timeline max_commits=0`, B9 `line|symbol` anyOf,
 B10 `testgen` jest.
 
+## 0.6.93 — die 13 offenen Befunde
+
+**Behoben (11):** A13 (blame `limit_capped`), B11 (unbekanntes Preset →
+`status: error`, Vorabpruefung statt 51× `None`), B10 prepare_rename
+(Symboltabellen-Fallback, `source: symbol-table`), B10 testgen (jest ohne
+vitest-Import), A4 (index auf Datei → `fmt_err`), A11 (graph_query nennt
+`granularity: file`/`edge_kind: import` + note), A12 (impact Dateiebene =
+Umkehrkanten des Import-Graphen in `files`), A10 (explain-Zeile ausserhalb →
+`fmt_err`), A14 (`max_commits < 1` → `fmt_err`, Schema `minimum: 1`), C11
+(dependency_graph begrenzt selbst: 500 Kanten + `edge_count` + `truncated`),
+B7b (callers: dritte Quelle `_callers_from_ast_tree`, `self.method()` und
+`@decorator`).
+
+**Nicht reproduzierbar (2):** B5 (`git_blame` line+limit TypeError — in 0.6.92
+nicht mehr ausloesbar), S3 (`matches: null` — `results: []`, das Symptom kam vom
+Preset-Pfad).
+
+**Root-Cause B7b:** `_looks_like_call` haette `self.target()` per AST erkannt,
+aber `code_references` lieferte die Zeile gar nicht (unaufgeloestes Symbol im
+Probe-Repo, `identifier = ""`). Deshalb greift jetzt eine dritte Quelle direkt
+auf `_ast_search_references` zu, mit Symboltabellen-Fallback fuer den Namen,
+und wird *immer* zusaetzlich genommen — nicht nur bei leerem Ergebnis. Der
+erste Versuch (`if not fallback`) brachte 1 statt 3 Treffern, weil der
+Text-Fallback ja einen Treffer hatte.
+
+**Schema-Budget:** 4.876/4.900 nach Kuerzung der blame-`limit`-Beschreibung
+(die neuen Felder kosteten 24 Tokens).
+
 ## Methodik-Lehren
 
 1. **Ein Fix an einer von vier Stellen ist keine Klassen-Heilung.** R32-C1 hat die Fundstellen

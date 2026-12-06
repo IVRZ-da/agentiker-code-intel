@@ -37,8 +37,10 @@ CODE_TIMELINE_SCHEMA = {
             },
             "max_commits": {
                 "type": "integer",
-                "description": "Max commits to return (default: 15).",
+                "description": "Max commits to return (default: 15, min: 1).",
                 "default": 15,
+                "minimum": 1,
+                "maximum": 500,
             },
         },
         "required": ["path", "line"],
@@ -120,6 +122,14 @@ def code_timeline_tool(
         return fmt_err(
             f"'{path}' is a directory — timeline braucht eine Datei "
             '(z.B. code_search op=overview path="<ordner>" fuer die Liste).'
+        )
+
+    # R33-A14: max_commits=0 lief durch 'git log -n 0' und meldete status=ok
+    # mit 0 Commits. 0 ist hier kein sinnvoller Wert (anders als bei
+    # max_results, wo 0 "unbegrenzt" heisst) — klar ablehnen.
+    if max_commits < 1:
+        return fmt_err(
+            f"max_commits must be >= 1 (got {max_commits}); default is 15."
         )
 
     # Get git repo root

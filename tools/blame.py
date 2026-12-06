@@ -168,6 +168,7 @@ def code_git_blame_tool(
         return fmt_err(f"Failed to check git tracking: {e}")
 
     # Cap limit to maximum allowed
+    limit_requested = limit
     limit = min(limit, 200)
 
     try:
@@ -230,9 +231,15 @@ def code_git_blame_tool(
         "git_root": git_root,
         "line_requested": line,
         "limit": limit,
+        "limit_requested": limit_requested,
         "blamed_lines": len(result),
         "lines": result,
     }
+    # R33-A13: limit=500 wurde still auf 200 gekappt — der Aufrufer sah nur
+    # "limit: 200" und konnte nicht unterscheiden, ob er 200 angefragt hatte.
+    if limit_requested != limit:
+        payload["limit_capped"] = True
+        payload["limit_max"] = limit
 
     # When showing a specific line, include the requested line indicator
     if line > 0:
@@ -276,10 +283,7 @@ CODE_GIT_BLAME_SCHEMA = {
             "limit": {
                 "type": "integer",
                 "description": (
-                    "Maximum number of blamed lines to return. "
-                    "When line=0, controls pagination of the full file. "
-                    "When line>0, controls the number of context lines "
-                    "around the requested line."
+                    "Max blamed lines (line=0: pagination, line>0: context around the line)."
                 ),
                 "default": 50,
                 "maximum": 200,

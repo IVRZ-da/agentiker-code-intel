@@ -45,7 +45,14 @@ CODE_IMPACT_SCHEMA = {
 
 
 def _impact_file_level(target, language, base_r, _json):
-    """Analyze imports for file-level impact analysis."""
+    """Analyze imports for file-level impact analysis.
+
+    R33-A12: ``reference_count`` zaehlte die Import-Statements **in** der Datei
+    und es gab kein ``files``-Feld — der Aufrufer las "x Referenzen" und hatte
+    keine Liste. Impact einer Datei sind die Dateien, die sie importieren
+    (Umkehrkanten des Import-Graphen); die eigenen Importe stehen getrennt in
+    ``imports_in_file``.
+    """
     try:
         lang = language or detect_language(str(target))
         from ..code_tools import code_search_tool  # lazy: avoid circular import
@@ -53,13 +60,36 @@ def _impact_file_level(target, language, base_r, _json):
         search_json = code_search_tool(str(target), preset="imports", language=lang, _raw=True)
         search_data = _json.loads(search_json) if isinstance(search_json, str) else search_json
         if isinstance(search_data, dict):
-            import_count = len(search_data.get("results", search_data.get("matches", [])))
+            own_imports = len(search_data.get("results") or search_data.get("matches") or [])
         elif isinstance(search_data, list):
-            import_count = len(search_data)
+            own_imports = len(search_data)
         else:
-            import_count = 0
-        base_r["reference_count"] = import_count
+            own_imports = 0
+
+        importers: list[str] = []
+        try:
+            from .._import_graph import ImportGraph
+            from ..lsp.bridge import _find_workspace_root
+
+            root = _find_workspace_root(str(target))
+            graph = ImportGraph(str(root))
+            graph.scan(depth=3)
+            graph.parse_all()
+            key = str(Path(target).resolve())
+            importers = sorted(node for node, deps in graph.graph.items() if key in (deps or ()))
+        except Exception as exc:  # noqa: BLE001 — Umkehrsuche ist Bonus, kein Muss
+            logger.debug("code_impact: reverse import lookup failed: %s", exc)
+
+        base_r["reference_count"] = len(importers)
         base_r["reference_type"] = "file-level"
+        base_r["imports_in_file"] = own_imports
+        base_r["files"] = importers[:50]
+        base_r["file_count"] = len(importers)
+        base_r["note"] = (
+            "Dateiebene ohne Symbol: 'files' sind Dateien, die diese Datei "
+            "importieren (Import-Graph, Tiefe 3); 'imports_in_file' zaehlt ihre "
+            "eigenen Importe. Fuer Aufrufer einer Funktion: symbol= mitgeben."
+        )
         return fmt_json(base_r)
     except Exception as exc:
         return fmt_err(f"Unable to analyze imports: {exc}")

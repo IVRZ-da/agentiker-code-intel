@@ -70,6 +70,12 @@ def _looks_like_call(line_text: str, identifier: str, lang: Optional[str]) -> bo
     stripped = line_text.strip()
     if not stripped or stripped.startswith(("#", "//", "/*", "*", "<!--")):
         return False
+    # R33-B7b: ``@target`` ist kein Call-Knoten (nur ``@target(...)`` waere einer).
+    # Ein Dekorator ruft das Symbol aber genauso auf — als Call-Site werten.
+    if stripped.startswith("@") and identifier:
+        deco = stripped.lstrip("@").split("(")[0].split(".")[-1].strip()
+        if deco == identifier:
+            return True
     if not identifier:
         return "(" in stripped
     if lang == "python":
@@ -260,6 +266,16 @@ def code_callers_tool(
     fallback = _fallback_reference_callers(str(target), line, character, lang)
     if isinstance(fallback, str):
         return fallback  # error JSON
+    method = "fallback_heuristic"
+    # R33-B7b: dritte Quelle immer dazunehmen und deduplizieren — sie findet
+    # ``self.method()`` und ``@decorator``, die der Text-Fallback verliert.
+    ast_extra = _callers_from_ast_tree(str(target), line, character, lang)
+    if ast_extra:
+        seen = {(str(c.get("file")), c.get("line")) for c in fallback}
+        added = [c for c in ast_extra if (str(c.get("file")), c.get("line")) not in seen]
+        if added:
+            fallback = list(fallback) + added
+            method = "fallback_heuristic+ast" if fallback != added else "ast_fallback"
     if not fallback:
         return fmt_ok({
             "path": str(target), "query": {"line": line},
@@ -267,7 +283,7 @@ def code_callers_tool(
             "note": "Could not identify call sites via LSP/AST. Use code_references for raw usages.",
         })
     result = {
-        "path": str(target), "method": "fallback_heuristic",
+        "path": str(target), "method": method,
         "query": {"line": line, "character": character},
         "caller_count": len(fallback),
         "files_affected": len({c["file"] for c in fallback}),
@@ -276,6 +292,63 @@ def code_callers_tool(
     if group_by_file:
         result["by_file"] = _group_by_file(fallback)
     return fmt_ok(result)
+
+
+def _callers_from_ast_tree(target: str, line: int, character, lang) -> List[dict]:
+    """R33-B7b: dritte Quelle — AST-Referenzsuche im Projektbaum.
+
+    ``_fallback_reference_callers`` fragt den LSP und den Text-Fallback von
+    ``code_references``; liefern beide nichts (kein Projektkontext, unaufgeloestes
+    Symbol), blieben ``self.method()`` und ``@decorator`` unsichtbar. Die
+    AST-Suche kennt nur den Dateibaum — und filtert mit derselben
+    ``_looks_like_call``-Pruefung.
+    """
+    from ..tools.ast_edit_tools.base import _ast_search_references
+    from .heuristics import _extract_identifier
+
+    try:
+        identifier = _extract_identifier(str(target), int(line), character) or ""
+    except Exception:  # noqa: BLE001
+        identifier = ""
+    if not identifier:
+        # Ohne Spalte (character=None) findet _extract_identifier nichts; dann
+        # den Symbolnamen der Zeile aus der AST-Symboltabelle nehmen.
+        try:
+            from ..tools.symbols_extractor import _symbols_extract_single
+
+            symbols, _total, _skip = _symbols_extract_single(
+                Path(target), lang, None, None, False, None
+            )
+            for sym in symbols:
+                if sym.get("line") == int(line) and sym.get("name"):
+                    identifier = str(sym["name"])
+                    break
+        except Exception:  # noqa: BLE001
+            identifier = ""
+    if not identifier:
+        return []
+    try:
+        root = _find_workspace_root(str(target))
+    except Exception:  # noqa: BLE001
+        root = str(Path(target).parent)
+
+    out: List[dict] = []
+    decl = Path(target).resolve()
+    for ref in _ast_search_references(root, identifier, lang):
+        text = ref.get("context") or ""
+        try:
+            if int(ref.get("line") or 0) == int(line) and Path(ref["file"]).resolve() == decl:
+                continue
+        except (OSError, ValueError):
+            pass
+        if _looks_like_call(text, identifier, lang):
+            out.append({
+                "file": ref["file"],
+                "line": ref.get("line"),
+                "column": None,
+                "text": text.strip()[:120],
+            })
+    return out
 
 
 def code_callees_tool(

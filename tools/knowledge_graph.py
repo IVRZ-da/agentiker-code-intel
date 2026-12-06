@@ -138,6 +138,13 @@ def code_index_tool(path: str, force_rescan: bool = False, depth: int = 5) -> st
     project = Path(path).expanduser().resolve()
     if not project.exists():
         return fmt_err(f"Path not found: {path}")
+    # R33-A4: eine Datei als path ergab "files_indexed: 0" samt status=ok —
+    # der Aufrufer hielt einen leeren Index fuer ein Ergebnis.
+    if not project.is_dir():
+        return fmt_err(
+            f"Not a directory: {path}. code_index indiziert ein Projektverzeichnis; "
+            f"fuer eine einzelne Datei code_search op=overview oder op=symbols nutzen."
+        )
 
     db_path = _default_cache_path(str(project))
 
@@ -258,6 +265,14 @@ def code_graph_query_tool(path: str, query: str,
         if target_path not in graph._graph:
             return fmt_err(f"File not indexed: {target_path}")
 
+        # R33-A11: der Knowledge-Graph ist ein Import-Graph. "callers" sind
+        # Dateien, die diese Datei importieren — keine Funktionsaufrufe. Ohne
+        # diesen Hinweis las sich das Ergebnis wie ein Call-Graph.
+        _note = (
+            "Import-Graph, keine Aufrufanalyse: 'callers' = Dateien, die diese "
+            "Datei importieren, 'callees' = von ihr importierte Dateien. "
+            "Echte Aufrufer liefert code_callers path=<datei> symbol=<name>."
+        )
         if query == "callers":
             # Files that import this file
             importers = []
@@ -266,15 +281,23 @@ def code_graph_query_tool(path: str, query: str,
                     importers.append(node)
             return fmt_ok({
                 "file": target_path,
+                "symbol": symbol if symbol not in target_path else None,
                 "callers": importers[:top_n],
                 "caller_count": len(importers),
+                "granularity": "file",
+                "edge_kind": "import",
+                "note": _note,
             })
         else:  # callees
             imports = list(graph._graph.get(target_path, set()))
             return fmt_ok({
                 "file": target_path,
+                "symbol": symbol if symbol not in target_path else None,
                 "callees": imports[:top_n],
                 "callee_count": len(imports),
+                "granularity": "file",
+                "edge_kind": "import",
+                "note": _note,
             })
 
     else:

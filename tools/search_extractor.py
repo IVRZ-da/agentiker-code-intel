@@ -436,6 +436,13 @@ def _code_search_directory(
     _raw: bool = False,
 ) -> str:
     """Run code_search across all supported files in a directory."""
+    # R33-B11: ein unbekanntes Preset fuehrte pro Datei zu ``None`` aus
+    # _search_single_file — 51 uebersprungene Dateien, ``match_count: 0`` und
+    # ``status: ok``. Einmal vorab pruefen und den Fehler zurueckgeben.
+    _probe = _resolve_query(query, preset, pattern, "python", str(target))
+    if isinstance(_probe, str) and _probe.startswith("{"):
+        return _probe
+
     results = []
     files_scanned = 0
     # ``0`` heisst ueberall „unbegrenzt“ (R8-17). Vorher brach die Schleife
@@ -675,10 +682,10 @@ def _resolve_query(
         query_str = _resolve_preset(preset, lang_key)
         if query_str is None:
             available = sorted(_CODE_SEARCH_PRESETS.keys()) + sorted(_PRESET_ALIASES.keys())
-            return fmt_ok({
-                "error": f"Unknown preset '{preset}' for {lang_key} ({file_path}). "
-                         f"Available: {', '.join(available)}",
-            })
+            return fmt_err(
+                f"Unknown preset '{preset}' for {lang_key} ({file_path}). "
+                f"Available: {', '.join(available)}"
+            )
         return query_str
     elif pattern:
         return "(_) @node"

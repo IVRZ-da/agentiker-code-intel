@@ -30,6 +30,18 @@ def code_explain_tool(
     if not target.exists():
         return fmt_err(f"Path not found: {path}")
 
+    # R33-A10: eine Zeile ausserhalb der Datei lieferte ein Ergebnis mit
+    # symbol=null, complexity 1/"A" und status=ok — erfunden, nicht leer.
+    try:
+        with target.open("rb") as fh:
+            total_lines = sum(1 for _ in fh)
+    except OSError as exc:
+        return fmt_err(f"Cannot read {path}: {exc}")
+    if line and (line < 1 or line > total_lines):
+        return fmt_err(
+            f"line {line} is outside the file (1..{total_lines}): {path}"
+        )
+
     # 1. Symbol capsule — signature, doc, references, definition
     capsule_raw = code_capsule_tool(path, line, language=language)
     capsule = {}

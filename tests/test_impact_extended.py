@@ -90,7 +90,10 @@ class TestImpactFileLevel:
             result = _impact_file_level(f, "python", base_r, json_mod)
         data = _load(result)
         # _impact_file_level returns fmt_json (plain JSON, no status key)
-        assert data["reference_count"] == 2
+        # R33-A12: reference_count sind jetzt die Importeure (Umkehrkanten);
+        # die Importe der Datei selbst stehen in imports_in_file.
+        assert data["imports_in_file"] == 2
+        assert data["reference_count"] == 0
         assert data["reference_type"] == "file-level"
 
     def test_no_imports(self, tmp_path):
@@ -117,7 +120,8 @@ class TestImpactFileLevel:
             mock_search.return_value = json.dumps(["import os", "import sys"])
             result = _impact_file_level(f, "python", base_r, json_mod)
         data = _load(result)
-        assert data["reference_count"] == 2
+        # R33-A12: die Liste sind die eigenen Importe → imports_in_file
+        assert data["imports_in_file"] == 2
 
     def test_search_data_empty_list(self, tmp_path):
         """code_search_tool returns empty list."""

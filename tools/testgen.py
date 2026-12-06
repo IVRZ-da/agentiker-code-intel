@@ -281,7 +281,7 @@ def _generate_pytest_test(func_info: dict) -> str:
     return "\n".join(parts)
 
 
-def _generate_vitest_test(func_info: dict) -> str:
+def _generate_vitest_test(func_info: dict, framework: str = "vitest") -> str:
     """Generate a vitest/jest test block from parsed function info."""
     name = func_info["name"]
     is_async = func_info["is_async"]
@@ -289,7 +289,10 @@ def _generate_vitest_test(func_info: dict) -> str:
     return_type = func_info["return_type"]
 
     lines = []
-    lines.append("import { describe, it, expect } from 'vitest';")
+    # R33-B10: framework="jest" erzeugte bisher vitest-Code inkl. vitest-Import.
+    # Jest stellt describe/it/expect global bereit — kein Import.
+    if framework != "jest":
+        lines.append("import { describe, it, expect } from 'vitest';")
     lines.append("import { " + name + " } from './" + name + "';")
     lines.append("")
     lines.append("describe('" + name + "', () => {")
@@ -444,7 +447,7 @@ def code_generate_tests_tool(
     if effective_framework == "pytest":
         test_code = _generate_pytest_test(func_info)
     elif effective_framework in ("vitest", "jest"):
-        test_code = _generate_vitest_test(func_info)
+        test_code = _generate_vitest_test(func_info, framework=effective_framework)
     elif effective_framework == "go-test":
         test_code = _generate_go_test(func_info)
     else:

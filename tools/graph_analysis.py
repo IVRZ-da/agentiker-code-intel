@@ -244,19 +244,35 @@ def code_dependency_graph_tool(
         # Der Dispatcher reicht format=json im Agenten-Modus durch. Vorher
         # antwortete die Op mit "Unknown format: json" (Runde-6-Befund
         # 833cef71) — ein Mermaid-Bild ist für einen Agenten unbrauchbar.
-        edges = [
+        all_edges = [
             {"from": src, "to": dst}
             for src, targets in sorted(g.graph.items())
             for dst in sorted(targets)
         ]
-        return fmt_json({
+        # R33-C11: bei grossen Graphen kappte der Dispatcher die Antwort
+        # (cap_output) und ersetzte sie durch ein truncated-Stub ohne Zahlen.
+        # Hier wird selbst begrenzt — mit Kantenzahl und Grund.
+        max_edges = 500
+        edges = all_edges[:max_edges]
+        payload = {
             "path": str(root),
             "direction": direction,
             "module_level": module_level,
             "files": len(g.files),
+            "edge_count": len(all_edges),
             "edges": edges,
             "mermaid": g.to_mermaid(direction=direction, module_level=module_level),
-        })
+        }
+        if len(all_edges) > max_edges:
+            payload["truncated"] = {
+                "dropped": len(all_edges) - max_edges,
+                "of": len(all_edges),
+                "hint": (
+                    f"Nur {max_edges} von {len(all_edges)} Kanten ausgeliefert. "
+                    f"Mit path=<unterordner> oder depth=<n> eingrenzen."
+                ),
+            }
+        return fmt_json(payload)
     elif fmt in ("panel", "rich", "text", "human", "pretty"):
         # format=panel explizit angefordert: die Op besitzt den Parameter,
         # also muss sie ihn auch bedienen (sonst "Unknown format: panel").

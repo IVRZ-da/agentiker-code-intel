@@ -1,5 +1,64 @@
 # Changelog
 
+## [0.6.93] — 2026-12-06
+
+Die 13 bewusst offen gelassenen Befunde aus Runde 33. Bericht:
+`references/bughunt-runde33.md`.
+
+### P2
+
+- **R33-B7b** `callers` fand `self.target()` und `@target` nicht: der
+  Referenz-Fallback verliert sie (kein Projektkontext, unaufgeloestes Symbol),
+  und `_looks_like_call` wertete einen Dekorator ohne Argumente nie als Aufruf.
+  Dritte Quelle `_callers_from_ast_tree` (AST-Referenzsuche + derselbe Filter),
+  immer zusaetzlich und dedupliziert; `method: fallback_heuristic+ast`. Beleg:
+  Fixture mit drei Aufrufstilen → vorher 1 Treffer, jetzt 3.
+
+### P3
+
+- **R33-A13** `blame limit=500` wurde still auf 200 gekappt; neu
+  `limit_requested` und `limit_capped`/`limit_max`.
+- **R33-B11** unbekanntes `preset` lief pro Datei in `None`, das Ergebnis war
+  `status: ok` mit `match_count: 0`. Jetzt Vorabpruefung im Verzeichnismodus und
+  `status: error` (vorher `fmt_ok` mit error-Feld).
+- **R33-B10** `prepare_rename` meldete `renameable: false`, wenn die Spalte auf
+  `def`/`class` stand, obwohl `rename` dort funktioniert. Neu:
+  `_prepare_rename_fallback` aus der AST-Symboltabelle (`source: symbol-table`).
+- **R33-B10** `testgen framework="jest"` erzeugte vitest-Code samt
+  `from 'vitest'`. Jest bekommt jetzt keinen Import.
+- **R33-A4** `index` auf einer Datei meldete `files_indexed: 0` mit `status: ok`;
+  jetzt `fmt_err` mit Verweis auf `code_search op=overview|symbols`.
+- **R33-A11** `graph_query callers|callees` liefert Importeure/Importe des
+  Import-Graphen — jetzt mit `granularity: file`, `edge_kind: import` und
+  `note`, damit es nicht wie ein Call-Graph gelesen wird.
+- **R33-A12** `impact` auf Dateiebene zaehlte die Importe **in** der Datei als
+  `reference_count` und lieferte keine Liste. Jetzt Umkehrkanten des
+  Import-Graphen in `files`/`file_count`, eigene Importe in `imports_in_file`.
+- **R33-A10** `explain` mit einer Zeile ausserhalb der Datei lieferte
+  `symbol: null`, `complexity 1/"A"` und `status: ok`. Jetzt `fmt_err` mit
+  Zeilenbereich.
+- **R33-A14** `timeline max_commits=0` lief durch `git log -n 0` und meldete
+  `status: ok` mit 0 Commits; jetzt `fmt_err`, Schema `minimum: 1`.
+- **R33-C11** `dependency_graph format=json` verlor bei grossen Graphen die
+  ganze Nutzlast an `cap_output`. Jetzt Selbstbegrenzung auf 500 Kanten mit
+  `edge_count` und `truncated{dropped, of, hint}`.
+- **R33-B9** `line|symbol` als ODER-Bedingung: bereits ueber `_REQUIRED_ANY` in
+  `op=help` dokumentiert (R17-19), im Schema nicht ausdrueckbar — verifiziert,
+  keine Aenderung.
+
+### Nicht reproduzierbar
+
+- **R33-B5** `git_blame` mit `line=1, limit=10` warf `TypeError: object of type
+  'int' has no len()` — in 0.6.92 nicht mehr reproduzierbar (bereits behoben).
+- **R33-S3** `matches: null` bei 0 Treffern — `code_search op=search` liefert
+  `results: []`; das Symptom kam vom Preset-Pfad (siehe B11).
+
+### Tests
+
+`tests/test_r33_w4_open.py` mit 14 Tests (blame-Cap, Preset-Fehler, testgen
+jest/vitest, prepare_rename-Fallback, index-auf-Datei, dependency_graph-Zahlen,
+explain-Bereich, timeline-0, callers-Methoden/Dekorator, impact-Importeure).
+
 ## [0.6.92] — 2026-12-06
 
 Bughunt Runde 33, Fixwelle in drei Paketen. 32 Befunde (1× P1, 18× P2, 13× P3) aus

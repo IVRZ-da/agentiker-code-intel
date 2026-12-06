@@ -700,6 +700,48 @@ CODE_LINKED_EDITING_SCHEMA = {
 }
 
 
+def _prepare_rename_fallback(
+    target: Path, line: int, character: Optional[int]
+) -> Optional[dict]:
+    """R33-B10: Symbol einer Zeile aus der Symboltabelle, wenn der LSP schweigt.
+
+    Gibt ``None`` zurueck, wenn die Zeile kein benennbares Symbol enthaelt —
+    dann bleibt es beim ehrlichen ``renameable: false``.
+    """
+    try:
+        import json as _json
+
+        from ...tools.symbols_extractor import code_symbols_tool
+
+        raw = code_symbols_tool(str(target), _raw=True)
+        data = _json.loads(raw)
+    except Exception:  # noqa: BLE001
+        return None
+    if not isinstance(data, dict):
+        return None
+    for sym in data.get("symbols") or []:
+        if sym.get("line") != line or not sym.get("name"):
+            continue
+        signature = str(sym.get("signature") or "")
+        # Spalte des Bezeichners in der Zeile (1-basiert); 0 = Zeilenanfang
+        col = signature.find(sym["name"])
+        start_col = max(0, col) if col >= 0 else 0
+        return {
+            "path": str(target),
+            "line": line,
+            "character": character if character is not None else start_col,
+            "renameable": True,
+            "placeholder": sym["name"],
+            "range": {"start_line": line, "end_line": sym.get("end_line", line)},
+            "source": "symbol-table",
+            "note": (
+                "LSP prepareRename lieferte kein Ergebnis (Spalte zeigt kein "
+                "Bezeichner-Token); Symbol aus der AST-Symboltabelle."
+            ),
+        }
+    return None
+
+
 def code_prepare_rename_tool(
     path: str,
     line: int,
@@ -745,6 +787,14 @@ def code_prepare_rename_tool(
                 "lsp_server": bridge.command,
             }
         )
+
+    # R33-B10: pylsp liefert kein prepareRename, wenn die Spalte auf einem
+    # Keyword (def/class) oder am Zeilenanfang steht. ``code_rename`` funktioniert
+    # an derselben Position, weil es den Bezeichner aus der Symboltabelle nimmt —
+    # prepare_rename soll dieselbe Antwort geben statt renameable=false.
+    fallback = _prepare_rename_fallback(target, line, character)
+    if fallback is not None:
+        return fmt_ok(fallback)
 
     # If LSP returned a response but no "range" key, symbol is not renameable
     return fmt_ok(
