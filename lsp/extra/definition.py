@@ -11,7 +11,7 @@ from ..bridge import (
     get_lsp_manager,
     logger,
 )
-from ..heuristics import _auto_detect_identifier_column
+from ..heuristics import _auto_detect_identifier_column, empty_lsp_answer
 
 
 def _ast_fallback_type_definition(target, line):
@@ -106,7 +106,7 @@ def code_type_definition_tool(
         return fmt_info("Type definition requires LSP — no AST fallback available", title="Type Definition")
 
     if not locs:
-        return fmt_err("No type definition found at position")
+        return empty_lsp_answer(bridge, "type_definition", str(target), line)
 
     out = []
     for loc in locs:
@@ -197,10 +197,7 @@ def code_implementations_tool(
         return fmt_info("Implementations require LSP — no AST fallback available", title="Implementations")
 
     if not locs:
-        return fmt_err(
-            "No implementations found: the language server returned no locations "
-            "for the symbol at this position (it may not be an interface/abstract method)."
-        )
+        return empty_lsp_answer(bridge, "implementations", str(target), line)
 
     out = []
     for loc in locs:

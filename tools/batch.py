@@ -30,6 +30,35 @@ logger = _setup_code_intel_logger(__name__)
 # Helpers
 # ---------------------------------------------------------------------------
 
+def _snapshot_files(file_results: Any) -> dict:
+    """Inhalt der Write-Kandidaten vor dem ast-grep-Lauf merken (R35-W1)."""
+    state: dict = {}
+    for entry in file_results or []:
+        if not isinstance(entry, dict):
+            continue
+        candidate = entry.get("path", "")
+        if not candidate:
+            continue
+        try:
+            state[candidate] = Path(candidate).read_bytes()
+        except OSError:
+            continue
+    return state
+
+
+def _files_changed_since(state: dict) -> list:
+    """Kandidaten, deren Inhalt sich seit *state* geaendert hat (R35-W1)."""
+    changed = []
+    for candidate, before in (state or {}).items():
+        try:
+            after = Path(candidate).read_bytes()
+        except OSError:
+            continue
+        if after != before:
+            changed.append(candidate)
+    return changed
+
+
 def _find_ast_grep() -> Optional[str]:
     """ast-grep-CLI auf PATH — geprüft am Versionsausdruck.
 
@@ -712,6 +741,7 @@ def code_batch_refactor_tool(
     sg_path = _find_ast_grep() if language else None
     used_fallback = False
     matches: Any = None
+    pre_state: dict[str, bytes] = {}
 
     if sg_path:
         if dry_run:
@@ -740,10 +770,37 @@ def code_batch_refactor_tool(
             if not preview:
                 matches = []
             else:
+                # R35-W1: ast-grep schreibt selbst und kann mitten im Lauf
+                # scheitern (0444-Datei, voller Datentraeger). Vorher lautete
+                # der Fehlertext "es wurde nichts geaendert", obwohl die ersten
+                # Dateien bereits geaendert waren. Deshalb vorher den Zustand
+                # der Kandidaten merken und danach am Dateisystem messen.
+                pre_state = _snapshot_files(preview)
                 applied = _ast_grep_apply(sg_path, directory, pattern, rewrite, file_glob, language)
                 if applied is None:
+                    changed = _files_changed_since(pre_state)
+                    if changed:
+                        return fmt_ok({
+                            "status": "partial",
+                            "path": directory,
+                            "pattern": pattern,
+                            "rewrite": rewrite,
+                            "dry_run": False,
+                            "used_ast_grep": True,
+                            "files_actually_changed": len(changed),
+                            "files_changed_by_failed_run": changed[:50],
+                            "error": (
+                                f"ast-grep rewrite failed halfway: {len(changed)} Datei(en) "
+                                "wurden bereits geschrieben und bleiben geaendert. "
+                                "Details stehen im Plugin-Log (WARNING)."
+                            ),
+                            "hint": (
+                                "files_changed_by_failed_run pruefen, bevor der Lauf "
+                                "wiederholt wird — ein zweiter Lauf findet dort nichts mehr."
+                            ),
+                        })
                     return fmt_err(
-                        "ast-grep rewrite failed — es wurde nichts geändert. "
+                        "ast-grep rewrite failed — keine Datei wurde geaendert. "
                         "Details stehen im Plugin-Log (WARNING)."
                     )
                 matches = preview
@@ -860,9 +917,12 @@ def code_batch_refactor_tool(
                 )
 
     # For ast-grep apply (non-fallback), the tool already wrote changes.
-    # We just count what changed.
+    # R35-W1: nicht aus dem Vorab-Scan zaehlen, sondern am Dateisystem messen —
+    # ast-grep kann einzelne Dateien ueberspringen (Rechte, Kodierung).
     if not dry_run and sg_path and not used_fallback:
-        files_actually_changed = len(files_changed)
+        files_actually_changed = (
+            len(_files_changed_since(pre_state)) if pre_state else len(files_changed)
+        )
 
     # --- Build result ---
     result = {

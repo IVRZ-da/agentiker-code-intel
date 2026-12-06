@@ -198,8 +198,13 @@ class TestImplementationsMessage:
         with patch("code_intel.lsp.extra.definition.get_lsp_manager", return_value=mgr):
             msg = str(code_implementations_tool(path=str(f), line=2))
 
+        # R35-L5: ein leeres Ergebnis ist ein Erfolg, kein Fehler — die
+        # Antwort nennt die Op trotzdem beim Namen.
+        data = json.loads(msg)
         assert "caller analysis" not in msg
-        assert "No implementations found" in msg
+        assert data["status"] == "ok", data
+        assert "implementations" in data["note"]
+        assert data["count"] == 0
 
 
 class TestCompletionCharacter:

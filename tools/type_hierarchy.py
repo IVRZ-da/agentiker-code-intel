@@ -128,6 +128,40 @@ def _ast_type_hierarchy_supertypes(path: str, line: int) -> Optional[list]:
     return _walk_ast_supertypes(target_class_name, tree, query, source, str(target))
 
 
+def _iter_ast_nodes(node):
+    """Alle Knoten eines tree-sitter-Baums (iterativ, Tiefe zuerst)."""
+    stack = [node]
+    while stack:
+        current = stack.pop()
+        yield current
+        children = getattr(current, "children", None) or []
+        stack.extend(reversed(children))
+
+
+def _class_name_at_line(tree, source: bytes, line: int) -> Optional[str]:
+    """R35-L2: Klassenname an *line*, auch ohne Basisklasse.
+
+    ``_find_target_class_name`` fragt den ``extends``-Query — der matcht nur
+    ``class X(Base):``. Eine Wurzelklasse (``class Base:``) wurde damit nie
+    gefunden, und genau die Klassen mit Subklassen sind Wurzelklassen: die
+    Subtypes-Liste war strukturell immer leer.
+    """
+    for node in _iter_ast_nodes(tree.root_node):
+        if "class" not in str(getattr(node, "type", "")):
+            continue
+        start_point = getattr(node, "start_point", None)
+        if not start_point or start_point[0] != line - 1:
+            continue
+        try:
+            name_node = node.child_by_field_name("name")
+        except Exception:  # noqa: BLE001 — Fremdgrammatik ohne Feldnamen
+            name_node = None
+        if name_node is None:
+            continue
+        return source[name_node.start_byte:name_node.end_byte].decode("utf-8", errors="replace")
+    return None
+
+
 def _find_target_class_name(
     target_path: str, line: int, lang_key: str, parser, query, source: bytes
 ) -> Optional[str]:
@@ -151,7 +185,11 @@ def _find_target_class_name(
                 break
         if target_class_name:
             break
-    return target_class_name
+    if target_class_name:
+        return target_class_name
+    # R35-L2: Wurzelklassen (ohne Basisklasse) matcht der extends-Query nicht.
+    return _class_name_at_line(tree, source, line)
+
 
 
 def _scan_subtypes_in_project(

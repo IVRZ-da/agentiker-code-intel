@@ -7,6 +7,7 @@ from typing import Optional
 from ..._fmt import fmt_err, fmt_ok
 from ..._offsets import detect_encoding
 from .base import (
+    _edit_encoding_problem,
     _detect_newline,
     _expand_symbol_span,
     _find_symbol_in_ast,
@@ -58,6 +59,10 @@ def code_insert_before_tool(
         return fmt_err(f"File not found: {path}")
     if not target.is_file():
         return fmt_err(f"Not a file: {path}")
+
+    _enc_problem = _edit_encoding_problem(target)
+    if _enc_problem:
+        return fmt_err(_enc_problem)
 
     symbol_info = _find_symbol_in_ast(str(target), symbol, language)
     if symbol_info is None:
@@ -176,6 +181,10 @@ def code_insert_after_tool(
         return fmt_err(f"File not found: {path}")
     if not target.is_file():
         return fmt_err(f"Not a file: {path}")
+
+    _enc_problem = _edit_encoding_problem(target)
+    if _enc_problem:
+        return fmt_err(_enc_problem)
 
     symbol_info = _find_symbol_in_ast(str(target), symbol, language)
     if symbol_info is None:

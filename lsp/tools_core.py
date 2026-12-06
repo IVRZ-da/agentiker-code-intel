@@ -507,6 +507,11 @@ def code_diagnostics_tool(
     lang = language or _detect_language_for_lsp(str(target))
     diagnostics: list[dict] = []
     bridge: Optional[Any] = None
+    # R35-L8: ``[]`` vom Server heisst "keine Probleme"; ``None`` heisst
+    # "keine Antwort". Vorher pruefte der Code ``if cached:`` und behandelte
+    # beides gleich — die Antwort war dann 0 Fehler MIT dem Warnhinweis
+    # "LSP server unavailable", also nicht von "nicht geprueft" zu trennen.
+    lsp_answered = False
 
     manager = get_lsp_manager()
     if lang:
@@ -518,13 +523,14 @@ def code_diagnostics_tool(
 
             # Try cached LSP diagnostics (populated by textDocument/publishDiagnostics)
             cached = bridge.get_cached_diagnostics(str(target))
-            if cached:
+            if cached is not None:
                 diagnostics = cached
+                lsp_answered = True
                 logger.info("code_diagnostics: got %d cached diagnostics for %s", len(cached), str(target))
 
     diagnostics = _pull_lsp_diagnostics(diagnostics, bridge, str(target))
 
-    if diagnostics:
+    if diagnostics or lsp_answered:
         summary = {
             "path": str(target),
             "method": "lsp",
@@ -840,7 +846,7 @@ def code_type_hierarchy_tool(
     # AST-Fallback (Python/TypeScript)
     if supers is None and subs is None:
         try:
-            from .code_tools import _ast_type_hierarchy_subtypes, _ast_type_hierarchy_supertypes
+            from ..code_tools import _ast_type_hierarchy_subtypes, _ast_type_hierarchy_supertypes
             supers = _ast_type_hierarchy_supertypes(str(target), line)
             subs = _ast_type_hierarchy_subtypes(str(target), line)
             if supers or subs:

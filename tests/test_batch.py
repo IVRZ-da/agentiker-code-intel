@@ -408,9 +408,15 @@ class TestCodeBatchRefactorTool:
             }
         ]
 
+        def _fake_apply(*args, **kwargs):
+            # R35-W1: files_actually_changed wird am Dateisystem gemessen,
+            # nicht aus dem Vorab-Scan abgeleitet.
+            (d / "test.ts").write_text("console.info('hi')\n")
+            return True
+
         with patch.object(batch_tools, "_find_ast_grep", return_value="/usr/bin/ast-grep"):
             with patch.object(batch_tools, "_ast_grep_scan", return_value=mock_matches):
-                with patch.object(batch_tools, "_ast_grep_apply", return_value=True):
+                with patch.object(batch_tools, "_ast_grep_apply", side_effect=_fake_apply):
                     result = json.loads(
                         batch_tools.code_batch_refactor_tool(
                             path=str(d), pattern="console.log($ARG)", rewrite="console.info($ARG)", dry_run=False

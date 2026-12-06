@@ -6,7 +6,7 @@ from typing import Optional
 
 from ..._fmt import fmt_err, fmt_ok
 from ..._offsets import write_source
-from .base import _find_symbol_in_ast
+from .base import _edit_encoding_problem, _find_symbol_in_ast
 from ..._write_guard import guard_write, reject_symlink_target
 from ._backup import (
     create_backup,
@@ -133,6 +133,10 @@ def code_replace_body_tool(
 
     if not target.is_file():
         return fmt_err(f"Not a file: {path}")
+
+    _enc_problem = _edit_encoding_problem(target)
+    if _enc_problem:
+        return fmt_err(_enc_problem)
 
     symbol_info = _find_symbol_in_ast(str(target), symbol, language)
     if symbol_info is None:

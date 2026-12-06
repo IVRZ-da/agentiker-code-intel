@@ -242,7 +242,10 @@ def test_linked_editing_without_bridge(monkeypatch, pyfile):
 
 def test_linked_editing_empty_result(monkeypatch, pyfile):
     _use(monkeypatch, FakeBridge(linked_editing=None))
-    assert "No linked editing" in mod.code_linked_editing_tool(str(pyfile), 10)
+    out = json.loads(mod.code_linked_editing_tool(str(pyfile), 10))
+    assert out["status"] == "ok", out          # R35-L5: leer ist kein Fehler
+    assert out["count"] == 0
+    assert "valid empty result" in out["note"]
 
 
 def test_linked_editing_from_bridge(monkeypatch, pyfile):

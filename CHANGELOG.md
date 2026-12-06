@@ -1,5 +1,82 @@
 # Changelog
 
+## [0.6.95] — 2026-12-06
+
+Fixwelle zu Bughunt Runde 35, nur die P0/P1-Gruppe. Bericht:
+`references/bughunt-runde35.md`.
+
+### P0 — Datenverlust
+
+- **R35-W4** UTF-16/UTF-32-Dateien wurden bei `safe_delete`/`insert_*`/`move`
+  physisch zerstoert, mit `status: ok`: die Offset-Map in
+  `ast_edit_tools/base.py:_prepare_parse` rechnet `len(char.encode(encoding))`,
+  und BOM-Codecs liefern pro Aufruf ein BOM (4 statt 2 Byte) — die Slices
+  landeten mitten in der Datei (94 → 12 Byte). Neu: `_offsets.check_edit_encoding`
+  und `EditEncodingError`; `write_source` verweigert diese Codecs vor jedem
+  Schreibzugriff, `_write_bytes` uebersetzt das in eine Meldung mit Hinweis auf
+  UTF-8. Betrifft alle Schreibpfade, weil sie durch `write_source` laufen.
+
+### P1
+
+- **R35-W1** `batch_refactor` behauptete bei einem ast-grep-Teilfehler „es wurde
+  nichts geaendert", obwohl die ersten Dateien bereits geschrieben waren, und
+  zaehlte im Erfolgsfall die Treffer aus dem Vorab-Scan statt der geschriebenen
+  Dateien. Neu: `_snapshot_files`/`_files_changed_since` messen vor und nach dem
+  Lauf am Dateisystem; ein Teilfehler liefert `status: partial` mit
+  `files_changed_by_failed_run`, sonst `status: error` mit „keine Datei wurde
+  geaendert".
+- **R35-W2** `move` haengte den Symboltext unbesehen an die Zieldatei. Existierte
+  der Name dort schon, entstanden zwei Definitionen und die bestehende war
+  still ueberschrieben (`status: ok`, `success: true`). Neu: Kollisionspruefung
+  gegen den Ziel-AST vor jedem Schreiben (auch im Dry-Run).
+- **R35-W3** `move` nimmt Importe nicht mit — das Ziel kompilierte und scheiterte
+  erst zur Laufzeit mit `NameError`. Neu: `_missing_imports` vergleicht die
+  modulweiten Importe von Quelle und Ziel (Python, ueber `ast`); das Ergebnis
+  traegt `missing_imports` und `status: partial` mit ergaenzbarem Import-Statement
+  statt eines stillen Erfolgs.
+- **R35-L1** `type_hierarchy` war fuer Python/TypeScript komplett funktionslos:
+  `lsp/tools_core.py` importierte `from .code_tools` — dieses Modul gibt es im
+  Paket `code_intel.lsp` nicht. Der `ImportError` verschwand in
+  `except Exception` + `logger.debug`, der Op antwortete immer `(none)/(none)`.
+  Import auf `..code_tools` korrigiert.
+- **R35-L2** `_find_target_class_name` suchte den Zielnamen mit dem
+  `extends`-Query, der nur `class X(Base):` matcht. Wurzelklassen — also genau
+  die Klassen mit Subklassen — wurden nie gefunden und die Subtypes-Liste war
+  strukturell leer. Neu: `_class_name_at_line` als Fallback ueber den Baum.
+- **R35-L8** `code_diagnostics` prueft `if cached:` — eine leere
+  `publishDiagnostics`-Antwort („keine Probleme") fiel in den Heuristik-Zweig
+  und trug den Hinweis „LSP server unavailable". 0 Fehler war damit nicht von
+  „nicht geprueft" zu trennen. Neu: `cached is not None` plus `lsp_answered`;
+  die Antwort meldet `method: lsp`, `diagnostic_count: 0`, ohne Warnung.
+- **R35-L5** `implementations`/`type_definition`/`linked_editing` antworteten auf
+  ein legitimes Leerergebnis mit `status: error` — und ein echter Timeout bekam
+  dieselbe Meldung („it may not be an interface"), weil die Bridge non-strict
+  `None` liefert. Neu: `heuristics.empty_lsp_answer` liefert `status: ok` mit
+  leerer Liste und Notiz; ein frischer `last_failure` wird zum Fehler mit
+  `kind`/`message` und dem Hinweis „not checked, not nothing found".
+- **R35-W6** `detect_encoding` entschied nur ueber Bytes und ignorierte den
+  PEP-263-Cookie. Eine ASCII-only Datei mit `# -*- coding: latin-1 -*-` galt als
+  UTF-8; `move` schrieb UTF-8-Bytes hinein, Python las laut Cookie latin-1 —
+  Mojibake ohne Warnung. Neu: `_cookie_encoding` wertet Zeile 1/2 aus (BOM
+  gewinnt, ein nicht zum Inhalt passender Cookie wird verworfen). Ein Zeichen,
+  das der Ziel-Codec nicht darstellen kann, meldet `move` jetzt mit Codec und
+  Zeichen statt eines rohen `UnicodeEncodeError`.
+
+### Nicht in dieser Welle
+
+Bewusst offen (P2/P3 aus R35): `git_blame`-Autor ab der zweiten Zeile desselben
+Commits, `explain` ohne `symbol`-Pfad, `ignored_fields` bei Fehlerabbruch,
+`symbol` neben gueltiger `line`, `insert_*` auf UTF-8-BOM-Dateien,
+`diagnostics`-Range-Basis und die restlichen Konsistenzpunkte — vollstaendige
+Liste im Bericht.
+
+### Tests
+
+Sechs neue Dateien, 55 Tests: `test_r35_encoding_guard.py` (14),
+`test_r35_batch_honesty.py` (5), `test_r35_move_safety.py` (9),
+`test_r35_type_hierarchy.py` (6), `test_r35_empty_lsp.py` (10),
+`test_r35_cookie_encoding.py` (11).
+
 ## [0.6.94] — 2026-12-06
 
 Zwei Nacharbeiten aus 0.6.93 — beide erst durch Messung sauber eingeordnet.

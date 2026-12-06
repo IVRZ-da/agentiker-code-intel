@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import codecs
 import os
+import re
 import stat
 import tempfile
 import time
@@ -29,6 +30,9 @@ from pathlib import Path
 from typing import Optional, Tuple
 
 from ._limits import MAX_FILE_BYTES, file_problem
+
+#: PEP 263: ``# -*- coding: latin-1 -*-`` in Zeile 1/2.
+_CODING_COOKIE = re.compile(rb"^[ \t\f]*#.*?coding[:=][ \t]*([-\w.]+)")
 
 #: Nur dieses Zeichen trennt fuer LSP eine Zeile.
 _LINE_BREAKS = ("\r\n", "\r", "\n")
@@ -105,6 +109,29 @@ def position_to_offset(
     return offsets[line] + _utf16_column_to_index(lines[line], character)
 
 
+def _cookie_encoding(raw: bytes) -> Optional[str]:
+    """R35-W6: deklarierte Kodierung aus einem PEP-263-Cookie (Zeile 1/2)."""
+    for line in raw.split(b"\n", 2)[:2]:
+        match = _CODING_COOKIE.match(line.rstrip(b"\r"))
+        if not match:
+            continue
+        name = match.group(1).decode("ascii", "ignore").strip()
+        try:
+            codec = codecs.lookup(name)
+        except LookupError:
+            return None
+        try:
+            raw.decode(codec.name)
+        except UnicodeDecodeError:
+            return None  # Cookie passt nicht zum Inhalt — nicht raten
+        # Stabiler Name: latin-1/iso8859-1 sind derselbe Codec, die Antworten
+        # nannten bisher "latin-1" (Tests und Payloads verlassen sich darauf).
+        if codec.name == "iso8859-1":
+            return "latin-1"
+        return codec.name
+    return None
+
+
 def detect_encoding(raw: bytes) -> str:
     """Encoding einer Datei bestimmen, ohne sie zu veraendern."""
     for bom, encoding in (
@@ -120,11 +147,18 @@ def detect_encoding(raw: bytes) -> str:
     ):
         if raw.startswith(bom):
             return encoding
+    # R35-W6: Vor der Byte-Heuristik fragen. Eine ASCII-only Datei mit
+    # "# -*- coding: latin-1 -*-" galt sonst als utf-8; move schrieb dann
+    # UTF-8-Bytes hinein, Python las laut Cookie latin-1 -> Mojibake.
+    cookie = _cookie_encoding(raw)
+    if cookie:
+        return cookie
     try:
         raw.decode("utf-8")
     except UnicodeDecodeError:
         return "latin-1"
     return "utf-8"
+
 
 
 def read_source(path) -> Tuple[str, str]:
@@ -151,6 +185,30 @@ def read_source(path) -> Tuple[str, str]:
         # Diese Codecs liefern keinen BOM im Text, Zeilenenden sind schon roh.
         return text, encoding
     return text, encoding
+
+
+class EditEncodingError(ValueError):
+    """R35-W4: Datei-Kodierung, in der byteweise Schnitte die Datei zerstoeren."""
+
+
+#: Codecs, deren Zeichenbreite vom BOM abhaengt. ``'a'.encode('utf-16')`` liefert
+#: jedes Mal ein BOM (4 Byte), ``'ab'.encode('utf-16')`` auch — die Byte-Offsets
+#: einer Datei sind damit nicht als Summe der Einzelkodierungen berechenbar.
+#: Alle ast-edit-Ops rechnen aber genau so (``ast_edit_tools/base.py:_prepare_parse``)
+#: und schneiden danach in ``source_bytes``: bei UTF-16 kam 94 -> 12 Byte heraus,
+#: mit ``status: ok``.
+_EDIT_UNSAFE_CODECS = ("utf-16", "utf-32")
+
+
+def check_edit_encoding(encoding: str) -> Optional[str]:
+    """Fehlertext, wenn *encoding* fuer byteweise Edits unbrauchbar ist (R35-W4)."""
+    if encoding and encoding.replace("_", "-").lower().startswith(_EDIT_UNSAFE_CODECS):
+        return (
+            f"Editing {encoding} files is not supported: byte offsets depend on the "
+            f"BOM, so a byte-level patch would corrupt the file. Convert the file to "
+            f"UTF-8 first."
+        )
+    return None
 
 
 def write_source(path, text: str, encoding: str = "utf-8", *, backup: bool = False):

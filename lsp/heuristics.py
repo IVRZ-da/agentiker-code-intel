@@ -9,12 +9,46 @@ import json as _json
 from pathlib import Path
 from typing import Dict, List, Optional
 
-from .._fmt import fmt_ok
+from .._fmt import fmt_err, fmt_ok
 from .._limits import file_problem
 from .bridge import (
     _cached_read_lines,
     logger,
 )
+
+
+def empty_lsp_answer(bridge, label: str, path, line: int, **extra) -> str:
+    """R35-L5: leeres LSP-Ergebnis ist ein Erfolg — ein Fehlschlag ist keiner.
+
+    Die Bridge laeuft non-strict: bei Timeout oder JSON-RPC-Fehler liefert sie
+    ``None``, das sieht in ``implementations``/``type_definition``/
+    ``linked_editing`` wie "nichts gefunden" aus. Vorher antworteten diese drei
+    Ops auf ein legitimes Leerergebnis mit ``status: error`` — und ein echter
+    Timeout bekam dieselbe Meldung ("it may not be an interface").
+    """
+    note = None
+    if bridge is not None:
+        try:
+            note = bridge.last_failure(max_age=10.0)
+        except Exception:  # noqa: BLE001 — Diagnose darf den Call nicht kippen
+            note = None
+    if isinstance(note, dict) and note:
+        return fmt_err(
+            f"{label}: LSP request failed ({note.get('kind')}): {note.get('message')} — "
+            "an empty answer here means 'not checked', not 'nothing found'."
+        )
+    payload = {
+        "path": str(path),
+        "line": line,
+        "method": "lsp",
+        "lsp_server": getattr(bridge, "command", None),
+        "count": 0,
+        "results": [],
+        "note": f"{label}: the language server returned no locations — valid empty result.",
+    }
+    payload.update(extra)
+    return fmt_ok(payload)
+
 
 # =========================================================================
 # Column detection helpers

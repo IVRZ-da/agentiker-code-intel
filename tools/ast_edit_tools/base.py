@@ -337,9 +337,29 @@ def _write_bytes(target: Path, data: bytes, encoding: str):
         return f"Cannot decode result as {encoding}: {exc}"
     try:
         write_source(str(target), text, encoding)
-    except (OSError, UnicodeEncodeError) as exc:
+    except (OSError, UnicodeEncodeError, ValueError) as exc:
         return f"Cannot write file: {exc}"
     return None
+
+
+def _edit_encoding_problem(target: Path) -> Optional[str]:
+    """R35-W4: byteweise Edits auf BOM-Codecs verweigern.
+
+    ``write_source`` kann UTF-16/UTF-32 korrekt schreiben (der ganze Text wird
+    einmal kodiert). Korrupt wird es erst beim byteweisen Schneiden: die
+    Offset-Map in :func:`_prepare_parse` rechnet ``len(char.encode(encoding))``
+    und BOM-Codecs liefern pro Aufruf ein BOM, also zeigt jeder Offset daneben.
+    Der Guard gehoert deshalb hierher — nicht in den Schreibpfad, sonst
+    verliert ``format`` eine Kodierung, die es korrekt bedienen kann.
+    """
+    from ..._offsets import check_edit_encoding, detect_encoding
+
+    try:
+        head = target.read_bytes()[:8]
+    except OSError:
+        return None
+    return check_edit_encoding(detect_encoding(head))
+
 
 
 def _parse_check(

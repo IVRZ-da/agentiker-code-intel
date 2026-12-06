@@ -13,6 +13,7 @@ from ..bridge import (  # noqa: E402
     _detect_language_for_lsp,
     get_lsp_manager,
 )
+from ..heuristics import empty_lsp_answer  # noqa: E402
 
 _LSP_COMPLETION_KIND = {
     1: "Text",
@@ -660,7 +661,7 @@ def code_linked_editing_tool(
 
     result = bridge.linked_editing(str(target), lsp_line, max(0, lsp_char))
     if not result:
-        return fmt_err("No linked editing ranges at position")
+        return empty_lsp_answer(bridge, "linked_editing", str(target), line)
 
     word_range = result.get("wordRange", {})
     linked_ranges = result.get("ranges", [])

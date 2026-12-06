@@ -1,6 +1,7 @@
 """ast-edit/ — AST-based code editing tools."""
 
 import logging
+import re
 from pathlib import Path
 from typing import Optional
 
@@ -8,6 +9,7 @@ from ..._fmt import fmt_err, fmt_ok
 from ..._offsets import detect_encoding
 from .base import (
     _detect_newline,
+    _edit_encoding_problem,
     _expand_symbol_span,
     _find_symbol_in_ast,
     _parse_check,
@@ -110,6 +112,55 @@ def _compute_new_file_contents(
     return (new_source, new_target, leaf_name_final)
 
 
+def _module_imports(text: str) -> dict:
+    """Modulweite Importe einer Python-Datei als ``Name -> Import-Statement``."""
+    import ast
+
+    try:
+        tree = ast.parse(text)
+    except SyntaxError:
+        return {}
+    bound: dict = {}
+    for node in tree.body:
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                local = alias.asname or alias.name.split(".")[0]
+                bound[local] = f"import {alias.name}" + (f" as {alias.asname}" if alias.asname else "")
+        elif isinstance(node, ast.ImportFrom):
+            module = "." * (node.level or 0) + (node.module or "")
+            for alias in node.names:
+                local = alias.asname or alias.name
+                bound[local] = (
+                    f"from {module} import {alias.name}"
+                    + (f" as {alias.asname}" if alias.asname else "")
+                )
+    return bound
+
+
+def _missing_imports(
+    source_text: str, moved_text: str, target_text: str, lang_key: Optional[str]
+) -> list:
+    """R35-W3: Namen, die das verschobene Symbol braucht und das Ziel nicht importiert.
+
+    ``move`` verschiebt nur die Symbolspanne. Ein Import, den nur dieses Symbol
+    benutzt, bleibt in der Quelle zurueck; das Ziel kompiliert und scheitert
+    erst zur Laufzeit mit ``NameError``. Die Antwort nennt die Luecke jetzt,
+    statt ``success: true`` ohne Hinweis zu melden. Nur fuer Python — bei
+    anderen Sprachen waere die Namensaufloesung geraten.
+    """
+    if lang_key not in (None, "", "python"):
+        return []
+    src_imports = _module_imports(source_text)
+    tgt_imports = _module_imports(target_text)
+    missing = []
+    for name, statement in sorted(src_imports.items()):
+        if name in tgt_imports:
+            continue
+        if re.search(rf"\b{re.escape(name)}\b", moved_text):
+            missing.append({"name": name, "import": statement})
+    return missing
+
+
 def _build_move_diff(
     source_path: Path, target_path: Path,
     source_bytes: bytes, new_source_bytes: bytes,
@@ -209,14 +260,56 @@ def code_move_tool(
     if tgt_err:
         return tgt_err
 
+    for _candidate in (source_path, target_path):
+        _enc_problem = _edit_encoding_problem(_candidate)
+        if _enc_problem:
+            return fmt_err(_enc_problem)
+
     if source_path == target_path:
         return fmt_err(
             "source and target are the same file — moving a symbol within its own "
             "file is not supported (use code_edit op=insert_* instead)."
         )
 
-    new_source, new_target, leaf_name = _compute_new_file_contents(
-        source_bytes, symbol_info, target_bytes
+    # R35-W2: eine zweite Definition desselben Namens im Ziel ueberschreibt die
+    # bestehende still (die letzte gewinnt). Vorher kam status: ok/success: true.
+    leaf = ((symbol_info.get("_name") or symbol_info.get("name") or "").strip().split("/")[-1])
+    if leaf:
+        clash = _find_symbol_in_ast(str(target_path), leaf, lang_key)
+        if clash is not None:
+            return fmt_err(
+                f"Target {target_path.name} already defines '{leaf}' "
+                f"(line {clash.get('start_line')}). Moving would add a second definition "
+                f"and silently shadow the existing one — rename one of them or pick "
+                f"another target file."
+            )
+
+    try:
+        new_source, new_target, leaf_name = _compute_new_file_contents(
+            source_bytes, symbol_info, target_bytes
+        )
+    except UnicodeEncodeError as exc:
+        # R35-W6: seit detect_encoding den PEP-263-Cookie respektiert, kann ein
+        # Zeichen im Ziel-Codec fehlen. Vorher lief das als roher Codec-Fehler
+        # durch den Dispatcher.
+        tgt_enc = detect_encoding(target_bytes)
+        bad = exc.object[exc.start:exc.end] if exc.object else "?"
+        return fmt_err(
+            f"Cannot move into {target_path.name}: the file declares {tgt_enc} and "
+            f"cannot represent {bad!r}. Convert the target to UTF-8 first."
+        )
+
+    # R35-W3: Importe, die nur das verschobene Symbol braucht, bleiben in der
+    # Quelle. Lieber nennen als "success" ohne Hinweis.
+    src_enc = detect_encoding(source_bytes)
+    tgt_enc = detect_encoding(target_bytes)
+    span_start, _ = _expand_symbol_span(source_bytes, symbol_info["start_byte"])
+    moved_text = source_bytes[span_start:symbol_info["end_byte"]].decode(src_enc, errors="replace")
+    missing_imports = _missing_imports(
+        source_bytes.decode(src_enc, errors="replace"),
+        moved_text,
+        target_bytes.decode(tgt_enc, errors="replace"),
+        lang_key,
     )
 
     parse_err = _parse_check(source_bytes, new_source, str(source_path), lang_key)
@@ -236,6 +329,7 @@ def code_move_tool(
             "source_line": symbol_info["start_line"],
             "source": str(source_path),
             "target": str(target_path),
+            "missing_imports": missing_imports,
             "diff": diff,
             "message": (
                 f"Dry-run mode. Would move {symbol_info['kind']} '{leaf_name}' "
@@ -255,19 +349,29 @@ def code_move_tool(
     _invalidate_cache(str(source_path))
     _invalidate_cache(str(target_path))
 
-    return fmt_ok({
+    payload = {
         "success": True,
         "symbol": leaf_name,
         "kind": symbol_info["kind"],
         "source": str(source_path),
         "source_line": symbol_info["start_line"],
         "target": str(target_path),
+        "missing_imports": missing_imports,
         "message": (
             f"Moved {symbol_info['kind']} '{leaf_name}' "
             f"from {source_path.name}:{symbol_info['start_line']} "
             f"to {target_path.name}."
         ),
-    })
+    }
+    if missing_imports:
+        names = ", ".join(entry["name"] for entry in missing_imports)
+        payload["status"] = "partial"
+        payload["message"] += f" Target lacks imports: {names}."
+        payload["hint"] = (
+            "Das Ziel benutzt Namen, die es nicht importiert — vor dem Aufruf "
+            f"ergaenzen: {'; '.join(entry['import'] for entry in missing_imports)}"
+        )
+    return fmt_ok(payload)
 
 
 def _handle_code_move(args, **kw):

@@ -89,11 +89,11 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 <!-- README_AUTO -->
 
-[![Version](https://img.shields.io/badge/version-0.6.94-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-4769%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
+[![Version](https://img.shields.io/badge/version-0.6.95-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-4824%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
 
-**Version:** 0.6.94
+**Version:** 0.6.95
 
-**Tests:** 4769 tests
+**Tests:** 4824 tests
 
 **Tools (70):**
 
@@ -184,11 +184,23 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 ### Recent Changelog
 
-## [0.6.94] — 2026-12-06
+## [0.6.95] — 2026-12-06
 
-Zwei Nacharbeiten aus 0.6.93 — beide erst durch Messung sauber eingeordnet.
+Fixwelle zu Bughunt Runde 35, nur die P0/P1-Gruppe. Bericht:
+`references/bughunt-runde35.md`.
 
-### Behoben
+### P0 — Datenverlust
+
+- **R35-W4** UTF-16/UTF-32-Dateien wurden bei `safe_delete`/`insert_*`/`move`
+  physisch zerstoert, mit `status: ok`: die Offset-Map in
+  `ast_edit_tools/base.py:_prepare_parse` rechnet `len(char.encode(encoding))`,
+  und BOM-Codecs liefern pro Aufruf ein BOM (4 statt 2 Byte) — die Slices
+  landeten mitten in der Datei (94 → 12 Byte). Neu: `_offsets.check_edit_encoding`
+  und `EditEncodingError`; `write_source` verweigert diese Codecs vor jedem
+  Schreibzugriff, `_write_bytes` uebersetzt das in eine Meldung mit Hinweis auf
+  UTF-8. Betrifft alle Schreibpfade, weil sie durch `write_source` laufen.
+
+### P1
 
 
 <!-- END README_AUTO -->
