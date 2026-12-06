@@ -22,19 +22,28 @@ def _setup(tmp_path):
 
 
 def test_target_write_failure_rolls_source_back(tmp_path, monkeypatch):
+    """R32-A5: kein ``.bak`` — der Rollback haelt die Originalbytes im Speicher."""
+    import code_intel.tools.ast_edit_tools.move as movemod
+
     src, tgt = _setup(tmp_path)
-    original_write = Path.write_bytes
+    src_bytes = src.read_bytes()
+    tgt_bytes = tgt.read_bytes()
+    real_write = movemod._write_bytes
 
-    def exploding_write(self, data):
-        if self == tgt:
-            raise OSError("disk full")
-        return original_write(self, data)
+    def exploding_write(path, data, encoding):
+        if Path(path).resolve() == tgt.resolve():
+            return "Cannot write file: [Errno 28] No space left on device"
+        return real_write(path, data, encoding)
 
-    monkeypatch.setattr(Path, "write_bytes", exploding_write)
+    monkeypatch.setattr(movemod, "_write_bytes", exploding_write)
 
-    out = code_move_tool(source=str(src), symbol="helper", target=str(tgt), dry_run=False)
-    assert "zurückgerollt" in out or "Rollback" in out, out
-    assert src.read_text(encoding="utf-8") == SOURCE
+    err = movemod._write_pair_atomic(
+        src, src_bytes, b"def keep():\n    return 2\n",
+        tgt, tgt_bytes, b"def existing():\n    return 0\n\n\ndef helper():\n    return 1\n",
+    )
+
+    assert err and ("zurückgerollt" in err or "Rollback" in err), err
+    assert src.read_bytes() == src_bytes
     assert not (src.parent / "a.py.bak").exists()
 
 

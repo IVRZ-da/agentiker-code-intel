@@ -145,7 +145,9 @@ def test_r31_06_changed_lines_are_parsed():
         "diff --git a/m.py b/m.py\n--- a/m.py\n+++ b/m.py\n"
         "@@ -1,3 +1,4 @@\n def alpha():\n     return 1\n def beta():\n+    return 2\n"
     )
-    assert _changed_line_ranges(diff)["m.py"] == set(range(1, 5))
+    # R32-B4: nur die ``+``-Zeile zaehlt; die Hunk-Spanne 1..4 enthielt die
+    # drei Kontextzeilen und meldete unveraenderte Funktionen als geaendert.
+    assert _changed_line_ranges(diff)["m.py"] == {4}
 
 
 def test_r31_07_scan_truncated_comes_only_from_walk():

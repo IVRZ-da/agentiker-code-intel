@@ -409,13 +409,27 @@ def code_complexity_tool(
             return fmt_err("No functions found in directory")
 
         all_results.sort(key=lambda r: r["total"], reverse=True)
-        top = all_results[:50]
+        # R32-C2: die Kappung auf 50 war hart und unsichtbar.
+        max_hotspots = 50
+        top = all_results[:max_hotspots]
+        dropped = len(all_results) - len(top)
         summary = {
             "mode": "directory",
             "path": str(target),
             "total_functions": len(all_results),
             "total_files": len(set(r["file"] for r in all_results)),
             "hotspots": top,
+            "returned": len(top),
+            "truncated": (
+                {
+                    "dropped": dropped,
+                    "of": len(all_results),
+                    "hint": "Only the 50 most complex functions are shown — "
+                            "scan a subdirectory for the rest.",
+                }
+                if dropped > 0
+                else None
+            ),
         }
         return fmt_json(summary)
 

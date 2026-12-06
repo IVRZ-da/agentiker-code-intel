@@ -304,6 +304,7 @@ class TestInsertBefore:
         assert "def bar" not in content
 
     def test_insert_before_with_newline_false(self):
+        """R32-A15: newline=False, das die Datei unparsebar macht, wird abgelehnt."""
         path = _make_file("def foo():\n    return 1\n")
         result = code_insert_before_tool(
             path=path,
@@ -313,9 +314,9 @@ class TestInsertBefore:
             newline=False,
         )
         data = json.loads(result)
-        assert data.get("success") is True
-        content = Path(path).read_text()
-        assert "# comment" in content
+        assert data.get("status") == "error"
+        assert "would not parse" in data.get("error", "")
+        assert Path(path).read_text() == "def foo():\n    return 1\n"
 
     def test_insert_before_first_symbol(self):
         """Insert before the ONLY symbol in a file should work."""

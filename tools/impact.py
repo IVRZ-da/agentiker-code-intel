@@ -505,7 +505,7 @@ def _git_diff_changed_files(
                 "git",
                 "diff",
                 base_branch,
-                "--diff-filter=AM",
+                "--diff-filter=AMDR",
                 "--",
                 "*.py",
                 "*.ts",
@@ -533,11 +533,21 @@ def _git_diff_changed_files(
 
     # --- parse changed files ---
     changed_files: set = set()
+    pending_old: Optional[str] = None
     for line in diff_output.splitlines():
-        if line.startswith("+++ b/"):
-            file_path = line[6:].strip()
-            if file_path and not file_path.startswith("/dev"):
-                changed_files.add(file_path)
+        if line.startswith("--- "):
+            pending_old = line[4:].strip()
+            continue
+        if line.startswith("+++ "):
+            rest = line[4:].strip()
+            if rest == "/dev/null":
+                # R32-B6: geloeschte Datei bleibt relevant fuer den Blast-Radius.
+                if pending_old and pending_old.startswith("a/"):
+                    changed_files.add(_unquote_git_path(pending_old[2:]))
+                continue
+            name = rest[2:] if rest.startswith("b/") else rest
+            if name and not name.startswith("/dev"):
+                changed_files.add(_unquote_git_path(name))
 
     if not changed_files:
         return "", [], 0, fmt_ok({"message": "No source files changed", "changes": []})
@@ -702,24 +712,84 @@ def code_pr_impact_tool(
     return fmt_report(result, title="🔀 PR Impact")
 
 
+def _unquote_git_path(name: str) -> str:
+    """R32-B5: git quotet Nicht-ASCII-Pfade als ``"b/gr\\303\\266.py"``.
+
+    Ohne diese Umwandlung griff keiner der ``+++``-Parser und ``pr_impact``
+    meldete „No source files changed" fuer einen reinen Umlaut-PR.
+    """
+    if len(name) < 2 or not (name.startswith('"') and name.endswith('"')):
+        return name
+    inner = name[1:-1]
+    out = bytearray()
+    i = 0
+    simple = {"n": 10, "t": 9, "r": 13, "\\": 92, '"': 34, "a": 7, "b": 8, "f": 12, "v": 11}
+    while i < len(inner):
+        ch = inner[i]
+        if ch == "\\" and i + 1 < len(inner):
+            nxt = inner[i + 1]
+            if nxt in "01234567" and i + 3 < len(inner):
+                out.append(int(inner[i + 1:i + 4], 8) & 0xFF)
+                i += 4
+                continue
+            if nxt in simple:
+                out.append(simple[nxt])
+                i += 2
+                continue
+        out.extend(ch.encode("utf-8"))
+        i += 1
+    return out.decode("utf-8", errors="replace")
+
+
 def _changed_line_ranges(diff_text: str) -> dict:
-    """R31-06: geaenderte Zeilen je Datei aus einem unified diff (Zielseite)."""
+    """R31-06/R32-B4: geaenderte Zeilen je Datei aus einem unified diff.
+
+    Die fruehere Fassung nahm die Hunk-Kopfspanne ``+start,count`` — die
+    enthaelt die drei Kontextzeilen und markierte damit unveraenderte
+    Funktionen als geaendert. Jetzt zaehlen nur echte ``+``-Zeilen; eine reine
+    Loeschung markiert die Zeile davor.
+    """
     import re as _re
 
     out: dict = {}
     current: Optional[str] = None
+    deleted_from: Optional[str] = None
+    new_line = 0
+    deletions: dict = {}
     for line in diff_text.splitlines():
-        if line.startswith("+++ b/"):
-            current = line[6:]
-            out.setdefault(current, set())
-        elif line.startswith("+++ /dev/null"):
-            current = None
-        elif line.startswith("@@") and current is not None:
+        if line.startswith("--- "):
+            deleted_from = line[4:].strip()
+            continue
+        if line.startswith("+++ "):
+            rest = line[4:].strip()
+            if rest == "/dev/null":
+                # R32-B6: geloeschte Datei zaehlt als geaendert.
+                if deleted_from and deleted_from.startswith("a/"):
+                    out.setdefault(_unquote_git_path(deleted_from[2:]), set()).add(1)
+                current = None
+            else:
+                name = rest[2:] if rest.startswith("b/") else rest
+                current = _unquote_git_path(name)
+                out.setdefault(current, set())
+            continue
+        if line.startswith("@@"):
             match = _re.search(r"\+(\d+)(?:,(\d+))?", line)
-            if match:
-                start = int(match.group(1))
-                count = int(match.group(2) or 1)
-                out[current].update(range(start, start + count))
+            new_line = int(match.group(1)) if match else 0
+            continue
+        if current is None:
+            continue
+        if line.startswith("+"):
+            out[current].add(new_line)
+            new_line += 1
+        elif line.startswith("-"):
+            # Ersatz (``-`` gefolgt von ``+``) ist ueber die ``+``-Zeile
+            # abgedeckt; nur eine echte Loeschung braucht einen Anker.
+            deletions.setdefault(current, set()).add(max(new_line - 1, 1))
+        else:
+            new_line += 1
+    for fp, marks in deletions.items():
+        if not out.get(fp):
+            out[fp] = marks
     return out
 
 

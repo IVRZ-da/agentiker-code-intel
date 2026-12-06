@@ -110,28 +110,34 @@ def test_move_symbol_missing(tmp_path):
 
 
 def test_safe_write_rolls_back_on_error(tmp_path, monkeypatch):
+    """R32-A5: der Schreibfehler kommt als Meldung, die Datei bleibt unberuehrt."""
+    import code_intel._offsets as offsets
+
     ziel = tmp_path / "ziel.py"
     original = b"def a():\n    return 1\n"
     ziel.write_bytes(original)
 
-    def boom(self, data):
+    def boom(*args, **kwargs):
         raise OSError("Platte voll")
 
-    monkeypatch.setattr(type(ziel), "write_bytes", boom, raising=False)
+    monkeypatch.setattr(offsets, "write_source", boom)
 
-    error = movemod._safe_write_with_backup(ziel, original, b"neu")
+    error = movemod._write_bytes(ziel, b"neu", "utf-8")
     assert error and "Cannot write" in error
-    assert ziel.read_bytes() == original, "Rollback muss die Originalbytes herstellen"
+    assert ziel.read_bytes() == original, "Datei muss unveraendert bleiben"
 
 
-def test_safe_write_success_creates_and_drops_backup(tmp_path):
-    ziel = tmp_path / "ziel.py"
-    original = b"def a():\n    return 1\n"
-    ziel.write_bytes(original)
+def test_move_leaves_no_backup_file(tmp_path):
+    """R32-A5: kein .bak mehr neben der Datei — weder im Erfolg noch im Fehler."""
+    src = tmp_path / "src.py"
+    dst = tmp_path / "dst.py"
+    src.write_text("def a():\n    return 1\n\n\ndef ziel():\n    return 2\n", encoding="utf-8")
+    dst.write_text("def b():\n    return 3\n", encoding="utf-8")
 
-    assert movemod._safe_write_with_backup(ziel, original, b"def a():\n    return 2\n") is None
-    assert ziel.read_bytes() == b"def a():\n    return 2\n"
-    assert not (tmp_path / "ziel.py.bak").exists(), "Backup wird nach Erfolg entfernt"
+    assert movemod.code_move_tool(str(src), "ziel", str(dst), dry_run=False) is not None
+    assert not (tmp_path / "src.py.bak").exists()
+    assert not (tmp_path / "dst.py.bak").exists()
+    assert "def ziel" in dst.read_text(encoding="utf-8")
 
 
 # ── symbols_extractor: Randpfade ────────────────────────────────────

@@ -89,11 +89,11 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 <!-- README_AUTO -->
 
-[![Version](https://img.shields.io/badge/version-0.6.90-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-4678%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
+[![Version](https://img.shields.io/badge/version-0.6.91-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-4707%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
 
-**Version:** 0.6.90
+**Version:** 0.6.91
 
-**Tests:** 4678 tests
+**Tests:** 4707 tests
 
 **Tools (70):**
 
@@ -184,20 +184,20 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 ### Recent Changelog
 
-## [0.6.90] — 2026-12-05
+## [0.6.91] — 2026-12-05
 
-Bughunt Runde 31, Fixwelle. 15 Befunde (2× P1, 4× P2, 9× P3) aus drei neuen
-Probenachsen: Schreibpfade (27 Faelle), Cross-Op-Konsistenz (4 Fixture-Lagen),
-R30-Regression (32 Messungen). Rundenbericht: `references/bughunt-runde31.md`,
-Proben: `-a-schreibpfade.md`, `-b-konsistenz.md`, `-c-regression.md`.
+Bughunt Runde 32, Fixwelle in drei Wellen. 46 Befunde (7× P1, 18× P2, 21× P3) aus
+drei Achsen: 52 Faelle auf den sechs ungeprueften Schreibpfaden, 292
+Grenzargument-Kombinationen quer ueber die 70 Ops, 37 Regressionsanker gegen die
+R31-Fixwelle. Rundenbericht: `references/bughunt-runde32.md`, Proben:
+`-preflight.md`, `-a-schreibpfade.md`, `-b-regression.md`, `-c-proben.md`.
 
-### R31-01 (P1) — Scanwurzel des Text-Fallbacks
-`_ast_fallback_references` nahm `_find_workspace_root` (erster Marker im
-Elternbaum). Eine `package.json` in `~/.hermes/cache/scratch` machte den
-5470-Eintraege-Baum zur Wurzel: `references` lieferte 1109 Fremdtreffer aus 763
-Dateien, `callers`/`impact`/`capsule` fuer dieselbe Datei still 0. R29-06 hatte
-die Geschwisterfunktion `_ast_fallback_definition` bereits umgestellt. Jetzt
-`Path(file_path).parent`, `scan_root` im Payload. Test: `test_r31_01`.
+### Welle 1 — Schreibpfade (12 Befunde)
+
+Gemeinsame Helfer in `tools/ast_edit_tools/base.py`: `_expand_symbol_span` (Spanne
+inklusive Dekorator- und Kommentarzeilen, Coding-Cookie ausgenommen),
+`_detect_newline`, `_indent_block`, `_splice_out`, `_write_bytes` (atomar ueber
+`write_source`, Modus- und Kodierungserhalt) und `_parse_check`.
 
 
 <!-- END README_AUTO -->

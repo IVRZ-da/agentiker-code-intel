@@ -1,5 +1,94 @@
 # Changelog
 
+## [0.6.91] — 2026-12-05
+
+Bughunt Runde 32, Fixwelle in drei Wellen. 46 Befunde (7× P1, 18× P2, 21× P3) aus
+drei Achsen: 52 Faelle auf den sechs ungeprueften Schreibpfaden, 292
+Grenzargument-Kombinationen quer ueber die 70 Ops, 37 Regressionsanker gegen die
+R31-Fixwelle. Rundenbericht: `references/bughunt-runde32.md`, Proben:
+`-preflight.md`, `-a-schreibpfade.md`, `-b-regression.md`, `-c-proben.md`.
+
+### Welle 1 — Schreibpfade (12 Befunde)
+
+Gemeinsame Helfer in `tools/ast_edit_tools/base.py`: `_expand_symbol_span` (Spanne
+inklusive Dekorator- und Kommentarzeilen, Coding-Cookie ausgenommen),
+`_detect_newline`, `_indent_block`, `_splice_out`, `_write_bytes` (atomar ueber
+`write_source`, Modus- und Kodierungserhalt) und `_parse_check`.
+
+- **R32-A1/A3 (P1)** `insert_before` setzte auf den `start_byte` des Symbols: der
+  Dekorator dekoriert danach die eingeschobene Funktion, ein Einschub vor eine
+  Methode landete auf Spalte 0 (`IndentationError`) — beides mit `status: ok`.
+  Jetzt Spanne inklusive Dekoratoren und Einrueckung des Zielrumpfs.
+- **R32-A2 (P1)** `insert_*` kodierte den Einschub hart als UTF-8 und schrieb per
+  `write_bytes`; in einer latin-1-Datei entstand gemischter Text, mit
+  Umlaut-Identifier eine unparsebare Datei. Jetzt Datei-Kodierung + `write_source`.
+- **R32-A4** CRLF-Dateien bekamen LF-Zeilen; jetzt uebernimmt der Einschub das
+  dominante Zeilenende.
+- **R32-A6/A8 (P1)** `move` und `safe_delete` nahmen nur den `function_definition`-
+  Knoten: der Dekorator blieb als Waise zurueck (`SyntaxError` in der Quelle bzw.
+  stilles Umdekorieren der naechsten Funktion). Jetzt gemeinsame Spanne.
+- **R32-A7** `move` dekodierte mit `errors="replace"`; jetzt Quell- und
+  Ziel-Kodierung getrennt.
+- **R32-A9** `move` mit `source == target` duplizierte die Definition und meldete
+  `ok`; jetzt klare Ablehnung.
+- **R32-A10/A12** `migration` ersetzte Symlinks im Baum durch regulaere Dateien und
+  sicherte nichts. Jetzt werden Symlinks uebersprungen (`skipped_symlinks`) und
+  jede Aenderung bekommt eine Sicherung (`backup_files`).
+- **R32-A13** eine Namensnennung in einem Kommentar blockierte `safe_delete` als
+  „externe Referenz"; Kommentarzeilen zaehlen nicht mehr.
+- **R32-A15** ein Ergebnis, das nicht mehr parst, wird nicht mehr geschrieben
+  (`Refused, result would not parse`) — vorher entstand kaputter Code mit `ok`.
+- **R32-A5/A16** kein `.bak` mehr neben der Datei (atomarer Write mit
+  Speicher-Rollback), Naht in der Quelle auf hoechstens eine Leerzeile gezogen.
+- **R32-A11** `format` ohne verfuegbaren Formatter meldet jetzt `status: error`
+  statt `ok` mit `error`-Feld.
+
+### Welle 2 — LSP und Vertrag (7 Befunde)
+
+- **R32-B1** `_syntax_error` parst latin-1-Quellen jetzt in ihrer Kodierung; vorher
+  lehnte `replace_body` eine legitime Ersetzung als Syntaxfehler ab.
+- **R32-B2** `_find_symbol_in_ast` dekodiert Namen in der Datei-Kodierung und
+  parst ueber `_prepare_parse` UTF-8-normalisiert mit Offset-Rueckrechnung;
+  `def größe` in einer latin-1-Datei ist damit auffindbar.
+- **R32-B3 (P1)** Die R31-02-Deckungspruefung fragte nur `bridge.find_references` —
+  dieselbe blinde Quelle, die den Treffer schon verpasst hatte, und feuerte nie.
+  Jetzt kreuzt sie eine zweite, unabhaengige AST-Namenssuche; 1–2-Zeichen-Namen
+  enden als `status: partial` statt mit kaputtem Import.
+- **R32-B4** `_changed_line_ranges` nahm die Hunk-Zielspanne inklusive der drei
+  Kontextzeilen; jetzt zaehlen nur `+`-Zeilen, eine reine Loeschung markiert die
+  Zeile davor.
+- **R32-B5** git-quotete Nicht-ASCII-Pfade (`"b/gr\303\266..."`) wurden nicht
+  erkannt (`No source files changed`); `_unquote_git_path` loest Oktalfolgen auf.
+- **R32-B6** `--diff-filter=AM` blendete geloeschte und umbenannte Dateien aus;
+  jetzt `AMDR`, `/dev/null`-Zweige liefern den alten Pfad.
+- **R32-C4** `hover` mit einer Position ausserhalb der Datei lieferte den Docstring
+  des letzten Symbols (character=1e9 → `int()`); jetzt `status: error`.
+- **R32-C6** `batch` meldete `ok: true` fuer einen fehlgeschlagenen Sub-Op; `ok`
+  und `status` kommen jetzt aus dem Ergebnis.
+
+### Welle 3 — Grenzen (3 Befunde)
+
+- **R32-C1 (P1)** `is_too_large` prueft jetzt `S_ISREG`: eine FIFO hatte `st_size 0`
+  und bestand die Groessenpruefung, der anschliessende `read_bytes()` blockierte
+  unbegrenzt (symbols/overview/definition/index).
+- **R32-C2** `complexity` kappte hart auf 50 Hotspots ohne Hinweis; jetzt
+  `returned` + `truncated {dropped, of, hint}`.
+- **R32-C9** `metrics` hatte keinen Zeitdeckel (106 s auf `/`); jetzt 30 s Budget
+  mit `scan_truncated`/`scan_reason` im Payload.
+
+### Bewusst offen (Eingang fuer Runde 33)
+
+R32-C3 (`callers` mit `line` + Verzeichnis verwirft `symbol`), R32-C5
+(`definition`/`references` ohne Feld bei out-of-range), R32-C7 (`git_blame limit=0`
+= null Zeilen, Kappung >200 unsichtbar), R32-C8 (search auf `/` meldet „No matches"
+bei `files_scanned: 0`), R32-C10 (Panel + `max_results=0`: 83 s ohne `truncated`),
+R32-C11 (`dependency_graph`-Stub, R9-01), R32-C12–C19 (Vertragsdetails).
+
+### Tests
+
+`tests/test_bughunt_r32_w1.py` (20), `-w2.py` (8), `-w3.py` (4) — je Fix ein Fall,
+der ohne ihn rot ist.
+
 ## [0.6.90] — 2026-12-05
 
 Bughunt Runde 31, Fixwelle. 15 Befunde (2× P1, 4× P2, 9× P3) aus drei neuen

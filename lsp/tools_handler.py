@@ -509,33 +509,76 @@ def _rename_conflicts(edits_by_file: dict, new_name: str,
     return found
 
 
+def _symbol_at(path: str, lsp_line: int, lsp_char: int, language: Optional[str] = None) -> str:
+    """Identifier unter der Cursorposition (R32-B3, fuer die AST-Gegenprobe)."""
+    try:
+        lines = read_source(path)[0].splitlines()
+    except Exception:  # noqa: BLE001 — Positionshilfe, nie kritisch
+        return ""
+    if lsp_line < 0 or lsp_line >= len(lines):
+        return ""
+    chars = lines[lsp_line]
+    idx = min(max(lsp_char, 0), max(len(chars) - 1, 0))
+    start = idx
+    while start > 0 and (chars[start - 1].isalnum() or chars[start - 1] == "_"):
+        start -= 1
+    end = idx
+    while end < len(chars) and (chars[end].isalnum() or chars[end] == "_"):
+        end += 1
+    return chars[start:end]
+
+
 def _rename_missing_files(
-    bridge, target: str, lsp_line: int, lsp_char: int, edits_by_file: dict
+    bridge, target: str, lsp_line: int, lsp_char: int, edits_by_file: dict,
+    language: Optional[str] = None,
 ) -> list:
-    """R31-02: Dateien, die das Symbol referenzieren, aber im WorkspaceEdit fehlen.
+    """R31-02/R32-B3: Dateien, die das Symbol referenzieren, aber im Edit fehlen.
 
     ``rename`` deckte bei einem 1-Zeichen-Namen nur die Definitionsdatei ab; die
     Antwort war trotzdem ``status: ok`` und der Import des Aufrufers brach. Die
-    semantische Referenzliste ist die Gegenprobe: was sie nennt, muss das
-    WorkspaceEdit enthalten.
+    Pruefung fragte bisher nur ``bridge.find_references`` — dieselbe blinde
+    Quelle, die den Treffer schon verpasst hatte, und feuerte damit nie.
+    Jetzt kommt eine zweite, unabhaengige Quelle (AST-Referenzsuche ueber den
+    Dateibaum) hinzu.
     """
+    covered = {str(Path(fp).resolve()) for fp in edits_by_file}
+    referencing: dict = {}
+
     try:
         refs = bridge.find_references(
             target, lsp_line, lsp_char, include_declaration=False
         ) or []
     except Exception:
         logger.debug("rename: Deckungspruefung nicht moeglich (find_references failed)")
-        return []
-    covered = {str(Path(fp).resolve()) for fp in edits_by_file}
-    missing: dict = {}
+        refs = []
+
     for loc in refs:
         uri = loc.get("uri") or loc.get("file") or ""
         if not uri:
             continue
         fp = unquote(uri[7:]) if uri.startswith("file://") else uri
         resolved = str(Path(fp).resolve())
-        if resolved not in covered:
-            missing[resolved] = missing.get(resolved, 0) + 1
+        if resolved != str(Path(target).resolve()):
+            referencing[resolved] = referencing.get(resolved, 0) + 1
+
+    # Zweite Quelle: Namenssuche im Dateibaum. Sie findet genau die Dateien,
+    # die der Server-Cache verpasst; Kommentarzeilen zaehlen nicht.
+    leaf = Path(target).stem  # Fallback, wird unten durch den Symbolnamen ersetzt
+    try:
+        from ..tools.ast_edit_tools.base import _ast_search_references
+
+        symbol_name = _symbol_at(target, lsp_line, lsp_char, language) or leaf
+        for ref in _ast_search_references(str(Path(target).parent), symbol_name, language):
+            ctx = (ref.get("context") or "").strip()
+            if ctx.startswith("#") or ctx.startswith("//"):
+                continue
+            resolved = str(Path(ref["file"]).resolve())
+            if resolved != str(Path(target).resolve()):
+                referencing[resolved] = referencing.get(resolved, 0) + 1
+    except Exception as exc:  # noqa: BLE001 — Zusatzquelle darf nie sprengen
+        logger.debug("rename: AST-Gegenprobe nicht moeglich: %s", exc)
+
+    missing = {fp: n for fp, n in referencing.items() if fp not in covered}
     return [f"{fp} ({n} refs)" for fp, n in sorted(missing.items())]
 
 
@@ -636,7 +679,7 @@ def code_rename_tool(
     # referenzierende Datei im WorkspaceEdit, ist der Rename unvollstaendig —
     # frueher kam trotzdem status: ok und der Import des Aufrufers brach.
     missing_files = _rename_missing_files(
-        bridge, str(target), lsp_line, lsp_char, edits_by_file
+        bridge, str(target), lsp_line, lsp_char, edits_by_file, language
     )
     if missing_files:
         return fmt_ok({
@@ -787,6 +830,23 @@ def code_hover_tool(
     lsp_line = int(line) - 1
     if character is None:
         character = _auto_detect_identifier_column(str(target), lsp_line)
+
+    # R32-C4: eine Position ausserhalb der Datei ist ein Fehler. Vorher klemmte
+    # pylsp sie auf das Zeilenende und lieferte den Docstring des letzten
+    # Symbols (character=1e9 => int()), also die Antwort eines anderen Symbols.
+    try:
+        file_lines = read_source(target)[0].splitlines()
+    except Exception:  # noqa: BLE001 — Pruefung darf den Aufruf nicht sprengen
+        file_lines = []
+    if file_lines:
+        if lsp_line < 0 or lsp_line >= len(file_lines):
+            return fmt_err(f"line {line} is outside {target.name} (1..{len(file_lines)})")
+        width = len(file_lines[lsp_line])
+        if character is not None and (character < 1 or character > max(width, 1)):
+            return fmt_err(
+                f"character {character} is outside line {line} (1..{max(width, 1)})"
+            )
+
     lsp_char = (character or 1) - 1
 
     manager = get_lsp_manager()
@@ -1005,10 +1065,12 @@ def code_format_tool(
         cli_result = _try_cli_formatter(str(target), lang, dry_run=dry_run)
         if cli_result is not None:
             return cli_result
-        return fmt_ok({
-            "error": f"No LSP bridge available for language={lang}",
-            "hint": "LSP server is required for formatting. Install the appropriate server.",
-        })
+        # R32-A11: kein Formatter ist ein Fehler, kein "ok". Vorher sah der
+        # Aufrufer "status: ok" und musste raten, ob formatiert wurde.
+        return fmt_err(
+            f"No formatter available for language={lang}. "
+            "Install the language server or a CLI formatter (ruff/black/prettier)."
+        )
 
     edits = bridge.format_document(str(target))
     if not edits:

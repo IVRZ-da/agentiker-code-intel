@@ -8,6 +8,7 @@ Uses lazy imports from code_tools for language registry helpers.
 
 from __future__ import annotations
 
+import time
 from pathlib import Path
 
 from .._fmt import fmt_err, fmt_report
@@ -179,7 +180,11 @@ def code_metrics_tool(path: str = ".", directory: bool = True, depth: int = 5) -
     comment_lines = 0
     all_complexities = []
 
-    # Walk directory tree with depth limit
+    # Walk directory tree with depth limit.
+    # R32-C9: ``metrics`` auf / lief 106 s trotz alarm(20) — der Walk hatte
+    # keinen eigenen Deckel. 30 s sind fuer ein Projekt reichlich.
+    deadline = time.monotonic() + 30.0
+    timed_out = False
     stack = [(target, 0)]
     while stack:
         current_dir, current_depth = stack.pop()
@@ -217,6 +222,11 @@ def code_metrics_tool(path: str = ".", directory: bool = True, depth: int = 5) -
                 all_complexities.extend(
                     _compute_file_complexities(source_bytes, lang_key, str(entry))
                 )
+        # Deckel am Ende der Runde: das Wurzelverzeichnis wird immer gelesen,
+        # sonst meldet ein abgelaufenes Budget "keine Dateien gefunden".
+        if time.monotonic() > deadline:
+            timed_out = True
+            break
 
     if total_files == 0:
         return fmt_err("No source files found in directory")
@@ -225,6 +235,13 @@ def code_metrics_tool(path: str = ".", directory: bool = True, depth: int = 5) -
         target, total_files, files_by_language, total_lines,
         code_lines, blank_lines, comment_lines, all_complexities,
     )
+    if timed_out:
+        result["scan_truncated"] = True
+        result["scan_reason"] = "time_budget"
+        result["hint"] = (
+            "Time budget (30 s) exhausted — numbers cover only the scanned part. "
+            "Narrow path= or depth=."
+        )
     return fmt_report(result, title="📈 Metrics")
 
 

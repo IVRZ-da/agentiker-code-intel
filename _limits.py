@@ -30,6 +30,7 @@ ausgewiesen, damit ein Agent „gekuerzt" von „leer" unterscheiden kann.
 """
 
 import json
+import stat
 from pathlib import Path
 
 #: Dateien darueber werden uebersprungen (5 MB).
@@ -58,11 +59,20 @@ _LIST_KEYS = (
 
 
 def is_too_large(path, limit: int = MAX_FILE_BYTES) -> bool:
-    """True, wenn *path* groesser als *limit* ist oder sich nicht staten laesst."""
+    """True, wenn *path* groesser als *limit* ist oder sich nicht staten laesst.
+
+    R32-C1: eine FIFO hat ``st_size == 0`` und bestand die Groessenpruefung —
+    der anschliessende ``read_bytes()`` blockierte dann unbegrenzt. Alles, was
+    kein regulaeres File ist (FIFO, Socket, Block-/Character-Device), gilt als
+    nicht lesbar.
+    """
     try:
-        return Path(path).stat().st_size > limit
+        info = Path(path).stat()
     except OSError:
         return True
+    if not stat.S_ISREG(info.st_mode):
+        return True
+    return info.st_size > limit
 
 
 def _utf8_len(text: str) -> int:

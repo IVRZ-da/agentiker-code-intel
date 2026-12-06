@@ -23,7 +23,6 @@ from .ast_edit_tools import (  # noqa: F401
     _handle_code_safe_delete,
     _read_source_bytes,
     _read_target_bytes,
-    _safe_write_with_backup,
     _validate_move_inputs,
     code_insert_after_tool,
     code_insert_before_tool,

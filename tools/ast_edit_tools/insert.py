@@ -5,13 +5,16 @@ from pathlib import Path
 from typing import Optional
 
 from ..._fmt import fmt_err, fmt_ok
-from .base import _find_symbol_in_ast
-from ..._write_guard import guard_write, reject_symlink_target
-from ._backup import (
-    create_backup,
-    drop_backup,
-    restore_from_backup,
+from ..._offsets import detect_encoding
+from .base import (
+    _detect_newline,
+    _expand_symbol_span,
+    _find_symbol_in_ast,
+    _indent_block,
+    _parse_check,
+    _write_bytes,
 )
+from ..._write_guard import guard_write, reject_symlink_target
 
 logger = logging.getLogger("agentiker_code_intel")
 
@@ -65,37 +68,43 @@ def code_insert_before_tool(
     except (OSError, IOError) as e:
         return fmt_err(f"Cannot read file: {e}")
 
-    insert_at = symbol_info["start_byte"]
-    code_bytes = code.encode("utf-8")
+    encoding = detect_encoding(source_bytes)
+    nl = _detect_newline(source_bytes)
+    # R32-A1/A3: Dekoratoren gehoeren zum Symbol, Methoden brauchen Einrueckung.
+    insert_at, indent = _expand_symbol_span(source_bytes, symbol_info["start_byte"])
+    block = _indent_block(code, indent, nl)
     if newline:
-        code_bytes += b"\n"
+        block += nl
+    try:
+        code_bytes = block.encode(encoding)
+    except UnicodeEncodeError as e:
+        return fmt_err(f"Cannot encode code in file encoding '{encoding}': {e}")
 
     if dry_run:
-        preview = source_bytes[:insert_at].decode("utf-8", errors="replace")
+        preview = source_bytes[max(0, insert_at - 200):insert_at].decode(
+            encoding, errors="replace"
+        )
         return fmt_ok({
             "dry_run": True,
             "symbol": symbol_info["name"],
             "kind": symbol_info["kind"],
             "insert_before_line": symbol_info["start_line"],
+            "indent": indent,
+            "encoding": encoding,
             "insertion": code,
-            "preview_context": preview[-200:] if len(preview) > 200 else preview,
+            "preview_context": preview,
             "message": "Dry-run mode. Set dry_run=False to apply.",
         })
 
-    # Backup (guard_write + Symlink-Schutz, siehe _backup.py)
-    backup_error = create_backup(target, source_bytes)
-    if backup_error:
-        return fmt_err(backup_error)
-
     new_content = source_bytes[:insert_at] + code_bytes + source_bytes[insert_at:]
 
-    try:
-        target.write_bytes(new_content)
-    except (OSError, IOError) as e:
-        restore_from_backup(target, source_bytes)
-        return fmt_err(f"Cannot write file: {e}")
+    parse_err = _parse_check(source_bytes, new_content, str(target), language)
+    if parse_err:
+        return fmt_err(parse_err)
 
-    drop_backup(target)
+    write_err = _write_bytes(target, new_content, encoding)
+    if write_err:
+        return fmt_err(write_err)
 
     _invalidate_cache(str(target))
 
@@ -104,6 +113,8 @@ def code_insert_before_tool(
         "symbol": symbol_info["name"],
         "kind": symbol_info["kind"],
         "insert_before_line": symbol_info["start_line"],
+        "indent": indent,
+        "encoding": encoding,
         "message": f"Inserted code before {symbol_info['kind']} "
                    f"'{symbol_info['name']}' (line {symbol_info['start_line']}).",
     })
@@ -175,37 +186,40 @@ def code_insert_after_tool(
     except (OSError, IOError) as e:
         return fmt_err(f"Cannot read file: {e}")
 
+    encoding = detect_encoding(source_bytes)
+    nl = _detect_newline(source_bytes)
+    _span_start, indent = _expand_symbol_span(source_bytes, symbol_info["start_byte"])
     insert_at = symbol_info["end_byte"]
-    code_bytes = code.encode("utf-8")
-    if newline:
-        code_bytes = b"\n" + code_bytes
+    block = _indent_block(code, indent, nl)
+    text_block = nl + block + (nl if newline else "")
+    try:
+        code_bytes = text_block.encode(encoding)
+    except UnicodeEncodeError as e:
+        return fmt_err(f"Cannot encode code in file encoding '{encoding}': {e}")
 
     if dry_run:
-        preview = source_bytes[insert_at:].decode("utf-8", errors="replace")
+        preview = source_bytes[insert_at:insert_at + 200].decode(encoding, errors="replace")
         return fmt_ok({
             "dry_run": True,
             "symbol": symbol_info["name"],
             "kind": symbol_info["kind"],
             "insert_after_line": symbol_info["end_line"],
+            "indent": indent,
+            "encoding": encoding,
             "insertion": code,
-            "preview_context": preview[:200] if len(preview) > 200 else preview,
+            "preview_context": preview,
             "message": "Dry-run mode. Set dry_run=False to apply.",
         })
 
-    # Backup (guard_write + Symlink-Schutz, siehe _backup.py)
-    backup_error = create_backup(target, source_bytes)
-    if backup_error:
-        return fmt_err(backup_error)
-
     new_content = source_bytes[:insert_at] + code_bytes + source_bytes[insert_at:]
 
-    try:
-        target.write_bytes(new_content)
-    except (OSError, IOError) as e:
-        restore_from_backup(target, source_bytes)
-        return fmt_err(f"Cannot write file: {e}")
+    parse_err = _parse_check(source_bytes, new_content, str(target), language)
+    if parse_err:
+        return fmt_err(parse_err)
 
-    drop_backup(target)
+    write_err = _write_bytes(target, new_content, encoding)
+    if write_err:
+        return fmt_err(write_err)
 
     _invalidate_cache(str(target))
 
@@ -214,6 +228,8 @@ def code_insert_after_tool(
         "symbol": symbol_info["name"],
         "kind": symbol_info["kind"],
         "insert_after_line": symbol_info["end_line"],
+        "indent": indent,
+        "encoding": encoding,
         "message": f"Inserted code after {symbol_info['kind']} "
                    f"'{symbol_info['name']}' (line {symbol_info['end_line']}).",
     })

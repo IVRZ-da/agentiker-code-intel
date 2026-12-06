@@ -713,10 +713,14 @@ def _make_handler(group: str, ops: list[str], catalog: dict[str, dict[str, Any]]
                     decoded: Any = json.loads(out)
                 except (ValueError, TypeError):
                     decoded = out
+                # R32-C6: ok folgte aus "op ist in dieser Gruppe", nicht aus
+                # dem Ergebnis — ein fehlgeschlagener Sub-Op meldete ok:true.
+                sub_status = decoded.get("status") if isinstance(decoded, dict) else None
                 results.append({
                     "index": idx,
                     "op": sub_op,
-                    "ok": sub_op in ops,
+                    "ok": sub_status == "ok",
+                    "status": sub_status or "error",
                     "result": decoded,
                 })
             if len(subs) > _MAX_BATCH:

@@ -26,7 +26,6 @@ from .move import (  # noqa: F401
     _handle_code_move,
     _read_source_bytes,
     _read_target_bytes,
-    _safe_write_with_backup,
     _validate_move_inputs,
     code_move_tool,
 )

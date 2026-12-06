@@ -1,10 +1,52 @@
 """ast-edit/ — AST-based code editing tools."""
 
+import bisect
+import codecs
 import logging
+import re
 from pathlib import Path
 from typing import List, Optional
 
+from ..._offsets import detect_encoding
+
 logger = logging.getLogger("agentiker_code_intel")
+
+# PEP 263: ``# -*- coding: latin-1 -*-`` in Zeile 1/2.
+_CODING_COOKIE_RE = re.compile(rb"^[ \t\f]*#.*?coding[:=][ \t]*[-\w.]+")
+
+def _prepare_parse(source: bytes) -> tuple:
+    """Bringt *source* in eine Form, die tree-sitter parsen kann (R32-B2).
+
+    tree-sitter erwartet UTF-8. Eine latin-1-Datei mit ``def größe`` liefert
+    sonst ERROR-Knoten und das Symbol ist nicht auffindbar. Zurueck kommt
+    ``(parse_bytes, offset_map)``; ``offset_map`` uebersetzt einen Byte-Offset
+    aus dem Parse-Text in den Offset der Originaldatei (``None`` = identisch).
+    """
+    encoding = detect_encoding(source)
+    if encoding == "utf-8":
+        return source, None
+    if encoding == "utf-8-sig":
+        bom = 3 if source.startswith(codecs.BOM_UTF8) else 0
+        return source[bom:], (lambda pos, _b=bom: pos + _b)
+
+    text = source.decode(encoding)
+    parse_bytes = text.encode("utf-8")
+    starts = [0]
+    originals = [0]
+    u = 0
+    o = 0
+    for char in text:
+        u += len(char.encode("utf-8"))
+        o += len(char.encode(encoding))
+        starts.append(u)
+        originals.append(o)
+
+    def _map(pos: int, _starts=starts, _originals=originals) -> int:
+        idx = bisect.bisect_left(_starts, pos)
+        return _originals[min(idx, len(_originals) - 1)]
+
+    return parse_bytes, _map
+
 
 def _find_symbol_in_ast(
     path: str,
@@ -49,6 +91,12 @@ def _find_symbol_in_ast(
         logger.debug("Cannot read file %s: %s", target, e)
         return None
 
+    # R32-B2: Namen und Rumpf in der Datei-Kodierung dekodieren. Vorher lief
+    # alles ueber ``utf-8/replace`` — in einer latin-1-Datei wurde aus
+    # ``def größe`` ein ``gr��e`` und das Symbol war nicht auffindbar.
+    source_encoding = detect_encoding(source)
+    parse_source, offset_map = _prepare_parse(source)
+
     from tree_sitter import QueryCursor as _QC
 
     setup = _setup_query(lang_key)
@@ -56,7 +104,7 @@ def _find_symbol_in_ast(
         return None
     parser, lang, query = setup
 
-    tree = parser.parse(source)
+    tree = parser.parse(parse_source)
     qc = _QC(query)
 
     for _pidx, caps in qc.matches(tree.root_node):
@@ -74,7 +122,7 @@ def _find_symbol_in_ast(
         def_node = def_nodes[0]
 
         try:
-            name_text = name_node.text.decode("utf-8", errors="replace")
+            name_text = (name_node.text or b"").decode("utf-8", errors="replace")
         except (UnicodeDecodeError, IndexError, AttributeError) as e:
             logger.debug('find_node_by_name decode name_text: %s', e)
             continue
@@ -98,7 +146,7 @@ def _find_symbol_in_ast(
                             pname_node = child
                             break
                     if pname_node:
-                        pn = pname_node.text.decode("utf-8", errors="replace")
+                        pn = (pname_node.text or b"").decode("utf-8", errors="replace")
                         _matched_parents.insert(0, pn)
                 except (UnicodeDecodeError, IndexError) as e:
                     logger.debug('find_node_by_name decode parent_name: %s', e)
@@ -121,15 +169,15 @@ def _find_symbol_in_ast(
                 continue
 
         # Found it — extract byte boundaries
-        start_byte = def_node.start_byte
-        end_byte = def_node.end_byte
+        start_byte = offset_map(def_node.start_byte) if offset_map else def_node.start_byte
+        end_byte = offset_map(def_node.end_byte) if offset_map else def_node.end_byte
         start_line = def_node.start_point[0] + 1
         end_line = def_node.end_point[0] + 1
         # R26-03: name_node mitgeben, sonst entscheidet der Statement-Knoten und
         # 'const a = 1, f = () => 2' liefert fuer jeden Deklarator function.
         kind = _classify_symbol_kind(def_node, name_node)
         kind = _detect_if_method(def_node, kind)
-        body = source[start_byte:end_byte].decode("utf-8", errors="replace")
+        body = source[start_byte:end_byte].decode(source_encoding, errors="replace")
 
         return {
             "name": name_text,
@@ -204,6 +252,110 @@ def _ast_search_references(
         logger.debug("Reference search failed for %s: %s", symbol_name, e)
 
     return references
+
+
+# ---------------------------------------------------------------------------
+# R32: gemeinsame Schreib-Helfer fuer insert/move/safe_delete/replace_body
+# ---------------------------------------------------------------------------
+
+
+def _detect_newline(source: bytes) -> str:
+    """Dominantes Zeilenende einer Datei bestimmen (R32-A4).
+
+    CRLF gewinnt, sobald es mindestens halb so viele Vorkommen wie LF hat —
+    so bleibt eine CRLF-Datei nach einem Insert eine CRLF-Datei.
+    """
+    crlf = source.count(b"\r\n")
+    lf = source.count(b"\n") - crlf
+    return "\r\n" if crlf and crlf >= lf else "\n"
+
+
+def _expand_symbol_span(source: bytes, start_byte: int) -> tuple:
+    """Zieht *start_byte* ueber Dekorator- und Kommentarzeilen zurueck.
+
+    R32-A1/A6/A8: ``_find_symbol_in_ast`` liefert den ``function_definition``-
+    Knoten, nicht ``decorated_definition``. Ohne diese Erweiterung blieb bei
+    ``insert_before`` der Dekorator ueber der eingeschobenen Funktion stehen
+    und bei ``move``/``safe_delete`` als Waise zurueck.
+
+    Returns:
+        ``(start_byte, indent)`` — ``indent`` ist die Spalte der
+        Definitionszeile, also die Einrueckung, die ein Einschub braucht.
+    """
+    line_start = source.rfind(b"\n", 0, start_byte) + 1
+    indent = start_byte - line_start
+    pos = line_start
+    while pos > 0:
+        prev_start = source.rfind(b"\n", 0, pos - 1) + 1
+        raw_line = source[prev_start:pos]
+        line = raw_line.strip()
+        if line.startswith(b"@") or line.startswith(b"#"):
+            # Die Coding-Cookie (PEP 263) ist kein Kommentar des Symbols —
+            # ein Einschub darueber oder eine Loeschung mit ihr macht die
+            # Datei unlesbar.
+            if _CODING_COOKIE_RE.match(raw_line):
+                break
+            pos = prev_start
+            continue
+        break
+    return pos, indent
+
+
+def _indent_block(code: str, indent: int, newline: str = "\n") -> str:
+    """Setzt *code* auf *indent* Spalten und vereinheitlicht das Zeilenende."""
+    body = code.replace("\r\n", "\n").replace("\r", "\n")
+    lines = body.split("\n")
+    if indent:
+        pad = " " * indent
+        lines = [(pad + line if line.strip() else line) for line in lines]
+    return newline.join(lines)
+
+
+def _splice_out(source: bytes, start: int, end: int, newline: str = "\n") -> bytes:
+    """Entfernt ``[start, end)`` und zieht die Naht zusammen (R32-A13/A16).
+
+    Vorher blieben bis zu sieben Leerzeilen oder eine Waise-Kommentarzeile
+    stehen. Jetzt bleibt hoechstens eine Leerzeile zwischen den Nachbarn.
+    """
+    before = source[:start].rstrip(b"\r\n")
+    after = source[end:].lstrip(b"\r\n")
+    nl = newline.encode()
+    if not before:
+        return after
+    if not after:
+        return before + nl
+    return before + nl * 2 + after
+
+
+def _write_bytes(target: Path, data: bytes, encoding: str):
+    """Schreibt *data* atomar in der Datei-Kodierung; Fehlertext oder ``None``."""
+    from ..._offsets import write_source
+
+    try:
+        text = data.decode(encoding)
+    except UnicodeDecodeError as exc:  # pragma: no cover — defensiv
+        return f"Cannot decode result as {encoding}: {exc}"
+    try:
+        write_source(str(target), text, encoding)
+    except (OSError, UnicodeEncodeError) as exc:
+        return f"Cannot write file: {exc}"
+    return None
+
+
+def _parse_check(
+    original: bytes, new: bytes, path: str, language: Optional[str]
+) -> Optional[str]:
+    """R32-A15: verweigert das Schreiben, wenn *new* nicht mehr parst.
+
+    Nur wenn das Original parsbar war — eine schon kaputte Datei soll nicht
+    jede Reparatur blockieren. Fehlt der Parser, wird bewusst nicht blockiert.
+    """
+    from .replace_body import _syntax_error  # lazy: replace_body importiert base
+
+    if _syntax_error(original, path, language) is not None:
+        return None
+    err = _syntax_error(new, path, language)
+    return f"Refused, result would not parse ({err})" if err else None
 
 
 # ---------------------------------------------------------------------------

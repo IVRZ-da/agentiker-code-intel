@@ -5,14 +5,16 @@ from pathlib import Path
 from typing import Optional
 
 from ..._fmt import fmt_err, fmt_ok
-from .base import _find_symbol_in_ast
-from ..._write_guard import guard_write, reject_symlink_target
-from ._backup import (
-    backup_path_for,
-    create_backup,
-    drop_backup,
-    restore_from_backup,
+from ..._offsets import detect_encoding
+from .base import (
+    _detect_newline,
+    _expand_symbol_span,
+    _find_symbol_in_ast,
+    _parse_check,
+    _splice_out,
+    _write_bytes,
 )
+from ..._write_guard import guard_write, reject_symlink_target
 
 logger = logging.getLogger("agentiker_code_intel")
 
@@ -80,23 +82,30 @@ def _read_target_bytes(target_path: Path) -> tuple:
 def _compute_new_file_contents(
     source_bytes: bytes, symbol_info: dict, target_bytes: bytes
 ) -> tuple:
-    """Compute new source and target content after the move. Returns (new_source, new_target)."""
-    start_byte = symbol_info["start_byte"]
+    """Compute new source and target content after the move. Returns (new_source, new_target, name).
+
+    R32-A6/A7/A16: Symbolspanne inklusive Dekoratoren, Quell- und Ziel-Kodierung
+    getrennt, Ziel-Zeilenenden uebernommen, Naht in der Quelle zusammengezogen.
+    """
+    src_enc = detect_encoding(source_bytes)
+    tgt_enc = detect_encoding(target_bytes)
+    src_nl = _detect_newline(source_bytes)
+    tgt_nl = _detect_newline(target_bytes)
+
+    span_start, _indent = _expand_symbol_span(source_bytes, symbol_info["start_byte"])
     end_byte = symbol_info["end_byte"]
-    symbol_code = source_bytes[start_byte:end_byte].decode("utf-8", errors="replace")
+    symbol_code = source_bytes[span_start:end_byte].decode(src_enc, errors="replace")
+    symbol_code = symbol_code.replace("\r\n", "\n")
+    if tgt_nl != "\n":
+        symbol_code = symbol_code.replace("\n", tgt_nl)
+
+    target_text = target_bytes.decode(tgt_enc, errors="replace")
+    target_body = target_text.rstrip("\r\n")
+    insertion = tgt_nl * 2 + symbol_code.rstrip("\r\n") + tgt_nl
+    new_target = (target_body + insertion).encode(tgt_enc)
+
+    new_source = _splice_out(source_bytes, span_start, end_byte, src_nl)
     leaf_name = symbol_info.get("name", symbol_info.get("_name", "")).strip().split("/")[-1]
-
-    target_text = target_bytes.decode("utf-8", errors="replace")
-    target_stripped = target_text.rstrip()
-    insert_pos = len(target_stripped.encode("utf-8"))
-    insertion_code = "\n\n" + symbol_code + "\n"
-
-    new_target = (
-        target_bytes[:insert_pos]
-        + insertion_code.encode("utf-8")
-        + target_bytes[insert_pos:].lstrip(b"\n")
-    )
-    new_source = source_bytes[:start_byte] + source_bytes[end_byte:]
     leaf_name_final = symbol_info.get("_name", leaf_name) or leaf_name
     return (new_source, new_target, leaf_name_final)
 
@@ -130,20 +139,6 @@ def _build_move_diff(
     return "".join(source_diff) + "\n" + "".join(target_diff)
 
 
-def _safe_write_with_backup(file_path: Path, original_bytes: bytes, new_bytes: bytes) -> Optional[str]:
-    """Write a file with .bak backup. Returns error string or None on success."""
-    backup_error = create_backup(file_path, original_bytes)
-    if backup_error:
-        return backup_error
-    try:
-        file_path.write_bytes(new_bytes)
-    except (OSError, IOError) as e:
-        restore_from_backup(file_path, original_bytes)
-        return f"Cannot write file: {e}"
-    drop_backup(file_path)
-    return None
-
-
 def _write_pair_atomic(
     source_path: Path,
     source_bytes: bytes,
@@ -152,56 +147,40 @@ def _write_pair_atomic(
     target_bytes: bytes,
     new_target: bytes,
 ) -> Optional[str]:
-    """Schreibt beide Dateien; bei Teilfehler wird die erste zurückgerollt.
+    """Schreibt beide Dateien atomar; bei Teilfehler wird zurueckgerollt.
 
-    Vorher schrieb ``code_move`` den Source zuerst und löschte dessen ``.bak``
-    sofort. Scheiterte danach der Target-Write, war das Symbol endgültig aus dem
-    Source verschwunden — ohne Rollback und ohne Backup (Bughunt-Runde 5, F6).
+    R32-A5/A14: kein ``.bak`` neben der Datei mehr (das blieb im Fehlerfall
+    liegen und umging den Symlink-Schutz). ``write_source`` schreibt
+    temporaere Datei + ``os.replace`` und erhaelt den Dateimodus, damit ist
+    ein Teilzustand ausgeschlossen; der Rollback haelt die Originalbytes im
+    Speicher.
     """
     plan = [
         (source_path, source_bytes, new_source),
         (target_path, target_bytes, new_target),
     ]
-    backups: list[Path] = []
     written: list[tuple[Path, bytes]] = []
-
-    def _drop_backups() -> None:
-        for bak in backups:
-            try:
-                bak.unlink()
-            except OSError as e:
-                logger.debug("cleanup backup unlink: %s", e)
 
     def _rollback() -> list[str]:
         failures: list[str] = []
         for fpath, original in written:
-            try:
-                fpath.write_bytes(original)
-            except OSError as e:  # noqa: PERF203 — nur im Fehlerfall
-                failures.append(f"{fpath}: {e}")
+            err = _write_bytes(fpath, original, detect_encoding(original))
+            if err:
+                failures.append(f"{fpath}: {err}")
         return failures
 
     for fpath, original, new_bytes in plan:
-        backup_error = create_backup(fpath, original)
-        if backup_error:
-            _rollback()
-            _drop_backups()
-            return f"Cannot create backup for {fpath}: {backup_error}"
-        backups.append(backup_path_for(fpath))
-        try:
-            fpath.write_bytes(new_bytes)
-        except (OSError, IOError) as e:
+        err = _write_bytes(fpath, new_bytes, detect_encoding(original))
+        if err:
             rollback_failures = _rollback()
-            _drop_backups()
             if rollback_failures:
                 return (
-                    f"Cannot write {fpath}: {e} — Rollback fehlgeschlagen: "
+                    f"Cannot write {fpath}: {err} — Rollback fehlgeschlagen: "
                     f"{'; '.join(rollback_failures)}"
                 )
-            return f"Cannot write {fpath}: {e} — bereits geschriebene Dateien zurückgerollt"
+            return f"Cannot write {fpath}: {err} — bereits geschriebene Dateien zurückgerollt"
         written.append((fpath, original))
 
-    _drop_backups()
     return None
 
 
@@ -230,9 +209,22 @@ def code_move_tool(
     if tgt_err:
         return tgt_err
 
+    if source_path == target_path:
+        return fmt_err(
+            "source and target are the same file — moving a symbol within its own "
+            "file is not supported (use code_edit op=insert_* instead)."
+        )
+
     new_source, new_target, leaf_name = _compute_new_file_contents(
         source_bytes, symbol_info, target_bytes
     )
+
+    parse_err = _parse_check(source_bytes, new_source, str(source_path), lang_key)
+    if parse_err:
+        return fmt_err(f"Source: {parse_err}")
+    parse_err = _parse_check(target_bytes, new_target, str(target_path), lang_key)
+    if parse_err:
+        return fmt_err(f"Target: {parse_err}")
 
     if dry_run:
         diff = _build_move_diff(source_path, target_path,

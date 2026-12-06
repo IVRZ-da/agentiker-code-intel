@@ -71,8 +71,9 @@ def test_drop_backup_removes_file(tmp_path):
     assert not backup_path_for(target).exists()
 
 
-def test_insert_op_refuses_symlinked_backup(tmp_path):
-    """End-to-End: die Op darf bei Symlink-Backup nichts schreiben."""
+def test_insert_op_ignores_backup_symlink(tmp_path):
+    """R32-A5: ``insert`` legt kein ``.bak`` mehr an — ein Symlink dort bleibt
+    unberuehrt, der Write geht atomar ueber ``write_source``."""
     target = tmp_path / "mod.py"
     target.write_text(SRC, encoding="utf-8")
     victim = tmp_path / "victim.txt"
@@ -83,10 +84,9 @@ def test_insert_op_refuses_symlinked_backup(tmp_path):
         path=str(target), symbol="alpha", code="def beta():\n    return 2\n",
         dry_run=False,
     ))
-    assert result.get("success") is not True
-    assert "symlink" in json.dumps(result)
+    assert result.get("success") is True
     assert victim.read_text(encoding="utf-8") == "wertvoll"
-    assert target.read_text(encoding="utf-8") == SRC, "Datei darf unverändert bleiben"
+    assert backup_path_for(target).is_symlink(), "der fremde Link bleibt ein Link"
 
 
 def test_insert_op_writes_and_cleans_backup(tmp_path):

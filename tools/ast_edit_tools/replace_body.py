@@ -65,7 +65,13 @@ def _syntax_error(content: bytes, path: str, language: Optional[str]) -> Optiona
         try:
             # R26-16: Dateien mit UTF-8-BOM (Windows-Editoren) scheiterten an
             # ``U+FEFF`` — utf-8-sig entfernt das BOM vor dem Parsen.
-            ast.parse(content.decode("utf-8-sig", errors="replace"))
+            # R32-B1: die Datei kann latin-1 sein; hartes UTF-8 machte aus
+            # ``größe`` ein Ersatzzeichen-Paar und blockierte legitime Edits.
+            try:
+                text = content.decode("utf-8-sig")
+            except UnicodeDecodeError:
+                text = content.decode("latin-1")
+            ast.parse(text)
         except SyntaxError as exc:
             return f"SyntaxError at line {exc.lineno}: {exc.msg}"
         return None

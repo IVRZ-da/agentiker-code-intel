@@ -188,6 +188,8 @@ def code_migration_tool(
     total_files_changed = 0
     total_matches = 0
     errors = []
+    skipped_symlinks: list = []
+    backup_files: list = []
 
     for idx, rule in enumerate(resolved_rules):
         pattern = rule.get("pattern", "")
@@ -238,6 +240,13 @@ def code_migration_tool(
                 rule_errors.append(
                     f"  {fpath}: liegt ausserhalb von {target} — uebersprungen"
                 )
+                continue
+
+            # R32-A10: ein Symlink wurde vorher durch eine regulaere Datei
+            # ersetzt (und der Link damit zerstoert). Symlinks werden
+            # uebersprungen und im Report gezaehlt.
+            if fpath.is_symlink():
+                skipped_symlinks.append(str(fpath))
                 continue
 
             # Skip excluded dirs
@@ -299,7 +308,12 @@ def code_migration_tool(
                     rule_errors.append(f"  {fpath}: {_denied}")
                     continue
                 try:
-                    write_source(fpath, new_source, source_encoding)
+                    # R32-A12: Migration sicherte vorher nichts. write_source
+                    # legt die Kopie im Backup-Verzeichnis ab (nicht als .bak
+                    # im Repo) und gibt den Pfad zurueck.
+                    backup_path = write_source(fpath, new_source, source_encoding, backup=True)
+                    if backup_path:
+                        backup_files.append(backup_path)
                     file_changes += 1
                 except Exception as e:
                     rule_errors.append(f"  {fpath}: write failed: {e}")
@@ -325,6 +339,8 @@ def code_migration_tool(
         # Text mit ausgeben: vorher sah der Agent nur eine Zahl und konnte
         # den abgelehnten file_glob nicht korrigieren (R7-23).
         "error_messages": errors[:5],
+        "skipped_symlinks": skipped_symlinks[:10],
+        "backup_files": backup_files[:10],
         "results": results,
     }
 

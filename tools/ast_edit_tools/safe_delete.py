@@ -5,13 +5,16 @@ from pathlib import Path
 from typing import Optional
 
 from ..._fmt import fmt_err, fmt_ok
-from .base import _ast_search_references, _find_symbol_in_ast
-from ..._write_guard import guard_write, reject_symlink_target
-from ._backup import (
-    create_backup,
-    drop_backup,
-    restore_from_backup,
+from ..._offsets import detect_encoding
+from .base import (
+    _detect_newline,
+    _expand_symbol_span,
+    _find_symbol_in_ast,
+    _parse_check,
+    _splice_out,
+    _write_bytes,
 )
+from ..._write_guard import guard_write, reject_symlink_target
 
 logger = logging.getLogger("agentiker_code_intel")
 
@@ -81,6 +84,8 @@ def code_safe_delete_tool(
     leaf_name = symbol.strip().split("/")[-1]
 
     # --- Reference check ---
+    from .base import _ast_search_references
+
     ext_refs = []
     # Früher nur target.parent — Referenzen aus Nachbarpaketen blieben unsichtbar
     # und die Löschung meldete "safe" (Bughunt-Runde 5, F7).
@@ -91,6 +96,10 @@ def code_safe_delete_tool(
         for ref in refs:
             # Skip self-references (the definition itself)
             if ref["file"] == definition_path and ref["line"] == symbol_info["start_line"]:
+                continue
+            # R32-A13: eine Namensnennung in einem Kommentar ist keine Referenz.
+            ctx = (ref.get("context") or "").strip()
+            if ctx.startswith("#") or ctx.startswith("//"):
                 continue
             ext_refs.append(ref)
 
@@ -131,25 +140,24 @@ def code_safe_delete_tool(
                        f" Set dry_run=False to apply.",
         })
 
-    # --- Apply: delete symbol range ---
+    # --- Apply: delete symbol range including decorators and attached comments ---
     try:
         source_bytes = target.read_bytes()
     except (OSError, IOError) as e:
         return fmt_err(f"Cannot read file: {e}")
 
-    new_content = source_bytes[:start_byte] + source_bytes[end_byte:]
+    encoding = detect_encoding(source_bytes)
+    nl = _detect_newline(source_bytes)
+    span_start, _indent = _expand_symbol_span(source_bytes, start_byte)
+    new_content = _splice_out(source_bytes, span_start, end_byte, nl)
 
-    backup_error = create_backup(target, source_bytes)
-    if backup_error:
-        return fmt_err(backup_error)
+    parse_err = _parse_check(source_bytes, new_content, str(target), language)
+    if parse_err:
+        return fmt_err(parse_err)
 
-    try:
-        target.write_bytes(new_content)
-    except (OSError, IOError) as e:
-        restore_from_backup(target, source_bytes)
-        return fmt_err(f"Cannot write file: {e}")
-
-    drop_backup(target)
+    write_err = _write_bytes(target, new_content, encoding)
+    if write_err:
+        return fmt_err(write_err)
 
     _invalidate_cache(str(target))
 
