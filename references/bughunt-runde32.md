@@ -169,3 +169,28 @@ Coverage ≥ 90 %, Schema-Budget 4 900 Tokens) und `scripts/version_check.py`.
 Danach Runde 33 gegen die neuen Tests (die bisherigen 52/292 Faelle aus
 `~/.hermes/cache/scratch/r32/` sind dafuer die Vorlage, sie sind noch nicht als
 Testfaelle im Repo).
+
+## Fixwelle 0.6.91 (umgesetzt 2026-12-05)
+
+Commit `3ef8e0a`, Tag `v0.6.91`, deployt nach `~/.hermes/plugins/code_intel`
+(0.6.91, Doctor: 7 Tools / 4 Hooks, Reload 68 Plugins).
+
+**Geschlossen:** A1, A2, A3, A4, A5, A6, A7, A8, A9, A10, A11, A12, A13, A15, A16,
+B1, B2, B3, B4, B5, B6, C1, C2, C4, C6, C9 (26 von 46).
+
+**Bewusst offen:** C3, C5, C7, C8, C10, C11, C12, C13, C14, C15, C16, C17, C18, C19,
+B7, B8, B9, B10, B11, A14 — Begruendung: C7 (``limit=0`` = null Zeilen) ist eine
+bewusst getroffene Entscheidung aus R12-08 und braucht eine eigene Abwaegung;
+C10/C11 haengen an der Panel-/cap_output-Stufe (eigenes Thema); der Rest ist
+Vertragskosmetik.
+
+**Tests:** `tests/test_bughunt_r32_w1.py` (20), `-w2.py` (8), `-w3.py` (4). Volle
+Suite nach der Welle: **4561 passed, 41 skipped, 133 s**. Angepasste Alt-Tests:
+`test_bughunt_r31_fixes::test_r31_06` (Hunk-Spanne ist der Fehler, nicht das Soll),
+`test_backup_safety` (kein ``.bak`` mehr), `test_move_atomic` (atomarer Write),
+`test_code_edit_tools::test_insert_before_with_newline_false` (Ablehnung statt
+kaputter Datei), `test_plugin_entry_and_edit_edges` (kein ``.bak``).
+
+**Live-Anker (0.6.91, laufender Prozess):** `insert_before` mit Dekorator haelt
+``@deco`` beim Ziel, `indent: 4` bei Methoden, `safe_delete` hinterlaesst keine
+Waise — alle drei `py_compile` 0.
