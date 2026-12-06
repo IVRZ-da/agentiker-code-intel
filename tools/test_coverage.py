@@ -74,6 +74,65 @@ def _tests_find_references(target: str, line: int, lang: Optional[str]) -> dict:
     return by_file
 
 
+def _tests_text_fallback(target_path: str, symbol_name: str, limit: int = 20) -> dict:
+    """Textsuche in Testdateien, wenn der LSP keine Referenzen liefert (R33-A5)."""
+    out: dict = {}
+    # Wurzel: das naechste Elternverzeichnis mit tests/ (oder mit Projektmarker),
+    # hoechstens 4 Ebenen ueber der Datei. Ohne Grenze lief rglob bei einem
+    # tmp-Pfad bis /home/jo und lieferte fremde Testdateien als "Tests fuer orphan".
+    try:
+        start = Path(target_path).resolve().parent
+        root = None
+        chain = [start, *start.parents]
+        for cand in chain[:5]:
+            if (cand / "tests").is_dir() or (cand / "test").is_dir() or (cand / "spec").is_dir():
+                root = cand
+                break
+        if root is None:
+            for cand in chain[:5]:
+                if (cand / ".git").exists() or (cand / "pyproject.toml").exists():
+                    root = cand
+                    break
+        if root is None:
+            return {}
+    except Exception:  # noqa: BLE001
+        return {}
+    try:
+        candidates = root.rglob("*")
+        for p in candidates:
+            try:
+                if len(out) >= limit:
+                    break
+                if not p.is_file() or p.suffix not in (".py", ".ts", ".tsx", ".js", ".jsx", ".go", ".rs"):
+                    continue
+                # Nur Testdateien: Name (test_x / x_test / x.spec) oder ein
+                # Testverzeichnis im Pfad. NICHT der volle Pfad — sonst matcht
+                # jedes tmp-Verzeichnis "test_..." und der Fallback findet sich
+                # selbst.
+                name_hit = bool(re.search(r"(^test_|_test\.|\.test\.|\.spec\.|(^|_)spec\.)", p.name, re.IGNORECASE))
+                dir_hit = any(
+                    part.lower() in ("tests", "test", "__tests__", "spec", "specs")
+                    for part in p.parts[:-1]
+                )
+                if not (name_hit or dir_hit):
+                    continue
+                text = p.read_text("utf-8", errors="replace")
+                if symbol_name not in text:
+                    continue
+                hits = [
+                    {"file": str(p), "line": i + 1, "text": ln.strip()[:120]}
+                    for i, ln in enumerate(text.splitlines())
+                    if symbol_name in ln
+                ]
+                if hits:
+                    out[str(p)] = hits
+            except OSError:
+                continue
+    except OSError:
+        return {}
+    return out
+
+
 def _tests_find_symbol_name(target: str, line: int, lang: Optional[str]) -> Optional[str]:
     """Ermittle den Symbol-Namen aus code_symbols.
 
@@ -193,21 +252,33 @@ def code_tests_for_symbol_tool(
 
     lang = language or detect_language(str(target))
 
-    # 1. Get all references
+    # 1. Symbol zuerst bestimmen (AST), dann Referenzen (LSP)
+    symbol_name = symbol or _tests_find_symbol_name(str(target), line, lang)
+
+    # 2. Referenzen ueber den LSP
     by_file = _tests_find_references(str(target), line, lang)
+    method = "lsp"
 
-    # 2. Identify symbol name
-    symbol_name = _tests_find_symbol_name(str(target), line, lang) if by_file else None
+    # 3. R33-A5: pylsp meldet fuer Symbole aus anderen Modulen oft 0
+    # Referenzen. Dann in den Testdateien der Projektwurzel nach dem Namen
+    # suchen — sonst meldet das Tool "0 Tests" bei 56 Textstellen.
+    if symbol_name and not _tests_filter_and_score(by_file, target, symbol_name):
+        fallback = _tests_text_fallback(str(target), symbol_name)
+        if fallback:
+            by_file = fallback
+            method = "text-fallback"
 
-    # 3. Filter + score for test files
+    # 4. Filter + score for test files
     test_entries = _tests_filter_and_score(by_file, target, symbol_name) if by_file else []
 
-    # 4. Coverage estimate
+    # 5. Coverage estimate
     coverage = _tests_calc_coverage(test_entries)
 
     return fmt_result({
+        "status": "ok",
         "symbol": symbol_name,
         "path": str(target),
+        "method": method,
         "test_files": test_entries[:10],
         "total_tests_found": len(test_entries),
         "coverage_estimate": coverage,

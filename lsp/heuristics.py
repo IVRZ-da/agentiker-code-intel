@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Dict, List, Optional
 
 from .._fmt import fmt_ok
+from .._limits import file_problem
 from .bridge import (
     _cached_read_lines,
     logger,
@@ -352,6 +353,13 @@ def _read_file_safe(file_path: str):
     Fehlerstatus; ``warning`` bleibt fuer bestehende Aufrufer erhalten.
     """
     try:
+        # R33-C1a: read_text() auf einer FIFO blockiert im open() unbegrenzt,
+        # ein try/except kann das nicht abfangen. Der Regulaer-Check muss davor.
+        _problem = file_problem(file_path)
+        if _problem == "not_regular":
+            raise OSError(f"not a regular file: {file_path}")
+        if _problem == "too_large":
+            raise OSError(f"file exceeds MAX_FILE_BYTES: {file_path}")
         content = Path(file_path).read_text("utf-8", errors="replace")
         return content, None
     except Exception as exc:

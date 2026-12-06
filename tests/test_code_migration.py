@@ -788,7 +788,9 @@ class TestMigrationSchema:
         assert "dry_run" in props
 
     def test_schema_required_list(self) -> None:
-        assert CODE_MIGRATION_SCHEMA["parameters"]["required"] == ["path", "rules"]
+        # R33-B7: rules ODER rules_file ist gueltig, required kann nur den
+        # gemeinsamen Nenner nennen; die Alternative steht in anyOf.
+        assert CODE_MIGRATION_SCHEMA["parameters"]["required"] == ["path"]
 
     def test_schema_rule_items(self) -> None:
         rules = CODE_MIGRATION_SCHEMA["parameters"]["properties"]["rules"]
@@ -797,8 +799,13 @@ class TestMigrationSchema:
         assert len(rules["description"]) > 20
 
     def test_schema_rule_required(self) -> None:
-        required = CODE_MIGRATION_SCHEMA["parameters"]["required"]
-        assert "rules" in required
+        params = CODE_MIGRATION_SCHEMA["parameters"]
+        assert params["required"] == ["path"]
+        any_of = params.get("anyOf")
+        assert any_of, "rules/rules_file muss als Alternative deklariert sein"
+        alternatives = [set(entry.get("required", [])) for entry in any_of]
+        assert {"rules"} in alternatives
+        assert {"rules_file"} in alternatives
 
     def test_dry_run_default(self) -> None:
         dry_run = CODE_MIGRATION_SCHEMA["parameters"]["properties"]["dry_run"]

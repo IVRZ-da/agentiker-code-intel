@@ -40,13 +40,19 @@ def _resolve_diagram_language(target: "Path", language: str | None, path: str) -
     return _lsp_lang(str(target))
 
 
-def _resolve_diagram_character(character: int | None, lsp_line: int, src_lines: list) -> int:
+def _resolve_diagram_character(character: int | None, lsp_line: int, src_lines: list, symbol: str | None = None) -> int:
     """Auto-detect character column if not provided."""
     if character is not None:
         return character
     try:
         if 0 <= lsp_line < len(src_lines):
             src_line = src_lines[lsp_line]
+            # R33-A3: mit symbol= den echten Treffer nehmen, nicht die
+            # Zeilenmitte (dort steht oft ein anderer Bezeichner).
+            if symbol:
+                found = src_line.find(symbol)
+                if found >= 0:
+                    return found + 1
             col = len(src_line) // 2
             while col > 0 and (src_line[col - 1].isalnum() or src_line[col - 1] == "_"):
                 col -= 1
@@ -259,7 +265,7 @@ def code_diagram_symbol_tool(
     _src_lines = _read_source_lines(target)
 
     lsp_line = int(line) - 1
-    resolved_char = _resolve_diagram_character(character, lsp_line, _src_lines)
+    resolved_char = _resolve_diagram_character(character, lsp_line, _src_lines, symbol=symbol)
     lsp_char = (resolved_char or 0) - 1
 
     logger.info(
@@ -290,7 +296,13 @@ def code_diagram_symbol_tool(
             logger.warning("code_diagram_symbol: LSP call hierarchy failed: %s", e)
 
     # Build Mermaid diagram
-    symbol_name = _extract_mermaid_symbol_name(target, lsp_line, lsp_char, _src_lines)
+    # R33-A3: mit explizitem symbol= darf die Spalten-Heuristik das Symbol nicht
+    # ueberschreiben — len(zeile)//2 traf bei `resolved = call(...)` den Bezeichner
+    # "resolved" und das Diagramm hiess dann "Call Graph: resolved".
+    if symbol:
+        symbol_name = symbol
+    else:
+        symbol_name = _extract_mermaid_symbol_name(target, lsp_line, lsp_char, _src_lines)
     result = _build_mermaid_diagram(
         symbol_name, target, _src_lines, lang,
         incoming, outgoing, lsp_server, depth,

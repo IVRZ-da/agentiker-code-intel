@@ -232,6 +232,41 @@ def _handle_code_export(args, **kw):
 # ---------------------------------------------------------------------------
 
 
+def _split_top_level(params_str: str) -> list[str]:
+    """Zerlegt eine Parameterliste an Kommas der obersten Ebene.
+
+    R33-A7: ``split(",")`` zerlegte ``dict[str, int]`` in ``dict[str`` und
+    ``int]``. Klammern, eckige Klammern, geschweifte Klammern und Quotes
+    erhoehen die Tiefe und schuetzen ihr Komma.
+    """
+    parts: list[str] = []
+    depth = 0
+    quote: str | None = None
+    current: list[str] = []
+    for ch in params_str:
+        if quote:
+            current.append(ch)
+            if ch == quote:
+                quote = None
+            continue
+        if ch in ("'", '"'):
+            quote = ch
+            current.append(ch)
+            continue
+        if ch in "([{":
+            depth += 1
+        elif ch in ")]}":
+            depth = max(0, depth - 1)
+        if ch == "," and depth == 0:
+            parts.append("".join(current))
+            current = []
+            continue
+        current.append(ch)
+    if current:
+        parts.append("".join(current))
+    return parts
+
+
 def code_docstring_generate_tool(
     path: str,
     line: int,
@@ -310,7 +345,7 @@ def code_docstring_generate_tool(
     # Parse individual parameters
     params = []
     if params_str.strip():
-        for p in params_str.split(","):
+        for p in _split_top_level(params_str):
             p = p.strip()
             if p == "self" or p == "cls" or p == "self," or not p:
                 continue
@@ -493,7 +528,12 @@ def code_dependency_risk_tool(path: str) -> str:
 
     # 3. Total import edges (complexity indicator)
     g = graph.graph
-    edge_count = len(g)
+    # R33-A2: g ist {datei: set(importe)} — len(g) ist die Dateizahl, nicht die
+    # Kantenzahl. 51 Dateien mit 203 Kanten wurden als "51 import relationships"
+    # gemeldet und speisten import_complexity + risk_score.
+    edge_count = (
+        sum(len(v or ()) for v in g.values()) if isinstance(g, dict) else len(g)
+    )
     if edge_count > 200:
         risk_factors.append(
             {

@@ -1018,20 +1018,22 @@ class TestCodeDependencyRiskTool:
         data = _load_json(result)
         assert data.get("risk_score", 0) == 0
 
-    # ── Import complexity (edge count = len(graph)) ────────────────────
+    # ── Import complexity (edge count = Summe der Kanten) ──────────────
 
     def test_risk_high_edge_count(self, tmp_path):
-        """Graph with >200 nodes (len(g) > 200) → import_complexity factor.
+        """Graph with >200 edges → import_complexity factor.
 
-        Note: edge_count = len(graph.graph) which counts NODES, not edges.
+        R33-A2: edge_count zaehlt Kanten (``sum(len(v))``), nicht Knoten —
+        vorher meldeten 250 Dateien ohne einen einzigen Import „250 import
+        relationships“.
         """
         from code_intel.tools.export import code_dependency_risk_tool
 
         p = tmp_path / "complex.py"
         p.write_text("import os\n")
 
-        # Build a graph with >200 nodes to trigger edge_count > 200
-        g = {f"/proj/mod{i}.py": set() for i in range(250)}
+        # 250 Dateien, jede mit einem Import = 250 Kanten
+        g = {f"/proj/mod{i}.py": {f"/proj/mod{(i + 1) % 250}.py"} for i in range(250)}
 
         with patch("code_intel.tools.export.ImportGraph") as MockGraph:
             instance = MockGraph.return_value
@@ -1047,6 +1049,28 @@ class TestCodeDependencyRiskTool:
         data = _load_json(result)
         factor_names = [f.get("factor") for f in data.get("factors", [])]
         assert "import_complexity" in factor_names
+
+    def test_risk_nodes_without_edges_are_not_complexity(self, tmp_path):
+        """R33-A2: viele Dateien ohne Importe sind keine 200+ Beziehungen."""
+        from code_intel.tools.export import code_dependency_risk_tool
+
+        p = tmp_path / "plain.py"
+        p.write_text("x = 1\n")
+        g = {f"/proj/mod{i}.py": set() for i in range(250)}
+
+        with patch("code_intel.tools.export.ImportGraph") as MockGraph:
+            instance = MockGraph.return_value
+            instance.scan.return_value = None
+            instance.parse_all.return_value = None
+            instance.find_cycles.return_value = []
+            instance.find_hot_paths.return_value = []
+            instance.graph = g
+            instance.files = [p]
+
+            result = code_dependency_risk_tool(path=str(p))
+        data = _load_json(result)
+        factor_names = [f.get("factor") for f in data.get("factors", [])]
+        assert "import_complexity" not in factor_names
 
     def test_risk_low_edge_count(self, tmp_path):
         """Graph with ≤200 nodes → no import_complexity factor."""

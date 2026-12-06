@@ -445,11 +445,10 @@ class TestCodeBatchRefactorTool:
         assert result["dry_run"] is False
         assert result["used_ast_grep"] is False
         assert result["files_actually_changed"] >= 1
-        # The file should have been modified
-        assert ".bak" in result["backups_created"]
-        # Verify .bak was actually created
-        bak = f.with_suffix(f.suffix + ".bak")
-        assert bak.exists()
+        # R33-C4: Backup im zentralen Verzeichnis, nicht als .bak im Baum
+        assert result["backups_created"] >= 1
+        assert result["backup_files"]
+        assert not f.with_suffix(f.suffix + ".bak").exists()
 
     def test_non_dry_run_fallback_apply_write_error(self, tmp_path):
         """Fallback apply write error is caught gracefully."""

@@ -189,6 +189,10 @@ def code_workspace_summary_tool(path: str, depth: int = 2) -> str:
     target = Path(path).expanduser().resolve()
     if not target.exists():
         return fmt_err(f"Path not found: {path}")
+    if not target.is_dir():
+        # R33-B2: _scan_workspace ruft base_dir.iterdir() — eine Datei endete
+        # als NotADirectoryError-Traceback.
+        return fmt_err(f"Not a directory: {path}")
 
     root_markers, marker_type = _detect_monorepo_markers(target, json)
     pkg = target / "package.json"

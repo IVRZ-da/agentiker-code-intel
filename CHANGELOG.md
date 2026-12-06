@@ -1,5 +1,82 @@
 # Changelog
 
+## [0.6.92] — 2026-12-06
+
+Bughunt Runde 33, Fixwelle in drei Paketen. 32 Befunde (1× P1, 18× P2, 13× P3) aus
+drei Achsen: Fixwellen-Pruefung 0.6.91, 70 Ops als Vertragsprobe, Schema/Handler/Doku
+und Schreib-/Lesepfade. Rundenbericht: `references/bughunt-runde33.md`.
+
+### Welle 1 — Guards (1× P1, 5× P2/P3)
+
+- **R33-C1a (P1)** Eine FIFO (oder ein Device) als `path` blockierte ~18 Ops
+  unbegrenzt: `code_format`, `code_diagnostics`, `code_definition`, `code_hover`,
+  `code_document_symbols` und weitere warteten auf einen LSP-Server, der beim
+  `open()` haengt. R32-C1 hatte nur vier Lesestellen geheilt. Jetzt prueft
+  `_offsets.read_source`, `lsp/bridge/server._cached_read_lines`,
+  `lsp/heuristics._read_file_safe` und `pool.get_bridge` auf `S_ISREG` —
+  eine Stelle statt 18, mit AST-Fallback statt Blockade.
+- **R33-C1 (P3)** `is_too_large` faltet „kein regulaeres File“ in „zu gross“.
+  Neu `file_problem()` mit `not_regular`/`too_large`/`unreadable`; `code_symbols`
+  meldet „not a regular file (FIFO, socket or device)“.
+- **R33-B1/B2/A9 (P2)** Drei Handler ohne Guard: `code_timeline` ohne `line`
+  (KeyError), `workspace_summary` auf einer Datei (NotADirectoryError),
+  `workspace_symbols query=123` (AttributeError). Zusaetzlich faengt der
+  Namespace-Dispatcher jede Handler-Exception und antwortet mit `status: error`;
+  `string`-Parameter werden vor dem Handler geprueft (`_LENIENT_STRING_FIELDS`
+  nimmt `rules`/`ops`/`calls` aus, damit `migration rules` als JSON-String geht).
+- **R33-B6 (P2)** `fmt_err`/`fmt_warn`/`fmt_info` gaben die Meldung als
+  Rich-Markup aus: `code_search format="panel" path="/tmp/nope[/x].py"` antwortete
+  „closing tag '[/x]' doesn't match any open tag“ statt „Path not found“.
+- **R33-S1/S2 (P2)** `code_symbols` hat jetzt `status`, und der Deckel bei 200
+  Symbolen meldet `total_symbols` + `truncated{dropped, of, hint}` statt einer
+  stillen Kappung, die wie die Gesamtzahl aussah.
+
+### Welle 2 — batch (4× P2)
+
+- **R33-C4 (P2)** Das `.bak`-Backup lief ueber `shutil.copy2` und folgte einem
+  haengenden Symlink aus dem Projektbaum heraus (`guard_write_in_root` kannte nur
+  die Quelldatei). Jetzt `write_source(..., backup=True)` in das zentrale
+  Backup-Verzeichnis; `backups_created`/`backup_files` nennen die Pfade.
+- **R33-C5 (P2)** `Path(path).resolve()` loeste einen Symlink-Pfad auf: gescannt
+  und geschrieben wurde im Verzeichnis des Link-Ziels, und der Root-Guard prueft
+  gegen genau dieses Fremdverzeichnis. Jetzt `abspath` (normalisiert nur `..`).
+- **R33-C6 (P2)** Schreibfehler wurden nur geloggt, das Ergebnis blieb `ok` mit
+  `files_changed` aus den Treffern. Jetzt `status: partial`, `write_errors[]`,
+  `write_error_count`.
+- **R33-A1 (P2)** `op=batch` schickte den fertigen Batch-JSON durch `cap_output`;
+  ganze Sub-Results fielen weg. Jetzt hat jeder Eintrag sein eigenes Budget und
+  bleibt notfalls als `truncated`-Stub erhalten.
+
+### Welle 3 — Vertrag (2× P2, 6× P3)
+
+- **R33-B3 (P2)** Die rename-Deckungspruefung suchte Referenzen im Eltern­verzeichnis
+  des Ziels statt in der Projektwurzel — Nachbarpakete blieben unsichtbar
+  (dieselbe Fehlerklasse, die `safe_delete` in 0.6.91 behoben hat).
+- **R33-A2 (P2)** `dependency_risk.import_edges` zaehlte Dateien statt Kanten
+  (`len(dict)` statt `sum(len(v))`) und speiste damit `import_complexity` und
+  `risk_score`.
+- **R33-A7** `docstring_generate` zerlegte `dict[str, int]` am Komma; neuer
+  `_split_top_level` beachtet Klammern und Quotes.
+- **R33-A3** `diagram_symbol` mit explizitem `symbol=` nahm trotzdem die
+  Zeilenmitte als Spalte und zeichnete ein anderes Symbol.
+- **R33-A5** `tests_for_symbol` meldete 0 Tests, wenn pylsp keine Referenzen
+  lieferte; jetzt Text-Fallback ueber die Testdateien der Projektwurzel
+  (`method: text-fallback`).
+- **R33-B7/B8** Schema-Korrekturen: `migration` verlangt `rules` ODER `rules_file`
+  (`anyOf` statt `required`), `batch_refactor` hat keinen `ts`-Default mehr.
+- `code_tests_for_symbol`/`docstring_generate` liefern `status: ok` auch im
+  JSON-Zweig.
+
+### Tests
+
+`tests/test_r33_w1_guards.py` (11), `tests/test_r33_w1_handlers.py` (10),
+`tests/test_r33_w2_batch.py` (4), `tests/test_r33_w3_contract.py` (4). Angepasste
+Alt-Tests, die das alte Verhalten festschrieben: `test_code_export`
+(`test_risk_high_edge_count` zaehlte Knoten, neuer Gegenfall
+`test_risk_nodes_without_edges_are_not_complexity`), `test_batch`
+(`backups_created` statt `.bak`), `test_regression_panel_json` (`status` im
+raw-Zweig).
+
 ## [0.6.91] — 2026-12-05
 
 Bughunt Runde 32, Fixwelle in drei Wellen. 46 Befunde (7× P1, 18× P2, 21× P3) aus

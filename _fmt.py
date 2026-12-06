@@ -151,8 +151,11 @@ def fmt_err(msg: str, title: str = "❌ Error") -> str:
     """Format error response as red ROUNDED Panel (JSON im Agenten-Modus)."""
     if json_mode():
         return fmt_json({"status": "error", "error": msg, "message": msg})
+    # R33-B6: Panel() interpretiert eckige Klammern als Rich-Markup. Eine
+    # Fehlermeldung mit Pfad wie "/tmp/nope[/x].py" wurde dadurch zu
+    # "closing tag '[/x]' doesn't match any open tag" — die Ursache war weg.
     return _capture(Panel(
-        msg,
+        _Text(str(msg)),
         title=title,
         border_style=STYLE_ERROR,
         box=rich_box.ROUNDED,
@@ -164,7 +167,7 @@ def fmt_warn(msg: str, title: str = "⚠️ Warning") -> str:
     if json_mode():
         return fmt_json({"status": "warning", "message": msg})
     return _capture(Panel(
-        msg,
+        _Text(str(msg)),
         title=title,
         border_style=STYLE_WARN,
         box=rich_box.ROUNDED,
@@ -176,7 +179,7 @@ def fmt_info(msg: str, title: str = "📝 Info") -> str:
     if json_mode():
         return fmt_json({"status": "info", "message": msg})
     return _capture(Panel(
-        msg,
+        _Text(str(msg)),
         title=title,
         border_style=STYLE_INFO,
         box=rich_box.ROUNDED,

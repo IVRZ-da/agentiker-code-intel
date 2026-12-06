@@ -5,6 +5,7 @@ import hashlib
 import json
 import logging
 import os
+import stat
 import queue
 import subprocess
 import tempfile
@@ -215,6 +216,14 @@ def _cached_read_lines(path: str) -> list[str]:
     die Antwort sofort frisch.
     """
     abs_path = os.path.abspath(path)
+    # R33-C1a: read_text() auf einer FIFO blockiert unbegrenzt; der Aufrufer
+    # (lsp/heuristics) faengt OSError und faellt auf die AST-Heuristik zurueck.
+    try:
+        info = os.stat(abs_path)
+    except OSError as exc:
+        raise OSError(f"cannot read {path}: {exc}") from exc
+    if not stat.S_ISREG(info.st_mode):
+        raise OSError(f"not a regular file: {path}")
     now = time.monotonic()
     stamp = _stat_stamp(abs_path)
     cached = _ast_file_cache.get(abs_path)

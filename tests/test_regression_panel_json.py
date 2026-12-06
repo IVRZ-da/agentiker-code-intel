@@ -142,7 +142,9 @@ class TestRawContract:
         panel_mock = json.loads(code_symbols_tool(path=str(FIXTURE)))
         raw = json.loads(code_symbols_tool(path=str(FIXTURE), _raw=True))
         assert panel_mock.get("status") == "ok"
-        assert "status" not in raw
+        # R33-S1: status gehoert auch in den raw-Zweig — sonst faellt jede
+        # Envelope-Pruefung fuer diesen Op aus.
+        assert raw.get("status") == "ok"
 
     def test_tests_find_symbol_name(self):
         """War None: Panel statt JSON + falsche Feldnamen (start_line)."""

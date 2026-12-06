@@ -18,7 +18,7 @@ from .base import (
     detect_language,
 )
 from .cache import _DIR_SYMBOL_CACHE, _SYMBOL_CACHE, _set_cache, _set_dir_cache
-from .._limits import MAX_FILE_BYTES, is_too_large
+from .._limits import MAX_FILE_BYTES, file_problem, is_too_large
 from .base import iter_source_files
 
 logger = _setup_code_intel_logger(__name__)
@@ -223,19 +223,37 @@ def _format_symbols_output(
     total_lines: int,
     lang_key: str,
     _raw: bool = False,
+    total: Optional[int] = None,
 ) -> str:
-    """Format extracted symbols into a compact, token-efficient string."""
+    """Format extracted symbols into a compact, token-efficient string.
+
+    ``total`` ist die Zahl der gefundenen Symbole **vor** dem ``max_results``-
+    Deckel. R33-S2: ohne dieses Feld meldete ``symbol_count`` bei 300 ``def``s
+    nur 200 und sah wie die Gesamtzahl aus — ohne ``truncated``, ohne ``total``.
+    """
+    _truncation = {}
+    if total is not None and total > len(symbols):
+        _truncation = {
+            "total_symbols": total,
+            "truncated": {
+                "dropped": total - len(symbols),
+                "of": total,
+                "hint": "Raise max_results to see the rest.",
+            },
+        }
     if not symbols:
         # symbol_count gehoert auch in den Leerfall: sonst fehlt der Schluessel
         # mal und ist mal da, und Consumer koennen sich nicht auf ihn verlassen
         # (Bughunt Runde 11, R11-05).
         return fmt_result({
+            "status": "ok",
             "path": file_path,
             "language": lang_key,
             "total_lines": total_lines,
             "symbol_count": 0,
             "symbols": [],
             "message": "No symbols found. File may be empty or language not supported.",
+            **_truncation,
             **_syntax_note(file_path, lang_key, total_lines),
         }, raw=_raw)
 
@@ -255,12 +273,14 @@ def _format_symbols_output(
         lines.append(f"  L{sym['line']:>4d}  {sym['name']}  {sig}")
 
     return fmt_result({
+        "status": "ok",
         "path": file_path,
         "language": lang_key,
         "total_lines": total_lines,
         "symbol_count": len(symbols),
         "symbols": symbols,
         "formatted": "\n".join(lines),
+        **_truncation,
         **_syntax_note(file_path, lang_key, total_lines),
     }, raw=_raw)
 
@@ -298,8 +318,9 @@ def code_symbols_tool(
                 f"Supported extensions: {', '.join(sorted(set(_EXT_TO_LANG.values())))}"
             )
 
+    _stats: dict = {}
     symbols, total_lines, skip_reason = _symbols_extract_single(
-        target, lang_key, pattern, kind, include_body, max_results
+        target, lang_key, pattern, kind, include_body, max_results, _stats
     )
     if skip_reason == "too_large":
         size_mb = target.stat().st_size / 1_000_000
@@ -309,7 +330,21 @@ def code_symbols_tool(
             f"Nothing was parsed; this is NOT an empty file.",
             title="⚠️ File skipped (too large)",
         )
-    return _format_symbols_output(str(target), symbols, total_lines, lang_key, _raw=_raw)
+    if skip_reason == "not_regular":
+        return fmt_err(
+            f"{target} is not a regular file (FIFO, socket or device). "
+            f"Nothing was parsed; reading it would block.",
+            title="⚠️ File skipped (not a regular file)",
+        )
+    if skip_reason == "unreadable":
+        return fmt_err(
+            f"{target} cannot be read (missing or permission denied).",
+            title="⚠️ File skipped (unreadable)",
+        )
+    return _format_symbols_output(
+        str(target), symbols, total_lines, lang_key, _raw=_raw,
+        total=_stats.get("total"),
+    )
 
 
 #: Deckel fuer die Symbolsuche im Baum: verhindert, dass ein Aufruf auf einem
@@ -481,6 +516,7 @@ def _symbols_extract_single(
     target: Path, lang_key: str,
     pattern: Optional[str], kind: Optional[str], include_body: bool,
     max_results: Optional[int] = None,
+    stats: Optional[dict] = None,
 ) -> tuple[List[dict], int, Optional[str]]:
     """Extract symbols from a single file with caching.
 
@@ -489,12 +525,21 @@ def _symbols_extract_single(
     baute der Aufrufer ``"File is empty (0 bytes)."`` bei einer 5 MB grossen
     Datei (R10-4).
     """
-    if is_too_large(target):
-        logger.warning(
-            "extract_symbols_from_file: %s ueberschreitet MAX_FILE_BYTES (%d) — "
-            "uebersprungen", target, MAX_FILE_BYTES,
-        )
-        return [], 0, "too_large"
+    _problem = file_problem(target)
+    if _problem is not None:
+        if _problem == "too_large":
+            logger.warning(
+                "extract_symbols_from_file: %s ueberschreitet MAX_FILE_BYTES (%d) — "
+                "uebersprungen", target, MAX_FILE_BYTES,
+            )
+        else:
+            # R33-C1: FIFO/Device/fehlende Datei ist nicht "zu gross" — die
+            # falsche Begruendung schickt den Agenten in die falsche Richtung.
+            logger.warning(
+                "extract_symbols_from_file: %s ist keine lesbare regulaere Datei "
+                "(%s) — uebersprungen", target, _problem,
+            )
+        return [], 0, _problem
     # mtime_ns + Groesse: st_mtime hat je nach Dateisystem 1-s-Granularitaet,
     # und Zeitstempel-bewahrende Werkzeuge (rsync -t, cp -p, tar -x) erben die
     # alte mtime — dann lieferte der Cache alte Symbole (R7-13).
@@ -519,8 +564,12 @@ def _symbols_extract_single(
             include_body=include_body,
         )
         _set_cache(cache_key, symbols)
+    total_found = len(symbols)
     if max_results is not None and max_results > 0 and len(symbols) > max_results:
         symbols = symbols[:max_results]
+    if stats is not None:
+        stats["total"] = total_found
+        stats["returned"] = len(symbols)
     return symbols, total_lines, None
 
 

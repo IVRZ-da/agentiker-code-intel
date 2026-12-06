@@ -28,6 +28,8 @@ import time
 from pathlib import Path
 from typing import Optional, Tuple
 
+from ._limits import MAX_FILE_BYTES, file_problem
+
 #: Nur dieses Zeichen trennt fuer LSP eine Zeile.
 _LINE_BREAKS = ("\r\n", "\r", "\n")
 
@@ -131,8 +133,18 @@ def read_source(path) -> Tuple[str, str]:
     ``newline=""`` ist entscheidend: sonst wandelt Python CRLF beim Lesen in
     ``\\n`` und der naechste Write macht die Datei still zu einer LF-Datei
     (R9B-02).
+
+    R33-C1a: ``read_bytes()`` blockiert unbegrenzt, wenn *path* eine FIFO oder
+    ein Device ist. Dies ist der zentrale Lesehelfer aller Edit- und
+    LSP-Pfade — der Guard gehoert hierher, nicht an die 18 Aufrufstellen.
     """
-    raw = Path(path).read_bytes()
+    target = Path(path)
+    problem = file_problem(target)
+    if problem == "not_regular":
+        raise OSError(f"not a regular file: {target}")
+    if problem == "too_large":
+        raise OSError(f"file exceeds MAX_FILE_BYTES ({MAX_FILE_BYTES}): {target}")
+    raw = target.read_bytes()
     encoding = detect_encoding(raw)
     text = raw.decode(encoding)
     if encoding.startswith("utf-16") or encoding.startswith("utf-32"):

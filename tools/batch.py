@@ -8,6 +8,7 @@ Tools in this module:
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
 import shutil
@@ -670,9 +671,14 @@ def code_batch_refactor_tool(
     str
         Formatted result (rich Panel via `fmt_ok` / `fmt_err`).
     """
-    target = Path(path).expanduser().resolve()
+    target = Path(path).expanduser()
     if not target.exists():
         return fmt_err(f"Path not found: {path}")
+    # R33-C5: kein resolve(). Ein Symlink-Pfad wurde auf das Link-Ziel
+    # aufgeloest; gescannt und geschrieben wurde dann im FREMDEN Verzeichnis,
+    # und guard_write_in_root(filepath, directory) prueft gegen genau dieses
+    # Fremdverzeichnis. abspath normalisiert nur ".." und ".".
+    target = Path(os.path.abspath(str(target)))
 
     # Determine scan root
     directory = str(target) if target.is_dir() else str(target.parent)
@@ -744,7 +750,6 @@ def code_batch_refactor_tool(
 
         if matches is None:
             # ast-grep failed — fall back
-            import logging
             logging.getLogger("agentiker_code_intel").info(
                 "ast-grep failed, falling back to Python re.sub"
             )
@@ -817,6 +822,8 @@ def code_batch_refactor_tool(
     # --- Apply changes (non-dry-run, fallback path) ---
     changes_applied = 0
     files_actually_changed = 0
+    backups: list[str] = []
+    write_errors: list[dict] = []
 
     if not dry_run and used_fallback and matches:
         for file_result in matches:
@@ -830,16 +837,24 @@ def code_batch_refactor_tool(
             _denied = guard_write_in_root(filepath, directory)
             if _denied:
                 return fmt_err(_denied)
-            # Create .bak backup
             try:
-                bak_path = filepath.with_suffix(filepath.suffix + ".bak")
-                if not bak_path.exists():
-                    shutil.copy2(str(filepath), str(bak_path))
-                write_source(filepath, new_text, file_result.get("encoding", "utf-8"))
+                # R33-C4: kein ".bak" im Baum. shutil.copy2 folgt einem
+                # haengenden Symlink und schreibt ausserhalb des Root;
+                # guard_write_in_root kennt nur filepath, nicht bak_path.
+                # write_source(backup=True) legt die Kopie im zentralen
+                # Backup-Verzeichnis ab (dort mit O_NOFOLLOW).
+                _bak = write_source(
+                    filepath, new_text, file_result.get("encoding", "utf-8"), backup=True
+                )
+                if _bak:
+                    backups.append(_bak)
                 changes_applied += file_result.get("count", 0)
                 files_actually_changed += 1
             except (OSError, UnicodeEncodeError) as e:
-                import logging
+                # R33-C6: ein Schreibfehler ist kein Erfolg. Vorher landete er
+                # nur als WARNING im Log, das Result blieb "ok" mit
+                # files_changed aus den Treffern.
+                write_errors.append({"path": str(filepath), "error": str(e)})
                 logging.getLogger("agentiker_code_intel").warning(
                     "Failed to write %s: %s", fpath, e
                 )
@@ -884,7 +899,21 @@ def code_batch_refactor_tool(
         # meldete ein Lauf mit 0 geschriebenen Dateien die Trefferzahl als
         # angewandt (Bughunt-Runde 7, R7-04).
         result["changes_applied"] = changes_applied if used_fallback else total_matches
-        result["backups_created"] = ".bak" if files_actually_changed else "none"
+        # R33-C4: Backups liegen im zentralen Backup-Verzeichnis, nicht als .bak
+        # im Baum; die Pfade sind nachvollziehbar.
+        result["backups_created"] = len(backups)
+        if backups:
+            result["backup_files"] = backups[:50]
+        if write_errors:
+            # R33-C6: ein fehlgeschlagener Write ist kein "ok".
+            result["status"] = "partial"
+            result["write_errors"] = write_errors[:50]
+            result["write_error_count"] = len(write_errors)
+            result["hint"] = (
+                f"{len(write_errors)} Datei(en) konnten nicht geschrieben werden "
+                "(Rechte, Symlink, Encoding) — siehe write_errors. files_changed "
+                "zaehlt die Treffer, files_actually_changed die echten Writes."
+            )
 
     return fmt_ok(result)
 
@@ -896,13 +925,10 @@ def code_batch_refactor_tool(
 CODE_BATCH_REFACTOR_SCHEMA = {
     "name": "code_batch_refactor",
     "description": (
-        "Apply an ast-grep pattern + rewrite across multiple files "
-        "with dry-run, preview, and apply modes. Scans a directory "
-        "for files matching a glob, runs ast-grep (or plain-text "
-        "fallback) to find matches, and returns structured results "
-        "including files scanned, files changed, total matches, and "
-        "individual change details. When dry_run=False, creates .bak "
-        "backup files before writing changes."
+        "Apply an ast-grep pattern + rewrite across multiple files. Scans "
+        "by glob, runs ast-grep (or plain-text fallback) and returns files "
+        "scanned/changed, total matches, and per-file details. dry_run=False "
+        "writes; previous content goes to the central backup directory."
     ),
     "parameters": {
         "type": "object",
@@ -921,21 +947,16 @@ CODE_BATCH_REFACTOR_SCHEMA = {
             },
             "file_glob": {
                 "type": "string",
-                "description": "Glob pattern for files to include (default: '**/*.ts').",
-                "default": "**/*.ts",
+                "description": "Glob pattern (default: all source files, auto-detected).",
             },
             "dry_run": {
                 "type": "boolean",
-                "description": (
-                    "When True (default), preview only. When False, write "
-                    "changes; a temporary .bak file is deleted on success."
-                ),
+                "description": "True (default): preview. False: write; backup goes to backup_files.",
                 "default": True,
             },
             "language": {
                 "type": "string",
-                "description": "Target language for ast-grep (default: 'ts').",
-                "default": "ts",
+                "description": "Target language for ast-grep (optional, auto-detected).",
             },
         },
         "required": ["path", "pattern", "rewrite"],

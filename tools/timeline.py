@@ -192,8 +192,15 @@ def code_timeline_tool(
 
 def _handle_code_timeline(args: dict, **kw: Any) -> str:
     """Handler for code_timeline tool."""
+    # R33-B1: args["line"] war ein KeyError, der den Tool-Call abbrach.
+    path = args.get("path")
+    line = args.get("line")
+    if not path:
+        return fmt_err("code_timeline requires path")
+    if line is None:
+        return fmt_err("code_timeline requires line (1-based line number)")
     return code_timeline_tool(
-        path=args["path"],
-        line=args["line"],
+        path=str(path),
+        line=int(line),
         max_commits=args.get("max_commits", 15),
     )

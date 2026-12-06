@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import atexit
+import os
+import stat
 import subprocess
 import threading
 from collections import OrderedDict
@@ -77,6 +79,23 @@ class LSPManager:
                 "get_bridge: no server config for language_id=%r (known: %s) "
                 "— falling back to text analysis",
                 language_id, sorted(_LANGUAGE_SERVERS),
+            )
+            return None
+
+        # R33-C1a: pylsp/pyright oeffnen die Datei beim didOpen. Bei einer FIFO
+        # oder einem Device blockiert `open()` dort unbegrenzt, und der Handler
+        # wartet auf eine Antwort, die nie kommt. Ohne Bridge nimmt der Aufrufer
+        # seinen AST-Fallback — der ist jetzt selbst FIFO-fest.
+        try:
+            _info = os.stat(file_path)
+        except OSError:
+            # Nicht existent ist kein FIFO-Fall — der Lifecycle (tote Bridges
+            # aufraeumen) muss unveraendert weiterlaufen.
+            _info = None
+        if _info is not None and not stat.S_ISREG(_info.st_mode):
+            logger.warning(
+                "get_bridge: %s is not a regular file — no LSP server, using fallback",
+                file_path,
             )
             return None
 

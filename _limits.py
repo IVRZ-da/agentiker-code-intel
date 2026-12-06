@@ -32,6 +32,7 @@ ausgewiesen, damit ein Agent „gekuerzt" von „leer" unterscheiden kann.
 import json
 import stat
 from pathlib import Path
+from typing import Optional
 
 #: Dateien darueber werden uebersprungen (5 MB).
 MAX_FILE_BYTES = 5 * 1024 * 1024
@@ -58,6 +59,25 @@ _LIST_KEYS = (
 )
 
 
+def file_problem(path, limit: int = MAX_FILE_BYTES) -> Optional[str]:
+    """Grund, warum *path* nicht als Textdatei gelesen werden darf — oder ``None``.
+
+    ``is_too_large`` faltet drei verschiedene Faelle in ein Bool. Fuer die
+    Fehlermeldung ist der Unterschied wichtig: eine FIFO „ueberschreitet
+    MAX_FILE_BYTES“ zu nennen schickt den Agenten in die falsche Richtung
+    (R33-C1). Rueckgabe: ``"unreadable"``, ``"not_regular"``, ``"too_large"``.
+    """
+    try:
+        info = Path(path).stat()
+    except OSError:
+        return "unreadable"
+    if not stat.S_ISREG(info.st_mode):
+        return "not_regular"
+    if info.st_size > limit:
+        return "too_large"
+    return None
+
+
 def is_too_large(path, limit: int = MAX_FILE_BYTES) -> bool:
     """True, wenn *path* groesser als *limit* ist oder sich nicht staten laesst.
 
@@ -66,13 +86,7 @@ def is_too_large(path, limit: int = MAX_FILE_BYTES) -> bool:
     kein regulaeres File ist (FIFO, Socket, Block-/Character-Device), gilt als
     nicht lesbar.
     """
-    try:
-        info = Path(path).stat()
-    except OSError:
-        return True
-    if not stat.S_ISREG(info.st_mode):
-        return True
-    return info.st_size > limit
+    return file_problem(path, limit) is not None
 
 
 def _utf8_len(text: str) -> int:

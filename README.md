@@ -89,11 +89,11 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 <!-- README_AUTO -->
 
-[![Version](https://img.shields.io/badge/version-0.6.91-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-4707%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
+[![Version](https://img.shields.io/badge/version-0.6.92-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-4737%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
 
-**Version:** 0.6.91
+**Version:** 0.6.92
 
-**Tests:** 4707 tests
+**Tests:** 4737 tests
 
 **Tools (70):**
 
@@ -184,20 +184,13 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 ### Recent Changelog
 
-## [0.6.91] — 2026-12-05
+## [0.6.92] — 2026-12-06
 
-Bughunt Runde 32, Fixwelle in drei Wellen. 46 Befunde (7× P1, 18× P2, 21× P3) aus
-drei Achsen: 52 Faelle auf den sechs ungeprueften Schreibpfaden, 292
-Grenzargument-Kombinationen quer ueber die 70 Ops, 37 Regressionsanker gegen die
-R31-Fixwelle. Rundenbericht: `references/bughunt-runde32.md`, Proben:
-`-preflight.md`, `-a-schreibpfade.md`, `-b-regression.md`, `-c-proben.md`.
+Bughunt Runde 33, Fixwelle in drei Paketen. 32 Befunde (1× P1, 18× P2, 13× P3) aus
+drei Achsen: Fixwellen-Pruefung 0.6.91, 70 Ops als Vertragsprobe, Schema/Handler/Doku
+und Schreib-/Lesepfade. Rundenbericht: `references/bughunt-runde33.md`.
 
-### Welle 1 — Schreibpfade (12 Befunde)
-
-Gemeinsame Helfer in `tools/ast_edit_tools/base.py`: `_expand_symbol_span` (Spanne
-inklusive Dekorator- und Kommentarzeilen, Coding-Cookie ausgenommen),
-`_detect_newline`, `_indent_block`, `_splice_out`, `_write_bytes` (atomar ueber
-`write_source`, Modus- und Kodierungserhalt) und `_parse_check`.
+### Welle 1 — Guards (1× P1, 5× P2/P3)
 
 
 <!-- END README_AUTO -->

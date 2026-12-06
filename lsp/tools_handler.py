@@ -566,9 +566,18 @@ def _rename_missing_files(
     leaf = Path(target).stem  # Fallback, wird unten durch den Symbolnamen ersetzt
     try:
         from ..tools.ast_edit_tools.base import _ast_search_references
+        from .bridge import _find_workspace_root
+
+        # R33-B3: die Suchwurzel ist die Projektwurzel, nicht target.parent.
+        # Mit dem Elternverzeichnis blieben Referenzen aus Nachbarpaketen
+        # unsichtbar — derselbe Fehler, den safe_delete in 0.6.91 behoben hat.
+        try:
+            _search_root = _find_workspace_root(str(target))
+        except Exception:  # noqa: BLE001
+            _search_root = str(Path(target).parent)
 
         symbol_name = _symbol_at(target, lsp_line, lsp_char, language) or leaf
-        for ref in _ast_search_references(str(Path(target).parent), symbol_name, language):
+        for ref in _ast_search_references(_search_root, symbol_name, language):
             ctx = (ref.get("context") or "").strip()
             if ctx.startswith("#") or ctx.startswith("//"):
                 continue
@@ -1056,7 +1065,12 @@ def code_format_tool(
         return fmt_err("Could not auto-detect language")
 
     # Lesen ohne Zeilenenden- und Kodierungsverlust (R9B-02/R9B-03).
-    original, encoding = read_source(target)
+    # R33-C1a: read_source verweigert FIFO/Device/Riesendatei mit OSError —
+    # das ist eine Antwort, kein Absturz.
+    try:
+        original, encoding = read_source(target)
+    except OSError as exc:
+        return fmt_err(str(exc), title="⚠️ File skipped (not readable)")
 
     manager = get_lsp_manager()
     bridge = manager.get_bridge(lang, str(target))

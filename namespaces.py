@@ -525,6 +525,11 @@ _TYPE_CHECKS: dict[str, Callable[[Any], bool]] = {
     "boolean": lambda v: isinstance(v, bool),
 }
 
+#: Felder, bei denen der Handler bewusst auch eine Liste/ein Dict nimmt, obwohl
+#: das Schema ``string`` sagt (migration: ``rules`` als JSON-String). Eine harte
+#: string-Pruefung wies den gueltigen Aufruf ab (test_migration_keeps_latin1).
+_LENIENT_STRING_FIELDS = frozenset({"rules", "ops", "calls"})
+
 #: Felder, die ein Pfad sein *muessen*: jeder Handler geht damit aufs Dateisystem,
 #: ein dict/list erzeugt sonst ``argument should be a str or os.PathLike`` (R12-04).
 _PATH_FIELDS = frozenset({"path", "target", "base", "head"})
@@ -605,6 +610,13 @@ def _validate_params(op: str, payload: dict, props: dict[str, Any]) -> Optional[
                 f"{type(value).__name__} {str(value)[:40]!r}"
             )
         expected = spec.get("type")
+        if expected == "string" and key not in _LENIENT_STRING_FIELDS and not isinstance(value, str):
+            # R33-A9: `query=123` lief bis in den Handler und endete als
+            # AttributeError ('int' object has no attribute 'lower').
+            return (
+                f"op '{op}' expects {key} to be a string — got "
+                f"{type(value).__name__} {str(value)[:40]!r}"
+            )
         check = _TYPE_CHECKS.get(str(expected))
         if check is not None and not check(value):
             return (
@@ -679,6 +691,14 @@ def _make_handler(group: str, ops: list[str], catalog: dict[str, dict[str, Any]]
         token = set_output_mode(mode_flag if mode_flag not in (None, "") else raw_flag)
         try:
             return _run(payload)
+        except Exception as exc:  # noqa: BLE001 — kein Handler darf den Turn sprengen
+            # R33-B1/B2/A9: ein Handler-Fehler ist eine Antwort, kein Traceback.
+            # Vorher verliessen KeyError (timeline), NotADirectoryError
+            # (workspace_summary) und AttributeError (workspace_symbols) den
+            # Dispatcher und brachen den Tool-Call ab.
+            _op = str(payload.get("op") or "").strip() or "?"
+            logger.warning("%s: op '%s' raised %s: %s", group, _op, type(exc).__name__, exc)
+            return _error(f"{group}: op '{_op}' failed: {type(exc).__name__}: {exc}")
         finally:
             reset_output_mode(token)
 
@@ -725,16 +745,33 @@ def _make_handler(group: str, ops: list[str], catalog: dict[str, dict[str, Any]]
                 })
             if len(subs) > _MAX_BATCH:
                 results.append({"error": f"only first {_MAX_BATCH} ops executed"})
-            # Auch der Batch-Pfad geht durch den Deckel: vorher lieferte ein
-            # batch mit acht Ops 49 KB bei 8-KB-Budget (R9A-02).
-            return _ensure_status(cap_output(
-                json.dumps({"group": group, "batch": results}, ensure_ascii=False),
-                limit=MAX_OUTPUT_BYTES,
-                hint=(
-                    f"{group} op=batch: reduce the number of ops "
-                    "or narrow each with path=/query="
-                ),
-            ))
+            # R33-A1: JEDES Sub-Result einzeln budgetieren. Vorher ging der
+            # fertige Batch-JSON durch cap_output; die Kuerzung entfernte ganze
+            # Listeneintraege, ein batch mit zwei Ops lieferte einen. Jetzt
+            # bleibt jeder Op vertreten, notfalls mit eigenem truncated-Stub.
+            per_op_budget = max(800, MAX_OUTPUT_BYTES // max(1, len(results)) - 80)
+            for entry in results:
+                inner = entry.get("result")
+                raw_inner = json.dumps(inner, ensure_ascii=False)
+                if len(raw_inner.encode("utf-8")) <= per_op_budget:
+                    continue
+                capped = cap_output(
+                    raw_inner,
+                    limit=per_op_budget,
+                    hint=(
+                        f"Reduce op '{entry.get('op')}' (path=, query=, limit=) — "
+                        "each batch entry has its own budget"
+                    ),
+                )
+                try:
+                    entry["result"] = json.loads(capped)
+                except (ValueError, TypeError):
+                    entry["result"] = {
+                        "status": "truncated",
+                        "truncated": {"bytes": len(raw_inner.encode("utf-8")), "hint": "call the op alone"},
+                    }
+                entry["result_truncated"] = True
+            return _ensure_status(json.dumps({"group": group, "batch": results}, ensure_ascii=False))
 
         if op == "help":
             target = str(

@@ -575,7 +575,9 @@ class TestCodeTestsForSymbolTool:
         parsed = json.loads(result)
 
         assert parsed.get("status") == "ok"
-        assert parsed.get("symbol") is None  # by_file is empty → no symbol lookup
+        # R33-A5: der Symbolname kommt jetzt aus dem AST (nicht mehr nur, wenn
+        # der LSP Treffer lieferte) — ohne Testdatei bleibt die Liste leer.
+        assert parsed.get("symbol") == "orphan"
         assert parsed.get("test_files") == []
         assert parsed.get("total_tests_found") == 0
         assert parsed.get("coverage_estimate") == "none"

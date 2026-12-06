@@ -95,7 +95,7 @@ _ROWS: tuple[tuple[Any, ...], ...] = (
     ("safe_delete", "code_edit", 2, ("path", "symbol"), ("dry_run", "force", "language"), 50, 2000, "Diff-Protokoll: files, hunks, dry_run", ("diagnostics",)),
     ("format", "code_edit", 1, ("path",), ("dry_run", "language"), 50, 2000, "Diff-Protokoll: files, hunks, dry_run", ("diagnostics",)),
     ("action", "code_edit", 3, ("path", "line"), ("apply_index", "end_line", "language", "only_kinds"), 50, 2000, "verfuegbare Code-Actions: title, kind, index", ()),
-    ("migration", "code_edit", 2, ("path", "rules"), ("dry_run", "rules_file"), 50, 2000, "Diff je Datei + Regel-ID", ()),
+    ("migration", "code_edit", 2, ("path",), ("dry_run", "rules", "rules_file"), 50, 2000, "Diff je Datei + Regel-ID", ()),
     ("review_assistant", "code_review", 2, ("path",), ("base", "head", "max_files"), 50, 2000, "Befunde: severity, path, line, rule, message", ("diff_analysis",)),
     ("diff_analysis", "code_review", 2, ("path",), ("base", "head", "max_files"), 50, 2000, "Befunde je geaenderter Datei", ("security_scan",)),
     ("pr_impact", "code_review", 2, (), ("auto_detect", "base_branch", "max_files", "path"), 50, 2000, "Befundliste: severity, path, line, message", ()),

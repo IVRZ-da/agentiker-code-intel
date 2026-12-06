@@ -94,7 +94,11 @@ CODE_MIGRATION_SCHEMA = {
                 "default": True,
             },
         },
-        "required": ["path", "rules"],
+        # R33-B7: der Handler akzeptiert rules ODER rules_file. JSON-Schema
+        # kann "eins von beiden" nicht in required ausdruecken — required=[rules]
+        # zwang Schema-Clients zu einem Dummy-Argument.
+        "required": ["path"],
+        "anyOf": [{"required": ["rules"]}, {"required": ["rules_file"]}],
     },
 }
 
