@@ -79,3 +79,29 @@ R36-05  files_skipped=1  skipped={'too_large': 1}
 
 Release: Commit `538659e`, Tag `v0.6.97`, live deployed, Forgejo + GitHub gepusht,
 Release veroeffentlicht. Suite 4760 passed / 41 skipped.
+
+## Aufraeumwelle 0.6.98 — alle Testdateien ortsunabhaengig
+
+R36-04 hat nur die vier R35-Dateien umgestellt; 49 weitere rieten ihren Wurzelpfad
+weiter ueber `parents[2]`. Diese Welle zieht den Rest nach — **keine produktive Zeile
+geaendert**, nur der Weg, auf dem die Tests ihr Plugin finden.
+
+| Punkt | Umsetzung |
+|---|---|
+| 48x `sys.path.insert(0, str(...parents[2]))` | `from conftest import PLUGIN_ROOT  # noqa: F401` |
+| `test_r33_w1_guards.py` | `PLUGIN_PARENT = str(PLUGINS_DIR)` — bewusst `str`, weil der Subprozess-Runner den Wert per `repr()` in eine `-c`-Zeile formatiert und `PosixPath('/…')` dort `NameError` ist |
+| 49 Folgelaeden | unbenutzte `sys`/`pathlib`-Importe per Ruff F401 entfernt |
+
+**Ortsprobe (der eigentliche Beleg dieser Welle):** derselbe Commit in einem
+`git worktree` unter `/tmp/ortsprobe/code_intel`:
+
+```
+4760 passed, 41 skipped in 131,76 s
+```
+
+Identisch zur Werkstatt. Vor der Welle endete derselbe Lauf im Worktree als
+`63 errors, 0 passed` — der Fehler war nicht der Code, sondern der geratene Pfad.
+
+Release: Commit `795729f` (54 Dateien, +104/−107), Tag `v0.6.98`, live deployed,
+Forgejo + GitHub gepusht, Release veroeffentlicht; Suite 4760 passed / 41 skipped,
+Release-Suite im Hook 4748 passed / 43 skipped.
