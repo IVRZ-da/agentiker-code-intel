@@ -21,6 +21,7 @@ Alle drei sind hier zentral geloest, damit die Handler nur noch
 from __future__ import annotations
 
 import codecs
+import logging
 import os
 import re
 import stat
@@ -281,5 +282,13 @@ def backup_file(path, data: Optional[bytes] = None) -> Optional[str]:
             counter += 1
         dest.write_bytes(payload)
         return str(dest)
-    except OSError:
+    except OSError as exc:
+        # R35-W10: ein fehlgeschlagenes Backup war stumm — `write_source` liest
+        # `None` als "kein Backup noetig" und schrieb trotzdem. Der Schreibvorgang
+        # bleibt erlaubt (ein Backup ist eine Zusatzsicherung), aber er ist jetzt
+        # sichtbar statt unsichtbar.
+        logging.getLogger("agentiker_code_intel").warning(
+            "code_intel: backup of %s failed (%s) — the write continues without a backup",
+            path, exc,
+        )
         return None

@@ -7,6 +7,7 @@ from typing import Optional
 from ..._fmt import fmt_err, fmt_ok
 from ..._offsets import detect_encoding
 from .base import (
+    _encode_fragment,
     _edit_encoding_problem,
     _detect_newline,
     _expand_symbol_span,
@@ -81,7 +82,7 @@ def code_insert_before_tool(
     if newline:
         block += nl
     try:
-        code_bytes = block.encode(encoding)
+        code_bytes = _encode_fragment(block, encoding)
     except UnicodeEncodeError as e:
         return fmt_err(f"Cannot encode code in file encoding '{encoding}': {e}")
 
@@ -202,7 +203,7 @@ def code_insert_after_tool(
     block = _indent_block(code, indent, nl)
     text_block = nl + block + (nl if newline else "")
     try:
-        code_bytes = text_block.encode(encoding)
+        code_bytes = _encode_fragment(text_block, encoding)
     except UnicodeEncodeError as e:
         return fmt_err(f"Cannot encode code in file encoding '{encoding}': {e}")
 

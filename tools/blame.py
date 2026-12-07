@@ -56,6 +56,12 @@ def _parse_blame_porcelain(porcelain: str) -> List[Dict[str, Any]]:
     lines: List[Dict[str, Any]] = []
     current: Dict[str, Any] = {}
     content_buffer: List[str] = []
+    # R35-04: `git blame --porcelain` schreibt author/author-mail/author-time nur
+    # beim ERSTEN Block eines Commits. Folgezeilen desselben Commits bestehen nur
+    # aus "<hash> <orig> <final> <group>" — ohne diesen Cache stand dort
+    # author: "Unknown", timestamp: "".
+    meta_cache: Dict[str, Dict[str, Any]] = {}
+    _META = ("author", "author_email", "timestamp")
 
     for raw_line in porcelain.split("\n"):
         if not raw_line:
@@ -88,6 +94,7 @@ def _parse_blame_porcelain(porcelain: str) -> List[Dict[str, Any]]:
                 "line_number": int(parts[2]) if len(parts) > 2 else 0,
                 "group_size": int(parts[3]) if len(parts) > 3 else 1,
             }
+            current.update(meta_cache.get(first_word, {}))
             continue
 
         # Metadata fields (key-value)
@@ -103,6 +110,13 @@ def _parse_blame_porcelain(porcelain: str) -> List[Dict[str, Any]]:
                 ).isoformat()
             except (ValueError, OSError):
                 current["timestamp"] = ""
+
+        # R35-04: gelernte Metadaten fuer die Folgebloecke desselben Commits merken.
+        _hash = current.get("commit_hash")
+        if _hash:
+            known = {k: current[k] for k in _META if k in current}
+            if known:
+                meta_cache[_hash] = known
 
     # Flush the last group
     if current and content_buffer:
@@ -171,13 +185,15 @@ def code_git_blame_tool(
     limit_requested = limit
     limit = min(limit, 200)
 
+    window_start = window_end = None
     try:
         if line > 0:
-            # Specific line: show that line with surrounding context
-            # context = limit // 2 lines on each side
-            context = max(1, limit // 2)
-            start = max(1, line - context)
-            end = line + context
+            # R35-05: das Fenster musste `limit` Zeilen liefern, lieferte aber
+            # 2*context+1 (limit=4 → 5, limit=1 → 3). Jetzt beginnt das Fenster
+            # so, dass `line` mittig liegt und genau `limit` Zeilen drin sind.
+            start = max(1, line - limit // 2)
+            end = start + limit - 1
+            window_start, window_end = start, end
             blame_result = _run_git(
                 ["blame", "--porcelain", "-L", f"{start},{end}", "--", str(target)],
                 git_root,
@@ -244,8 +260,10 @@ def code_git_blame_tool(
     # When showing a specific line, include the requested line indicator
     if line > 0:
         payload["line_requested"] = line
-        payload["context_start"] = max(1, line - max(1, limit // 2))
-        payload["context_end"] = line + max(1, limit // 2)
+        # R35-05: das gemeldete Fenster ist genau das abgefragte (vorher stand
+        # hier eine zweite, abweichende Rechnung).
+        payload["context_start"] = window_start
+        payload["context_end"] = window_end
 
     return fmt_ok(payload)
 

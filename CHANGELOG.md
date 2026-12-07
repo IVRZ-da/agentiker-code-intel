@@ -1,5 +1,110 @@
 # Changelog
 
+## [0.6.96] — 2026-12-07
+
+Zweite Fixwelle zu Bughunt Runde 35: die P2/P3-Gruppe. Bericht:
+`references/bughunt-runde35.md`.
+
+### Vertrag und Validierung
+
+- **R35-01** `ignored_fields` meldete das **Pflichtfeld** der Op als „does not
+  read", wenn der Handler vor dem Lesen abbrach (`callers`/`callees`/
+  `call_hierarchy` ohne `line` und `symbol` → `ignored_fields: ["path"]`). Ein
+  Agent, der dem Hinweis folgt, verliert den Pfad. Pflichtfelder sind jetzt von
+  der Meldung ausgenommen; optionale Felder werden weiter gemeldet.
+- **R35-02** `symbol` neben einer gueltigen `line` wurde seit R34-E1 hart
+  abgelehnt — der natuerliche Aufruf („hier, Zeile 9, Symbol target") brach ab,
+  obwohl `symbol` vorher still ignoriert wurde und die Antwort stimmte. Abgelehnt
+  wird nur noch, wenn `symbol` die fehlende Zeile ersetzen soll.
+- **R35-03** `explain` versprach „line or symbol", kannte `symbol` aber nicht:
+  ueber den Dispatcher ein Fehler, direkt am Tool `status: ok` mit lauter Nullen
+  (`symbol: null`, `reference_count: 0`). Jetzt loest derselbe Weg wie in
+  `capsule` (`resolve_symbol_position`) den Namen zur Zeile auf; ohne
+  aufloesbares Symbol kommt ein Fehler mit Ausweich-Op statt Nullen. Die Antwort
+  enthaelt `path` und `line`, also die aufgeloeste Stelle.
+- **R35-06** `max_results=0` hiess bei `search` stillschweigend „alles" (486
+  Treffer ohne Hinweis), `-1` ebenfalls; bei `symbols` fielen beide still auf den
+  Default zurueck. Neue, fuer alle Ops gleiche Regel in `_validate_params`:
+  **negativ = Fehler** (wie R12-08 bei `blame`), **0 = unbegrenzt, aber benannt**
+  (`max_results: "unlimited"` + `max_results_note`). Eine Kappung sagt jetzt
+  `match_count_is_capped` + `hint`, dass `match_count` der Deckel ist — `search`
+  schwieg vorher als einzige Op.
+- **R35-07** das `kind`-Enum von `export` und `workspace_symbols` kannte `type`
+  und `trait` nicht, `symbols` schon; die Enum-Pruefung lehnte dort ab, was beim
+  Nachbar-Op gueltig ist. Alle drei Deklarationen nennen jetzt dieselben Werte.
+- **R35-L14/R35-L11** sieben LSP-Ops (`implementations`, `type_definition`,
+  `linked_editing`, `prepare_rename`, `completion`, `selection_range`,
+  `signatures`) hatten den R34-Guard nicht und schickten `line=0` als `-1` an den
+  Server. Der Guard sitzt jetzt zentral im Dispatcher: steht `line` in der
+  Pflichtliste, muss es 1-basiert sein.
+
+### git_blame
+
+- **R35-04** ab der zweiten Zeile desselben Commits standen `author: "Unknown"`,
+  `author_email: ""`, `timestamp: ""` — `git blame --porcelain` schreibt die
+  Metadaten nur beim ersten Block eines Commits. Ein Cache pro `commit_hash`
+  belegt die Folgebloecke vor.
+- **R35-05** `limit=4` lieferte 5 Zeilen, `limit=1` drei (`2*context+1`). Das
+  Fenster beginnt jetzt so, dass `line` mittig liegt und genau `limit` Zeilen
+  drin sind; `context_start`/`context_end` nennen genau dieses Fenster.
+
+### LSP-Schicht
+
+- **R35-L3** Supertypes nannten die Zeile des **Kindes** statt der Elternklasse.
+  `_declaration_line` sucht die Deklaration des Elternnamens; steht sie nicht in
+  der Datei, ist `line`/`file` `null` statt falsch.
+- **R35-L6** `implementations` meldete „Path not found" fuer eine existierende
+  Datei, wenn der Server Orte ohne `uri` lieferte. Jetzt: „N location(s) …
+  could not be resolved to a file (missing uri)".
+- **R35-L7** `_location_to_dict` erfand bei fehlender `uri` eine Location auf
+  den leeren Pfad. Jetzt ist sie als Fehler benannt (`path: null`, `error`).
+- **R35-L9** `inlay_hints` vertauschte die Meldungen: fehlender Pfad →
+  „Could not auto-detect language", fehlender Server → „Path not found".
+- **R35-L10** `signatures` meldete „No LSP bridge for None", wenn die
+  Sprach-Erkennung versagt hatte.
+- **R35-L16** `diagnostics` lieferte 0-basierte Ranges, alle anderen Ops
+  1-basierte Zeilen: ein Syntaxfehler in Zeile 2 stand als `range.start.line: 1`.
+  `one_based_diagnostics` normalisiert beide Pfade (LSP-Cache und AST-Fallback)
+  und setzt zusaetzlich `line` + `line_base: "1-based"`.
+- **R35-L18** der Subtypes-Scan lief ungebremst rekursiv ueber das
+  Elternverzeichnis (auf `/home/jo` Minuten). Jetzt Deckel bei 2.000 Dateien
+  und 2 s, mit Log-Zeile.
+
+### Schreibpfade
+
+- **R35-W5** `insert_before`/`insert_after` scheiterten auf jeder UTF-8-BOM-Datei
+  mit „Refused, result would not parse": das Fragment wurde mit `utf-8-sig`
+  kodiert und brachte ein zweites BOM in die Dateimitte. `_encode_fragment`
+  kodiert Fragmente ohne BOM (`replace_body`/`move`/`safe_delete` funktionierten
+  dort schon).
+- **R35-W8** die Shebang-Zeile galt als Symbolkommentar: `insert_before` schob
+  Code darueber, `safe_delete` loeschte sie. Sie ist jetzt wie der Coding-Cookie
+  geschuetzt.
+- **R35-W9** `migration` meldete bei Schreibfehlern einzelner Dateien
+  `status: ok` und `errors: 0` — die Meldung stand nur in `rule_errors`. Jetzt
+  `file_errors` im Report und `status: partial`.
+- **R35-W10** ein fehlgeschlagenes Backup wurde still verschluckt, der Schreib-
+  vorgang lief ohne Sicherung weiter. Jetzt Warnung im Log (der Write bleibt
+  erlaubt, ein Backup ist eine Zusatzsicherung).
+
+### Bewusst nicht in dieser Welle
+
+Mit Begruendung im Bericht offen: `R35-L4` (qualifizierte Basen wie
+`collections.abc.Sized` — braucht eine Query-Erweiterung), `R35-L12`/`R35-L13`
+(`character`-Semantik je Op — Designentscheidung), `R35-L15` (`references`-
+Fallback kennt `include_declaration` nicht), `R35-L17` (Off-by-one in der
+Spaltenerkennung), `R35-L19` (Auto-Install blockiert bis 120 s, bewusst opt-in),
+`R35-W11` (`action` ohne Rollback bei Teilfehlern), `R35-W12` (`batch_refactor`
+sagt Backups zu, legt sie im ast-grep-Pfad nicht an), `R35-W13` (Leerzeilen nach
+`insert_after`, P4), `R35-06`-Rest (`dropped`/`of` ist bei einem abbrechenden
+Scan nicht berechenbar — gesagt wird das jetzt).
+
+### Tests
+
+Vier neue Dateien, 48 Tests: `test_r35_p2_contract.py` (19),
+`test_r35_p2_blame.py` (9), `test_r35_p3_output.py` (9),
+`test_r35_s_rest.py` (20).
+
 ## [0.6.95] — 2026-12-06
 
 Fixwelle zu Bughunt Runde 35, nur die P0/P1-Gruppe. Bericht:

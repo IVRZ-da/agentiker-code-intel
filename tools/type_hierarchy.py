@@ -66,12 +66,15 @@ def _walk_ast_supertypes(
                     continue
                 if name != target_class_name and cn == target_class_name:
                     for def_node in cd.get("class_def", []):
-                        start = def_node.start_point[0] if hasattr(def_node, "start_point") else 0
+                        # R35-L3: hier stand die Zeile des KINDES (class_def des
+                        # Matches), nicht die Deklaration der Elternklasse. Ein
+                        # Agent, der zur Zeile springt, landete beim Kind.
+                        parent_line = _declaration_line(tree, source, name)
                         result.append({
                             "name": name,
                             "kind": "class" if "class" in str(def_node.type) else "interface",
-                            "line": start + 1,
-                            "file": str(target_path),
+                            "line": parent_line,
+                            "file": str(target_path) if parent_line else None,
                         })
     return result if result else None
 
@@ -162,6 +165,29 @@ def _class_name_at_line(tree, source: bytes, line: int) -> Optional[str]:
     return None
 
 
+def _declaration_line(tree, source: bytes, name: str):
+    """R35-L3: 1-basierte Zeile der Deklaration von *name* — ``None``, wenn die
+    Elternklasse nicht in dieser Datei steht (dann ist die Zeile unbekannt, nicht
+    die des Kindes)."""
+    for node in _iter_ast_nodes(tree.root_node):
+        node_type = str(getattr(node, "type", ""))
+        if "class" not in node_type and "interface" not in node_type:
+            continue
+        try:
+            name_node = node.child_by_field_name("name")
+        except Exception:  # noqa: BLE001 — Fremdgrammatik ohne Feldnamen
+            name_node = None
+        if name_node is None:
+            continue
+        try:
+            found = source[name_node.start_byte:name_node.end_byte].decode("utf-8", errors="replace")
+        except (UnicodeDecodeError, IndexError):
+            continue
+        if found == name:
+            return node.start_point[0] + 1
+    return None
+
+
 def _find_target_class_name(
     target_path: str, line: int, lang_key: str, parser, query, source: bytes
 ) -> Optional[str]:
@@ -192,18 +218,39 @@ def _find_target_class_name(
 
 
 
+#: R35-L18: der Subtypes-Scan lief ungebremst rekursiv ueber das Eltern-
+#: verzeichnis (Symlinks doppelt gezaehlt). Auf /home/jo sind das Minuten.
+_SUBTYPE_SCAN_MAX_FILES = 2000
+_SUBTYPE_SCAN_TIME_S = 2.0
+
+
 def _scan_subtypes_in_project(
     target_class_name: str, scan_dir, parser, query, lang_key: str
 ) -> list:
-    """Scanne alle Dateien im Projekt nach Klassen, die von target_class_name erben."""
+    """Scanne alle Dateien im Projekt nach Klassen, die von target_class_name erben.
+
+    Begrenzt durch :data:`_SUBTYPE_SCAN_MAX_FILES` und
+    :data:`_SUBTYPE_SCAN_TIME_S`; ein Deckel ist besser als ein Aufruf, der
+    minutenlang haengt.
+    """
+    import time as _time
     from pathlib import Path as _Path
 
     from tree_sitter import QueryCursor as _QueryCursor
 
     scan_dir = _Path(scan_dir) if not isinstance(scan_dir, _Path) else scan_dir
     result = []
+    seen = 0
+    started = _time.monotonic()
     for ext in [".py", ".ts", ".tsx", ".js"]:
         for f in scan_dir.glob(f"**/*{ext}"):
+            if seen >= _SUBTYPE_SCAN_MAX_FILES or _time.monotonic() - started > _SUBTYPE_SCAN_TIME_S:
+                logger.info(
+                    "type_hierarchy: subtypes scan capped after %d files / %.1fs in %s",
+                    seen, _time.monotonic() - started, scan_dir,
+                )
+                return result
+            seen += 1
             if any(p in str(f) for p in ["node_modules", ".venv", "__pycache__", ".git"]):
                 continue
             try:

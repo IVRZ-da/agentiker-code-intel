@@ -15,7 +15,7 @@ leeres Ergebnis statt eines Fehlers.
 | `code_symbols_tool` | `tools/symbols_extractor.py` |
 | `code_diagnostics_tool` | `lsp/tools_core.py` |
 | `code_references_tool` | `lsp/tools_core.py` |
-| `code_tests_for_symbol_tool` | `tools/test_coverage.py` |
+| `code_tests_for_symbol_tool` | `tools/symbol_tests.py` |
 
 Die zugehoerigen `_handle_code_*`-Wrapper muessen `_raw=bool(args.get("_raw", False))`
 setzen, sonst endet der Vertrag eine Ebene zu frueh.

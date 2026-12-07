@@ -208,7 +208,13 @@ def code_implementations_tool(
             logger.debug("Skipping malformed implementation location: %s", exc)
             continue
     if not out:
-        return fmt_err(f"Path not found: {path}")
+        # R35-L6: der Server hat Orte geliefert, aber keinen davon konnten wir
+        # aufloesen. "Path not found" war die Copy/Paste-Meldung aus dem
+        # Existenz-Check oben — der Pfad existiert hier laengst.
+        return fmt_err(
+            f"{len(locs)} implementation location(s) for {path}:{line} could not be "
+            "resolved to a file (missing uri in the LSP response)."
+        )
     return fmt_ok({"implementations": out, "lsp_server": bridge.command})
 
 

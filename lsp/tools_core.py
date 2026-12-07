@@ -246,7 +246,8 @@ def code_inlay_hints_tool(
 
     target = Path(path).expanduser().resolve()
     if not target.exists():
-        return fmt_err("Could not auto-detect language")
+        # R35-L9: hier stand die Sprach-Meldung — Pfad und Sprache waren vertauscht.
+        return fmt_err(f"Path not found: {path}")
 
     lang = _detect_language_for_lsp(str(target))
     if not lang:
@@ -257,7 +258,8 @@ def code_inlay_hints_tool(
     manager = get_lsp_manager()
     bridge = manager.get_bridge(lang, str(target))
     if bridge is None or not bridge.ensure_initialized():
-        return fmt_err(f"Path not found: {path}")
+        # R35-L9: ... und hier die Pfad-Meldung, obwohl der Pfad existiert.
+        return fmt_err(f"No LSP server available for {lang}: {bridge.command if bridge else 'none'}")
 
     hints = bridge.inlay_hints(str(target), start_line=start_line, end_line=end_line)
     if not hints:
@@ -531,6 +533,8 @@ def code_diagnostics_tool(
     diagnostics = _pull_lsp_diagnostics(diagnostics, bridge, str(target))
 
     if diagnostics or lsp_answered:
+        # R35-L16: LSP-Ranges sind 0-basiert — im Payload gilt 1-basiert.
+        diagnostics = one_based_diagnostics(diagnostics)
         summary = {
             "path": str(target),
             "method": "lsp",
@@ -779,6 +783,7 @@ from .heuristics import (  # noqa: F401
     _read_file_safe,
     _rg_search,
     _tsjs_import_heuristic,
+    one_based_diagnostics,
 )
 
 

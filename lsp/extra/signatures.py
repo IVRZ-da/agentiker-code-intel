@@ -60,7 +60,9 @@ def code_signatures_tool(
 
     lang = language or _detect_language_for_lsp(str(target))
     if not lang:
-        return fmt_err(f"No LSP bridge for {lang}")
+        # R35-L10: hier stand "No LSP bridge for None" — der Sprach-Detektor
+        # hatte versagt, nicht die Bridge.
+        return fmt_err(f"Cannot detect language for {path}")
 
     lsp_line = int(line) - 1
     if character is None:
@@ -70,7 +72,9 @@ def code_signatures_tool(
     manager = get_lsp_manager()
     bridge = manager.get_bridge(lang, str(target))
     if bridge is None or not bridge.ensure_initialized():
-        return fmt_err(f"Path not found: {path}")
+        # R35-L10: der Pfad existiert hier bereits (oben geprueft) — das Problem
+        # ist der fehlende Server.
+        return fmt_err(f"No LSP server available for {lang}")
 
     sig = bridge.signature_help(str(target), lsp_line, lsp_char)
     if not sig or not sig.get("signatures"):

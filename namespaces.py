@@ -623,6 +623,19 @@ def _validate_params(op: str, payload: dict, props: dict[str, Any]) -> Optional[
                 f"op '{op}' expects {key} to be {expected} — got "
                 f"{type(value).__name__} {str(value)[:40]!r}"
             )
+        # R35-06: negatives `max_results`/`limit` galt still als Kurzform fuer
+        # "alles" — anders als bei `blame` (R12-08). Eine Semantik fuer alle Ops:
+        # 0 = unbegrenzt, negativ = Fehler.
+        if (
+            key in ("max_results", "limit")
+            and isinstance(value, int)
+            and not isinstance(value, bool)
+            and value < 0
+        ):
+            return (
+                f"op '{op}' expects {key} >= 0 — got {value}; 0 means unlimited, "
+                "a negative value is not a short form for it."
+            )
         allowed = spec.get("enum")
         if allowed:
             valid = {str(a) for a in allowed}
@@ -832,10 +845,28 @@ def _make_handler(group: str, ops: list[str], catalog: dict[str, dict[str, Any]]
 
         # R12-03/R12-04: Typ und Enum vor dem Handler pruefen. Vorher kam ein
         # Tippfehler als "status ok + 0 Symbole" an und ein falscher Typ als
-        # Python-Interna ("'>' not supported between 'str' and 'int'").
+        # Python-Interna (">' not supported between 'str' and 'int'").
         problem = _validate_params(op, payload, group_props)
         if problem:
             return _error(f"{group}: {problem}", hint=op_meta.help_text(op))
+
+        # R35-L14: steht `line` in der Pflichtliste der Op, ist es 1-basiert.
+        # Sieben LSP-Ops (implementations, type_definition, linked_editing,
+        # prepare_rename, completion, selection_range, signatures) hatten den
+        # R34-Guard nicht und schickten `line=0` als `-1` an den Server — der
+        # antwortete dann mit einem Ergebnis fuer Zeile 0 oder gar nichts.
+        if "line" in required:
+            raw_line = payload.get("line")
+            try:
+                line_ok = int(raw_line) >= 1
+            except (TypeError, ValueError):
+                line_ok = False
+            if not line_ok:
+                return _error(
+                    f"{group}: op '{op}' needs a 1-based line (got {raw_line!r}) — "
+                    "code_search op=\"symbols\" lists them.",
+                    hint=op_meta.help_text(op),
+                )
 
         # R10-2: gemeldet wird, was der Handler TATSAECHLICH nicht liest.
         # Vorher wurde gegen die Properties des eigenen Op-Schemas geprueft —
@@ -845,8 +876,15 @@ def _make_handler(group: str, ops: list[str], catalog: dict[str, dict[str, Any]]
         try:
             tracked = _ReadTrackingDict(clean)
             result = tool["handler"](tracked)
+            # R35-01: Pflichtfelder der Op nie als "ungelesen" melden. Bricht der
+            # Handler frueh ab (callers/callees/call_hierarchy ohne line *und*
+            # symbol), hat er `path` noch nicht angefasst — der Hinweis "this op
+            # does not read: path" schickte den Aufrufer in die falsche Richtung.
+            required_keys = set(required or ())
             ignored = [k for k in clean
-                       if k not in tracked.read_keys and k not in _CONTEXT_FIELDS]
+                       if k not in tracked.read_keys
+                       and k not in _CONTEXT_FIELDS
+                       and k not in required_keys]
             out = _compact_result(result) if json_mode() else result
             out = _add_ignored(out, ignored)
             # R12-01: eine Op, die ihren eigenen ``format``-Parameter besitzt

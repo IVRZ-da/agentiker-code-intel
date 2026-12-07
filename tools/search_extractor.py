@@ -169,14 +169,62 @@ def code_search_tool(
     # Eine Semantik fuer alle Ops: 0 = unbegrenzt (R8-17). Vorher bedeutete
     # max_results=0 bei op=search „sofort aufhoeren“ und bei op=symbols
     # „alles“ — derselbe dokumentierte Wert, zwei Ergebnisse.
-    if not isinstance(max_results, int) or max_results <= 0:
+    #
+    # R35-06: 0 blieb stillschweigend „alles“ (486 Treffer ohne Hinweis), und
+    # negative Werte waren ebenfalls eine Kurzform fuer „alles“ — anders als bei
+    # `blame` (R12-08: negative Werte sind keine Kurzform). Jetzt: negativ =
+    # Fehler, 0 = unbegrenzt **benannt**.
+    if isinstance(max_results, bool) or not isinstance(max_results, int):
+        return fmt_err(f"max_results must be an integer (got: {max_results!r}).")
+    if max_results < 0:
+        return fmt_err(
+            f"max_results must be >= 0 (got {max_results}); 0 means unlimited, "
+            "a negative value is not a short form for it."
+        )
+    unlimited = max_results == 0
+    if unlimited:
         max_results = 10**9
 
     if target.is_file():
-        return _code_search_single_file(target, query, preset, pattern, language, max_results, _raw=_raw)
+        out = _code_search_single_file(
+            target, query, preset, pattern, language, max_results, _raw=_raw
+        )
+    else:
+        # Directory: scan all supported files recursively
+        out = _code_search_directory(
+            target, query, preset, pattern, language, max_results, _raw=_raw
+        )
+    return _with_limit_notes(out, unlimited)
 
-    # Directory: scan all supported files recursively
-    return _code_search_directory(target, query, preset, pattern, language, max_results, _raw=_raw)
+
+def _with_limit_notes(out: str, unlimited: bool) -> str:
+    """R35-06: benennt "0 = unbegrenzt" und erklaert eine Kappung.
+
+    `symbols`/`duplicates` sagen ``{dropped, of, hint}``; `search` schwieg. Die
+    Gesamtzahl ist hier nicht berechenbar (der Scan bricht beim Deckel ab), also
+    wird gesagt, dass `match_count` der Deckel ist — statt eine Zahl zu erfinden.
+    """
+    try:
+        data = json.loads(out)
+    except (TypeError, ValueError):
+        return out
+    if not isinstance(data, dict):
+        return out
+    changed = False
+    if unlimited:
+        data["max_results"] = "unlimited"
+        data["max_results_note"] = (
+            "max_results=0 bedeutet unbegrenzt (R8-17) — diese Antwort ist nicht gekappt."
+        )
+        changed = True
+    if data.get("truncated") is True and "hint" not in data:
+        data["match_count_is_capped"] = True
+        data["hint"] = (
+            "match_count ist der Ausgabe-Deckel (max_results), nicht die Zahl der "
+            "Vorkommen. Fuer die Gesamtzahl max_results erhoehen."
+        )
+        changed = True
+    return json.dumps(data) if changed else out
 
 
 def _code_search_single_file(

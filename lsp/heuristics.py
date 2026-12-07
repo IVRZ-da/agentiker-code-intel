@@ -486,6 +486,39 @@ def _tsjs_import_heuristic(content: str) -> list[dict]:
     return diagnostics
 
 
+def one_based_diagnostics(diagnostics: list) -> list:
+    """R35-L16: LSP-Ranges sind 0-basiert, jede andere Zeilenangabe hier ist 1-basiert.
+
+    Ohne diese Umrechnung meldete `code_diagnostics` einen Syntaxfehler in Zeile 2
+    als ``range.start.line: 1``, waehrend `code_search`/`code_lsp` dieselbe Stelle
+    als Zeile 2 fuehren — ein Agent, der der Zahl folgt, landet eine Zeile zu frueh.
+    """
+    out: list = []
+    for entry in diagnostics:
+        if not isinstance(entry, dict):
+            out.append(entry)
+            continue
+        rng = entry.get("range") or {}
+        start = rng.get("start") or {}
+        raw = start.get("line")
+        if not isinstance(raw, int):
+            out.append(entry)
+            continue
+        fixed = dict(entry)
+        fixed["line"] = raw + 1
+        fixed["line_base"] = "1-based"
+        new_range = dict(rng)
+        new_range["start"] = {**start, "line": raw + 1}
+        end = dict(rng.get("end") or {})
+        if isinstance(end.get("line"), int):
+            end["line"] = end["line"] + 1
+        if end:
+            new_range["end"] = end
+        fixed["range"] = new_range
+        out.append(fixed)
+    return out
+
+
 def _format_diagnostics_result(file_path: str, diagnostics: list[dict]) -> str:
     """Build the final JSON string for a diagnostics response."""
     return fmt_ok({
@@ -495,7 +528,7 @@ def _format_diagnostics_result(file_path: str, diagnostics: list[dict]) -> str:
         "diagnostic_count": len(diagnostics),
         "errors": len([d for d in diagnostics if d.get("severity", 1) == 1]),
         "warnings": len([d for d in diagnostics if d.get("severity", 2) == 2]),
-        "diagnostics": diagnostics,
+        "diagnostics": one_based_diagnostics(diagnostics),
     })
 
 

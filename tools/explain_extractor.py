@@ -17,13 +17,19 @@ logger = _setup_code_intel_logger(__name__)
 
 def code_explain_tool(
     path: str,
-    line: int,
+    line: Optional[int] = None,
     language: Optional[str] = None,
+    symbol: Optional[str] = None,
 ) -> str:
     """Get a structured explanation of a symbol.
 
     Combines: signature (from AST/code_symbols), docstring, complexity,
     caller count, and key references into a single structured output.
+
+    R35-03: ``symbol`` war dokumentiert (``_REQUIRED_ANY``), aber nicht
+    implementiert — der Dispatcher lehnte es ab, ein Direktaufruf ohne ``line``
+    antwortete ``status: ok`` mit lauter Nullen. Jetzt loest derselbe Weg wie in
+    ``capsule`` den Namen zur Zeile auf (``resolve_symbol_position``).
     """
 
     target = Path(path).expanduser().resolve()
@@ -43,7 +49,7 @@ def code_explain_tool(
         )
 
     # 1. Symbol capsule — signature, doc, references, definition
-    capsule_raw = code_capsule_tool(path, line, language=language)
+    capsule_raw = code_capsule_tool(path, line, language=language, symbol=symbol)
     capsule = {}
     try:
         plain = _strip_ansi(capsule_raw)
@@ -52,8 +58,17 @@ def code_explain_tool(
         logger.debug("explain: capsule extraction failed")
         capsule = {}
 
+    # R35-03: ohne aufloesbares Symbol keine Nullen ausliefern.
+    resolved_line = capsule.get("line") or line
+    if not capsule.get("symbol") or not resolved_line:
+        return fmt_err(
+            f"code_explain: kein Symbol an {symbol and f'symbol={symbol!r} ' or ''}"
+            f"line={line!r} in {path}. Fertig: code_search op=\"symbols\" "
+            f'path="{path}" pattern="<name>" zeigt die Treffer samt Zeile.'
+        )
+
     # 2. Complexity analysis
-    complexity_raw = code_complexity_tool(path, line=line, language=language or "")
+    complexity_raw = code_complexity_tool(path, line=resolved_line, language=language or "")
     complexity = {}
     try:
         plain = _strip_ansi(complexity_raw)
@@ -65,6 +80,10 @@ def code_explain_tool(
     # 3. Build structured output
     comp_data = complexity.get("breakdown", {}) if isinstance(complexity, dict) else {}
     explain = {
+        # R35-03: Zeile und Pfad gehoeren in die Antwort — sie belegen, welche
+        # Stelle aus `symbol` aufgeloest wurde (vorher war das unsichtbar).
+        "path": capsule.get("path"),
+        "line": capsule.get("line"),
         "symbol": capsule.get("symbol"),
         "kind": capsule.get("kind"),
         "signature": capsule.get("signature"),
@@ -100,13 +119,15 @@ CODE_EXPLAIN_SCHEMA = {
         "type": "object",
         "properties": {
             "path": {"type": "string", "description": "Absolute file path containing the symbol"},
-            "line": {"type": "integer", "description": "1-based line number where the symbol appears"},
+            "line": {"type": "integer", "description": "1-based line number where the symbol appears (optional if symbol is given)"},
+            "symbol": {"type": "string", "description": "Symbol name (resolves the line)"},
             "language": {
                 "type": "string",
                 "description": "Language override. Auto-detected from extension.",
             },
         },
-        "required": ["path", "line"],
+        # R35-03: `line` ist nicht mehr Pflicht — `line` **oder** `symbol`.
+        "required": ["path"],
     },
 }
 
@@ -114,6 +135,9 @@ CODE_EXPLAIN_SCHEMA = {
 def _handle_code_explain(args, **kw):
     return code_explain_tool(
         path=args.get("path", ""),
-        line=args.get("line", 0),
+        # Kein int()-Cast auf 0: "weggelassen" muss "weggelassen" bleiben,
+        # sonst greift die symbol-Aufloesung nie (SKILL-Regel 14).
+        line=args.get("line"),
         language=args.get("language"),
+        symbol=args.get("symbol"),
     )

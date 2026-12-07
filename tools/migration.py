@@ -191,6 +191,7 @@ def code_migration_tool(
     results = []
     total_files_changed = 0
     total_matches = 0
+    total_file_errors = 0
     errors = []
     skipped_symlinks: list = []
     backup_files: list = []
@@ -232,6 +233,9 @@ def code_migration_tool(
 
         file_matches = 0
         file_changes = 0
+        # R35-W9: Schreib-/Guard-Fehler je Datei zaehlen (vorher nur als Text
+        # in rule_errors, ohne Wirkung auf status).
+        file_errors = 0
         rule_errors = []
 
         # Scan files
@@ -310,6 +314,7 @@ def code_migration_tool(
                 _denied = guard_write(fpath) or guard_write_in_root(fpath, target)
                 if _denied:
                     rule_errors.append(f"  {fpath}: {_denied}")
+                    file_errors += 1
                     continue
                 try:
                     # R32-A12: Migration sicherte vorher nichts. write_source
@@ -320,10 +325,14 @@ def code_migration_tool(
                         backup_files.append(backup_path)
                     file_changes += 1
                 except Exception as e:
+                    # R35-W9: ein Schreibfehler landete nur in `rule_errors` und
+                    # der Report blieb `status: ok` mit `errors: 0`.
                     rule_errors.append(f"  {fpath}: write failed: {e}")
+                    file_errors += 1
 
         total_matches += file_matches
         total_files_changed += file_changes
+        total_file_errors += file_errors
 
         results.append({
             "rule": rule_name,
@@ -335,6 +344,8 @@ def code_migration_tool(
 
     report = {
         "mode": "dry_run" if dry_run else "applied",
+        # R35-W9: Schreibfehler je Datei sind Fehler, keine Randnotiz.
+        "file_errors": total_file_errors,
         "path": str(target),
         "rules_processed": len(resolved_rules),
         "total_matches": total_matches,
@@ -349,7 +360,7 @@ def code_migration_tool(
     }
 
     # Inkonsistenz der Familie R9B-04: "status: ok" neben "errors: 3".
-    if errors:
+    if errors or total_file_errors:
         report["status"] = "partial"
 
     return fmt_ok(report)

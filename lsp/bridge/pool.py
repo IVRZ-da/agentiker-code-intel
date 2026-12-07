@@ -318,7 +318,17 @@ def _read_context_lines(file_path: str, line: int, context: int = 2) -> List[str
 
 def _location_to_dict(loc: dict) -> dict:
     """Convert an LSP Location to a Hermes-friendly dict."""
-    uri = loc.get("uri", "")
+    uri = loc.get("uri") or loc.get("file") or ""
+    # R35-L7: ohne uri wurde `_uri_to_path("")` zu "" und das Ergebnis sah wie
+    # eine echte Location auf einen leeren Pfad aus. Jetzt ist es benannt.
+    if not uri:
+        return {
+            "uri": None,
+            "path": None,
+            "line": None,
+            "character": None,
+            "error": "LSP location without uri — cannot resolve a path",
+        }
     path = LSPBridge._uri_to_path(uri)
     rng = loc.get("range", {})
     start = rng.get("start", {})

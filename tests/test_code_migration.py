@@ -552,7 +552,10 @@ class TestCodeMigrationToolRules:
                 ast_grep_mock=mock_mod,
             )
 
-        _assert_ok(result)
+        # R35-W9: ein Schreibfehler ist kein "ok" mehr — der Report sagt
+        # partial und zaehlt die betroffene Datei.
+        assert result["status"] == "partial", result
+        assert result["file_errors"] >= 1, result
         errors = result["results"][0].get("errors", [])
         assert len(errors) > 0
 

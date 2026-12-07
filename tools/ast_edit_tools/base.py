@@ -292,13 +292,29 @@ def _expand_symbol_span(source: bytes, start_byte: int) -> tuple:
         if line.startswith(b"@") or line.startswith(b"#"):
             # Die Coding-Cookie (PEP 263) ist kein Kommentar des Symbols —
             # ein Einschub darueber oder eine Loeschung mit ihr macht die
-            # Datei unlesbar.
-            if _CODING_COOKIE_RE.match(raw_line):
+            # Datei unlesbar. R35-W8: dasselbe gilt fuer die Shebang-Zeile
+            # („#!/usr/bin/env python3") — sie ist kein Doc-Kommentar des
+            # ersten Symbols, sondern Interpreter-Vertrag.
+            if _CODING_COOKIE_RE.match(raw_line) or raw_line.startswith(b"#!"):
                 break
             pos = prev_start
             continue
         break
     return pos, indent
+
+
+def _encode_fragment(text: str, encoding: str) -> bytes:
+    """R35-W5: kodiert ein *Fragment* ohne BOM.
+
+    ``utf-8-sig`` haengt bei jedem ``encode``-Aufruf ein BOM an. Ein zweites BOM
+    landet damit in der Dateimitte, und ``ast.parse`` bricht ab („invalid
+    non-printable character U+FEFF") — ``insert_before``/``insert_after``
+    scheiterten deshalb auf jeder UTF-8-BOM-Datei mit „Refused, result would not
+    parse", obwohl ``replace_body``/``move``/``safe_delete`` dort funktionierten.
+    """
+    if encoding.replace("_", "-").lower() == "utf-8-sig":
+        return text.encode("utf-8")
+    return text.encode(encoding)
 
 
 def _indent_block(code: str, indent: int, newline: str = "\n") -> str:

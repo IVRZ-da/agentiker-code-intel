@@ -43,9 +43,18 @@ def _require_line(args, op: str, *, allow_symbol: bool = False) -> Optional[str]
         if args.get("line") in (None, ""):
             return fmt_err(f"code_{op}: pass line or symbol — {_LINE_HINT}.")
     elif args.get("symbol"):
-        return fmt_err(
-            f"code_{op}: symbol is not supported here — {_LINE_HINT}."
-        )
+        # R35-02: bis 0.6.93 wurde ein Extra-`symbol` neben einer gueltigen
+        # `line` still ignoriert; R34-E1 machte daraus pauschal einen Fehler und
+        # brach damit den natuerlichen Aufruf (line *und* symbol) ab. Abgelehnt
+        # wird nur, wenn `symbol` die fehlende Zeile ersetzen soll.
+        try:
+            has_line = int(args.get("line")) >= 1
+        except (TypeError, ValueError):
+            has_line = False
+        if not has_line:
+            return fmt_err(
+                f"code_{op}: symbol is not supported here — {_LINE_HINT}."
+            )
     raw = args.get("line")
     try:
         line = int(raw)
@@ -496,9 +505,12 @@ CODE_WORKSPACE_SYMBOLS_SCHEMA = {
                 # R10-B11: die Werte standen als Prosa in der Beschreibung; ohne
                 # Enum verlor der Gruppenschema-Merge den Filter (der laengere
                 # Beschreibungstext von workspace_symbols gewann gegen export).
+                # R35-07: `type` und `trait` fehlten — `symbols` kennt sie,
+                # export/workspace_symbols lehnten denselben Filter ab (seit R33).
                 "enum": [
                     "all", "class", "function", "method", "interface",
-                    "enum", "variable", "constant", "module", "struct",
+                    "type", "enum", "variable", "constant", "module",
+                    "struct", "trait",
                 ],
                 "description": "Filter by symbol kind.",
             },

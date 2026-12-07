@@ -204,9 +204,12 @@ CODE_EXPORT_SCHEMA = {
                 "type": "string",
                 # R10-B11: das Enum war enger als das Tool (kein interface),
                 # dadurch meldete ein gueltiger Filter "No symbols found".
+                # R35-07: `type` und `trait` fehlten — `symbols` kennt sie,
+                # export/workspace_symbols lehnten denselben Filter ab (seit R33).
                 "enum": [
                     "all", "class", "function", "method", "interface",
-                    "enum", "variable", "constant", "module", "struct",
+                    "type", "enum", "variable", "constant", "module",
+                    "struct", "trait",
                 ],
                 "description": "Filter by symbol kind.",
             },
