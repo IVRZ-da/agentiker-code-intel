@@ -52,3 +52,30 @@ Fixwelle 0.6.97 (Vorschlag, noch nicht freigegeben):
 2. R36-03 + R36-05: uebersprungene/geloeschte Dateien zaehlen und im Payload nennen.
 3. R36-04: Test-Root nicht aus `parents[2]`, sondern ueber Markierung suchen
    (z. B. Verzeichnis mit `plugin.yaml`), danach Vakuum-Lauf wiederholen.
+
+## Fixwelle 0.6.97 — abgearbeitet
+
+| Befund | Umsetzung | Beleg |
+|---|---|---|
+| R36-01 (P2) | `_find_unused_imports_scan` liefert `(treffer, limit_reached, files_scanned)`; Report fuehrt `files_scanned`, `status: partial` bei Deckel, Warnung nennt die Zahl | `tests/test_r36_unused_cap.py` (6) |
+| R36-02 (P3) | `_scan_subtypes_in_project(..., stats=)` + `subtype_cap_warning(stats)`; der Handler haengt sie an die Warnungen | `tests/test_r36_scan_caps.py` (6) |
+| R36-03 (INFO) | `_snapshot_files`: fehlende Datei = kein Kandidat, unlesbare = `None`; `_files_changed_since` meldet Lesefehler und Loeschung als Aenderung | `tests/test_r36_skip_counts.py` (5) |
+| R36-05 (INFO) | `files_skipped` + `skipped{unreadable,too_large,parse_error}`, auch im AST-Fallback-Zweig | `tests/test_r36_skip_counts.py` (2) |
+| R36-04 (P3) | `tests/conftest.py` sucht den Root ueber `plugin.yaml`; vier R35-Dateien nutzen `from conftest import PLUGIN_ROOT` | `tests/test_r36_testroot.py` (6) |
+
+**Vakuum jetzt gefuehrt:** Worktree `v0.6.94` + neue conftest + R35-Tests →
+**37 failed, 20 passed, 6 errors**. Die 37 roten sind echte Assertion-Fehler gegen den
+alten Stand; die 6 `ERROR` importieren Symbole, die es vorher nicht gab. Bedingung: der
+Worktree muss `code_intel` heissen, sonst findet der Import das Package nicht.
+
+**Live-Anker 0.6.97** (frischer Prozess, `PYTHONPATH=/home/jo/.hermes/plugins`):
+
+```
+R36-01  status=partial  files_scanned=2  limit_reached=True
+R36-02  Cap-Meldung vorhanden
+R36-03  geloeschte Datei wird als Aenderung gemeldet
+R36-05  files_skipped=1  skipped={'too_large': 1}
+```
+
+Release: Commit `538659e`, Tag `v0.6.97`, live deployed, Forgejo + GitHub gepusht,
+Release veroeffentlicht. Suite 4760 passed / 41 skipped.
