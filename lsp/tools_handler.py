@@ -277,6 +277,10 @@ def _wss_ast_fallback(
     started = time.monotonic()
     symbols: List[dict] = []
     files_scanned = 0
+    # R36-05: uebersprungene Dateien zaehlen. Vorher verschwanden unlesbare und
+    # zu grosse Dateien in `continue`, und `files_scanned` beschrieb nur die
+    # erfolgreichen — ein unvollstaendiges Ergebnis sah vollstaendig aus.
+    skipped = {"unreadable": 0, "too_large": 0, "parse_error": 0}
     truncated = False
     stopped = False
     root = Path(root)
@@ -296,14 +300,17 @@ def _wss_ast_fallback(
                 continue
             try:
                 if fp.stat().st_size > _WSS_MAX_FILE_BYTES:
+                    skipped["too_large"] += 1
                     continue
                 source = fp.read_bytes()
             except OSError:
+                skipped["unreadable"] += 1
                 continue
             files_scanned += 1
             try:
                 found = extract_symbols(source, file_lang)
             except Exception:  # noqa: BLE001 — eine defekte Datei darf den Scan nicht killen
+                skipped["parse_error"] += 1
                 continue
             for sym in found:
                 if kind and str(sym.get("kind", "")).lower() != kind.lower():
@@ -337,9 +344,12 @@ def _wss_ast_fallback(
     for sym in symbols:
         sym.pop("_score", None)
 
+    _skipped_total = sum(skipped.values())
     return {
         "symbols": symbols,
         "files_scanned": files_scanned,
+        "files_skipped": _skipped_total,
+        "skipped": {k: v for k, v in skipped.items() if v},
         "truncated": truncated or stopped,
         "total_found": total_found,
         "stopped_at_limit": stopped,
@@ -464,6 +474,10 @@ def code_workspace_symbols_tool(
                       "(Server-Support fehlt oder Index leer) — AST-Scan verwendet",
             "workspace_root": str(root),
             "files_scanned": fb["files_scanned"],
+            # R36-05: der AST-Fallback baute den Payload neu — die Zaehler
+            # mussten hier mit durch.
+            "files_skipped": fb.get("files_skipped", 0),
+            "skipped": fb.get("skipped", {}),
             "duration_s": fb["duration_s"],
             "stopped_at_limit": fb["stopped_at_limit"],
             "total_found": fb["total_found"],

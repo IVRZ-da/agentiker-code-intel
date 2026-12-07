@@ -10,12 +10,10 @@
 from __future__ import annotations
 
 import json
-import pathlib
-import sys
 
 import pytest
 
-sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))  # Werkstatt, nicht Live (R23-10)
+from conftest import PLUGIN_ROOT  # noqa: F401 — legt das Plugin auf sys.path
 
 SOURCE = """def alpha(x):
     return x + 1

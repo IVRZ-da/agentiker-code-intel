@@ -310,7 +310,38 @@ def _find_identifier_occurrences(name: str, source_text: str) -> list:
     return results
 
 
+def _find_unused_imports_scan(
+    path: str, depth: int = 5, max_files: int = 0
+) -> tuple:
+    """Unused imports plus Scan-Status.
+
+    R36-01: Der Deckel (`max_files`) verliess die Funktion vorher nur als
+    ``logger.warning`` — der Aufrufer konnte "sauber" nicht von "40 von 334
+    Dateien gesehen" unterscheiden. Rueckgabe: ``(treffer, limit_reached,
+    files_scanned)``.
+    """
+    root = _Path_scan(path)
+    if root is None or root.is_file():
+        return (_find_unused_imports_in_file(str(root)) if root is not None else [], False, 1)
+    return _scan_unused_imports(root, depth, max_files)
+
+
+def _Path_scan(path: str):
+    from pathlib import Path as _Path
+
+    root = _Path(path).expanduser().resolve()
+    return root if root.exists() else None
+
+
 def _find_unused_imports(path: str, depth: int = 5, max_files: int = 0) -> list:
+    """Find unused imports across a project directory or single file.
+
+    Rueckwaertskompatibler Wrapper (nur Treffer, ohne Deckel-Info).
+    """
+    return _find_unused_imports_scan(path, depth=depth, max_files=max_files)[0]
+
+
+def _scan_unused_imports(root, depth: int = 5, max_files: int = 0) -> tuple:
     """Find unused imports across a project directory or single file.
 
     Args:
@@ -324,15 +355,18 @@ def _find_unused_imports(path: str, depth: int = 5, max_files: int = 0) -> list:
     """
     from pathlib import Path as _Path
 
-    root = _Path(path).expanduser().resolve()
+    # R36-01: dieser Body stammt aus _find_unused_imports (dort hiess der Wert
+    # `path`); Parameter ist jetzt `root`.
+    path = root
+    root = _Path(path).expanduser().resolve() if isinstance(path, str) else path
     if not root.exists():
-        return []
+        return ([], False, 0)
 
     if root.is_file():
-        return _find_unused_imports_in_file(str(root))
+        return (_find_unused_imports_in_file(str(root)), False, 1)
 
     if not root.is_dir():
-        return []
+        return ([], False, 0)
 
     results = []
     files_scanned = 0
@@ -371,10 +405,11 @@ def _find_unused_imports(path: str, depth: int = 5, max_files: int = 0) -> list:
         logger.warning(
             "_find_unused_imports: reached max_files limit of %d (path=%s)",
             max_files,
-            path,
+            root,
         )
 
-    return results
+    # R36-01: Deckel und Dateizahl gehoeren in die Antwort, nicht nur ins Log.
+    return (results, limit_reached, files_scanned)
 
 
 # ---------------------------------------------------------------------------
@@ -734,11 +769,18 @@ def code_unused_finder_tool(
     results = []
     timed_out = False
 
+    # R36-01: Deckel-Zustand des Import-Scans getrennt mitfuehren.
+    import_scan_state = {"limit_reached": False, "files_scanned": 0}
+
     def _run_scan():
         scan_results = []
 
         if "imports" in kinds:
-            found = _find_unused_imports(path, depth=depth, max_files=max_files)
+            found, import_limit, import_files = _find_unused_imports_scan(
+                path, depth=depth, max_files=max_files
+            )
+            import_scan_state["limit_reached"] = import_limit
+            import_scan_state["files_scanned"] = import_files
             scan_results.extend(found)
 
         if "functions" in kinds:
@@ -754,7 +796,12 @@ def code_unused_finder_tool(
 
     # Kappung an den Eintraegen ablesen: bei erreichtem max_files sind
     # 0 Referenzen nicht beweisbar (R7-05).
-    limit_reached = any(r.get("references_complete") is False for r in results)
+    # R36-01: bei null Treffern gibt es nichts abzuleiten — der Deckel des
+    # Import-Scans kommt deshalb direkt aus dem Scanner.
+    limit_reached = (
+        any(r.get("references_complete") is False for r in results)
+        or import_scan_state["limit_reached"]
+    )
 
     # Group by file for a clean output
     by_file: dict = {}
@@ -781,6 +828,7 @@ def code_unused_finder_tool(
         "status": "ok",
         "project": str(path),
         "total_unused": total,
+        "files_scanned": import_scan_state["files_scanned"],
         "files": grouped,
     }
 
@@ -789,6 +837,16 @@ def code_unused_finder_tool(
         warnings.append(f"Scan timed out after {timeout}s. Results may be incomplete.")
     if max_files > 0:
         result["max_files_limit"] = max_files
+    if import_scan_state["limit_reached"]:
+        # R36-01: "keine ungenutzten Importe" ist fuer die nicht gescannten
+        # Dateien nicht belegt — die Antwort darf nicht als clean gelesen werden.
+        result["status"] = "partial"
+        result["limit_reached"] = True
+        warnings.append(
+            f"max_files erreicht: nur {import_scan_state['files_scanned']} Dateien "
+            "auf ungenutzte Importe geprueft — fuer den Rest ist 'keine' NICHT belegt. "
+            "Erhoehe max_files fuer eine belastbare Aussage."
+        )
     if limit_reached:
         result["limit_reached"] = True
         warnings.append(

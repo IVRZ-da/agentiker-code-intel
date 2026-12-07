@@ -787,6 +787,22 @@ from .heuristics import (  # noqa: F401
 )
 
 
+def subtype_cap_warning(stats: Optional[dict]) -> Optional[str]:
+    """R36-02: Meldung, wenn der Subtypes-Scan am Deckel abbrach.
+
+    Ein leeres Subtypes-Ergebnis war vorher nicht von "diese Klasse hat keine
+    Subtypen" zu unterscheiden — der Deckel lebte nur im Log.
+    """
+    if not stats or not stats.get("limit_reached"):
+        return None
+    return (
+        f"Subtypes-Scan abgebrochen nach {stats.get('files_scanned')} Dateien "
+        f"({stats.get('elapsed_s')}s von {stats.get('time_budget_s')}s, "
+        f"Deckel {stats.get('max_files')}) — ein leeres Ergebnis ist fuer die "
+        "nicht gescannten Dateien NICHT belegt."
+    )
+
+
 def code_type_hierarchy_tool(
     path: str,
     line: int,
@@ -853,7 +869,12 @@ def code_type_hierarchy_tool(
         try:
             from ..code_tools import _ast_type_hierarchy_subtypes, _ast_type_hierarchy_supertypes
             supers = _ast_type_hierarchy_supertypes(str(target), line)
-            subs = _ast_type_hierarchy_subtypes(str(target), line)
+            # R36-02: Deckel des Subtypes-Scans mitnehmen (None = kein Cap).
+            subs_stats: dict = {}
+            subs = _ast_type_hierarchy_subtypes(str(target), line, stats=subs_stats)
+            _cap_warning = subtype_cap_warning(subs_stats)
+            if _cap_warning:
+                warnings.append(_cap_warning)
             if supers or subs:
                 warnings.append("via AST analysis (LSP typeHierarchy not available for this language)")
         except Exception as e:

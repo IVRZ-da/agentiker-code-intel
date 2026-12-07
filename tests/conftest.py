@@ -5,12 +5,14 @@ Provides:
 - tools.registry mock for tests that import the Hermes registry
 - hermes_cli mock for __init__.py register() function
 - Test isolation via _KEEP list (pytest_runtest_setup)
+- Plugin root discovery (R36-04): works in the workshop *and* in a git worktree
 """
 
 from __future__ import annotations
 
 import json
 import os
+import pathlib
 import sys
 import types
 import warnings
@@ -18,6 +20,23 @@ from typing import Any
 from unittest.mock import MagicMock
 
 import pytest
+
+# ─── R36-04: Plugin-Root ueber Markierung statt Elternindex ────────────────
+# Die Tests setzten frueher sys.path.insert(0, parents[2]). Das gilt nur in
+# /home/jo/dev/plugins/code_intel; in einem git worktree (/tmp/r36-vakuum)
+# zeigt der Index ins Leere und jeder Test endet als ERROR — ein Vakuum-Lauf
+# war so nicht moeglich. Gesucht wird das Verzeichnis mit plugin.yaml.
+def _find_plugin_root(start: pathlib.Path) -> pathlib.Path:
+    for candidate in [start, *start.parents]:
+        if (candidate / "plugin.yaml").is_file():
+            return candidate
+    return start.parent
+
+
+PLUGIN_ROOT = _find_plugin_root(pathlib.Path(__file__).resolve().parent)
+PLUGINS_DIR = PLUGIN_ROOT.parent
+if str(PLUGINS_DIR) not in sys.path:
+    sys.path.insert(0, str(PLUGINS_DIR))
 
 # Force DEBUG logging for test environments — setup_logger reads this at module import time
 os.environ["CODE_INTEL_LOG_LEVEL"] = "DEBUG"

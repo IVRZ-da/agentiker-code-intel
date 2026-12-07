@@ -10,13 +10,11 @@ R35-05: bei `line > 0` lieferte `2*context+1` Zeilen (limit=4 → 5).
 from __future__ import annotations
 
 import json
-import pathlib
 import subprocess
-import sys
 
 import pytest
 
-sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))  # Werkstatt, nicht Live (R23-10)
+from conftest import PLUGIN_ROOT  # noqa: F401 — legt das Plugin auf sys.path
 
 SHA = "8f382481aabbccddeeff00112233445566778899"
 

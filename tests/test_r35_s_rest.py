@@ -18,12 +18,10 @@ from __future__ import annotations
 
 import json
 import logging
-import pathlib
-import sys
 
 import pytest
 
-sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))  # Werkstatt, nicht Live (R23-10)
+from conftest import PLUGIN_ROOT  # noqa: F401 — legt das Plugin auf sys.path
 
 SHEBANG_FILE = '#!/usr/bin/env python3\n"""Doc."""\n\n\ndef alpha():\n    return 1\n'
 BOM_FILE = "def alpha():\n    return 1\n\n\ndef beta():\n    return 2\n"

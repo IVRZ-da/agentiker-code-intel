@@ -89,11 +89,11 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 <!-- README_AUTO -->
 
-[![Version](https://img.shields.io/badge/version-0.6.96-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-4881%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
+[![Version](https://img.shields.io/badge/version-0.6.97-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-4906%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
 
-**Version:** 0.6.96
+**Version:** 0.6.97
 
-**Tests:** 4881 tests
+**Tests:** 4906 tests
 
 **Tools (70):**
 
@@ -184,12 +184,12 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 ### Recent Changelog
 
-## [0.6.96] — 2026-12-07
+## [0.6.97] — 2026-12-07
 
-Zweite Fixwelle zu Bughunt Runde 35: die P2/P3-Gruppe. Bericht:
-`references/bughunt-runde35.md`.
+Fixwelle zu Bughunt Runde 36. Belege: `references/bughunt-runde36.md`,
+`references/hunt-r36-diff.md`.
 
-### Vertrag und Validierung
+### Deckel sichtbar machen
 
 
 <!-- END README_AUTO -->

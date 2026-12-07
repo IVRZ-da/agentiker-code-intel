@@ -31,7 +31,13 @@ logger = _setup_code_intel_logger(__name__)
 # ---------------------------------------------------------------------------
 
 def _snapshot_files(file_results: Any) -> dict:
-    """Inhalt der Write-Kandidaten vor dem ast-grep-Lauf merken (R35-W1)."""
+    """Inhalt der Write-Kandidaten vor dem ast-grep-Lauf merken (R35-W1).
+
+    R36-03: War eine Datei schon vorher nicht lesbar, wurde sie uebersprungen und
+    konnte danach nie als geaendert erkannt werden — obwohl der Lauf sie
+    theoretisch schreiben kann (nur Schreibrecht, kein Leserecht). Solche
+    Kandidaten werden mit ``None`` als "Zustand unbekannt" vermerkt.
+    """
     state: dict = {}
     for entry in file_results or []:
         if not isinstance(entry, dict):
@@ -41,20 +47,31 @@ def _snapshot_files(file_results: Any) -> dict:
             continue
         try:
             state[candidate] = Path(candidate).read_bytes()
-        except OSError:
+        except FileNotFoundError:
+            # Existierte vorher nicht — kein Kandidat, nichts zu vergleichen.
             continue
+        except OSError:
+            # Existiert, ist aber nicht lesbar: Zustand unbekannt, nicht "leer".
+            state[candidate] = None
     return state
 
 
 def _files_changed_since(state: dict) -> list:
-    """Kandidaten, deren Inhalt sich seit *state* geaendert hat (R35-W1)."""
+    """Kandidaten, deren Inhalt sich seit *state* geaendert hat (R35-W1).
+
+    R36-03: ein ``OSError`` hiess vorher "unveraendert" — eine im Lauf
+    geloeschte Datei war damit unsichtbar, und ein unbekannter Vorher-Zustand
+    (``None``) galt als gleich. Beides wird jetzt als Aenderung gemeldet: die
+    Antwort darf nicht "nichts passiert" behaupten, wo sie es nicht weiss.
+    """
     changed = []
     for candidate, before in (state or {}).items():
         try:
             after = Path(candidate).read_bytes()
         except OSError:
+            changed.append(candidate)
             continue
-        if after != before:
+        if before is None or after != before:
             changed.append(candidate)
     return changed
 

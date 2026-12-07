@@ -225,7 +225,8 @@ _SUBTYPE_SCAN_TIME_S = 2.0
 
 
 def _scan_subtypes_in_project(
-    target_class_name: str, scan_dir, parser, query, lang_key: str
+    target_class_name: str, scan_dir, parser, query, lang_key: str,
+    stats: Optional[dict] = None
 ) -> list:
     """Scanne alle Dateien im Projekt nach Klassen, die von target_class_name erben.
 
@@ -245,10 +246,20 @@ def _scan_subtypes_in_project(
     for ext in [".py", ".ts", ".tsx", ".js"]:
         for f in scan_dir.glob(f"**/*{ext}"):
             if seen >= _SUBTYPE_SCAN_MAX_FILES or _time.monotonic() - started > _SUBTYPE_SCAN_TIME_S:
+                # R36-02: der Abbruch gehoert in den Payload, nicht nur ins Log —
+                # ein leeres Subtypes-Ergebnis war sonst nicht von "keine Subtypen"
+                # zu unterscheiden.
+                elapsed = _time.monotonic() - started
                 logger.info(
                     "type_hierarchy: subtypes scan capped after %d files / %.1fs in %s",
-                    seen, _time.monotonic() - started, scan_dir,
+                    seen, elapsed, scan_dir,
                 )
+                if stats is not None:
+                    stats["limit_reached"] = True
+                    stats["files_scanned"] = seen
+                    stats["elapsed_s"] = round(elapsed, 2)
+                    stats["max_files"] = _SUBTYPE_SCAN_MAX_FILES
+                    stats["time_budget_s"] = _SUBTYPE_SCAN_TIME_S
                 return result
             seen += 1
             if any(p in str(f) for p in ["node_modules", ".venv", "__pycache__", ".git"]):
@@ -292,7 +303,9 @@ def _scan_subtypes_in_project(
     return result
 
 
-def _ast_type_hierarchy_subtypes(path: str, line: int) -> Optional[list]:
+def _ast_type_hierarchy_subtypes(
+    path: str, line: int, stats: Optional[dict] = None
+) -> Optional[list]:
     """AST-basierte Subtypes (Kind-Klassen/Interfaces).
 
     Findet alle Klassen die VON der Klasse an position line erben.
@@ -339,6 +352,6 @@ def _ast_type_hierarchy_subtypes(path: str, line: int) -> Optional[list]:
         return None
 
     result = _scan_subtypes_in_project(
-        target_class_name, target.parent, parser, query, lang_key
+        target_class_name, target.parent, parser, query, lang_key, stats=stats
     )
     return result if result else None

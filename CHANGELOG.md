@@ -1,5 +1,64 @@
 # Changelog
 
+## [0.6.97] — 2026-12-07
+
+Fixwelle zu Bughunt Runde 36. Belege: `references/bughunt-runde36.md`,
+`references/hunt-r36-diff.md`.
+
+### Deckel sichtbar machen
+
+- **R36-01** `unused_finder` verschwieg den `max_files`-Deckel: er ging als
+  `logger.warning` ins Log, und `limit_reached` wurde aus den *Eintraegen*
+  abgeleitet (`references_complete is False`). Bei null Treffern ist die Liste
+  leer — die Antwort lautete `status: ok`, obwohl 40 von 334 Dateien geprueft
+  waren. Neu: `_find_unused_imports_scan` liefert `(treffer, limit_reached,
+  files_scanned)`, der Report fuehrt `files_scanned` und `limit_reached` und
+  geht bei erreichtem Deckel auf `status: partial` mit dem Satz „nur N Dateien
+  auf ungenutzte Importe geprueft — fuer den Rest ist 'keine' NICHT belegt".
+  `_find_unused_imports` bleibt als Wrapper (Liste) erhalten.
+- **R36-02** der Subtypes-Scan brach bei 2.000 Dateien / 2 s mit
+  `return result` ab, ohne das zu sagen — ein leeres `(none)` war nicht von
+  „diese Klasse hat keine Subtypen" zu unterscheiden. `_scan_subtypes_in_project`
+  nimmt jetzt ein optionales `stats`-Dict (Signatur bleibt rueckwaertskompatibel,
+  18 Bestandstests rufen sie ohne auf); `subtype_cap_warning(stats)` baut die
+  Meldung, `code_type_hierarchy_tool` haengt sie an die Warnungen.
+
+### Uebersprungene Dateien zaehlen
+
+- **R36-03** `batch`: `_snapshot_files` liess unlesbare Kandidaten weg (sie
+  konnten danach nie als geaendert erkannt werden), `_files_changed_since`
+  wertete `OSError` als „unveraendert" — eine im Lauf geloeschte Datei war
+  unsichtbar. Jetzt: unbekannter Vorher-Zustand wird als `None` vermerkt, ein
+  Lesefehler und eine geloeschte Datei gelten als Aenderung (`R35-W1`-Invariante:
+  die Antwort beschreibt den Dateisystemzustand).
+- **R36-05** `workspace_symbols` verschluckte unlesbare und zu grosse Dateien
+  mit `continue`; `files_scanned` zaehlte nur die erfolgreichen. Neu:
+  `files_skipped` plus `skipped: {unreadable, too_large, parse_error}`, auch im
+  AST-Fallback-Zweig, der den Payload neu baut.
+
+### Test-Infrastruktur
+
+- **R36-04** die Tests setzten `sys.path.insert(0, parents[2])`. Das gilt nur in
+  `/home/jo/dev/plugins/code_intel`; in einem `git worktree` zeigt der Index ins
+  Leere und alle Tests enden als `ERROR` — ein Vakuum-Lauf war nicht moeglich
+  (63/63 errors, 0 Assertion-Fehler). `tests/conftest.py` sucht den Plugin-Root
+  jetzt ueber die Markierung `plugin.yaml` und legt ihn auf `sys.path`; die vier
+  R35-Dateien nutzen `from conftest import PLUGIN_ROOT`.
+
+### Vakuum-Beleg (nachgeholt)
+
+Worktree `v0.6.94` mit neuer conftest und den R35-Tests:
+**37 failed, 20 passed, 6 errors**. Die 37 roten Tests sind echte
+Assertion-Fehler gegen den alten Stand; die 6 `ERROR` importieren Symbole, die es
+vorher nicht gab. Der Worktree muss `code_intel` heissen, sonst findet der Import
+das Package nicht.
+
+### Tests
+
+Drei neue Dateien, 19 Tests: `test_r36_unused_cap.py` (6),
+`test_r36_scan_caps.py` (6), `test_r36_skip_counts.py` (7),
+`test_r36_testroot.py` (6).
+
 ## [0.6.96] — 2026-12-07
 
 Zweite Fixwelle zu Bughunt Runde 35: die P2/P3-Gruppe. Bericht:

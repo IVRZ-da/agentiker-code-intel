@@ -51,7 +51,22 @@ Baseline vor dem ersten Befund: `4735 passed, 41 skipped` (121 s).
 63 errors in 3,63 s   (0 passed, 0 assertion-Fehler)
 ```
 
-**Vakuum: 63 von 63 gesammelten Tests rot** — aber als `ERROR`, nicht als Assertion-Fehler.
+**Nachtrag 0.6.97 — Vakuum sauber wiederholt** (R36-04 gefixt: `tests/conftest.py`
+sucht den Plugin-Root ueber `plugin.yaml`; der Worktree muss `code_intel` heissen, sonst
+findet der Import das Package nicht):
+
+```
+worktree /tmp/r36-vakuum/code_intel @ v0.6.94 + neue conftest + R35-Tests
+37 failed, 20 passed, 6 errors in 9,15 s
+```
+
+Damit ist der Beleg da: **37 Tests sind ohne die Fixwellen rot** (echte Assertion-Fehler),
+6 enden als `ERROR`, weil sie Symbole importieren, die es auf v0.6.94 noch nicht gibt
+(`one_based_diagnostics`, `subtype_cap_warning`). 20 Tests sind auch ohne Fix gruen —
+die kodieren Verhalten, das schon vorher stimmte (kein Regressionsbeleg, aber auch kein
+Schaden).
+
+Historisch (vor dem Fix): 63 errors, 0 Assertion-Fehler — unbrauchbar.
 
 Der Lauf beweist **nichts** ueber die Notwendigkeit der Fixes: alle sechs gezielt
 angesprochenen Tests (`TestMetadataCache`, `TestShebang`, `TestBomFile`) enden als
