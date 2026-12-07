@@ -263,3 +263,48 @@ umgestellt (`test_batch.py::test_non_dry_run_with_ast_grep`,
 Stand: Suite 4678 passed / 41 skipped (Dev-venv), Release-Suite in der Laufzeit-Env
 4666 passed / 43 skipped, 15/15 Pre-Commit-Checks, Tag `v0.6.95`, live deployed.
 Die P2/P3-Gruppe aus der Bilanz bleibt offen.
+
+## Fixwelle 0.6.96 — P2/P3-Gruppe
+
+Behoben (Regressionstests in `tests/test_r35_p2_contract.py`,
+`test_r35_p2_blame.py`, `test_r35_p3_output.py`, `test_r35_s_rest.py` — 57 Tests):
+
+| Befund | Umsetzung |
+|---|---|
+| R35-01 (P2) | Pflichtfelder der Op sind von `ignored_fields` ausgenommen |
+| R35-02 (P2) | `symbol` neben gueltiger `line` ist wieder erlaubt (Ablehnung nur ohne brauchbare `line`) |
+| R35-03 (P2) | `explain` loest `symbol` via `resolve_symbol_position`; ohne Treffer Fehler mit Ausweich-Op, Antwort enthaelt `path`/`line` |
+| R35-04 (P2) | `meta_cache` pro `commit_hash` fuellt `author`/`author_email`/`timestamp` der Folgebloecke |
+| R35-05 (P3) | Fenster `start + limit - 1`, `context_start`/`context_end` aus derselben Rechnung |
+| R35-06 (P3) | zentrale Regel in `_validate_params`: negativ = Fehler, 0 = unbegrenzt + `max_results_note`; Kappung -> `match_count_is_capped` + `hint` |
+| R35-07 (P3) | `export`/`workspace_symbols` kennen `type` und `trait` (Test: alle drei Deklarationen gleich) |
+| R35-08 (INFO) | Skill-Referenz nennt `tools/symbol_tests.py` |
+| R35-L3 (P2) | `_declaration_line` nennt die Elternklasse, `null` wenn nicht in der Datei |
+| R35-L6 (P2) | `implementations` nennt unaufloesbare Locations statt „Path not found" |
+| R35-L7 (P2) | `_location_to_dict` ohne `uri` -> benannter Fehler statt leerer Pfad |
+| R35-L9 (P2) | `inlay_hints`-Meldungen nicht mehr vertauscht |
+| R35-L10 (P3) | `signatures`: „Cannot detect language" statt „No LSP bridge for None" |
+| R35-L11/L14 (P2/P3) | `line`-Guard zentral im Dispatcher fuer alle Ops mit `line` in der Pflichtliste |
+| R35-L16 (P3) | `one_based_diagnostics` fuer LSP-Cache und AST-Fallback, plus `line`/`line_base` |
+| R35-L18 (P2) | Subtypes-Scan: 2.000 Dateien / 2 s |
+| R35-W5 (P2) | `_encode_fragment` kodiert ohne BOM |
+| R35-W8 (P2) | Shebang wie Coding-Cookie geschuetzt |
+| R35-W9 (P2) | `file_errors` im Report, `status: partial` |
+| R35-W10 (P3) | Backup-Fehler loggt Warnung |
+
+Zwei Alt-Tests kodierten den alten Vertrag und wurden im selben Commit umgestellt:
+`test_code_migration.py::test_write_failure` (jetzt `partial`) und
+`test_custom_tools.py::TestCodeExplainTool` (Capsule-Mock ohne `line`).
+
+Der Blame-Test war zuerst hook-abhaengig: das Fixture putzt `GIT_DIR`, aber
+`code_git_blame_tool` laeuft im selben Prozess und erbte es — zusaetzlich prueft der
+Test jetzt „Autor ist nicht leer/Unknown" statt eines festen Namens, weil der Hook
+`GIT_AUTHOR_*` aus der Umgebung setzt.
+
+Offen und begruendet: R35-L4 (qualifizierte Basen), R35-L12/L13 (`character`-Semantik),
+R35-L15 (`references`-Fallback ohne `include_declaration`), R35-L17 (Spalten-Off-by-one),
+R35-L19 (Auto-Install-Blockade, opt-in), R35-W11 (`action` ohne Rollback), R35-W12
+(`batch_refactor`-Backups im ast-grep-Pfad), R35-W13 (P4).
+
+Stand: Suite 4735 passed (Dev), 4723 passed in der Hook-Laufzeit-Env, Commit 35afa97,
+Tag `v0.6.96`, live deployed, Forgejo + GitHub gepusht, Release veroeffentlicht.
