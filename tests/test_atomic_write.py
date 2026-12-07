@@ -9,11 +9,10 @@ die ganze Datei neu geschrieben wird.
 from __future__ import annotations
 
 import os
-import sys
 
 import pytest
 
-sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parents[2]))  # Werkstatt, nicht Live (R23-10)
+from conftest import PLUGIN_ROOT  # noqa: F401 — legt das Plugin auf sys.path
 
 from code_intel._offsets import write_source  # noqa: E402
 

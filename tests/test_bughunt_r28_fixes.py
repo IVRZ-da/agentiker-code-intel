@@ -8,12 +8,11 @@ from __future__ import annotations
 
 import importlib.util
 import json
-import sys
 from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from conftest import PLUGIN_ROOT  # noqa: F401 — legt das Plugin auf sys.path
 
 PLUGIN = Path(__file__).resolve().parent.parent
 

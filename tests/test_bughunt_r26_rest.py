@@ -6,10 +6,9 @@ Befunde R26-04..07, R26-15..18 aus references/bughunt-runde26.md.
 from __future__ import annotations
 
 import json
-import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from conftest import PLUGIN_ROOT  # noqa: F401 — legt das Plugin auf sys.path
 
 
 class TestRedirectQuote:

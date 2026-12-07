@@ -7,11 +7,10 @@ Agent bekam eine Belehrung statt seines Ergebnisses.
 
 from __future__ import annotations
 
-import sys
 
 import pytest
 
-sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parents[2]))  # Werkstatt, nicht Live (R23-10)
+from conftest import PLUGIN_ROOT  # noqa: F401 — legt das Plugin auf sys.path
 
 from code_intel.hooks import classify_terminal_command, on_grep_guard  # noqa: E402
 

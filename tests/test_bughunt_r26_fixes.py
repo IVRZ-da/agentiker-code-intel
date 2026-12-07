@@ -6,10 +6,9 @@ Befunde: references/bughunt-runde26.md (R26-01, R26-02, R26-03).
 
 from __future__ import annotations
 
-import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from conftest import PLUGIN_ROOT  # noqa: F401 — legt das Plugin auf sys.path
 
 MULTI_TS = "const a = 1, f = () => 2, b = 3;\n"
 

@@ -89,9 +89,9 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 <!-- README_AUTO -->
 
-[![Version](https://img.shields.io/badge/version-0.6.97-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-4906%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
+[![Version](https://img.shields.io/badge/version-0.6.98-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-4906%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
 
-**Version:** 0.6.97
+**Version:** 0.6.98
 
 **Tests:** 4906 tests
 
@@ -184,12 +184,24 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 ### Recent Changelog
 
-## [0.6.97] — 2026-12-07
+## [0.6.98] — 2026-12-07
 
-Fixwelle zu Bughunt Runde 36. Belege: `references/bughunt-runde36.md`,
-`references/hunt-r36-diff.md`.
+Aufraeumwelle zur Test-Infrastruktur (Nachtrag zu R36-04 in 0.6.97).
 
-### Deckel sichtbar machen
+### Kein Test raet mehr seinen Wurzelpfad
+
+48 Testdateien setzten
+
+```python
+sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parents[2]))
+```
+
+bzw. die `Path`-Variante mit festem Elternindex. Das gilt nur in
+`/home/jo/dev/plugins/code_intel`; in einem `git worktree` oder einer Kopie zeigt
+der Index ins Leere, und jeder Test endet als `ERROR` — der Vakuum-Lauf war genau
+deshalb unbrauchbar (63/63 errors, 0 Assertion-Fehler). Alle 48 Stellen sind
+ersetzt durch `from conftest import PLUGIN_ROOT  # noqa: F401`; die conftest sucht
+den Root ueber die Markierung `plugin.yaml` (0.6.97) und legt ihn auf `sys.path`.
 
 
 <!-- END README_AUTO -->

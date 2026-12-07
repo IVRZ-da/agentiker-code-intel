@@ -9,11 +9,12 @@ import json
 import os
 import subprocess
 import sys
-from pathlib import Path
 
 import pytest
 
-PLUGIN_PARENT = str(Path(__file__).resolve().parents[2])
+from conftest import PLUGINS_DIR  # noqa: E402 — Root nicht raten
+
+PLUGIN_PARENT = str(PLUGINS_DIR)  # str: _RUNNER formatiert per repr() in eine -c-Zeile
 
 _RUNNER = (
     "import json,sys;sys.path.insert(0,{parent!r});import code_intel\n"

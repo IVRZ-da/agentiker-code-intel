@@ -1,5 +1,37 @@
 # Changelog
 
+## [0.6.98] — 2026-12-07
+
+Aufraeumwelle zur Test-Infrastruktur (Nachtrag zu R36-04 in 0.6.97).
+
+### Kein Test raet mehr seinen Wurzelpfad
+
+48 Testdateien setzten
+
+```python
+sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parents[2]))
+```
+
+bzw. die `Path`-Variante mit festem Elternindex. Das gilt nur in
+`/home/jo/dev/plugins/code_intel`; in einem `git worktree` oder einer Kopie zeigt
+der Index ins Leere, und jeder Test endet als `ERROR` — der Vakuum-Lauf war genau
+deshalb unbrauchbar (63/63 errors, 0 Assertion-Fehler). Alle 48 Stellen sind
+ersetzt durch `from conftest import PLUGIN_ROOT  # noqa: F401`; die conftest sucht
+den Root ueber die Markierung `plugin.yaml` (0.6.97) und legt ihn auf `sys.path`.
+
+`test_r33_w1_guards.py` ist der Sonderfall: es braucht den Elternpfad als
+`PYTHONPATH` fuer einen Subprozess und bezog ihn aus demselben Elternindex. Jetzt
+`PLUGIN_PARENT = str(PLUGINS_DIR)` aus der conftest — bewusst `str`, weil der
+Runner den Wert per `repr()` in eine `python -c`-Zeile formatiert und
+`PosixPath('/…')` dort ein `NameError` ist.
+
+49 unbenutzte `sys`/`pathlib`-Importe sind mit entfernt (Ruff F401).
+
+### Tests
+
+Suite unveraendert **4760 passed, 41 skipped**. Diese Welle aendert keine
+produktive Zeile — nur den Weg, auf dem die Tests ihr Plugin finden.
+
 ## [0.6.97] — 2026-12-07
 
 Fixwelle zu Bughunt Runde 36. Belege: `references/bughunt-runde36.md`,

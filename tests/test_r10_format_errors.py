@@ -8,11 +8,10 @@ LF aus; bei einer CRLF-Datei wurde jede Zeile umgebaut.
 from __future__ import annotations
 
 import json
-import sys
 
 import pytest
 
-sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parents[2]))  # Werkstatt, nicht Live (R23-10)
+from conftest import PLUGIN_ROOT  # noqa: F401 — legt das Plugin auf sys.path
 
 pytestmark = pytest.mark.skipif(
     not __import__("shutil").which("ruff"), reason="ruff nicht installiert"

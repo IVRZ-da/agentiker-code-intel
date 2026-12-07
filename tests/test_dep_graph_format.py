@@ -9,11 +9,10 @@ fest — inklusive des früheren Fehlers „Unknown format: json“ (Runde-6-Bef
 from __future__ import annotations
 
 import json
-import sys
 
 import pytest
 
-sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parents[2]))  # Werkstatt, nicht Live (R23-10)
+from conftest import PLUGIN_ROOT  # noqa: F401 — legt das Plugin auf sys.path
 
 from code_intel._fmt import set_output_mode  # noqa: E402
 from code_intel.tools.graph_analysis import code_dependency_graph_tool  # noqa: E402

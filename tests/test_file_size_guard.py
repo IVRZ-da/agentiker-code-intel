@@ -8,11 +8,10 @@ Symbol-Extraktor im Nachbarmodul laengst ``is_too_large`` prueft.
 from __future__ import annotations
 
 import json
-import sys
 
 import pytest
 
-sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parents[2]))  # Werkstatt, nicht Live (R23-10)
+from conftest import PLUGIN_ROOT  # noqa: F401 — legt das Plugin auf sys.path
 
 from code_intel.tools import complexity as complexity_mod  # noqa: E402
 from code_intel.tools import symbols as symbols_mod  # noqa: E402

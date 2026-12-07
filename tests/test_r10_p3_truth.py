@@ -9,11 +9,10 @@ B11: ``kind`` verlor sein Enum im Gruppen-Merge, ``export`` nahm ``interface`` n
 from __future__ import annotations
 
 import json
-import sys
 
 import pytest
 
-sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parents[2]))  # Werkstatt, nicht Live (R23-10)
+from conftest import PLUGIN_ROOT  # noqa: F401 — legt das Plugin auf sys.path
 
 
 @pytest.fixture(scope="module")

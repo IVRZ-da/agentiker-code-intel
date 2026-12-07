@@ -8,12 +8,11 @@ Symbole auch ohne die R24-01/R24-03-Query-Bloecke (Vakuum-Test).
 from __future__ import annotations
 
 import json
-import sys
 from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parents[2]))
+from conftest import PLUGIN_ROOT  # noqa: F401 — legt das Plugin auf sys.path
 
 # name -> (dateiname, quelle, erwartete symbole)
 FIXTURES = {

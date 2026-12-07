@@ -8,10 +8,9 @@ toten Prozess (bis 1 s) und loest bei Idle-Timeout ``shutdown()`` aus (bis 5 s)
 
 from __future__ import annotations
 
-import sys
 import time
 
-sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parents[2]))  # Werkstatt, nicht Live (R23-10)
+from conftest import PLUGIN_ROOT  # noqa: F401 — legt das Plugin auf sys.path
 
 from code_intel.lsp.bridge import pool as pool_mod  # noqa: E402
 from code_intel.lsp.bridge.pool import LSPManager  # noqa: E402

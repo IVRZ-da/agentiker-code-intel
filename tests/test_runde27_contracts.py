@@ -5,10 +5,9 @@ R26-19 (Map doppelt), R26-20 (depth — als Vertrag festgenagelt), R26-21 (Sprac
 
 from __future__ import annotations
 
-import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from conftest import PLUGIN_ROOT  # noqa: F401 — legt das Plugin auf sys.path
 
 
 class TestKindMapSingleSource:
