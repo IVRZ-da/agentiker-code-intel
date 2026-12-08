@@ -24,7 +24,7 @@ Führt vor jedem Commit 15 Checks aus:
   14. Pytest (selektiv bei 1-2 Modulen, voll bei >2)
 
 Abbruch bei Fehlern in 7-14.
-1-6 sind Warnungen (kein Abbruch), 11 ist Fallback für 10.
+1-6b sind Warnungen (kein Abbruch), 11 ist Fallback für 10.
 
 Installation:
   git config core.hooksPath .githooks
