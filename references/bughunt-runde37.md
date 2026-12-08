@@ -11,8 +11,9 @@ Messebene: Frischprozess (`PYTHONPATH=/home/jo/dev/plugins`), JSON-Modus ueber
 ## Baseline
 
 - Werkstatt == LIVE == 0.6.98, Arbeitsbaum clean, HEAD `32532d0`.
-- `pytest -q --no-cov`: **4759 passed, 42 skipped** in 137,5 s.
-  (R36 meldete 4760/41 — ein Skip Unterschied, kein Ausfall.)
+- `pytest -q --no-cov`: **4759 passed, 42 skipped** in 137,5 s (zweiter Lauf: 176,7 s,
+  identische Zahl). R36 meldete 4760/41 — die Differenz ist reproduzierbar und kommt aus
+  bedingten Skips (`LSP_TEST=1`, Grammatik-Version), nicht aus einem verlorenen Test.
 
 ## Diff-Audit der R36-Fixwelle (0.6.97 / 0.6.98)
 
