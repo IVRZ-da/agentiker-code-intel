@@ -44,7 +44,7 @@ Detail: `bughunt-runde37-r33-rest.md`, Rohdaten `r33-rest.csv`.
 Zwei **Messfehler** wurden vor der Meldung widerlegt: `blamed_lines` ist eine Zahl
 (`len()` darauf warf den R33-B5-TypeError) und `rules_file` erwartet YAML, nicht JSON.
 
-## Befunde der Runde (19)
+## Befunde der Runde (20)
 
 ### P2 (6)
 
@@ -57,7 +57,7 @@ Zwei **Messfehler** wurden vor der Meldung widerlegt: `blamed_lines` ist eine Za
 | R37-05 | `type_hierarchy(line=N)` liefert Text statt JSON | `tools/type_hierarchy.py` |
 | R37-06 | `type_hierarchy` ignoriert qualifizierte Basen (`collections.abc.Sized`) (R35-L4) | `tools/type_hierarchy.py:19` |
 
-### P3 (11)
+### P3 (12)
 
 | ID | Befund |
 |---|---|
@@ -72,6 +72,7 @@ Zwei **Messfehler** wurden vor der Meldung widerlegt: `blamed_lines` ist eine Za
 | R37-15 | `character`-Semantik je Op inkonsistent (R35-L13) |
 | R37-16 | `action` ohne Rollback bei Teilfehler (R35-W11) |
 | R37-17 | `batch_refactor`: `backups_created=0` vs. Backup-Zusage (R35-W12, Folge von R33-C4) |
+| R37-20 | Test skippt wegen veralteter Signatur: `_find_target_class_name(s,1,"python")` (3 von 6 Args), `TypeError` wird als „tree-sitter not available" geschluckt — der Test prueft nie etwas |
 
 ### INFO (2)
 
@@ -104,3 +105,5 @@ Fixwelle 0.6.99, nach Datei geschnitten:
    ablehnen oder als Datei-Modus implementieren, `import_complexity` fuellen oder entfernen.
 5. **Backup-Vertrag**: entweder Backups zurueck (symlink-sicher) oder Zusage aus Docstring
    und `backups_created` entfernen.
+6. **Test**: R37-20 Signatur auf sechs Argumente nachziehen — ein Skip, der einen
+   `TypeError` schluckt, ist kein Umgebungs-Skip.
