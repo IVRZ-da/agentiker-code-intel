@@ -113,7 +113,7 @@ Zwölf der 18 Befunde sind behoben, jeder mit Regressionstest in
 |---|---|---|
 | R37-01 (P2) | `pr_impact` prueft `is_dir`, nicht nur `exists` | `test_pr_impact_file_path_is_error` |
 | R37-02 (P2) | `_wss_score` normalisiert die Query per `str()` | `test_wss_score_accepts_non_string` (4 Werte) |
-| R37-03 (P2) | Fallback-Suchwurzel steigt ueber die `__init__.py`-Kette | manuell (Fixture ohne Git): `pkgb/user.py` wird gefunden |
+| R37-03 (P2) | Fallback-Suchwurzel steigt ueber die `__init__.py`-Kette **und** der Symbolname wird durchgereicht (0.6.100) | `test_rename_reports_cross_package_user` |
 | R37-05 (P2) | `type_hierarchy` liefert im JSON-Modus ein Objekt | `test_type_hierarchy_json_mode` |
 | R37-07 (P3) | `overview` nutzt `file_problem()`: `not_regular` != `too_large` | `test_overview_fifo_is_not_regular` |
 | R37-08 (P3) | `references` fuehrt `total_references` + `truncated` | `test_references_truncation_visible` (7 -> 2, dropped 5) |
@@ -128,6 +128,14 @@ Nicht in dieser Welle, begruendet: R37-06 (Query-Aenderung braucht
 Grammatik-Tests), R37-12 (`_ast_grep_apply` muesste den Fehlertext zurueckgeben),
 R37-13 (`line=0` ist bei `git_blame` dokumentiert — erst je Op messen),
 R37-14 (Schema-Budget), R37-15 (`character`-Semantik), R37-16 (`action`-Rollback).
+
+**Nachtrag 0.6.100:** Der Anker gegen die deployte Kopie fiel bei R37-03 durch
+(`files_affected=1`). Zwei Ursachen, beide behoben: `_rename_missing_files` bekam
+den Symbolnamen nicht (fiel auf den Dateistamm `mod` zurueck) und
+`_find_workspace_root` liefert ohne `.git` das Dateiverzeichnis, weshalb der
+`except`-Fallback nie griff. Die Suchwurzel wird jetzt auch bei erfolgreichem
+Lookup ueber die `__init__.py`-Kette erweitert. Lehre: der Frischprozess-Anker
+gegen die **deployte** Kopie ist Teil des Fixes, nicht die Kuer.
 
 ## Runde 38 — Ausblick
 

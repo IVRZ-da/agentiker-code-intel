@@ -89,11 +89,11 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 <!-- README_AUTO -->
 
-[![Version](https://img.shields.io/badge/version-0.6.99-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-4917%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
+[![Version](https://img.shields.io/badge/version-0.6.100-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-4918%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
 
-**Version:** 0.6.99
+**Version:** 0.6.100
 
-**Tests:** 4917 tests
+**Tests:** 4918 tests
 
 **Tools (70):**
 
@@ -184,25 +184,24 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 ### Recent Changelog
 
-## [0.6.99] — 2026-12-08
+## [0.6.100] — 2026-12-08
 
-Fixwelle zur Bughunt-Runde 37 (Werkbank `references/bughunt-runde37.md`).
-Zwölf Befunde behoben; jeder mit einem Regressionstest in `tests/test_r37_fixes.py`.
+Nachtrag zu 0.6.99: **R37-03** wirkte dort noch nicht.
 
-### Guards und Typen
+Der Anker gegen die deployte Kopie zeigte `files_affected=1` — der Nutzer im
+Nachbarpaket fehlte weiter. Zwei Ursachen:
 
-- **R37-01** `pr_impact(path=<Datei>)` warf `NotADirectoryError` als Traceback —
-  dieselbe Klasse wie R33-B2 bei `workspace_summary`. Jetzt `fmt_err` mit
-  „Not a directory" (der Guard prüft `is_dir`, nicht nur `exists`).
-- **R37-02** `workspace_symbols(query=123/1.5/True)` warf
-  `AttributeError: 'int' object has no attribute 'lower'`. `_wss_score`
-  normalisiert die Query jetzt per `str()`.
-- **R37-03** `rename` suchte ohne Git-Wurzel nur in `target.parent`; Referenzen
-  aus Nachbarpaketen blieben unsichtbar. Der Fallback steigt jetzt über die
-  `__init__.py`-Kette bis zur Projektwurzel.
+1. `_rename_missing_files` bekam den Symbolnamen gar nicht: sie rief
+   `_symbol_at(...)` (LSP) und fiel auf den **Dateistamm** zurück (`mod` statt
+   `ziel`). Jetzt wird das Op-Argument `symbol=` durchgereicht und gewinnt.
+2. `_find_workspace_root` fällt ohne `.git` auf das Dateiverzeichnis zurück
+   (`pkga/`) — der R37-03-Fallback im `except`-Zweig griff deshalb nie. Die
+   Suchwurzel wird jetzt auch bei erfolgreichem Lookup über die
+   `__init__.py`-Kette erweitert; die weitere Wurzel gewinnt.
 
-### Format-Vertrag
-
+Regressionstest: `test_rename_reports_cross_package_user` in
+`tests/test_r37_fixes.py` (fixt ein Paket ohne `.git`, `pkgb/user.py` muss im
+Payload auftauchen).
 
 <!-- END README_AUTO -->
 

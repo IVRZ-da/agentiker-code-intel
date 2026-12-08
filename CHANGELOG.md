@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.6.100] — 2026-12-08
+
+Nachtrag zu 0.6.99: **R37-03** wirkte dort noch nicht.
+
+Der Anker gegen die deployte Kopie zeigte `files_affected=1` — der Nutzer im
+Nachbarpaket fehlte weiter. Zwei Ursachen:
+
+1. `_rename_missing_files` bekam den Symbolnamen gar nicht: sie rief
+   `_symbol_at(...)` (LSP) und fiel auf den **Dateistamm** zurück (`mod` statt
+   `ziel`). Jetzt wird das Op-Argument `symbol=` durchgereicht und gewinnt.
+2. `_find_workspace_root` fällt ohne `.git` auf das Dateiverzeichnis zurück
+   (`pkga/`) — der R37-03-Fallback im `except`-Zweig griff deshalb nie. Die
+   Suchwurzel wird jetzt auch bei erfolgreichem Lookup über die
+   `__init__.py`-Kette erweitert; die weitere Wurzel gewinnt.
+
+Regressionstest: `test_rename_reports_cross_package_user` in
+`tests/test_r37_fixes.py` (fixt ein Paket ohne `.git`, `pkgb/user.py` muss im
+Payload auftauchen).
+
+
 ## [0.6.99] — 2026-12-08
 
 Fixwelle zur Bughunt-Runde 37 (Werkbank `references/bughunt-runde37.md`).

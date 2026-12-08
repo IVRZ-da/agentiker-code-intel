@@ -619,7 +619,7 @@ def _symbol_at(path: str, lsp_line: int, lsp_char: int, language: Optional[str] 
 
 def _rename_missing_files(
     bridge, target: str, lsp_line: int, lsp_char: int, edits_by_file: dict,
-    language: Optional[str] = None,
+    language: Optional[str] = None, symbol: Optional[str] = None,
 ) -> list:
     """R31-02/R32-B3: Dateien, die das Symbol referenzieren, aber im Edit fehlen.
 
@@ -663,18 +663,24 @@ def _rename_missing_files(
         try:
             _search_root = _find_workspace_root(str(target))
         except Exception:  # noqa: BLE001
-            # R37-03: ohne Git-Wurzel war hier target.parent die Suchwurzel —
-            # Referenzen aus Nachbarpaketen (pkgb/ vs. pkga/) blieben unsichtbar.
-            # Jetzt bis ueber die __init__.py-Kette hinaus (Projektwurzel).
-            _fallback_root = Path(target).resolve().parent
-            try:
-                while (_fallback_root / "__init__.py").exists() and _fallback_root.parent != _fallback_root:
-                    _fallback_root = _fallback_root.parent
-            except OSError:
-                pass
-            _search_root = str(_fallback_root)
+            _search_root = str(Path(target).parent)
+        # R37-03: ohne .git faellt _find_workspace_root auf das Dateiverzeichnis
+        # zurueck (hier pkga/) — das ist keine Projektwurzel. Ueber die
+        # __init__.py-Kette hinaus erweitern, damit Referenzen aus Nachbarpaketen
+        # (pkgb/user.py) sichtbar werden. Die weitere Wurzel gewinnt.
+        try:
+            _pkg_root = Path(target).resolve().parent
+            while (_pkg_root / "__init__.py").exists() and _pkg_root.parent != _pkg_root:
+                _pkg_root = _pkg_root.parent
+            if len(_pkg_root.parts) < len(Path(_search_root).parts):
+                _search_root = str(_pkg_root)
+        except OSError:
+            pass
 
-        symbol_name = _symbol_at(target, lsp_line, lsp_char, language) or leaf
+        # R37-03: der bekannte Symbolname (Op-Argument) gewinnt. Vorher riet die
+        # Funktion per LSP oder nahm den DATEISTAMM ("mod") — die AST-Suche lief
+        # damit ins Leere und Nachbarpakete blieben unentdeckt.
+        symbol_name = symbol or _symbol_at(target, lsp_line, lsp_char, language) or leaf
         for ref in _ast_search_references(_search_root, symbol_name, language):
             ctx = (ref.get("context") or "").strip()
             if ctx.startswith("#") or ctx.startswith("//"):
@@ -786,7 +792,7 @@ def code_rename_tool(
     # referenzierende Datei im WorkspaceEdit, ist der Rename unvollstaendig —
     # frueher kam trotzdem status: ok und der Import des Aufrufers brach.
     missing_files = _rename_missing_files(
-        bridge, str(target), lsp_line, lsp_char, edits_by_file, language
+        bridge, str(target), lsp_line, lsp_char, edits_by_file, language, symbol=symbol
     )
     if missing_files:
         return fmt_ok({

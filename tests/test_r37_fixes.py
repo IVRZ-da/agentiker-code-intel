@@ -147,6 +147,34 @@ def test_symbols_total_without_cap(tmp_path):
     assert "truncated" not in data
 
 
+# ── R37-03: rename sieht den Nutzer im Nachbarpaket ────────────────────────
+def test_rename_reports_cross_package_user(tmp_path):
+    from code_intel._fmt import reset_output_mode, set_output_mode
+    from code_intel.lsp.tools_handler import code_rename_tool
+
+    proj = tmp_path / "proj"
+    (proj / "pkga").mkdir(parents=True)
+    (proj / "pkgb").mkdir()
+    (proj / "pkga" / "__init__.py").write_text("", encoding="utf-8")
+    (proj / "pkgb" / "__init__.py").write_text("", encoding="utf-8")
+    (proj / "pkga" / "mod.py").write_text(
+        "def ziel():\n    return 1\n\n\ndef run():\n    return ziel()\n", encoding="utf-8"
+    )
+    (proj / "pkgb" / "user.py").write_text(
+        "from pkga.mod import ziel\n\n\ndef f():\n    return ziel()\n", encoding="utf-8"
+    )
+    tok = set_output_mode("json")
+    try:
+        raw = code_rename_tool(
+            path=str(proj / "pkga" / "mod.py"), symbol="ziel", new_name="neues_ziel", dry_run=True
+        )
+    finally:
+        reset_output_mode(tok)
+    data = _json(raw)
+    blob = json.dumps(data, ensure_ascii=False)
+    assert "pkgb" in blob or "user.py" in blob, blob[:600]
+
+
 # ── R37-20: der Signatur-Test laeuft (kein stiller Skip) ───────────────────
 def test_find_target_class_name_signature_runs():
     from code_intel.tools.base import _setup_query
