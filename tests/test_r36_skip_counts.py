@@ -74,7 +74,10 @@ class TestWorkspaceSymbolSkipCounts:
 
         out = tools_handler._handle_code_workspace_symbols({"path": str(tmp_path), "query": "a"})
         data = json.loads(out) if isinstance(out, str) else out
-        assert data.get("status") == "ok", data
+        # R37-18: ein uebersprungener File ist kein voller Erfolg — der Payload
+        # traegt jetzt status=partial und eine Warnung (wie unused_finder).
+        assert data.get("status") == "partial", data
+        assert "warning" in data, data
         assert data["files_skipped"] >= 1, data
         assert data["skipped"].get("too_large", 0) >= 1, data
         assert data["files_scanned"] >= 1, data

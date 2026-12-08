@@ -89,11 +89,11 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 <!-- README_AUTO -->
 
-[![Version](https://img.shields.io/badge/version-0.6.98-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-4906%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
+[![Version](https://img.shields.io/badge/version-0.6.99-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-4917%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
 
-**Version:** 0.6.98
+**Version:** 0.6.99
 
-**Tests:** 4906 tests
+**Tests:** 4917 tests
 
 **Tools (70):**
 
@@ -184,24 +184,24 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 ### Recent Changelog
 
-## [0.6.98] — 2026-12-07
+## [0.6.99] — 2026-12-08
 
-Aufraeumwelle zur Test-Infrastruktur (Nachtrag zu R36-04 in 0.6.97).
+Fixwelle zur Bughunt-Runde 37 (Werkbank `references/bughunt-runde37.md`).
+Zwölf Befunde behoben; jeder mit einem Regressionstest in `tests/test_r37_fixes.py`.
 
-### Kein Test raet mehr seinen Wurzelpfad
+### Guards und Typen
 
-48 Testdateien setzten
+- **R37-01** `pr_impact(path=<Datei>)` warf `NotADirectoryError` als Traceback —
+  dieselbe Klasse wie R33-B2 bei `workspace_summary`. Jetzt `fmt_err` mit
+  „Not a directory" (der Guard prüft `is_dir`, nicht nur `exists`).
+- **R37-02** `workspace_symbols(query=123/1.5/True)` warf
+  `AttributeError: 'int' object has no attribute 'lower'`. `_wss_score`
+  normalisiert die Query jetzt per `str()`.
+- **R37-03** `rename` suchte ohne Git-Wurzel nur in `target.parent`; Referenzen
+  aus Nachbarpaketen blieben unsichtbar. Der Fallback steigt jetzt über die
+  `__init__.py`-Kette bis zur Projektwurzel.
 
-```python
-sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parents[2]))
-```
-
-bzw. die `Path`-Variante mit festem Elternindex. Das gilt nur in
-`/home/jo/dev/plugins/code_intel`; in einem `git worktree` oder einer Kopie zeigt
-der Index ins Leere, und jeder Test endet als `ERROR` — der Vakuum-Lauf war genau
-deshalb unbrauchbar (63/63 errors, 0 Assertion-Fehler). Alle 48 Stellen sind
-ersetzt durch `from conftest import PLUGIN_ROOT  # noqa: F401`; die conftest sucht
-den Root ueber die Markierung `plugin.yaml` (0.6.97) und legt ihn auf `sys.path`.
+### Format-Vertrag
 
 
 <!-- END README_AUTO -->

@@ -485,7 +485,11 @@ def code_dependency_risk_tool(path: str) -> str:
     if not target.exists():
         return fmt_err(f"Path not found: {path}")
 
-    if target.is_file():
+    # R37-09: bei einem Dateipfad wurde still das Elternverzeichnis gescannt —
+    # der Aufrufer hielt 338 gescannte Dateien fuer das Ergebnis "seiner" Datei.
+    # Der Fallback bleibt (die Op ist projektweit), wird aber ausgewiesen.
+    _file_input = target.is_file()
+    if _file_input:
         project_root = target.parent
     else:
         project_root = target
@@ -566,16 +570,22 @@ def code_dependency_risk_tool(path: str) -> str:
     # Cap at 10
     risk_score = min(10, round(risk_score, 1))
 
-    return fmt_ok(
-        {
-            "path": str(project_root),
-            "files_scanned": file_count,
-            "import_edges": edge_count,
-            "risk_score": risk_score,
-            "risk_level": "low" if risk_score < 3 else "medium" if risk_score < 6 else "high",
-            "factors": risk_factors,
-        }
-    )
+    result = {
+        "path": str(project_root),
+        "files_scanned": file_count,
+        "import_edges": edge_count,
+        "risk_score": risk_score,
+        "risk_level": "low" if risk_score < 3 else "medium" if risk_score < 6 else "high",
+        "factors": risk_factors,
+    }
+    if _file_input:
+        # R37-09: sagen, dass nicht die Datei, sondern ihr Verzeichnis analysiert wurde.
+        result["input_was_file"] = str(target)
+        result["note"] = (
+            f"path war eine Datei; analysiert wurde das Projektverzeichnis "
+            f"{project_root} (dependency_risk ist projektweit)."
+        )
+    return fmt_ok(result)
 
 
 CODE_DEPENDENCY_RISK_SCHEMA = {

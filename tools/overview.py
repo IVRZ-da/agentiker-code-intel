@@ -13,7 +13,7 @@ import json
 from .._dep_hint import install_hint
 from .._fmt import fmt_err, fmt_json, json_mode
 from .._logging import setup_logger as _setup_code_intel_logger
-from .._limits import MAX_FILE_BYTES, is_too_large
+from .._limits import MAX_FILE_BYTES, file_problem
 from .base import (
     _EXT_TO_LANG,
     _classify_symbol_kind,
@@ -340,7 +340,19 @@ def code_overview_tool(
             ),
         )
 
-    if is_too_large(target):
+    # R37-07: ``is_too_large`` beantwortete auch FIFO/Socket/Device mit True und
+    # dieser Zweig meldete dann "0.0 MB — over MAX_FILE_BYTES (5 MB)". Die
+    # Ursache (kein regulaeres File) ist eine andere und muss so heissen.
+    problem = file_problem(target)
+    if problem == "not_regular":
+        return fmt_err(
+            f"Not a regular file (FIFO, socket or device): {target}. "
+            "Nothing was read — this is NOT an empty file.",
+            title="⚠️ Not a regular file",
+        )
+    if problem == "unreadable":
+        return fmt_err(f"Cannot stat/read file: {target}")
+    if problem == "too_large":
         # Vorher las dieser Pfad eine 5,5-MB-Datei komplett ein, waehrend
         # symbols/complexity sie uebersprangen (R10-6) — drei Antworten auf
         # dieselbe Datei.

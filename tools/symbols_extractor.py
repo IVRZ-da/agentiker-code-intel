@@ -231,16 +231,17 @@ def _format_symbols_output(
     Deckel. R33-S2: ohne dieses Feld meldete ``symbol_count`` bei 300 ``def``s
     nur 200 und sah wie die Gesamtzahl aus — ohne ``truncated``, ohne ``total``.
     """
-    _truncation = {}
-    if total is not None and total > len(symbols):
-        _truncation = {
-            "total_symbols": total,
-            "truncated": {
+    _truncation: dict = {}
+    # R37-19: total_symbols gehoert auch ohne Kappung in die Antwort. Vorher
+    # hing das Feld davon ab, ob max_results gegriffen hat.
+    if total is not None:
+        _truncation = {"total_symbols": total}
+        if total > len(symbols):
+            _truncation["truncated"] = {
                 "dropped": total - len(symbols),
                 "of": total,
                 "hint": "Raise max_results to see the rest.",
-            },
-        }
+            }
     if not symbols:
         # symbol_count gehoert auch in den Leerfall: sonst fehlt der Schluessel
         # mal und ist mal da, und Consumer koennen sich nicht auf ihn verlassen

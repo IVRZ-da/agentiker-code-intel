@@ -694,8 +694,9 @@ def code_batch_refactor_tool(
     Scans *path* recursively for files matching *file_glob*, runs ast-grep
     (or a plain-text fallback) to find matches, and returns structured
     results.  When *dry_run* is True (default) the changes are only
-    previewed.  When False, .bak backups are created and changes are
-    written.
+    previewed.  When False, the changed files are backed up **in the central
+    backup directory** (not as ``.bak`` files in the tree — R33-C4); the
+    number of backups is reported as ``backups_created``.
 
     Parameters
     ----------
@@ -870,17 +871,30 @@ def code_batch_refactor_tool(
             line = m.get("line", 0)
             old = m.get("old", "")
             new_hint = ""
+            from_template = False
             if not dry_run:
                 new_hint = m.get("new", "")
                 # For ast-grep apply, the response format might differ
                 if not new_hint and rewrite:
+                    # R37-11: hier stand das Rewrite-TEMPLATE als "new" in der
+                    # Antwort ("$A = $B + 1" statt "q = 1 + 1"). Das Feld wird
+                    # jetzt als Template markiert, statt das Ergebnis zu
+                    # behaupten.
                     new_hint = rewrite
-            changes.append({
+                    from_template = True
+            entry = {
                 "file": fpath,
                 "line": line,
                 "old": old,
                 "new": new_hint,
-            })
+            }
+            if from_template:
+                entry["new_is_template"] = True
+                entry["hint"] = (
+                    "ast-grep lieferte den neuen Text nicht zurueck; 'new' zeigt "
+                    "das Rewrite-Template, nicht das Ergebnis."
+                )
+            changes.append(entry)
             total_matches += 1
 
     # --- Ehrlichkeit ueber nicht gelesene Dateien (R11-11) ---

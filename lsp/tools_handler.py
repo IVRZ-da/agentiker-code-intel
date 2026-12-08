@@ -244,7 +244,10 @@ def _wss_score(name: str, query: str) -> int:
     mit Rauschen. Symbolsuche ueber Teilstrings ist vorhersehbarer.
     """
     norm = str.maketrans("", "", "_-")
-    n, q = name.lower().translate(norm), query.lower().translate(norm)
+    # R37-02: query kann als int/float/bool ankommen (Schema erlaubt es nicht,
+    # der Dispatcher prueft den Typ aber nicht). Vorher: AttributeError
+    # "'int' object has no attribute 'lower'".
+    n, q = name.lower().translate(norm), str(query or "").lower().translate(norm)
     if not q:
         return 0
     if n == q:
@@ -466,7 +469,7 @@ def code_workspace_symbols_tool(
         root_uri = bridge.root_uri or ""
         root = Path(root_uri[7:]) if root_uri.startswith("file://") else Path(anchor)
         fb = _wss_ast_fallback(query, root, kind, max_results, lang)
-        return fmt_ok({
+        payload = {
             "query": query,
             "language": lang,
             "method": "ast_fallback",
@@ -484,7 +487,18 @@ def code_workspace_symbols_tool(
             "total_returned": len(fb["symbols"]),
             "truncated": fb["truncated"],
             "symbols": fb["symbols"],
-        })
+        }
+        # R37-18: ein uebersprungener File ist kein voller Erfolg. unused_finder
+        # meldet in derselben Lage status=partial; hier fehlte das.
+        _skipped_n = int(fb.get("files_skipped", 0) or 0)
+        if _skipped_n:
+            payload["status"] = "partial"
+            _sk = fb.get("skipped") or {}
+            payload["warning"] = (
+                f"{_skipped_n} Datei(en) uebersprungen ({_sk}) — ihre Symbole fehlen "
+                "im Ergebnis. Das Ergebnis ist NICHT vollstaendig."
+            )
+        return fmt_ok(payload)
 
     symbols, truncated = _wss_format_symbol_results(raw, kind, max_results)
 
@@ -649,7 +663,16 @@ def _rename_missing_files(
         try:
             _search_root = _find_workspace_root(str(target))
         except Exception:  # noqa: BLE001
-            _search_root = str(Path(target).parent)
+            # R37-03: ohne Git-Wurzel war hier target.parent die Suchwurzel —
+            # Referenzen aus Nachbarpaketen (pkgb/ vs. pkga/) blieben unsichtbar.
+            # Jetzt bis ueber die __init__.py-Kette hinaus (Projektwurzel).
+            _fallback_root = Path(target).resolve().parent
+            try:
+                while (_fallback_root / "__init__.py").exists() and _fallback_root.parent != _fallback_root:
+                    _fallback_root = _fallback_root.parent
+            except OSError:
+                pass
+            _search_root = str(_fallback_root)
 
         symbol_name = _symbol_at(target, lsp_line, lsp_char, language) or leaf
         for ref in _ast_search_references(_search_root, symbol_name, language):

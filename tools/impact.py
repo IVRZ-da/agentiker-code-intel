@@ -614,8 +614,16 @@ def code_pr_impact_tool(
     base_branch = _detect_base_branch(auto_detect, base_branch, path)
 
     root = _Path(path).expanduser().resolve()
+    # R37-01: dieselbe Klasse wie R33-B2 (workspace_summary). ``exists()``
+    # genuegt nicht — ImportGraph.iterdir() wirft bei einer Datei
+    # NotADirectoryError als Traceback.
     if not root.exists():
         return fmt_err(f"Path not found: {path}")
+    if not root.is_dir():
+        return fmt_err(
+            f"Not a directory: {path}. code_pr_impact diffing a project against "
+            "a base branch; pass the project root."
+        )
 
     # Step 2: Git diff + parse changed files
     diff_output, changed_list, total_changed, error = _git_diff_changed_files(base_branch, root, max_files)

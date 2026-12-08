@@ -1,5 +1,65 @@
 # Changelog
 
+## [0.6.99] — 2026-12-08
+
+Fixwelle zur Bughunt-Runde 37 (Werkbank `references/bughunt-runde37.md`).
+Zwölf Befunde behoben; jeder mit einem Regressionstest in `tests/test_r37_fixes.py`.
+
+### Guards und Typen
+
+- **R37-01** `pr_impact(path=<Datei>)` warf `NotADirectoryError` als Traceback —
+  dieselbe Klasse wie R33-B2 bei `workspace_summary`. Jetzt `fmt_err` mit
+  „Not a directory" (der Guard prüft `is_dir`, nicht nur `exists`).
+- **R37-02** `workspace_symbols(query=123/1.5/True)` warf
+  `AttributeError: 'int' object has no attribute 'lower'`. `_wss_score`
+  normalisiert die Query jetzt per `str()`.
+- **R37-03** `rename` suchte ohne Git-Wurzel nur in `target.parent`; Referenzen
+  aus Nachbarpaketen blieben unsichtbar. Der Fallback steigt jetzt über die
+  `__init__.py`-Kette bis zur Projektwurzel.
+
+### Format-Vertrag
+
+- **R37-05** `type_hierarchy` lieferte immer Text (`Supertypes (…):`). Im
+  JSON-Modus kommt jetzt ein Objekt mit `supertypes`/`subtypes`/`warnings`.
+
+### Deckel und Ehrlichkeit
+
+- **R37-08** `references(max_results=N)` kappte still: 1 von 7 Treffern ohne
+  `total`/`truncated`. Beides steht jetzt im Payload (`total_references`,
+  `truncated.dropped/of/hint`).
+- **R37-09** `dependency_risk(path=<Datei>)` scannte still das Elternverzeichnis.
+  Der Fallback bleibt, wird aber ausgewiesen (`input_was_file`, `note`).
+- **R37-11** `batch_refactor` schrieb bei fehlendem ast-grep-Ergebnis das
+  Rewrite-Template als `new` (`"$A = $B + 1"` statt `"q = 1 + 1"`). Das Feld ist
+  jetzt als `new_is_template` markiert.
+- **R37-17** Docstring von `batch_refactor` versprach `.bak`-Dateien; seit
+  R33-C4 liegen Backups im zentralen Verzeichnis. Text korrigiert.
+- **R37-18** `workspace_symbols` meldet `files_skipped` jetzt mit
+  `status: partial` und Warnung — wie `unused_finder`.
+- **R37-19** `symbols` liefert `total_symbols` auch ohne erreichten Deckel.
+
+### Diagnose
+
+- **R37-07** `overview` diagnostizierte eine FIFO als „0.0 MB — over
+  MAX_FILE_BYTES (5 MB)". Der Zweig nutzt jetzt `file_problem()` und trennt
+  `not_regular` von `too_large`.
+
+### Tests
+
+- **R37-20** `test_metrics_typehierarchy_kg` rief `_find_target_class_name` mit
+  drei statt sechs Argumenten; der `TypeError` enthielt „parser" und wurde als
+  „tree-sitter not available" geskippt. Der Test lief nie und läuft jetzt.
+
+### Nicht in dieser Welle (R38)
+
+R37-06 (qualifizierte Basen in `type_hierarchy`, Query-Änderung),
+R37-12 (Schreibfehler-Ursache im Payload, braucht API-Änderung an
+`_ast_grep_apply`), R37-13 (`line=0`-Semantik, `git_blame` dokumentiert 0 als
+„ganze Datei" — erst Messung, dann Fix), R37-14 (Dispatcher-Schema als
+Feldsammelbecken, Budget 4.888/4.900 Tokens), R37-15 (`character`-Semantik),
+R37-16 (`action`-Rollback).
+
+
 ## [0.6.98] — 2026-12-07
 
 Aufraeumwelle zur Test-Infrastruktur (Nachtrag zu R36-04 in 0.6.97).

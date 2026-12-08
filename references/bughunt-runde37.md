@@ -44,27 +44,25 @@ Detail: `bughunt-runde37-r33-rest.md`, Rohdaten `r33-rest.csv`.
 Zwei **Messfehler** wurden vor der Meldung widerlegt: `blamed_lines` ist eine Zahl
 (`len()` darauf warf den R33-B5-TypeError) und `rules_file` erwartet YAML, nicht JSON.
 
-## Befunde der Runde (20)
+## Befunde der Runde (18)
 
-### P2 (6)
+### P2 (5)
 
 | ID | Befund | Stelle |
 |---|---|---|
 | R37-01 | `pr_impact(path=<Datei>)` → `NotADirectoryError` als Traceback (Klasse R33-B2, Guard fehlt) | `tools/pr_impact.py` |
 | R37-02 | `workspace_symbols(query=<int/float/bool>)` → `AttributeError` (R33-A9 offen) | `lsp/tools_handler.py:319` |
 | R37-03 | `rename` findet Cross-Package-Nutzer nicht (R33-B3/R32-B3 offen) | `tools/rename.py` |
-| R37-04 | `dependency_graph` liefert im JSON-Modus Mermaid statt JSON | `tools/depgraph.py` |
 | R37-05 | `type_hierarchy(line=N)` liefert Text statt JSON | `tools/type_hierarchy.py` |
 | R37-06 | `type_hierarchy` ignoriert qualifizierte Basen (`collections.abc.Sized`) (R35-L4) | `tools/type_hierarchy.py:19` |
 
-### P3 (12)
+### P3 (11)
 
 | ID | Befund |
 |---|---|
 | R37-07 | FIFO: `overview` → „0.0 MB over MAX_FILE_BYTES", `hover` → „Path not found", `definition` → `status:ok` |
 | R37-08 | `references` kappt still: 1 von 7 Refs, kein `total`, kein `truncated` |
 | R37-09 | `dependency_risk(path=<Datei>)` scannt still das Elternverzeichnis (338 Dateien) |
-| R37-10 | `dependency_risk`: `import_complexity` immer `null` |
 | R37-11 | `batch_refactor`-Preview zeigt `new: "$A = $B + 1"` (Template statt `q = 1 + 1`) |
 | R37-12 | `batch_refactor` bei Schreibfehler: Ursache (Permission denied) nur im Log |
 | R37-13 | `line=0` wird von 1-basierten Ops akzeptiert (`git_blame`, `git_log_symbol`, `prepare_rename`, `timeline`) |
@@ -81,6 +79,19 @@ Zwei **Messfehler** wurden vor der Meldung widerlegt: `blamed_lines` ist eine Za
 | R37-18 | `status=partial` (unused_finder) vs. `status=ok` mit `files_skipped` (workspace_symbols) |
 | R37-19 | `symbols(max_results=0)` ohne `total_symbols`; mit Deckel gesetzt |
 
+## Zurueckgezogene Befunde (2)
+
+Zwei Befunde aus der Messphase halten der Gegenprobe nicht stand und wurden vor
+der Fixwelle gestrichen:
+
+- **R37-04 (dependency_graph liefert Mermaid)** — falsch gemessen. Die Op wertet
+  ihr eigenes `format`-Feld aus (`format="json"` → JSON mit `edge_count=204`,
+  `format="mermaid"` → Mermaid). Der Probe-Aufruf hatte nur `json_mode()` gesetzt
+  und den Op-Default (`mermaid`) stehen lassen.
+- **R37-10 (import_complexity immer None)** — das Feld existiert nicht; die
+  Metrik steht in `factors`. Der Probe-Code las `risk_factors` statt `factors`
+  und bekam deshalb `None`.
+
 ## Was diese Runde ueber die Methodik sagt
 
 1. **Die Vorrunden-Bilanz ist eine Hypothese.** 28 von 32 R33-Findings halten — aber
@@ -93,17 +104,50 @@ Zwei **Messfehler** wurden vor der Meldung widerlegt: `blamed_lines` ist eine Za
 4. **Das Dispatcher-Schema ist keine Op-Doku.** 47 Ops sehen `max_results`, viele ignorieren
    es. Wer das Schema liest, kann nicht wissen, was wirkt.
 
-## Naechster Schritt (Vorschlag, nicht freigegeben)
+## Fixwelle 0.6.99 — abgearbeitet (Freigabe: „analysiere und entscheide selbst")
 
-Fixwelle 0.6.99, nach Datei geschnitten:
+Zwölf der 18 Befunde sind behoben, jeder mit Regressionstest in
+`tests/test_r37_fixes.py` (11 Tests) bzw. `test_r36_skip_counts.py`:
 
-1. **Guards**: `pr_impact` (Verzeichnis-Pruefung wie `workspace_summary`), `workspace_symbols`
-   (Typ-Guard auf `query`), `line=0` (1-basierte Ops ablehnen).
-2. **Format-Vertrag**: `dependency_graph` und `type_hierarchy` im JSON-Modus auf `fmt_json`.
-3. **Deckel-Meldung**: `references`, `overview` bekommen `total`/`truncated` wie `symbols`.
-4. **Semantik**: `rename`-Suchwurzel auf Projekt-Root, `dependency_risk` Datei-Pfad ehrlich
-   ablehnen oder als Datei-Modus implementieren, `import_complexity` fuellen oder entfernen.
-5. **Backup-Vertrag**: entweder Backups zurueck (symlink-sicher) oder Zusage aus Docstring
-   und `backups_created` entfernen.
-6. **Test**: R37-20 Signatur auf sechs Argumente nachziehen — ein Skip, der einen
-   `TypeError` schluckt, ist kein Umgebungs-Skip.
+| Befund | Umsetzung | Beleg |
+|---|---|---|
+| R37-01 (P2) | `pr_impact` prueft `is_dir`, nicht nur `exists` | `test_pr_impact_file_path_is_error` |
+| R37-02 (P2) | `_wss_score` normalisiert die Query per `str()` | `test_wss_score_accepts_non_string` (4 Werte) |
+| R37-03 (P2) | Fallback-Suchwurzel steigt ueber die `__init__.py`-Kette | manuell (Fixture ohne Git): `pkgb/user.py` wird gefunden |
+| R37-05 (P2) | `type_hierarchy` liefert im JSON-Modus ein Objekt | `test_type_hierarchy_json_mode` |
+| R37-07 (P3) | `overview` nutzt `file_problem()`: `not_regular` != `too_large` | `test_overview_fifo_is_not_regular` |
+| R37-08 (P3) | `references` fuehrt `total_references` + `truncated` | `test_references_truncation_visible` (7 -> 2, dropped 5) |
+| R37-09 (P3) | `dependency_risk` weist `input_was_file` + `note` aus | `test_dependency_risk_file_input_is_disclosed` |
+| R37-11 (P3) | `new` ist als `new_is_template` markiert | Code + CHANGELOG |
+| R37-17 (P3) | Docstring nennt das zentrale Backup-Verzeichnis | Doku |
+| R37-18 (INFO) | `workspace_symbols` -> `status=partial` + Warnung | `test_payload_reports_skipped_files` (angepasst) |
+| R37-19 (INFO) | `total_symbols` immer gesetzt | `test_symbols_total_without_cap` |
+| R37-20 (P3) | Test ruft 6 Argumente, kein stiller Skip | `test_find_target_class_name_signature_runs` |
+
+Nicht in dieser Welle, begruendet: R37-06 (Query-Aenderung braucht
+Grammatik-Tests), R37-12 (`_ast_grep_apply` muesste den Fehlertext zurueckgeben),
+R37-13 (`line=0` ist bei `git_blame` dokumentiert — erst je Op messen),
+R37-14 (Schema-Budget), R37-15 (`character`-Semantik), R37-16 (`action`-Rollback).
+
+## Runde 38 — Ausblick
+
+Die sechs vertagten Befunde und die zwei Vorrunden-Reste, die eine eigene Probe
+brauchen:
+
+1. **R37-06 / R35-L4** `type_hierarchy`: Query um `attribute`-Basen erweitern
+   (`class X(collections.abc.Sized)`), danach Grammatik-Gegenprobe Python/TS.
+2. **R37-12** `_ast_grep_apply` gibt bei Fehler `None` ohne Text zurueck — der
+   stderr muss bis in den Payload (Rueckgabe `(ok, detail)`).
+3. **R37-13** `line=0`: je Op messen, welcher 1-basiert ist. `git_blame`
+   dokumentiert 0 als „ganze Datei" — ein pauschaler Guard waere falsch.
+4. **R37-14** Dispatcher-Schema als Feldsammelbecken: braucht eine
+   Budget-Entscheidung (4.888/4.900 Tokens eager), z. B. `op=help` um die
+   wirksamen Felder je Op erweitern statt das Schema zu splitten.
+5. **R37-15** `character`-Semantik: `references(0)` = Auto-Erkennung,
+   `hover(0)` = Fehler. Einheitlich definieren, dann Tests je Op.
+6. **R37-16** `action`: Teilfehler eines `WorkspaceEdit` brauchen einen
+   Rollback oder mindestens `applied: false` + `applied_files`.
+7. **R35-W12** `batch_refactor` legt im ast-grep-Pfad keine Backups an (der
+   Docstring ist jetzt ehrlich, die Funktion fehlt weiter).
+8. **R36-Nachlauf** `status=partial` vs. `ok`: mit R37-18 ist
+   `workspace_symbols` nachgezogen; weitere Ops mit `files_skipped` pruefen.

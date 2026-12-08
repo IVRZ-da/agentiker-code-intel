@@ -6,7 +6,7 @@ import json as _json
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-from .._fmt import fmt_err, fmt_ok, fmt_result
+from .._fmt import fmt_err, fmt_json, fmt_ok, fmt_result, json_mode
 from .bridge import (
     LSPBridge,
     _cached_read_lines,
@@ -447,8 +447,17 @@ def code_references_tool(
             if locations:
                 logger.info("code_references: LSP returned %d locations", len(locations))
                 refs = [_location_to_dict(loc) for loc in locations]
-                # Apply max_results cap
-                if max_results > 0:
+                # R37-08: den Deckel sichtbar machen. Vorher lieferte
+                # max_results=1 eine von sieben Referenzen ohne total/truncated —
+                # der Agent hielt 1 fuer die Gesamtzahl.
+                total_refs = len(refs)
+                truncated = None
+                if max_results > 0 and total_refs > max_results:
+                    truncated = {
+                        "dropped": total_refs - max_results,
+                        "of": total_refs,
+                        "hint": "Raise max_results to see the rest.",
+                    }
                     refs = refs[:max_results]
                 # Group by file
                 by_file: Dict[str, List[dict]] = {}
@@ -456,33 +465,41 @@ def code_references_tool(
                     by_file.setdefault(r["file"], []).append(r)
 
                 if not group_by_file:
-                    return fmt_result({
+                    payload = {
                         "path": str(target),
                         "query": {"line": line, "character": character},
                         "method": "lsp",
                         "lsp_server": bridge.command,
                         "reference_count": len(refs),
+                        "total_references": total_refs,
                         "files_affected": len(by_file),
                         "references": refs,
                         "by_file": by_file,
                         "formatted": _format_references(refs, by_file),
-                    }, raw=_raw)
+                    }
+                    if truncated:
+                        payload["truncated"] = truncated
+                    return fmt_result(payload, raw=_raw)
                 # Compact group-by-file mode (token-saving)
                 compact_by_file = {
                     f: [{"line": r["line"], "column": r.get("column"), "text": r.get("text", "")[:80]}
                          for r in file_refs]
                     for f, file_refs in sorted(by_file.items())
                 }
-                return fmt_result({
+                compact_payload = {
                     "path": str(target),
                     "query": {"line": line, "character": character},
                     "method": "lsp",
                     "lsp_server": bridge.command,
                     "reference_count": len(refs),
+                    "total_references": total_refs,
                     "files_affected": len(by_file),
                     "by_file": compact_by_file,
                     "formatted": _format_references(refs, by_file),
-                }, raw=_raw)
+                }
+                if truncated:
+                    compact_payload["truncated"] = truncated
+                return fmt_result(compact_payload, raw=_raw)
             else:
                 logger.info("code_references: LSP returned 0 locations, falling back to AST")
 
@@ -880,6 +897,22 @@ def code_type_hierarchy_tool(
         except Exception as e:
             logger.debug("code_type_hierarchy_tool: AST fallback failed: %s", e)
             pass
+
+    # R37-05: im JSON-Modus ein Objekt liefern. Vorher gab die Op immer Text
+    # ("Supertypes (hier.py:4): ...") — ein Agent konnte die Antwort nicht
+    # parsen, waehrend jede andere LSP-Op JSON liefert.
+    if json_mode():
+        return fmt_json({
+            "status": "ok",
+            "path": str(target),
+            "line": line,
+            "character": character,
+            "direction": direction,
+            "language": lang,
+            "supertypes": supers or [],
+            "subtypes": subs or [],
+            "warnings": warnings,
+        })
 
     # Output
     if direction in ("supertypes", "both"):

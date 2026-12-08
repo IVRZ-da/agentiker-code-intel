@@ -97,17 +97,19 @@ class TestFindTargetClassName:
     """_find_target_class_name() extracts class name from AST."""
 
     def test_finds_python_class_name_via_ast(self, tmp_path):
+        from code_intel.tools.base import _setup_query
         from code_intel.tools.type_hierarchy import _find_target_class_name
         src = tmp_path / "mod.py"
         src.write_text("class MyClass(Base):\n    pass\n")
-        try:
-            result = _find_target_class_name(str(src), 1, "python")
-            assert result == "MyClass"
-        except Exception as e:
-            # May fail without tree-sitter parser
-            if "parser" in str(e).lower() or "language" in str(e).lower():
-                pytest.skip(f"tree-sitter not available: {e}")
-            raise
+        setup = _setup_query("python")
+        if not setup:
+            pytest.skip("tree-sitter parser for python not available")
+        parser, _lang, query = setup
+        # R37-20: der Aufruf hatte drei statt sechs Argumente; der TypeError
+        # enthielt "parser" und wurde als Umgebungs-Skip geschluckt. Der Test
+        # lief nie. Er baut jetzt dieselben Objekte wie die Produktion.
+        result = _find_target_class_name(str(src), 1, "python", parser, query, src.read_bytes())
+        assert result == "MyClass"
 
 
 # ═══════════════════════════════════════════════════════════════════════════
