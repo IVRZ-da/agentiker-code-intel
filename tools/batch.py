@@ -19,7 +19,7 @@ from typing import Any, Dict, List, Optional
 
 from .._fmt import fmt_err, fmt_ok
 from .._logging import setup_logger as _setup_code_intel_logger
-from .._offsets import read_source, write_source
+from .._offsets import backup_file, read_source, write_source
 from .._write_guard import guard_write, guard_write_in_root
 from .._limits import is_too_large
 
@@ -195,6 +195,7 @@ def _ast_grep_apply(
     rewrite: str,
     file_glob: str,
     language: str,
+    detail_out: Optional[list] = None,
 ) -> Optional[bool]:
     """Schreibt die Rewrites über die ast-grep-CLI.
 
@@ -203,7 +204,18 @@ def _ast_grep_apply(
     während der Report Änderungen meldet (Bughunt-Runde 5, F4). ``--json``
     verträgt sich nicht mit ``--update-all`` — die Trefferliste kommt daher aus
     dem Vorab-Scan des Aufrufers.
+
+    R37-12: der Fehlergrund ging bisher nur ins Log; der Agent sah „Details
+    stehen im Plugin-Log". ``detail_out`` ist eine optionale Liste, die im
+    Fehlerfall den stderr-Text bekommt (Rückgabe bleibt True/None, damit
+    bestehende Aufrufer unverändert funktionieren).
     """
+    def _fail(detail: str) -> None:
+        logger.warning("ast-grep rewrite failed: %s", detail)
+        if detail_out is not None:
+            detail_out.append(detail)
+        return None
+
     try:
         result = subprocess.run(
             [
@@ -220,17 +232,12 @@ def _ast_grep_apply(
             timeout=120,
         )
     except (subprocess.TimeoutExpired, OSError) as e:
-        logger.warning("ast-grep rewrite failed: %s", e)
-        return None
+        return _fail(f"{type(e).__name__}: {e}")
 
     if result.returncode not in (0, 1):
         # 1 = keine Treffer (nichts zu schreiben), >=2 = echter Fehler.
-        logger.warning(
-            "ast-grep rewrite failed (rc=%s): %s",
-            result.returncode,
-            (result.stderr or "").strip()[:200],
-        )
-        return None
+        _stderr = (result.stderr or "").strip()
+        return _fail(f"rc={result.returncode}: {_stderr[:300] or '(kein stderr)'}")
     return True
 
 
@@ -760,6 +767,7 @@ def code_batch_refactor_tool(
     used_fallback = False
     matches: Any = None
     pre_state: dict[str, bytes] = {}
+    backups: list[str] = []
 
     if sg_path:
         if dry_run:
@@ -794,7 +802,26 @@ def code_batch_refactor_tool(
                 # Dateien bereits geaendert waren. Deshalb vorher den Zustand
                 # der Kandidaten merken und danach am Dateisystem messen.
                 pre_state = _snapshot_files(preview)
-                applied = _ast_grep_apply(sg_path, directory, pattern, rewrite, file_glob, language)
+                # R35-W12 (R38-05): ast-grep schreibt selbst und kennt unser
+                # Backup-Verzeichnis nicht. Vorher sichern, sonst ist der Lauf
+                # die einzige Kopie des Originals. backups_created meldet es.
+                for _item in preview:
+                    try:
+                        _fp = _item.get("path") if isinstance(_item, dict) else str(_item)
+                        _target = Path(_fp) if _fp else None
+                        if not _target or not _target.is_file():
+                            continue
+                        _bak = backup_file(_target)
+                        if _bak:
+                            backups.append(_bak)
+                    except OSError as _e:
+                        logger.warning("Backup fehlgeschlagen: %s", _e)
+                _apply_error: list = []
+                applied = _ast_grep_apply(
+                    sg_path, directory, pattern, rewrite, file_glob, language,
+                    detail_out=_apply_error,
+                )
+                _reason = _apply_error[0] if _apply_error else "ast-grep brach ohne Meldung ab"
                 if applied is None:
                     changed = _files_changed_since(pre_state)
                     if changed:
@@ -809,8 +836,8 @@ def code_batch_refactor_tool(
                             "files_changed_by_failed_run": changed[:50],
                             "error": (
                                 f"ast-grep rewrite failed halfway: {len(changed)} Datei(en) "
-                                "wurden bereits geschrieben und bleiben geaendert. "
-                                "Details stehen im Plugin-Log (WARNING)."
+                                f"wurden bereits geschrieben und bleiben geaendert. "
+                                f"Ursache: {_reason}"
                             ),
                             "hint": (
                                 "files_changed_by_failed_run pruefen, bevor der Lauf "
@@ -819,7 +846,7 @@ def code_batch_refactor_tool(
                         })
                     return fmt_err(
                         "ast-grep rewrite failed — keine Datei wurde geaendert. "
-                        "Details stehen im Plugin-Log (WARNING)."
+                        f"Ursache: {_reason}"
                     )
                 matches = preview
 
@@ -910,7 +937,6 @@ def code_batch_refactor_tool(
     # --- Apply changes (non-dry-run, fallback path) ---
     changes_applied = 0
     files_actually_changed = 0
-    backups: list[str] = []
     write_errors: list[dict] = []
 
     if not dry_run and used_fallback and matches:

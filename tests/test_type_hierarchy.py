@@ -193,22 +193,28 @@ class TestAstTypeHierarchySupertypes:
         f = _py_file(tmp_path, "test.py", "class Foo:\n    pass\n")
         assert _ast_type_hierarchy_supertypes(str(f), 3) is None  # blank line
 
-    def test_typescript_graceful_fallback(self, tmp_path):
-        """TS file → the _TS_CLASS_EXTENDS query fails to compile with current
-        tree-sitter-typescript grammar (needs extends_clause wrapper).
-        The code catches the QueryError and returns None gracefully."""
+    def test_typescript_supertype_resolved(self, tmp_path):
+        """TS: 'class ChildClass extends ParentClass' muss ParentClass liefern.
+
+        Vorher stand hier ``assert result is None`` mit der Begruendung, die
+        Query kompiliere nicht — der Test schrieb den Fehler als Soll fest,
+        obwohl der Docstring die Loesung nannte (extends_clause wrapper,
+        R38-01). Jetzt prueft er das Verhalten.
+        """
         _skip_unless_parser("typescript")
         f = _py_file(tmp_path, "test.ts", TS_CLASS_EXTENDS)
         result = _ast_type_hierarchy_supertypes(str(f), 5)
-        # Query doesn't compile → returns None gracefully
-        assert result is None
+        assert result, "TS extends nicht aufgeloest (Query wieder unmoeglich?)"
+        assert result[0]["name"] == "ParentClass"
 
-    def test_javascript_graceful_fallback(self, tmp_path):
-        """Same for .js — uses _TS_CLASS_EXTENDS which may not compile."""
+    def test_javascript_supertype_resolved(self, tmp_path):
+        """Derselbe Pfad fuer .js — vorher war der Test tautologisch
+        (``result is None or result is not None``) und bewies nichts."""
         _skip_unless_parser("javascript")
         f = _py_file(tmp_path, "test.js", TS_CLASS_EXTENDS)
         result = _ast_type_hierarchy_supertypes(str(f), 5)
-        assert result is None or result is not None  # graceful either way
+        assert result, "JS extends nicht aufgeloest"
+        assert result[0]["name"] == "ParentClass"
 
     def test_unsupported_lang_key(self, tmp_path):
         f = _py_file(tmp_path, "test.py", "class Foo(Bar): pass")

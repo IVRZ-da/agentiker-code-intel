@@ -20,22 +20,81 @@ _PYTHON_CLASS_EXTENDS = """
         (identifier) @extends_name
     )
 ) @class_def
+
+; R38-02: qualifizierte Basis — class X(collections.abc.Sized).
+; Ohne dieses Pattern lieferte type_hierarchy fuer solche Klassen None.
+(class_definition
+    name: (identifier) @class_name
+    (argument_list
+        (attribute) @extends_name
+    )
+) @class_def
 """
 
+# R38-01: Die bisherige Query war in der installierten Grammatik unmoeglich
+# ("Impossible pattern") — class_heritage enthaelt keine identifier, sondern
+# extends_clause / implements_clause, und Interfaces nutzen extends_type_clause.
+# Der TypeScript-Fallback lieferte deshalb immer None.
 _TS_CLASS_EXTENDS = """
 ; class Foo extends Bar { }
 (class_declaration
     name: (type_identifier) @class_name
     (class_heritage
-        (identifier) @extends_name
+        (extends_clause
+            (identifier) @extends_name
+        )
+    )
+) @class_def
+
+; class Foo extends ns.Bar { }
+(class_declaration
+    name: (type_identifier) @class_name
+    (class_heritage
+        (extends_clause
+            (member_expression) @extends_name
+        )
+    )
+) @class_def
+
+; class Foo implements Bar { }
+(class_declaration
+    name: (type_identifier) @class_name
+    (class_heritage
+        (implements_clause
+            (type_identifier) @extends_name
+        )
     )
 ) @class_def
 
 ; interface Foo extends Bar { }
 (interface_declaration
     name: (type_identifier) @class_name
+    (extends_type_clause
+        (type_identifier) @extends_name
+    )
+) @class_def
+"""
+
+
+# R38-07: tree-sitter-javascript ist NICHT tree-sitter-typescript — dort ist
+# ``class_heritage`` direkt ein identifier (kein extends_clause), und der
+# Klassenname ist ein ``identifier`` (kein ``type_identifier``). Die alte
+# tautologische Assertion im Test (``result is None or result is not None``)
+# hat diesen Pfad nie geprueft.
+_JS_CLASS_EXTENDS = """
+; class Foo extends Bar { }
+(class_declaration
+    name: (identifier) @class_name
     (class_heritage
         (identifier) @extends_name
+    )
+) @class_def
+
+; class Foo extends ns.Bar { }
+(class_declaration
+    name: (identifier) @class_name
+    (class_heritage
+        (member_expression) @extends_name
     )
 ) @class_def
 """
@@ -97,6 +156,8 @@ def _ast_type_hierarchy_supertypes(path: str, line: int) -> Optional[list]:
 
     if lang_key == "python":
         query_source = _PYTHON_CLASS_EXTENDS
+    elif lang_key in ("javascript", "jsx"):
+        query_source = _JS_CLASS_EXTENDS
     else:
         query_source = _TS_CLASS_EXTENDS
 
@@ -322,6 +383,8 @@ def _ast_type_hierarchy_subtypes(
 
     if lang_key == "python":
         query_source = _PYTHON_CLASS_EXTENDS
+    elif lang_key in ("javascript", "jsx"):
+        query_source = _JS_CLASS_EXTENDS
     else:
         query_source = _TS_CLASS_EXTENDS
 

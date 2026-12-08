@@ -1,5 +1,53 @@
 # Changelog
 
+## [0.6.102] — 2026-12-08
+
+Bughunt-Runde 38: die acht in R37 vertagten Punkte. Details in
+`references/bughunt-runde38.md`.
+
+### Type Hierarchy
+
+- **R38-01 (P2)** Die TypeScript-Query war in der installierten Grammatik
+  **unmoeglich** (`QueryError: Impossible pattern`) — `class_heritage` traegt
+  keine `identifier`, sondern `extends_clause`/`implements_clause`, Interfaces
+  nutzen `extends_type_clause`. Der `except` schluckte den Fehler: `type_hierarchy`
+  lieferte fuer jede TS-Datei `None`. Query neu (4 Patterns, inkl.
+  `member_expression` fuer `ns.Base` und `implements`).
+- **R38-02 (R37-06)** Qualifizierte Basen (`class X(collections.abc.Sized)`)
+  wurden nicht erkannt — zweites Python-Pattern fuer `attribute`.
+- **R38-07 (neu, P3)** Der JavaScript-Fallback war ebenfalls tot: tree-sitter-javascript
+  fuehrt `class_heritage` mit direktem `identifier` (und `identifier` als Klassennamen),
+  die TS-Query ist dort unmoeglich. Eigene `_JS_CLASS_EXTENDS`-Query. Verdeckt wurde
+  das durch eine tautologische Test-Assertion (`result is None or result is not None`).
+  Ausserdem schrieb `test_typescript_graceful_fallback` den QueryError als Soll fest,
+  obwohl sein Docstring die Loesung nannte — beide Tests pruefen jetzt das Verhalten.
+
+### Zeilen-Semantik
+
+- **R38-03 (R37-13)** Zehn Ops deuteten `line=0/-1` still als erste Zeile;
+  `timeline` erfand dabei „symbol at line 0". Neuer zentraler
+  `_guards.line_guard` an der Tool-Registrierung (AST + LSP): greift nur, wenn
+  das Schema `line` als Pflichtfeld fuehrt, laesst `git_blame` aus (`line=0`
+  ist dort dokumentiert). Anker: 70 Tools, 17 geschuetzt, 0 Luecken.
+
+### Schreibpfade
+
+- **R38-04 (R37-16)** `action(apply_index=N)` meldete `"applied": true` auch dann,
+  wenn jede Datei scheiterte. Jetzt `applied_files` / `failed_files`, `partial`
+  mit Warnung; ein Totalausfall ist ein Fehler statt eines Erfolgs.
+- **R38-05 (R35-W12)** `batch_refactor` sicherte im ast-grep-Pfad nichts, obwohl
+  der Docstring Backups zusagte. Jetzt `backup_file()` fuer jeden Kandidaten vor
+  dem Lauf; `backups_created` zaehlt sie.
+- **R38-06 (R37-12)** `_ast_grep_apply` gibt den Fehlergrund ueber `detail_out`
+  zurueck; der Payload nennt `Ursache: rc=2: …` statt „steht im Plugin-Log".
+
+### Tests
+
+`tests/test_r38_fixes.py` (14): Python/TS-Supertypes, Query-Kompilierung beider
+Grammatiken, line-Guard (Unit + echte Registrierung), action-Teilfehler,
+ast-grep-Backup.
+
+
 ## [0.6.101] — 2026-12-08
 
 Die TODO-Warnung des Pre-Commit-Hooks war ein Fehlalarm-Generator.

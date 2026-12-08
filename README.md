@@ -89,11 +89,11 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 <!-- README_AUTO -->
 
-[![Version](https://img.shields.io/badge/version-0.6.101-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-4922%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
+[![Version](https://img.shields.io/badge/version-0.6.102-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-4936%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
 
-**Version:** 0.6.101
+**Version:** 0.6.102
 
-**Tests:** 4922 tests
+**Tests:** 4936 tests
 
 **Tools (70):**
 
@@ -184,25 +184,13 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 ### Recent Changelog
 
-## [0.6.101] — 2026-12-08
+## [0.6.102] — 2026-12-08
 
-Die TODO-Warnung des Pre-Commit-Hooks war ein Fehlalarm-Generator.
+Bughunt-Runde 38: die acht in R37 vertagten Punkte. Details in
+`references/bughunt-runde38.md`.
 
-`check_todo_fixme` scannte **jede** gestagte Datei (nur den Hook selbst
-ausgenommen) mit der Regex `(TODO|FIXME|HACK|XXX|WORKAROUND|KNOWN.?BUG)` ohne
-Wortgrenzen. Ein CHANGELOG, das über den TODO-Finder berichtet, zitiert die
-Marker zwangsläufig — bei jedem Doku-Commit kam eine Warnung „Markierungen im
-Code", obwohl kein Marker im Code stand. Die Meldung log mit.
+### Type Hierarchy
 
-Aenderungen:
-
-- gescannt werden nur noch Quellcode-Endungen
-  (`.py .ts .tsx .js .jsx .go .sh`) — Doku zitiert, Code markiert,
-- Wortgrenzen `\b…\b`: `_TODO_PATTERNS`, `TODOs` und `HACKER` treffen nicht mehr,
-- der Hook-Docstring nennt die Prüfung als 6b und zählt jetzt 15 statt 14 Checks.
-
-Tests: `tests/test_r38_hook_todo.py` (4) — CHANGELOG-Zitat warnt nicht,
-`mod.py`/`a.ts` mit Marker warnen, Identifier bleiben still.
 
 <!-- END README_AUTO -->
 

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from .._guards import line_guard
 from .bridge import logger
 from .tools import (
     CODE_ACTION_SCHEMA,
@@ -125,6 +126,6 @@ def register_lsp_tools(ctx) -> None:
     Called from ``__init__.py`` to make tools available to the agent.
     """
     for schema, handler in _lsp_tool_registrations:
-        _register_lsp_tool(ctx, schema, handler)
+        _register_lsp_tool(ctx, schema, line_guard(schema, handler))
 
     logger.info("code_intel: 27 LSP tools registered via ctx.register_tool()")

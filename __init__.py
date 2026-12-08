@@ -374,13 +374,15 @@ def _register_ast_tools(ctx) -> None:
         # Code review
         (CODE_REVIEW_ASSISTANT_SCHEMA, _handle_code_review_assistant),
     ]
+    from ._guards import line_guard
+
     for schema, handler in _AST_TOOL_REGISTRATIONS:
         try:
             ctx.register_tool(
                 name=schema.get("name", ""),
                 toolset="agentiker_code_intel",
                 schema=schema,
-                handler=handler,
+                handler=line_guard(schema, handler),
                 description=schema.get("description", ""),
                 check_fn=_check_code_intel_reqs,
                 emoji="🔍",

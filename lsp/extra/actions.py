@@ -188,12 +188,37 @@ def code_action_tool(
             # Some servers send back a WorkspaceEdit via applyEdit instead — already
             # handled by the bridge's incoming dispatch. For now we just record the result.
 
-    return fmt_ok({
-        "applied": True,
+    ok_files = [e for e in applied_edits if e.get("status") == "ok"]
+    failed_files = [
+        {"file": e.get("file"), "error": e.get("status")}
+        for e in applied_edits
+        if str(e.get("status", "")).startswith("error")
+    ]
+    # R38-04 (R37-16): "applied": True stand hier unbedingt — auch wenn jede
+    # Datei scheiterte (0444, Symlink-Guard, Range out of file). Jetzt sagt der
+    # Payload, was wirklich geschrieben wurde; ein Teilfehler ist als solcher
+    # markiert, statt Erfolg zu behaupten.
+    if failed_files and not ok_files:
+        return fmt_err(
+            "Kein Edit uebernommen — "
+            + "; ".join(f"{f['file']}: {f['error']}" for f in failed_files[:3])
+        )
+
+    payload = {
+        "applied": bool(ok_files) or cmd_result is not None,
         "action": {"title": action.get("title", ""), "kind": action.get("kind", "")},
         "edits_applied": applied_edits,
+        "applied_files": [e.get("file") for e in ok_files],
+        "failed_files": failed_files,
         "command_result": cmd_result,
-    })
+    }
+    if failed_files:
+        payload["partial"] = True
+        payload["warning"] = (
+            f"{len(failed_files)} Datei(en) nicht geschrieben, {len(ok_files)} uebernommen — "
+            "kein Rollback; failed_files pruefen."
+        )
+    return fmt_ok(payload)
 
 
 CODE_ACTION_SCHEMA = {
