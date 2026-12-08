@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.6.101] — 2026-12-08
+
+Die TODO-Warnung des Pre-Commit-Hooks war ein Fehlalarm-Generator.
+
+`check_todo_fixme` scannte **jede** gestagte Datei (nur den Hook selbst
+ausgenommen) mit der Regex `(TODO|FIXME|HACK|XXX|WORKAROUND|KNOWN.?BUG)` ohne
+Wortgrenzen. Ein CHANGELOG, das über den TODO-Finder berichtet, zitiert die
+Marker zwangsläufig — bei jedem Doku-Commit kam eine Warnung „Markierungen im
+Code", obwohl kein Marker im Code stand. Die Meldung log mit.
+
+Aenderungen:
+
+- gescannt werden nur noch Quellcode-Endungen
+  (`.py .ts .tsx .js .jsx .go .sh`) — Doku zitiert, Code markiert,
+- Wortgrenzen `\b…\b`: `_TODO_PATTERNS`, `TODOs` und `HACKER` treffen nicht mehr,
+- der Hook-Docstring nennt die Prüfung als 6b und zählt jetzt 15 statt 14 Checks.
+
+Tests: `tests/test_r38_hook_todo.py` (4) — CHANGELOG-Zitat warnt nicht,
+`mod.py`/`a.ts` mit Marker warnen, Identifier bleiben still.
+
+
 ## [0.6.100] — 2026-12-08
 
 Nachtrag zu 0.6.99: **R37-03** wirkte dort noch nicht.

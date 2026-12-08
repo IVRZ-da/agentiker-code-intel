@@ -2,7 +2,7 @@
 """
 Pre-commit hook für agentiker-code-intel-plugin.
 
-Führt vor jedem Commit 14 Checks aus:
+Führt vor jedem Commit 15 Checks aus:
   ⚠️  Non-blocking (Warnings — kein Abbruch):
    1. README.md Auto-Generierung (generate_readme.py)
    2. Version-Consistency (plugin.yaml vs pyproject.toml vs CHANGELOG.md)
@@ -10,6 +10,8 @@ Führt vor jedem Commit 14 Checks aus:
    4. TOML-Syntax (pyproject.toml)
    5. Large-File-Warnung (>1MB)
    6. CHANGELOG-Disziplin (Code geändert + CHANGELOG nicht aktualisiert)
+   6b. TODO/FIXME-Warnung — nur Quellcode-Endungen, mit Wortgrenzen
+       (ein CHANGELOG zitiert die Marker und soll nicht dauernd warnen)
 
   🔴  Blocking (brechen den Commit ab):
    7. Trailing Whitespace + Git-Conflict-Marker (git diff --cached --check)
@@ -487,12 +489,19 @@ def check_debug_statements(staged_files: list[str]) -> bool:
 
 # ── ⚠️  TODO/FIXME Warnung (non-blocking) ────────────────
 
+# R38-C: nur Quellcode scannen. Ein CHANGELOG, das ueber den TODO-Finder
+# berichtet, zitiert die Marker und warnte sonst bei jedem Doku-Commit.
+_TODO_SCAN_EXTS = (".py", ".ts", ".tsx", ".js", ".jsx", ".go", ".sh")
+
+
 def check_todo_fixme(staged_files: list[str]) -> bool:
-    """Warn when staged files contain TODO/FIXME comments. Non-blocking."""
-    todo_pattern = rb"(TODO|FIXME|HACK|XXX|WORKAROUND|KNOWN.?BUG)"
+    """Warn when staged *code* files contain TODO/FIXME markers. Non-blocking."""
+    todo_pattern = rb"\b(TODO|FIXME|HACK|XXX|WORKAROUND|KNOWN.?BUG)\b"
     issues = []
     for sf in staged_files:
         if sf == "scripts/pre-commit-hook":
+            continue
+        if not sf.lower().endswith(_TODO_SCAN_EXTS):
             continue
         full_path = os.path.join(REPO_ROOT, sf)
         if not os.path.exists(full_path):

@@ -89,11 +89,11 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 <!-- README_AUTO -->
 
-[![Version](https://img.shields.io/badge/version-0.6.100-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-4918%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
+[![Version](https://img.shields.io/badge/version-0.6.101-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-4922%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
 
-**Version:** 0.6.100
+**Version:** 0.6.101
 
-**Tests:** 4918 tests
+**Tests:** 4922 tests
 
 **Tools (70):**
 
@@ -184,24 +184,25 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 ### Recent Changelog
 
-## [0.6.100] — 2026-12-08
+## [0.6.101] — 2026-12-08
 
-Nachtrag zu 0.6.99: **R37-03** wirkte dort noch nicht.
+Die TODO-Warnung des Pre-Commit-Hooks war ein Fehlalarm-Generator.
 
-Der Anker gegen die deployte Kopie zeigte `files_affected=1` — der Nutzer im
-Nachbarpaket fehlte weiter. Zwei Ursachen:
+`check_todo_fixme` scannte **jede** gestagte Datei (nur den Hook selbst
+ausgenommen) mit der Regex `(TODO|FIXME|HACK|XXX|WORKAROUND|KNOWN.?BUG)` ohne
+Wortgrenzen. Ein CHANGELOG, das über den TODO-Finder berichtet, zitiert die
+Marker zwangsläufig — bei jedem Doku-Commit kam eine Warnung „Markierungen im
+Code", obwohl kein Marker im Code stand. Die Meldung log mit.
 
-1. `_rename_missing_files` bekam den Symbolnamen gar nicht: sie rief
-   `_symbol_at(...)` (LSP) und fiel auf den **Dateistamm** zurück (`mod` statt
-   `ziel`). Jetzt wird das Op-Argument `symbol=` durchgereicht und gewinnt.
-2. `_find_workspace_root` fällt ohne `.git` auf das Dateiverzeichnis zurück
-   (`pkga/`) — der R37-03-Fallback im `except`-Zweig griff deshalb nie. Die
-   Suchwurzel wird jetzt auch bei erfolgreichem Lookup über die
-   `__init__.py`-Kette erweitert; die weitere Wurzel gewinnt.
+Aenderungen:
 
-Regressionstest: `test_rename_reports_cross_package_user` in
-`tests/test_r37_fixes.py` (fixt ein Paket ohne `.git`, `pkgb/user.py` muss im
-Payload auftauchen).
+- gescannt werden nur noch Quellcode-Endungen
+  (`.py .ts .tsx .js .jsx .go .sh`) — Doku zitiert, Code markiert,
+- Wortgrenzen `\b…\b`: `_TODO_PATTERNS`, `TODOs` und `HACKER` treffen nicht mehr,
+- der Hook-Docstring nennt die Prüfung als 6b und zählt jetzt 15 statt 14 Checks.
+
+Tests: `tests/test_r38_hook_todo.py` (4) — CHANGELOG-Zitat warnt nicht,
+`mod.py`/`a.ts` mit Marker warnen, Identifier bleiben still.
 
 <!-- END README_AUTO -->
 
