@@ -1,5 +1,38 @@
 # Changelog
 
+## [0.6.105] — 2026-12-09
+
+Bughunt-Runde 41, Welle 1: die vier P1 im Schreibpfad von `code_refactor`.
+Details in `references/bughunt-runde41.md`, Nachmessung in `-offen.md`.
+
+### Schreibpfade
+
+- **R41-P1-01** Das auf 300 Zeichen gekuerzte Anzeigefeld `replacement` wurde
+  geschrieben: jeder laengere Rewrite zerlegte die Zieldatei mitten im Ausdruck
+  und meldete `status: ok` / `applied: true`. Jetzt wird `replacement` vollstaendig
+  geschrieben, `replacement_preview` traegt den Deckel fuer die Anzeige.
+  Messung: 348-B-Datei blieb nach dem Fix parsebar (`ast.parse` gruen) und
+  enthielt das vollstaendige Ergebnis.
+- **R41-P1-02** `code_refactor` loeste den Pfad vor dem Schreiben auf und umging
+  damit den Symlink-Guard, den alle Geschwister-Ops haben: ein Symlink auf eine
+  Datei ausserhalb des Baums wurde beschrieben. Jetzt `reject_symlink_target()`
+  auf dem unaufgeloesten Pfad; Symlinks auf **Verzeichnisse** bleiben erlaubt
+  (ein Projektpfad darf ein Symlink sein).
+- **R41-P1-03** Die Fehlerdicts aus `_apply_refactor_changes` tragen kein `path`;
+  die Verzeichnis-Summary griff mit `r["path"]` zu und warf `KeyError: 'path'`,
+  nachdem bereits Dateien geschrieben waren. Jetzt wird `path` im Einzeldatei-
+  Ergebnis ergaenzt und die Summary liest defensiv.
+- **R41-P1-04** `read_source` stand ausserhalb des `try`, obwohl der Docstring
+  „never raises" behauptet: eine unlesbare Datei brach den Verzeichnis-Lauf nach
+  Teilschreibvorgaengen ab. Jetzt als `error`-Ergebnis der Datei, der Lauf endet
+  mit `status: partial` und nennt Pfad und Grund.
+
+### Tests
+
+- `tests/test_r41_refactor.py`: sechs Regressionstests (langer Rewrite,
+  Preview-Deckel, Symlink-Ziel, Symlink-Verzeichnis, Guard-Teilausfall,
+  unlesbare Datei). Gegenprobe auf `HEAD` vor dem Fix: 5 von 6 rot.
+
 ## [0.6.104] — 2026-12-09
 
 Bughunt-Runde 40: 30 Befunde (1 P1, 17 P2, 12 P3) auf dem Stand der

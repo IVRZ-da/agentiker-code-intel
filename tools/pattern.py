@@ -93,7 +93,13 @@ def _build_refactor_changes(matches, source_lines, pattern, rewrite, context_lin
             "line": start_row + 1,
             "end_line": end_row + 1,
             "original": original[:300],
-            "replacement": replacement[:300],
+            # R41-P1-01: ``replacement`` wird von _apply_refactor_changes
+            # geschrieben. Hier stand ein [:300]-Deckel fuer das Anzeigefeld —
+            # jeder laengere Rewrite zerlegte die Zieldatei mitten im Ausdruck
+            # und meldete trotzdem status ok. Der Deckel gehoert nur in die
+            # Vorschau.
+            "replacement": replacement,
+            "replacement_preview": replacement[:300],
             "variables": variables,
             "context": {
                 "start": ctx_start + 1, "end": ctx_end + 1,

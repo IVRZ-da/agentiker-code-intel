@@ -89,11 +89,11 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 <!-- README_AUTO -->
 
-[![Version](https://img.shields.io/badge/version-0.6.104-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-4992%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
+[![Version](https://img.shields.io/badge/version-0.6.105-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-4998%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
 
-**Version:** 0.6.104
+**Version:** 0.6.105
 
-**Tests:** 4992 tests
+**Tests:** 4998 tests
 
 **Tools (70):**
 
@@ -184,24 +184,12 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 ### Recent Changelog
 
-## [0.6.104] — 2026-12-09
+## [0.6.105] — 2026-12-09
 
-Bughunt-Runde 40: 30 Befunde (1 P1, 17 P2, 12 P3) auf dem Stand der
-Runde-39-Fixwelle (0.6.103). Details in `references/bughunt-runde40.md`.
-Kern: die Suite war auf 0.6.103 rot, weil der Health-Check global alle
-Language-Server beendete.
+Bughunt-Runde 41, Welle 1: die vier P1 im Schreibpfad von `code_refactor`.
+Details in `references/bughunt-runde41.md`, Nachmessung in `-offen.md`.
 
-### P1 — fremde Prozesse
-
-- **R40-01** `scripts/health_check.py` rief ein globales `pkill -f "[p]ylsp"`.
-  Im xdist-Testlauf beendete das die LSP-Server fremder Worker (Suite rot mit
-  `rc=-15`), im Betrieb die Bridges anderer Sessions. Neu: `_run_isolated()`
-  startet die Probescripts mit `start_new_session=True` und `_kill_process_group()`
-  beendet ausschliesslich die eigene Gruppe. Messung: Gegenprobe mit
-  `--deselect tests/test_r11_health_check.py` → 4821 passed, 0 failed;
-  danach die volle Suite 4825 passed.
-
-### Suite und Tests
+### Schreibpfade
 
 
 <!-- END README_AUTO -->

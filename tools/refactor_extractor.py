@@ -8,6 +8,7 @@ from .._dep_hint import install_hint
 from .._fmt import fmt_err, fmt_ok
 from .._logging import setup_logger as _setup_code_intel_logger
 from .._offsets import read_source
+from .._write_guard import reject_symlink_target
 from .base import (
     _EXT_TO_LANG,
     detect_language,
@@ -34,7 +35,14 @@ def _code_refactor_single_file(
     except ImportError:
         return {"path": str(target), "error": f"ast-grep-py not installed. {install_hint()}"}
 
-    source, source_encoding = read_source(target)
+    try:
+        source, source_encoding = read_source(target)
+    except (OSError, UnicodeError) as e:
+        # R41-P1-04: stand ausserhalb des try, obwohl der Docstring "never
+        # raises" behauptet — eine unlesbare Datei brach den ganzen
+        # Verzeichnis-Lauf ab, nachdem andere Dateien schon geschrieben waren.
+        return {"path": str(target), "language": lang_key,
+                "error": f"Could not read {target.name}: {e}"}
     source_lines = source.split("\n")
 
     try:
@@ -61,9 +69,12 @@ def _code_refactor_single_file(
         changes, matches, source_lines, target, dry_run, encoding=source_encoding
     )
     if isinstance(applied, dict):
-        return applied
+        # R41-P1-03: die Fehlerdicts aus _apply_refactor_changes (Guard,
+        # Exception) tragen kein "path"; die Verzeichnis-Summary griff mit
+        # r["path"] zu und warf KeyError, nachdem schon geschrieben war.
+        return {"path": str(target), "language": lang_key, **applied}
 
-# Apply changes if not dry-run
+    # Apply changes if not dry-run
     return {
         "path": str(target),
         "language": lang_key,
@@ -146,7 +157,7 @@ def _code_refactor_directory(
     # Summarize results
     for r in file_results:
         if "error" in r:
-            errors.append({"path": r["path"], "error": r["error"]})
+            errors.append({"path": r.get("path") or str(target), "error": r["error"]})
         else:
             mc = r.get("match_count", 0)
             total_matches += mc
@@ -186,7 +197,17 @@ def code_refactor_tool(
     Supports ast-grep meta variables: $NAME for single nodes, $$BODY for multiple nodes.
     Supports both files and directories (recursive scan across supported languages).
     """
-    target = Path(path).expanduser().resolve()
+    raw_target = Path(path).expanduser()
+    # R41-P1-02: ``resolve()`` loeste den Symlink auf, bevor _offsets.write_source
+    # ihn sehen konnte — der Guard greift nur auf dem Pfad, der noch der Symlink
+    # ist. Damit schrieb diese Op als einzige ausserhalb des Baums.
+    # Verzeichnisse bleiben erlaubt: ein Symlink auf ein Projektverzeichnis ist
+    # die Arbeitswurzel, kein Schreibziel (die Dateien darin prueft write_source).
+    if not raw_target.is_dir():
+        _denied = reject_symlink_target(raw_target)
+        if _denied:
+            return fmt_err(_denied)
+    target = raw_target.resolve()
 
     if not target.exists():
         return fmt_err(f"Path not found: {path}")
