@@ -89,11 +89,11 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 <!-- README_AUTO -->
 
-[![Version](https://img.shields.io/badge/version-0.6.102-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-4936%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
+[![Version](https://img.shields.io/badge/version-0.6.103-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-4969%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
 
-**Version:** 0.6.102
+**Version:** 0.6.103
 
-**Tests:** 4936 tests
+**Tests:** 4969 tests
 
 **Tools (70):**
 
@@ -184,12 +184,13 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 ### Recent Changelog
 
-## [0.6.102] — 2026-12-08
+## [0.6.103] — 2026-12-09
 
-Bughunt-Runde 38: die acht in R37 vertagten Punkte. Details in
-`references/bughunt-runde38.md`.
+Bughunt-Runde 39: 40 Befunde (21 P2, 17 P3, 2 INFO), jeder P2 im Hauptprozess
+nachgestellt. Details in `references/bughunt-runde39.md`,
+`-findings.md`, `-proben.md`, `-diff.md`.
 
-### Type Hierarchy
+### Schreibpfade
 
 
 <!-- END README_AUTO -->

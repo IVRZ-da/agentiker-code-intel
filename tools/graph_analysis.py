@@ -236,6 +236,18 @@ def code_dependency_graph_tool(
     g.parse_all()
 
     fmt = format.lower()
+    # R39-P2-21: `direction` kommt aus einer Enum-Union, die auch die Werte der
+    # call_hierarchy-Ops enthaelt ("incoming"/"outgoing"). Mermaid kennt nur
+    # TB/TD/BT/RL/LR — alles andere erzeugte "graph incoming", ein ungueltiges
+    # Diagramm mit status ok.
+    _valid_directions = {"TB", "TD", "BT", "RL", "LR"}
+    _dir_key = str(direction).strip().upper()
+    if _dir_key not in _valid_directions:
+        return fmt_err(
+            f"Unknown direction {direction!r} — valid for a Mermaid graph: "
+            "TB, TD, BT, RL, LR. ('incoming'/'outgoing' belong to call_hierarchy.)"
+        )
+    direction = _dir_key
     if fmt == "mermaid":
         return g.to_mermaid(direction=direction, module_level=module_level)
     elif fmt == "tree":

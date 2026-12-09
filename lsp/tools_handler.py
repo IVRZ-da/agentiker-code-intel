@@ -965,7 +965,11 @@ def code_hover_tool(
     manager = get_lsp_manager()
     bridge = manager.get_bridge(lang, str(target))
     if bridge is None or not bridge.ensure_initialized():
-        return fmt_err(f"Path not found: {path}")
+        # R39-P2-20: der Pfad existiert; es fehlt der Language-Server.
+        return fmt_err(
+            f"No language server available for {lang} — install it or pass language= "
+            f"(file exists: {path})"
+        )
 
     result = bridge.hover(str(target), lsp_line, lsp_char)
     if not result:

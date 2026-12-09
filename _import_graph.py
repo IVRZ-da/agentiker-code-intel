@@ -81,9 +81,11 @@ _IMPORT_QUERIES: Dict[str, str] = {
         )
     """,
     "rust": """
+        ; R39-P2-09: `use_path` existiert in tree-sitter-rust nicht — jede
+        ; Rust-Datei lieferte [] (QueryError wurde geschluckt).
         ; use x::y;
         (use_declaration
-            argument: (use_path) @import_name
+            argument: (_) @import_name
         )
 
         ; extern crate x;
@@ -92,9 +94,11 @@ _IMPORT_QUERIES: Dict[str, str] = {
         )
     """,
     "java": """
+        ; R39-P2-10: `import_declaration` hat kein Feld `name`; das Muster war
+        ; unmoeglich. Das scoped_identifier ist ein direktes Kind.
         ; import x.y.Z;
         (import_declaration
-            name: (scoped_identifier) @import_name
+            (scoped_identifier) @import_name
         )
     """,
     "javascript": """

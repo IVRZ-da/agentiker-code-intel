@@ -274,14 +274,19 @@ def _fallback_scan(
     """
     results: List[Dict[str, Any]] = []
     root = Path(directory).expanduser().resolve()
-    if not root.is_dir():
+    if root.is_file():
+        # R39-P2-01: Einzeldatei-Modus — nur diese Datei, nicht die Geschwister.
+        candidates = [root]
+    elif root.is_dir():
+        candidates = sorted(root.rglob("*"))
+    else:
         return results
 
     # Convert a glob like **/*.ts to a simple suffix check
     # We'll just match by file extension from the glob pattern
     valid_extensions = _glob_to_extensions(file_glob)
 
-    for filepath in sorted(root.rglob("*")):
+    for filepath in candidates:
         if not filepath.is_file():
             continue
         if valid_extensions and filepath.suffix not in valid_extensions:
@@ -505,7 +510,12 @@ def _fallback_apply(
     """
     results: List[Dict[str, Any]] = []
     root = Path(directory).expanduser().resolve()
-    if not root.is_dir():
+    if root.is_file():
+        # R39-P2-01: Einzeldatei-Modus — nur diese Datei schreiben.
+        candidates = [root]
+    elif root.is_dir():
+        candidates = sorted(root.rglob("*"))
+    else:
         return results
 
     valid_extensions = _glob_to_extensions(file_glob)
@@ -561,7 +571,7 @@ def _fallback_apply(
             )
             return results
 
-    for filepath in sorted(root.rglob("*")):
+    for filepath in candidates:
         if not filepath.is_file():
             continue
         if valid_extensions and filepath.suffix not in valid_extensions:
@@ -735,7 +745,14 @@ def code_batch_refactor_tool(
     target = Path(os.path.abspath(str(target)))
 
     # Determine scan root
+    # R39-P2-01: `path=<Datei>` schrieb bisher das ganze Elternverzeichnis um —
+    # `directory` wurde auf `target.parent` verbreitert und floss danach in Scan
+    # UND Apply (`--update-all`). Jetzt gibt es zwei Rollen: `directory` bleibt
+    # der Baum fuer den Write-Guard, `scan_root` ist das, was ast-grep/Fallback
+    # tatsaechlich durchsucht und schreibt.
+    single_file = target.is_file()
     directory = str(target) if target.is_dir() else str(target.parent)
+    scan_root = str(target) if single_file else directory
 
     # R10-22: Sprache ableiten statt per Default "ts" zu unterstellen. Ohne
     # Sprache kann ast-grep nicht arbeiten, und der Text-Fallback versteht keine
@@ -747,7 +764,8 @@ def code_batch_refactor_tool(
         if file_glob and "." in file_glob:
             language = _E2L.get("." + file_glob.rsplit(".", 1)[-1], "")
         if not language:
-            for _cand in sorted(target.rglob("*")):
+            _cands = [target] if single_file else sorted(target.rglob("*"))
+            for _cand in _cands:
                 if _cand.is_file():
                     _lk = _E2L.get(_cand.suffix)
                     if _lk and _AGL.get(_lk):
@@ -771,11 +789,11 @@ def code_batch_refactor_tool(
 
     if sg_path:
         if dry_run:
-            matches = _ast_grep_scan(sg_path, directory, pattern, file_glob, language)
+            matches = _ast_grep_scan(sg_path, scan_root, pattern, file_glob, language)
         else:
             # Hermes-Review #157345: erst scannen und jeden zu schreibenden Pfad
             # pruefen — ast-grep schreibt selbst, ein Guard danach kaeme zu spaet.
-            preview = _ast_grep_scan(sg_path, directory, pattern, file_glob, language)
+            preview = _ast_grep_scan(sg_path, scan_root, pattern, file_glob, language)
             if preview is None:
                 # Ohne Trefferliste ist keine Pfadpruefung moeglich. Frueher lief
                 # die Schleife ueber [] und der Write wurde trotzdem ausgefuehrt
@@ -818,12 +836,15 @@ def code_batch_refactor_tool(
                         logger.warning("Backup fehlgeschlagen: %s", _e)
                 _apply_error: list = []
                 applied = _ast_grep_apply(
-                    sg_path, directory, pattern, rewrite, file_glob, language,
+                    sg_path, scan_root, pattern, rewrite, file_glob, language,
                     detail_out=_apply_error,
                 )
                 _reason = _apply_error[0] if _apply_error else "ast-grep brach ohne Meldung ab"
                 if applied is None:
                     changed = _files_changed_since(pre_state)
+                    _backup_payload: dict = {"backups_created": len(backups)}
+                    if backups:
+                        _backup_payload["backup_files"] = backups[:50]
                     if changed:
                         return fmt_ok({
                             "status": "partial",
@@ -834,6 +855,7 @@ def code_batch_refactor_tool(
                             "used_ast_grep": True,
                             "files_actually_changed": len(changed),
                             "files_changed_by_failed_run": changed[:50],
+                            **_backup_payload,
                             "error": (
                                 f"ast-grep rewrite failed halfway: {len(changed)} Datei(en) "
                                 f"wurden bereits geschrieben und bleiben geaendert. "
@@ -844,9 +866,15 @@ def code_batch_refactor_tool(
                                 "wiederholt wird — ein zweiter Lauf findet dort nichts mehr."
                             ),
                         })
+                    # R39-P2-02: die Sicherungen liegen bereits auf der Platte —
+                    # der Fehlerzweig verschwieg sie (backups_created fehlte).
+                    _suffix = ""
+                    if backups:
+                        _suffix = (f" Backups: {len(backups)} — "
+                                   f"{backups[0]} …")
                     return fmt_err(
                         "ast-grep rewrite failed — keine Datei wurde geaendert. "
-                        f"Ursache: {_reason}"
+                        f"Ursache: {_reason}.{_suffix}"
                     )
                 matches = preview
 
@@ -864,7 +892,7 @@ def code_batch_refactor_tool(
         # wuerde den Tool-Call sonst unbegrenzt blockieren (R7-02).
         matches, _fb_err = _run_fallback_subprocess(
             "scan" if dry_run else "apply",
-            directory,
+            scan_root,
             pattern,
             file_glob,
             rewrite,
@@ -1019,6 +1047,9 @@ def code_batch_refactor_tool(
         # R33-C4: Backups liegen im zentralen Backup-Verzeichnis, nicht als .bak
         # im Baum; die Pfade sind nachvollziehbar.
         result["backups_created"] = len(backups)
+        # R39-P3-01: die Zahl zaehlt die Scan-Kandidaten (vor dem Lauf gesichert),
+        # nicht die tatsaechlich geaenderten Dateien — das gehoert benannt.
+        result["backups_scope"] = "all scan candidates, created before the run"
         if backups:
             result["backup_files"] = backups[:50]
         if write_errors:

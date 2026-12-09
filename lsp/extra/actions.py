@@ -1,12 +1,14 @@
 """lsp/extra/ — LSP code action tool + helpers."""
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from typing import List, Optional
 
 from ..._fmt import fmt_err, fmt_ok
 from ..._offsets import line_starts, position_to_offset, read_source, write_source
 from ..._write_guard import guard_write, reject_symlink_target
+from .._uris import uri_to_path
 from ..bridge import (
     _detect_language_for_lsp,
     get_lsp_manager,
@@ -41,6 +43,59 @@ def _summarize_actions(actions: list) -> list:
     return summary
 
 
+def _apply_resource_operation(change: dict) -> dict:
+    """``documentChanges``-Eintrag ohne ``textDocument`` ausfuehren (R39-P2-04).
+
+    Vorher wurden ``create``/``rename``/``delete`` stillschweigend verworfen: der
+    Aufrufer bekam ``[*]`` bzw. nur die Text-Edit-Status und konnte „nichts zu tun"
+    nicht von „nicht unterstuetzt" unterscheiden. ``delete`` bleibt bewusst
+    abgelehnt — es ist nicht reversibel und gehoert nicht in einen Quick-Fix.
+    """
+    kind = str(change.get("kind") or "").strip().lower()
+    old = uri_to_path(change.get("oldUri") or "")
+    new = uri_to_path(change.get("newUri") or "")
+
+    if not kind:
+        return {"file": old or new or "?", "edits": 0,
+                "status": "error: documentChanges entry without kind"}
+    if kind == "create":
+        target = Path(new)
+        denied = reject_symlink_target(target) or guard_write(target)
+        if denied:
+            return {"file": new, "edits": 0, "status": f"error: {denied}"}
+        try:
+            if target.exists():
+                return {"file": new, "edits": 0, "status": "ok", "operation": "create",
+                        "note": "already exists"}
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text("", encoding="utf-8")
+            return {"file": new, "edits": 1, "status": "ok", "operation": "create"}
+        except OSError as exc:
+            return {"file": new, "edits": 0, "status": f"error: {exc}", "operation": "create"}
+    if kind == "rename":
+        if not old or not new:
+            return {"file": old or new or "?", "edits": 0,
+                    "status": "error: rename needs oldUri and newUri"}
+        denied = (reject_symlink_target(Path(old)) or reject_symlink_target(Path(new))
+                  or guard_write(Path(old)) or guard_write(Path(new)))
+        if denied:
+            return {"file": new, "edits": 0, "status": f"error: {denied}", "operation": "rename"}
+        try:
+            Path(new).parent.mkdir(parents=True, exist_ok=True)
+            os.replace(old, new)
+            return {"file": new, "edits": 1, "status": "ok", "operation": "rename",
+                    "from": old}
+        except OSError as exc:
+            return {"file": new, "edits": 0, "status": f"error: {exc}", "operation": "rename"}
+    if kind == "delete":
+        return {"file": old or "?", "edits": 0,
+                "status": "error: resource operation 'delete' is not supported — "
+                          "delete the file explicitly if intended",
+                "operation": "delete"}
+    return {"file": old or new or "?", "edits": 0,
+            "status": f"error: unknown resource operation {kind!r}"}
+
+
 def _apply_workspace_edit(workspace_edit: dict) -> List[dict]:
     """Apply an LSP WorkspaceEdit to the filesystem. Returns per-file status list.
 
@@ -48,15 +103,18 @@ def _apply_workspace_edit(workspace_edit: dict) -> List[dict]:
     """
     edits_by_file: dict = {}
     for uri, text_edits in (workspace_edit.get("changes") or {}).items():
-        fp = uri[7:] if uri.startswith("file://") else uri
-        edits_by_file.setdefault(fp, []).extend(text_edits)
+        edits_by_file.setdefault(uri_to_path(uri), []).extend(text_edits)
+    resource_ops: list = []
     for doc_change in workspace_edit.get("documentChanges") or []:
         if "textDocument" in doc_change:
-            uri = doc_change["textDocument"].get("uri", "")
-            fp = uri[7:] if uri.startswith("file://") else uri
+            fp = uri_to_path(doc_change["textDocument"].get("uri", ""))
             edits_by_file.setdefault(fp, []).extend(doc_change.get("edits", []))
+        else:
+            resource_ops.append(doc_change)
 
-    applied = []
+    # R39-P2-04: Resource-Operationen zuerst — ein rename muss stehen, bevor
+    # Text-Edits auf den neuen Pfad laufen koennten.
+    applied = [_apply_resource_operation(change) for change in resource_ops]
     for fp, tedits in edits_by_file.items():
         # Symlink-Guard vor jedem Lesen: `resolve()` folgt dem Link, danach ist
         # nicht mehr feststellbar, dass in eine fremde Datei geschrieben wird
@@ -85,6 +143,19 @@ def _apply_workspace_edit(workspace_edit: dict) -> List[dict]:
                         f"(file has {max(0, len(starts) - 1)} lines)"
                     )
                 positioned.append((start_off, end_off, edit["newText"]))
+
+            # R39-P3-02: LSP-WorkspaceEdits muessen disjunkt und aufsteigend sein.
+            # Vorher wurden sie still angewendet — ueberlappend ergab "Xamma",
+            # invertiert "alpha bet beta gamma", jeweils mit status ok.
+            if any(start > end for start, end, _text in positioned):
+                raise ValueError("edit range inverted (start > end)")
+            _ordered = sorted(positioned, key=lambda item: (item[0], item[1]))
+            for (_s1, _e1, _t1), (_s2, _e2, _t2) in zip(_ordered, _ordered[1:]):
+                if _e1 > _s2:
+                    raise ValueError(
+                        f"overlapping edits at offset {_s2}..{_e1} — "
+                        "workspace edits must be disjoint"
+                    )
 
             new_content = content
             for start_off, end_off, new_text in sorted(
@@ -143,7 +214,11 @@ def code_action_tool(
     manager = get_lsp_manager()
     bridge = manager.get_bridge(lang, str(target))
     if bridge is None or not bridge.ensure_initialized():
-        return fmt_err(f"Path not found: {path}")
+        # R39-P2-20: der Pfad existiert; es fehlt der Language-Server.
+        return fmt_err(
+            f"No language server available for {lang} — install it or pass language= "
+            f"(file exists: {path})"
+        )
 
     relevant_diags = _filter_diagnostics_in_range(bridge, str(target), lsp_line, lsp_end_line)
 
@@ -172,11 +247,16 @@ def code_action_tool(
         })
 
     if apply_index < 0 or apply_index >= len(actions):
-        return fmt_err(f"Path not found: {path}")
+        # R39-P2-20: out of range ist kein Pfadproblem.
+        return fmt_err(
+            f"apply_index {apply_index} out of range — {len(actions)} action(s) available "
+            f"(valid: 0..{len(actions) - 1})"
+        )
 
     action = actions[apply_index]
     applied_edits = []
     cmd_result = None
+    cmd_executed = False
 
     if action.get("edit"):
         applied_edits = _apply_workspace_edit(action["edit"])
@@ -184,6 +264,9 @@ def code_action_tool(
     if action.get("command"):
         cmd = action["command"]
         if isinstance(cmd, dict):
+            # R39-P3-03: ein Server kann JSON-null zurueckgeben, waehrend der Befehl
+            # sehr wohl lief. `applied` hing vorher am Result-Wert.
+            cmd_executed = True
             cmd_result = bridge.execute_command(cmd.get("command", ""), cmd.get("arguments"))
             # Some servers send back a WorkspaceEdit via applyEdit instead — already
             # handled by the bridge's incoming dispatch. For now we just record the result.
@@ -205,13 +288,21 @@ def code_action_tool(
         )
 
     payload = {
-        "applied": bool(ok_files) or cmd_result is not None,
+        "applied": bool(ok_files) or cmd_executed,
         "action": {"title": action.get("title", ""), "kind": action.get("kind", "")},
         "edits_applied": applied_edits,
         "applied_files": [e.get("file") for e in ok_files],
         "failed_files": failed_files,
         "command_result": cmd_result,
+        "command_executed": cmd_executed,
     }
+    # R39-P3-04: eine Action ohne edit und ohne command ist ein Leerlauf — der
+    # Payload sah bisher wie "nichts zu tun" aus, ohne Warnung.
+    if not action.get("edit") and not action.get("command"):
+        payload["warning"] = (
+            "action hat weder edit noch command — der Language-Server lieferte "
+            "einen leeren Vorschlag; es wurde nichts geschrieben."
+        )
     if failed_files:
         payload["partial"] = True
         payload["warning"] = (

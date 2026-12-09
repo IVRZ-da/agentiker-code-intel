@@ -530,15 +530,24 @@ def code_call_hierarchy_tool(
     if target is None:
         return str(col_or_error)
     col = int(col_or_error)
+    # R39-P3-13: die Kappung war still — max_depth=2 und =10 lieferten dieselbe
+    # Antwort, ohne dass der Payload den wirksamen Wert nannte.
+    _requested_depth = max_depth
     max_depth = min(max_depth, 5)
 
     manager = get_lsp_manager()
     bridge = manager.get_bridge(lang, str(target)) if lang else None
     if not bridge or not bridge.ensure_initialized():
-        return fmt_err(f"Path not found: {path}")
+        # R39-P2-20: der Pfad existiert; es fehlt der Language-Server.
+        return fmt_err(
+            f"No language server available for {lang} — install it or pass language= "
+            f"(file exists: {path})"
+        )
 
     seen: set = set()
     warnings: list[str] = []
+    if _requested_depth > max_depth:
+        warnings.append(f"max_depth {_requested_depth} capped to {max_depth}")
     sym_name = Path(str(target)).name
     result_lines: list[str] = []
     incoming: list[str] = []

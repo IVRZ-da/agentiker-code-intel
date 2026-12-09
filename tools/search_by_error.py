@@ -44,6 +44,9 @@ _ERROR_QUERIES: dict = {
 ) @raise_site
 """,
     "typescript": """
+; R39-P2-08: `catch_parameter` existiert in der TS-Grammatik nicht — der
+; QueryError wurde von einem except geschluckt, die ganze Datei war damit tot.
+; `class_heritage` traegt ebenfalls keine identifier, sondern extends_clause.
 ; throw new Error("msg")
 (throw_statement
     (new_expression
@@ -51,18 +54,18 @@ _ERROR_QUERIES: dict = {
     )
 ) @throw_site
 
-; catch (e: Error)
+; catch (e) / catch (e: Error)
 (catch_clause
-    (catch_parameter
-        type: (type_identifier) @error_name
-    )
+    parameter: (identifier) @error_name
 ) @catch_site
 
 ; class MyError extends Error
 (class_declaration
     name: (type_identifier) @custom_name
     (class_heritage
-        (identifier) @error_name
+        (extends_clause
+            (identifier) @error_name
+        )
     )
 ) @custom_site
 
@@ -78,14 +81,14 @@ _ERROR_QUERIES: dict = {
     )
 ) @throw_site
 (catch_clause
-    (catch_parameter
-        type: (type_identifier) @error_name
-    )
+    parameter: (identifier) @error_name
 ) @catch_site
 (class_declaration
     name: (type_identifier) @custom_name
     (class_heritage
-        (identifier) @error_name
+        (extends_clause
+            (identifier) @error_name
+        )
     )
 ) @custom_site
 (throw_statement

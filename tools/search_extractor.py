@@ -86,7 +86,7 @@ _CODE_SEARCH_PRESETS = {
     "member_calls": {
         "typescript": "(call_expression function: (member_expression property: (property_identifier) @method) @call) @member_call",
         "javascript": "(call_expression function: (member_expression property: (property_identifier) @method) @call) @member_call",
-        "python": "(call function: (attribute attr: (identifier) @method) @call) @member_call",
+        "python": "(call function: (attribute attribute: (identifier) @method) @call) @member_call",
         "go": "(call_expression function: (selector_expression field: (field_identifier) @method) @call) @member_call",
         "java": "(method_invocation name: (identifier) @method) @member_call",
         "rust": "(call_expression function: (field_expression field: (field_identifier) @method) @call) @member_call",
@@ -129,13 +129,37 @@ def _is_plain_identifier(query: str) -> bool:
     return bool(_WORD_IDENT.fullmatch((query or "").strip()))
 
 
+def _looks_like_error_payload(text) -> bool:
+    """True, wenn *text* eine Fehlermeldung von ``fmt_err`` ist (R39-P3-14).
+
+    ``fmt_err`` liefert im JSON-Modus ein Objekt, im Legacy-/Panel-Modus aber
+    einen Rahmen (``╭``…). Die Pruefung per ``startswith("{")`` hielt den
+    Panel-Text fuer eine Query und kompilierte ihn ("Invalid syntax at row 0")
+    statt "Unknown preset" zu melden.
+    """
+    if not isinstance(text, str):
+        return False
+    head = text.lstrip()
+    if head.startswith("{") or head.startswith("["):
+        return True
+    if head[:1] in ("╭", "┌", "│", "\u256d"):
+        return True
+    return False
+
+
 def _resolve_preset(preset: str, lang_key: str) -> Optional[str]:
     """Resolve a preset name to a tree-sitter query string."""
     canonical = _PRESET_ALIASES.get(preset, preset)
     lang_queries = _CODE_SEARCH_PRESETS.get(canonical)
     if lang_queries is None:
         return None
-    return lang_queries.get(lang_key)
+    query = lang_queries.get(lang_key)
+    if query is None and lang_key == "tsx":
+        # R39-P2-12: detect_language liefert fuer .tsx den Key "tsx", die Presets
+        # fuehren nur "typescript". Ohne diesen Fallback war jede Preset-Suche auf
+        # einer .tsx-Datei eine leere Query (“Invalid syntax at row 0, column 0”).
+        query = lang_queries.get("typescript")
+    return query
 
 
 def code_search_tool(
@@ -244,7 +268,7 @@ def _code_search_single_file(
             )
 
     query_str = _resolve_query(query, preset, pattern, lang_key, str(target))
-    if isinstance(query_str, str) and query_str.startswith("{"):
+    if _looks_like_error_payload(query_str):
         return query_str  # error JSON
 
     parser = _get_parser(lang_key)
@@ -488,7 +512,7 @@ def _code_search_directory(
     # _search_single_file — 51 uebersprungene Dateien, ``match_count: 0`` und
     # ``status: ok``. Einmal vorab pruefen und den Fehler zurueckgeben.
     _probe = _resolve_query(query, preset, pattern, "python", str(target))
-    if isinstance(_probe, str) and _probe.startswith("{"):
+    if _looks_like_error_payload(_probe):
         return _probe
 
     results = []
@@ -638,7 +662,7 @@ def _search_single_file(
 ) -> Optional[dict]:
     """Search a single file with the given query. Returns result dict or None."""
     query_str = _resolve_query(query, preset, pattern, file_lang, str(file_path))
-    if isinstance(query_str, str) and query_str.startswith("{"):
+    if _looks_like_error_payload(query_str):
         return None
 
     parser = _get_parser(file_lang)

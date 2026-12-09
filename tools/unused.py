@@ -58,6 +58,20 @@ _IMPORT_QUERIES = {
             source: (string) @_source
             ) @import_stmt
     """,
+    # R39-P3-15: go/rust/java fehlten — ungenutzte Imports waren fuer diese
+    # Sprachen strukturell immer [] (kein Fehler, kein Hinweis).
+    "go": """
+        (import_spec
+            path: (interpreted_string_literal) @_source) @import_stmt
+    """,
+    "rust": """
+        (use_declaration
+            argument: (_) @_source) @import_stmt
+    """,
+    "java": """
+        (import_declaration
+            (scoped_identifier) @_source) @import_stmt
+    """,
 }
 
 
@@ -416,10 +430,18 @@ def _scan_unused_imports(root, depth: int = 5, max_files: int = 0) -> tuple:
 # Unused Functions Detection
 # ---------------------------------------------------------------------------
 
-_FALLBACK_QUERY = """
-    (function_definition name: (identifier) @name) @def
-    (function_declaration name: (identifier) @name) @def
-"""
+_FALLBACK_QUERIES = {
+    # R39: eine Query adressiert genau eine Grammatik. Die fruehere Mischung aus
+    # `function_definition` (Python) und `function_declaration` (JS) kompilierte
+    # in KEINER Grammatik — jeder Aufruf lief in den except-Zweig.
+    "python": "(function_definition name: (identifier) @name) @def",
+    "javascript": "(function_declaration name: (identifier) @name) @def",
+    "typescript": "(function_declaration name: (identifier) @name) @def",
+    "tsx": "(function_declaration name: (identifier) @name) @def",
+    "go": "(function_declaration name: (identifier) @name) @def",
+    "rust": "(function_item name: (identifier) @name) @def",
+    "java": "(method_declaration name: (identifier) @name) @def",
+}
 
 
 def _extract_functions_from_file(
@@ -487,15 +509,15 @@ def _extract_functions_from_file(
             source_text = source_bytes.decode("utf-8", errors="replace")
             all_texts[fpath_str] = source_text
 
-            func_query_text = _SYMBOL_QUERIES.get(lang_key, _FALLBACK_QUERY)
+            func_query_text = _SYMBOL_QUERIES.get(lang_key) or _FALLBACK_QUERIES.get(lang_key)
+            if not func_query_text:
+                logger.debug("_extract_functions: keine Query fuer %r", lang_key)
+                continue
             try:
                 query = Query(lang_obj, func_query_text)
-            except Exception:
-                try:
-                    query = Query(lang_obj, _FALLBACK_QUERY)
-                except Exception as e:
-                    logger.debug("_extract_functions: fallback Query failed: %s", e)
-                    continue
+            except Exception as e:
+                logger.debug("_extract_functions: Query failed for %r: %s", lang_key, e)
+                continue
 
             tree = parser.parse(source_bytes)
             if not tree or not tree.root_node:

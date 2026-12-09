@@ -157,6 +157,14 @@ def code_index_tool(path: str, force_rescan: bool = False, depth: int = 5) -> st
         "edges": sum(len(v) for v in graph._graph.values()),
         "rescan": force_rescan or not Path(db_path).exists(),
     }
+    # R39-P3-12: 0 Dateien sah wie ein erfolgreicher Lauf aus — der wahrscheinliche
+    # Grund (keine unterstuetzte Dateiendung) gehoert in die Antwort.
+    if not stats["files_indexed"]:
+        stats["warning"] = (
+            "keine unterstuetzte Quelldatei gefunden — code_index erwartet "
+            ".py/.ts/.js/.go/.rs/.java; ein leeres Verzeichnis und ein Verzeichnis "
+            "ohne passende Dateien sehen sonst gleich aus."
+        )
     return fmt_ok(stats)
 
 

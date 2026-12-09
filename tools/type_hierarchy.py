@@ -29,48 +29,97 @@ _PYTHON_CLASS_EXTENDS = """
         (attribute) @extends_name
     )
 ) @class_def
+
+; R39-P2-15: Generic[T] — der Capture sitzt am inneren identifier, sonst
+; stuende "Generic[T]" als Basisname im Ergebnis.
+(class_definition
+    name: (identifier) @class_name
+    (argument_list
+        (subscript value: (identifier) @extends_name)
+    )
+) @class_def
+
+; R39-P2-15: *bases / *kwargs — list_splat.
+(class_definition
+    name: (identifier) @class_name
+    (argument_list
+        (list_splat [(identifier) (attribute)] @extends_name)
+    )
+) @class_def
 """
 
 # R38-01: Die bisherige Query war in der installierten Grammatik unmoeglich
 # ("Impossible pattern") — class_heritage enthaelt keine identifier, sondern
 # extends_clause / implements_clause, und Interfaces nutzen extends_type_clause.
 # Der TypeScript-Fallback lieferte deshalb immer None.
+# R39-P2-13/14: Typargumente (extends Base<T>), Qualifier (a.b.Base), mehrere
+# Basen in einem Clause, abstract class und Klassen-Ausdruck fehlten.
 _TS_CLASS_EXTENDS = """
-; class Foo extends Bar { }
+; class Foo extends Bar { } / extends a.b.Base
 (class_declaration
     name: (type_identifier) @class_name
     (class_heritage
         (extends_clause
-            (identifier) @extends_name
+            [(identifier) (member_expression) (nested_type_identifier)] @extends_name
         )
     )
 ) @class_def
 
-; class Foo extends ns.Bar { }
-(class_declaration
-    name: (type_identifier) @class_name
-    (class_heritage
-        (extends_clause
-            (member_expression) @extends_name
-        )
-    )
-) @class_def
-
-; class Foo implements Bar { }
+; class Foo implements Bar, Baz { }
 (class_declaration
     name: (type_identifier) @class_name
     (class_heritage
         (implements_clause
-            (type_identifier) @extends_name
+            [(type_identifier) (member_expression) (nested_type_identifier)] @extends_name
         )
     )
 ) @class_def
 
-; interface Foo extends Bar { }
+; class Foo implements Store<Product> { }
+(class_declaration
+    name: (type_identifier) @class_name
+    (class_heritage
+        (implements_clause
+            (generic_type (type_identifier) @extends_name)
+        )
+    )
+) @class_def
+
+; interface Foo extends Bar, Baz { }
 (interface_declaration
     name: (type_identifier) @class_name
     (extends_type_clause
-        (type_identifier) @extends_name
+        [(type_identifier) (member_expression) (nested_type_identifier)] @extends_name
+    )
+) @class_def
+
+; interface Foo extends Base<T> { }
+(interface_declaration
+    name: (type_identifier) @class_name
+    (extends_type_clause
+        (generic_type (type_identifier) @extends_name)
+    )
+) @class_def
+
+; abstract class Foo extends Bar { }
+(abstract_class_declaration
+    name: (type_identifier) @class_name
+    (class_heritage
+        (extends_clause
+            [(identifier) (member_expression) (nested_type_identifier)] @extends_name
+        )
+    )
+) @class_def
+
+; const Foo = class extends Bar { }
+(variable_declarator
+    name: (identifier) @class_name
+    value: (class
+        (class_heritage
+            (extends_clause
+                [(identifier) (member_expression)] @extends_name
+            )
+        )
     )
 ) @class_def
 """
@@ -211,7 +260,11 @@ def _class_name_at_line(tree, source: bytes, line: int) -> Optional[str]:
     Subtypes-Liste war strukturell immer leer.
     """
     for node in _iter_ast_nodes(tree.root_node):
-        if "class" not in str(getattr(node, "type", "")):
+        node_type = str(getattr(node, "type", ""))
+        # R39-P2-16: Interface-Wurzeln haben `interface` im Knotentyp
+        # (interface_declaration) — der Filter auf "class" liess sie durchfallen,
+        # obwohl die supertypes der Kinder funktionierten.
+        if "class" not in node_type and "interface" not in node_type:
             continue
         start_point = getattr(node, "start_point", None)
         if not start_point or start_point[0] != line - 1:
@@ -284,6 +337,15 @@ def _find_target_class_name(
 _SUBTYPE_SCAN_MAX_FILES = 2000
 _SUBTYPE_SCAN_TIME_S = 2.0
 
+#: R39-P2-17: Endungen je Sprach-Key. detect_language kennt mehr als die vier,
+#: die der Scan vorher hart kodiert hatte (.mjs/.cjs/.mts/.cts/.jsx/.pyi).
+_SUBTYPE_SCAN_EXTENSIONS = {
+    "python": (".py", ".pyi"),
+    "typescript": (".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs"),
+    "tsx": (".tsx",),
+    "javascript": (".js", ".jsx", ".mjs", ".cjs"),
+}
+
 
 def _scan_subtypes_in_project(
     target_class_name: str, scan_dir, parser, query, lang_key: str,
@@ -304,7 +366,10 @@ def _scan_subtypes_in_project(
     result = []
     seen = 0
     started = _time.monotonic()
-    for ext in [".py", ".ts", ".tsx", ".js"]:
+    # R39-P2-17: Endungen aus der Sprachzuordnung, nicht hart kodiert. `.mjs`,
+    # `.cjs`, `.mts`, `.cts`, `.jsx` kennt detect_language — der Scan fand sie nicht.
+    exts = _SUBTYPE_SCAN_EXTENSIONS.get(lang_key, (".py", ".ts", ".tsx", ".js"))
+    for ext in exts:
         for f in scan_dir.glob(f"**/*{ext}"):
             if seen >= _SUBTYPE_SCAN_MAX_FILES or _time.monotonic() - started > _SUBTYPE_SCAN_TIME_S:
                 # R36-02: der Abbruch gehoert in den Payload, nicht nur ins Log —
@@ -322,9 +387,12 @@ def _scan_subtypes_in_project(
                     stats["max_files"] = _SUBTYPE_SCAN_MAX_FILES
                     stats["time_budget_s"] = _SUBTYPE_SCAN_TIME_S
                 return result
-            seen += 1
             if any(p in str(f) for p in ["node_modules", ".venv", "__pycache__", ".git"]):
                 continue
+            # R39-P2-18: `seen` erst nach dem Filter zaehlen. Vorher verbrauchten
+            # node_modules/__pycache__ das Budget, und 2000 .py-Dateien liefen
+            # zuerst durch — eine .ts-Zieldatei wurde nie erreicht.
+            seen += 1
             try:
                 with open(f, "rb") as sf:
                     scan_source = sf.read()

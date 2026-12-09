@@ -250,10 +250,13 @@ def _ast_fallback_definition(
 
     detected = lang or _detect(file_path)
     if not detected:
+        # R39-P3-11: status ok ohne Ergebnisfeld sah wie "keine Treffer" aus.
         return fmt_ok({
             "path": file_path,
             "method": "fallback",
+            "results": [],
             "warning": f"Unsupported language for {file_path}",
+            "hint": "Ohne Language-Server und ohne Grammatik gibt es hier keine Ergebnisse.",
         })
 
     # Read the identifier at the cursor position
@@ -332,10 +335,13 @@ def _ast_fallback_references(
 
     detected = lang or _detect(file_path)
     if not detected:
+        # R39-P3-11: status ok ohne Ergebnisfeld sah wie "keine Treffer" aus.
         return fmt_ok({
             "path": file_path,
             "method": "fallback",
+            "results": [],
             "warning": f"Unsupported language for {file_path}",
+            "hint": "Ohne Language-Server und ohne Grammatik gibt es hier keine Ergebnisse.",
         })
 
     identifier = _extract_identifier(file_path, line, character)

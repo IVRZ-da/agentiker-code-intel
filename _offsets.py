@@ -212,7 +212,8 @@ def check_edit_encoding(encoding: str) -> Optional[str]:
     return None
 
 
-def write_source(path, text: str, encoding: str = "utf-8", *, backup: bool = False):
+def write_source(path, text: str, encoding: str = "utf-8", *, backup: bool = False,
+                 allow_symlink: bool = False):
     """Schreibt *text* atomar mit *encoding* und unveraenderten Zeilenenden.
 
     Atomar heisst: temporaere Datei im Zielverzeichnis, ``fsync``, dann
@@ -226,7 +227,31 @@ def write_source(path, text: str, encoding: str = "utf-8", *, backup: bool = Fal
     nicht neben der Datei: ``.bak``-Dateien im Repo landen sonst im Commit.
     """
     target = Path(path)
+    # R39-P2-03: ein Volltext-Edit kann das U+FEFF mitschicken, das der LSP-Server
+    # aus dem didOpen-Text kennt. ``utf-8-sig`` stellt beim Kodieren selbst ein BOM
+    # voran — ohne diesen Abzug steht es doppelt in der Datei. Bisher nur in
+    # ``lsp/bridge/server.py`` gefixt (R10-5), der zweite Apply-Pfad schrieb doppelt.
+    if encoding.replace("_", "-").lower() in ("utf-8-sig", "utf8-sig") and text.startswith("\ufeff"):
+        text = text[1:]
+
+    # R39-P2-06: der Schreibpfad hatte keinen Dateiart-Guard. `read_bytes()` auf
+    # einem FIFO blockiert ohne Schreiber unbegrenzt; `read_source` prueft
+    # `file_problem()`, `write_source` nicht.
+    if target.exists() and not target.is_file():
+        raise OSError(
+            f"{target} is not a regular file — refusing to write "
+            f"(read_source rejects it for the same reason)"
+        )
     data = text.encode(encoding)
+
+    # R39-P2-07: os.replace ersetzt den Symlink selbst, nicht sein Ziel — der Link
+    # verschwindet und das Ziel behaelt den alten Inhalt. Die LSP-Pfade pruefen das
+    # seit R8-07, die Refactor-Pfade nicht. Default: ablehnen.
+    if not allow_symlink:
+        from ._write_guard import reject_symlink_target
+        _denied = reject_symlink_target(target)
+        if _denied:
+            raise OSError(_denied)
 
     try:
         existing: Optional[bytes] = target.read_bytes()
@@ -244,6 +269,24 @@ def write_source(path, text: str, encoding: str = "utf-8", *, backup: bool = Fal
             mode = stat.S_IMODE(target.stat().st_mode)
         except OSError:
             pass
+    else:
+        # R39-P3-05: 0o644 stand hart und umging die umask — eine Datei unter
+        # umask 077 wurde world-readable.
+        _umask = os.umask(0)
+        os.umask(_umask)
+        mode = 0o666 & ~_umask
+
+    # R39-P3-06: os.replace bricht Hardlinks; der andere Name behaelt den alten
+    # Inhalt. Sichtbar machen statt still divergieren lassen.
+    try:
+        if target.exists() and target.stat().st_nlink > 1:
+            logging.getLogger("agentiker_code_intel").warning(
+                "code_intel: %s has %d hard links — write replaces the inode, "
+                "the other names keep the old content",
+                target, target.stat().st_nlink,
+            )
+    except OSError:
+        pass
 
     handle_fd, tmp_name = tempfile.mkstemp(
         dir=str(target.parent), prefix=f".{target.name}.", suffix=".tmp"

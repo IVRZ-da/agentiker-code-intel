@@ -19,6 +19,7 @@ logger = logging.getLogger("agentiker_code_intel")
 from ..._logging import setup_logger as _setup_lsp_bridge_logger
 from ..._offsets import read_source, write_source
 from ..._write_guard import guard_write, reject_symlink_target
+from .._uris import uri_to_path
 
 # Umgebungs-Allowlist fuer Language-Server-Prozesse (Hermes-Review #157345, Punkt 4).
 # Ein LSP-Server ist ein Fremdprozess und bekommt nur, was eine Toolchain braucht --
@@ -247,13 +248,11 @@ def _parse_workspace_edit(workspace_edit: dict) -> Dict[str, list]:
     Handles both {changes: ...} and {documentChanges: [...]} formats."""
     edits_by_file: dict = {}
     for uri, text_edits in (workspace_edit.get("changes") or {}).items():
-        fp = uri[7:] if uri.startswith("file://") else uri
-        edits_by_file.setdefault(fp, []).extend(text_edits)
+        edits_by_file.setdefault(uri_to_path(uri), []).extend(text_edits)
     for doc_change in workspace_edit.get("documentChanges") or []:
         if "textDocument" in doc_change:
             uri = doc_change["textDocument"].get("uri", "")
-            fp = uri[7:] if uri.startswith("file://") else uri
-            edits_by_file.setdefault(fp, []).extend(doc_change.get("edits", []))
+            edits_by_file.setdefault(uri_to_path(uri), []).extend(doc_change.get("edits", []))
     return edits_by_file
 
 

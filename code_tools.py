@@ -76,35 +76,12 @@ _EXT_TO_LANG = {
 # seinerseits aus `_kind_map.py` liest. Eine Quelle, ein Objekt.
 # ---------------------------------------------------------------------------
 
-# Language → AST query for class extends/implements detection
-_TYPE_HIERARCHY_FALLBACK_LANGS = {"python", "typescript", "tsx", "javascript"}
+# ---------------------------------------------------------------------------
 
-_PYTHON_CLASS_EXTENDS = """
-(class_definition
-    name: (identifier) @class_name
-    (argument_list
-        (identifier) @extends_name
-    )
-) @class_def
-"""
-
-_TS_CLASS_EXTENDS = """
-; class Foo extends Bar { }
-(class_declaration
-    name: (type_identifier) @class_name
-    (class_heritage
-        (identifier) @extends_name
-    )
-) @class_def
-
-; interface Foo extends Bar { }
-(interface_declaration
-    name: (type_identifier) @class_name
-    (class_heritage
-        (identifier) @extends_name
-    )
-) @class_def
-"""
+# R39-P3-16: hier stand ein Duplikat von _PYTHON_CLASS_EXTENDS/_TS_CLASS_EXTENDS
+# mit der in R38 als unmoeglich erkannten `class_heritage -> identifier`-Query.
+# Es war unreferenziert — ein Fix an dieser Stelle waere wirkungslos geblieben.
+# Die gueltigen Queries stehen in tools/type_hierarchy.py.
 
 # ---------------------------------------------------------------------------
 # Symbol extraction

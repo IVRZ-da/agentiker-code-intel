@@ -1,5 +1,107 @@
 # Changelog
 
+## [0.6.103] — 2026-12-09
+
+Bughunt-Runde 39: 40 Befunde (21 P2, 17 P3, 2 INFO), jeder P2 im Hauptprozess
+nachgestellt. Details in `references/bughunt-runde39.md`,
+`-findings.md`, `-proben.md`, `-diff.md`.
+
+### Schreibpfade
+
+- **P2-01** `code_batch_refactor(path=<Einzeldatei>)` schrieb das **ganze
+  Verzeichnis** um: `directory` wurde auf `target.parent` verbreitert und floss
+  in Scan und Apply (`--update-all`). Neu: `scan_root` (Datei) getrennt von
+  `directory` (Guard-Baum); der Text-Fallback kennt den Einzeldatei-Modus jetzt
+  ebenfalls. Gemessen: vorher 3/3 Dateien geaendert, jetzt 1.
+- **P2-07** `write_source` lehnt Symlink-Ziele ab (`allow_symlink=True` als
+  Opt-in). `os.replace` ersetzte den Link selbst; das Ziel behielt den alten
+  Inhalt. Die Refactor-Pfade (`pattern.py`, `batch.py`) hatten keinen
+  Symlink-Guard, die LSP-Pfade schon.
+- **P2-06** `write_source` prueft die Dateiart: ein FIFO blockierte
+  `read_bytes()` unbegrenzt (`read_source` prueft `file_problem()`, der
+  Schreibpfad nicht).
+- **P2-02** Der ast-grep-Fehlerzweig meldet die bereits angelegten Backups
+  (`backups_created`/`backup_files`, bzw. „Backups: N — pfad" im Fehlertext).
+
+### LSP-WorkspaceEdit
+
+- **P2-03** Doppeltes BOM: der U+FEFF-Abzug aus R10-5 stand nur in
+  `lsp/bridge/server.py`; jetzt zentral in `write_source`, gilt fuer beide
+  Apply-Pfade.
+- **P2-04** `documentChanges` mit `create`/`rename`/`delete` wurde stillschweigend
+  verworfen. Neu: `_apply_resource_operation` fuehrt `create` und `rename` aus
+  (mit Symlink- und Host-Guard) und meldet `delete` als nicht unterstuetzt.
+- **P2-05** URIs werden prozent-dekodiert (`lsp/_uris.py:uri_to_path`); Pfade mit
+  Leerzeichen/`#`/`%` scheiterten vorher mit „No such file or directory".
+- **P3-02** Ueberlappende oder invertierte Edit-Ranges werden abgelehnt statt
+  still angewendet (vorher `'Xamma'`, `'alpha bet beta gamma'`, `status: ok`).
+- **P3-03/P3-04** `applied` haengt nicht mehr am Command-Rueckgabewert
+  (`command_executed`), und eine Action ohne `edit`/`command` traegt eine Warnung.
+
+### Queries (tote Grammatik)
+
+- **P2-08** `code_search_by_error` war auf TypeScript/TSX vollstaendig tot:
+  `catch_parameter` existiert in der Grammatik nicht, `class_heritage` traegt
+  keine `identifier`. Zwei Patterns neu; `duplicates_extractor` hatte dieselbe
+  kaputte Query.
+- **P2-09/P2-10** Rust (`use_path` existiert nicht) und Java (`name`-Feld gibt
+  es nicht) lieferten strukturell `[]` — Imports werden jetzt erkannt.
+- **P2-11/P2-12** Preset `member_calls` benutzte das Feld `attr` statt
+  `attribute` (harter Fehler); alle Presets scheiterten auf `.tsx`, weil der
+  Key fehlte (`_resolve_preset` mappt `tsx` → `typescript`).
+- **P3-14** Die Fehlererkennung `startswith("{")` hielt den Panel-Text von
+  `fmt_err` fuer eine Query — jetzt erkennt `_looks_like_error_payload` beide
+  Ausgabemodi.
+- **P3-15** `_IMPORT_QUERIES` ohne go/rust/java ergaenzt.
+- **P3-16** Das unreferenzierte Duplikat der kaputten `class_heritage`-Query in
+  `code_tools.py` entfernt (ein Fix dort waere wirkungslos geblieben).
+- **P3-17** `_FALLBACK_QUERY` in `unused.py` mischte Python- und JS-Knoten in
+  einer Query — in keiner Grammatik kompilierbar; jetzt je Sprache ein Eintrag.
+- **Neu: `tests/test_query_smoke.py`** kompiliert **jedes** Query-Literal des
+  Repos gegen seine installierte Grammatik (36 Queries, Untergrenze als Gate).
+  Der Test hat beim ersten Lauf drei weitere tote Queries gefunden.
+
+### Type Hierarchy
+
+- **P2-13/P2-14/P2-15** Typargumente (`implements Store<Product>`), Qualifier,
+  `abstract class`, Klassen-Ausdruck (`const X = class extends Base`),
+  `Generic[T]` und `*bases` lieferten `None` — Patterns ergaenzt.
+- **P2-16** `subtypes` fand keine Unterklassen einer **Interface**-Wurzel
+  (`_class_name_at_line` filterte auf „class").
+- **P2-17** Der Scan kannte nur `.py/.ts/.tsx/.js` — `.mjs/.cjs/.mts/.cts/.jsx/.pyi`
+  fehlten, obwohl `detect_language` sie kennt.
+- **P2-18** Das 2000-Dateien-Budget galt sprachuebergreifend und zaehlte vor dem
+  Filter: 2100 `.py`-Dateien verbrauchten es, eine `.ts`-Zieldatei wurde nie
+  erreicht (0,07 s, `limit_reached`).
+
+### Statuskanaele und Fehlertexte
+
+- **P2-19** `type_hierarchy` hatte die beiden Meldungen vertauscht (fehlender
+  Pfad → „Could not auto-detect language", vorhandene Datei mit unbekannter
+  Endung → „Path not found").
+- **P2-20** Fuenf Stellen meldeten „Path not found" fuer fehlende
+  Language-Server und `apply_index` out of range.
+- **P2-21** `dependency_graph` reichte `direction=incoming` (ein
+  call_hierarchy-Wert) als Mermaid-Richtung durch (`graph incoming`); jetzt
+  validiert.
+- **P3-05/P3-06** Neue Dateien respektieren die umask (statt hart 0644);
+  Hardlink-Brueche werden geloggt.
+- **P3-07/P3-08** `line_guard` prueft den Typ (`True`, `5.9` sind Fehler) und
+  liest `line` auch aus kwargs.
+- **P3-09/P3-10** `_LINE_ZERO_OK` bleibt tot (git_blame fuehrt `line` nicht als
+  Pflichtfeld) — als Ausnahme dokumentiert; der Guard-Hinweis nennt keinen
+  Aufruf mehr, der im Legacy-Modus scheitert.
+- **P3-11/P3-12/P3-13** `references`/`definition` ohne Sprache liefern jetzt
+  `results: []` statt eines ergebnislosen `status: ok`; `code_index` mit 0
+  Dateien traegt einen Hinweis; die `max_depth`-Kappung steht im Payload.
+- **P3-01** `backups_scope` benennt, dass `backups_created` die
+  Scan-Kandidaten zaehlt.
+
+### Tests
+
+4823 passed, 41 skipped (vorher 4790/41). Neu: `tests/test_r39_fixes.py` (33
+Tests) und `tests/test_query_smoke.py` (2, Gate).
+
 ## [0.6.102] — 2026-12-08
 
 Bughunt-Runde 38: die acht in R37 vertagten Punkte. Details in

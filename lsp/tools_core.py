@@ -846,11 +846,14 @@ def code_type_hierarchy_tool(
 
     target = Path(path).expanduser().resolve()
     if not target.exists():
-        return fmt_err("Could not auto-detect language")
+        # R39-P2-19: die beiden Meldungen standen vertauscht — ein fehlender Pfad
+        # meldete "Could not auto-detect language", eine existierende Datei mit
+        # unbekannter Endung "Path not found".
+        return fmt_err(f"Path not found: {path}")
 
     lang = language or _detect_language_for_lsp(str(target))
     if not lang:
-        return fmt_err(f"Path not found: {path}")
+        return fmt_err(f"Could not auto-detect language for {target.name}")
 
     manager = get_lsp_manager()
     bridge = manager.get_bridge(lang, str(target)) if lang else None
