@@ -283,16 +283,22 @@ class TestParseImports:
         assert "./utils" in imports
 
     def test_parse_imports_relative_dot_dot(self, tmp_path: Path) -> None:
-        """'from .utils import foo' → './foo' (Symbol, nicht Modul-Pfad)."""
+        """'from .utils import foo' → '.utils' (Modul), NICHT './foo'.
+
+        R40-C01: foo ist ein Attribut von utils, kein Modul. Die alte
+        Erwartung './foo' war genau die Phantom-Kante auf ein gleichnamiges
+        foo.py; der kombinierte Kandidat '.utils.foo' loest nur auf, wenn es
+        den Untermodul wirklich gibt.
+        """
         from code_intel._import_graph import ImportGraph
 
         _write(tmp_path / "sub", "__init__.py", "")
         p = _write(tmp_path, "a.py", "from .utils import foo\n")
         g = ImportGraph(str(tmp_path))
         imports = g.parse_imports(str(p))
-        # tree-sitter parses ".utils" als relative_import (nicht dotted_name),
-        # daher wird nur "foo" als from_symbol extrahiert.
-        assert "./foo" in imports
+        assert ".utils" in imports
+        assert ".utils.foo" in imports
+        assert "./foo" not in imports
 
     def test_parse_imports_multiline(self, tmp_path: Path) -> None:
         """Mehrzeiliger Import wird erkannt."""

@@ -12,6 +12,7 @@ Exit 1: critical failures
 import json
 import os
 import re
+import signal
 import subprocess
 import sys
 import time
@@ -201,14 +202,63 @@ def check_fast_tools():
         issue("critical", "code_refactor", f"FAILED: {r.get('error', str(r)[:120])} ({ms:.0f}ms)")
 
 
+def _kill_process_group(proc: subprocess.Popen) -> None:
+    """Beendet nur die Prozessgruppe des eigenen Kindes (R40-01).
+
+    Voraussetzung: der Kindprozess wurde mit ``start_new_session=True``
+    gestartet und hat damit eine eigene Gruppe. Ein Fehlschlag ist unkritisch —
+    dann bleibt es beim Kill des direkten Kindes.
+    """
+    try:
+        os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
+    except (ProcessLookupError, PermissionError, OSError):
+        try:
+            proc.kill()
+        except OSError:
+            pass
+    try:
+        proc.wait(timeout=5)
+    except subprocess.TimeoutExpired:
+        pass
+
+
+def _run_isolated(cmd: list[str], timeout: int) -> subprocess.CompletedProcess:
+    """Fuehrt ein LSP-Probescript isoliert aus und raeumt nur die EIGENE
+    Prozessgruppe auf (R40-01).
+
+    Hier stand bis 0.6.104 ein globales ``pkill -f "[p]ylsp"``. Das beendete
+    jeden Language-Server im System: im xdist-Testlauf die Server fremder
+    Worker (die Suite kippte auf ``rc=-15`` rot), im Betrieb die Bridges
+    anderer Sessions. Aufgeraeumt wird jetzt ausschliesslich die Gruppe des
+    eigenen Kindes.
+    """
+    proc = subprocess.Popen(
+        cmd,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        cwd=str(PLUGIN_DIR),
+        start_new_session=True,
+    )
+    try:
+        out, err = proc.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        _kill_process_group(proc)
+        raise
+    return subprocess.CompletedProcess(cmd, proc.returncode, out, err)
+
+
 def _lsp_standalone_test(target_file: str, target_line: int, target_col: int = 16) -> dict:
     """Run LSP goto-definition in a clean isolated subprocess.
 
     Uses venv python with a self-contained script to avoid import
     side effects from this process (stale module cache, open FDs, etc.).
     """
-    # Pre-kill stale pylsp processes
-    subprocess.run(["pkill", "-f", "[p]ylsp"], capture_output=True, timeout=2)
+    # R40-01: hier stand ein globales ``pkill -f "[p]ylsp"``. Es beendete jeden
+    # Language-Server im System — im xdist-Testlauf die Server fremder Worker
+    # (Suite rot mit rc=-15), im Betrieb die Bridges anderer Sessions. Der
+    # isolierte Subprozess startet seine eigene Bridge; aufgeraeumt wird nur
+    # noch die eigene Prozessgruppe (_run_isolated).
 
     script = '''
 import sys, os, json, time
@@ -247,17 +297,15 @@ print(json.dumps(result))
 '''
 
     try:
-        proc = subprocess.run(
+        proc = _run_isolated(
             [str(VENV_PYTHON), "-c", script, str(target_file), str(target_line), str(target_col), str(_PLUGIN_DIR_STR)],
-            capture_output=True, text=True,
-            timeout=LSP_TIMEOUT,
-            cwd=str(PLUGIN_DIR),
+            LSP_TIMEOUT,
         )
         if proc.returncode == 0 and proc.stdout.strip():
             return json.loads(proc.stdout.strip())
         return {"ok": False, "error": f"No output (rc={proc.returncode})", "stderr": proc.stderr[:200]}
     except subprocess.TimeoutExpired:
-        subprocess.run(["pkill", "-9", "-f", "[p]ylsp"], capture_output=True, timeout=2)
+        # R40-01: der Gruppen-Kill passiert in _run_isolated.
         return {"ok": False, "error": "TimeoutExpired", "elapsed_ms": LSP_TIMEOUT * 1000}
     except Exception as e:
         return {"ok": False, "error": str(e)[:200]}
@@ -358,12 +406,7 @@ print(json.dumps(result))
 '''
 
     try:
-        proc = subprocess.run(
-            [str(VENV_PYTHON), "-c", refs_script],
-            capture_output=True, text=True,
-            timeout=LSP_TIMEOUT + 10,  # references can take longer
-            cwd=str(PLUGIN_DIR),
-        )
+        proc = _run_isolated([str(VENV_PYTHON), "-c", refs_script], LSP_TIMEOUT + 10)
         if proc.returncode == 0 and proc.stdout.strip():
             r = json.loads(proc.stdout.strip())
             elapsed = r.get("elapsed_ms", 0)
@@ -381,7 +424,7 @@ print(json.dumps(result))
         else:
             issue("warning", "code_references", f"Subprocess failed (rc={proc.returncode})")
     except subprocess.TimeoutExpired:
-        subprocess.run(["pkill", "-9", "-f", "[p]ylsp"], capture_output=True, timeout=2)
+        # R40-01: der Gruppen-Kill passiert in _run_isolated.
         issue("warning", "code_references", f"Timed out after {LSP_TIMEOUT + 10}s")
     except Exception as e:
         issue("warning", "code_references", str(e)[:150])

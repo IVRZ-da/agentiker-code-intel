@@ -14,7 +14,31 @@ Covers the areas that existing test files don't reach:
 import json
 import threading
 import time
+from contextlib import ExitStack, contextmanager
 from unittest.mock import MagicMock, patch
+
+_LSP_MANAGER_SITES = (
+    "code_intel.lsp.tools_handler.get_lsp_manager",
+    "code_intel.lsp.tools_core.get_lsp_manager",
+    "code_intel.lsp.heuristics.get_lsp_manager",
+    "code_intel.lsp.call_hierarchy.get_lsp_manager",
+    "code_intel.lsp.extra.definition.get_lsp_manager",
+    "code_intel.lsp.extra.signatures.get_lsp_manager",
+    "code_intel.lsp.extra.actions.get_lsp_manager",
+)
+
+
+@contextmanager
+def _patch_lsp_manager(new=None):
+    """Patcht ``get_lsp_manager`` in JEDEM Modul, das es gebunden hat (R40-02)."""
+    mgr = new if new is not None else MagicMock()
+    with ExitStack() as stack:
+        for site in _LSP_MANAGER_SITES:
+            try:
+                stack.enter_context(patch(site, mgr))
+            except (AttributeError, ImportError):
+                continue
+        yield mgr
 
 import pytest
 from code_intel.lsp_bridge import (
@@ -755,8 +779,8 @@ class TestUriToPath:
         assert LSPBridge._uri_to_path("") == ""
 
     def test_uri_with_spaces(self):
-        """URI with encoded spaces is returned as-is (caller handles decoding)."""
-        assert LSPBridge._uri_to_path("file:///home/user/my%20file.py") == "/home/user/my%20file.py"
+        """Prozent-Kodierung wird dekodiert (R40-B01) — der Aufrufer tat es nicht."""
+        assert LSPBridge._uri_to_path("file:///home/user/my%20file.py") == "/home/user/my file.py"
 
 
 class TestGetServerInfo:
@@ -1029,7 +1053,7 @@ class TestCodeDefinitionTool:
         """When LSP bridge is available and returns locations."""
         f = tmp_path / "test.py"
         f.write_text("x = 1\n")
-        with patch("code_intel.lsp.tools_handler.get_lsp_manager") as mock_get_mgr:
+        with _patch_lsp_manager() as mock_get_mgr:
             mock_mgr = MagicMock()
             mock_bridge = MagicMock()
             mock_bridge.ensure_initialized.return_value = True
@@ -1051,7 +1075,7 @@ class TestCodeDefinitionTool:
         """When bridge exists but fails to init, fallback to AST."""
         f = tmp_path / "test.py"
         f.write_text("x = 1\n")
-        with patch("code_intel.lsp.tools_handler.get_lsp_manager") as mock_get_mgr:
+        with _patch_lsp_manager() as mock_get_mgr:
             mock_mgr = MagicMock()
             mock_bridge = MagicMock()
             mock_bridge.ensure_initialized.return_value = False
@@ -1071,7 +1095,7 @@ class TestCodeReferencesTool:
         """When LSP bridge is available and returns locations."""
         f = tmp_path / "test.py"
         f.write_text("x = 1\n")
-        with patch("code_intel.lsp.tools_handler.get_lsp_manager") as mock_get_mgr:
+        with _patch_lsp_manager() as mock_get_mgr:
             mock_mgr = MagicMock()
             mock_bridge = MagicMock()
             mock_bridge.ensure_initialized.return_value = True
@@ -1086,7 +1110,7 @@ class TestCodeReferencesTool:
     def test_group_by_file_mode(self, tmp_path):
         f = tmp_path / "test.py"
         f.write_text("x = 1\n")
-        with patch("code_intel.lsp.tools_handler.get_lsp_manager") as mock_get_mgr:
+        with _patch_lsp_manager() as mock_get_mgr:
             mock_mgr = MagicMock()
             mock_bridge = MagicMock()
             mock_bridge.ensure_initialized.return_value = True
@@ -1125,7 +1149,7 @@ class TestCodeDiagnosticsTool:
     def test_with_lsp_bridge_and_cached_diagnostics(self, tmp_path):
         f = tmp_path / "test.py"
         f.write_text("x = 1\n")
-        with patch("code_intel.lsp.tools_handler.get_lsp_manager") as mock_get_mgr:
+        with _patch_lsp_manager() as mock_get_mgr:
             mock_mgr = MagicMock()
             mock_bridge = MagicMock()
             mock_bridge.ensure_initialized.return_value = True
@@ -1145,7 +1169,7 @@ class TestCodeDiagnosticsTool:
         """When no cached diagnostics, try pull diagnostics."""
         f = tmp_path / "test.py"
         f.write_text("x = 1\n")
-        with patch("code_intel.lsp.tools_handler.get_lsp_manager") as mock_get_mgr:
+        with _patch_lsp_manager() as mock_get_mgr:
             mock_mgr = MagicMock()
             mock_bridge = MagicMock()
             mock_bridge.ensure_initialized.return_value = True
@@ -1223,7 +1247,7 @@ class TestCodeWorkspaceSymbolsTool:
     def test_bridge_not_available(self, tmp_path):
         f = tmp_path / "test.py"
         f.write_text("x = 1\n")
-        with patch("code_intel.lsp.tools_handler.get_lsp_manager") as mock_get_mgr:
+        with _patch_lsp_manager() as mock_get_mgr:
             mock_mgr = MagicMock()
             mock_mgr.get_bridge.return_value = None
             mock_get_mgr.return_value = mock_mgr
@@ -1236,7 +1260,7 @@ class TestCodeWorkspaceSymbolsTool:
     def test_workspace_symbol_returns_results(self, tmp_path):
         f = tmp_path / "test.py"
         f.write_text("class MyClass: pass\n")
-        with patch("code_intel.lsp.tools_handler.get_lsp_manager") as mock_get_mgr:
+        with _patch_lsp_manager() as mock_get_mgr:
             mock_mgr = MagicMock()
             mock_bridge = MagicMock()
             mock_bridge.ensure_initialized.return_value = True
@@ -1260,7 +1284,7 @@ class TestCodeWorkspaceSymbolsTool:
         """Kind filter filters out non-matching symbols."""
         f = tmp_path / "test.py"
         f.write_text("class MyClass: pass\n")
-        with patch("code_intel.lsp.tools_handler.get_lsp_manager") as mock_get_mgr:
+        with _patch_lsp_manager() as mock_get_mgr:
             mock_mgr = MagicMock()
             mock_bridge = MagicMock()
             mock_bridge.ensure_initialized.return_value = True
@@ -1278,7 +1302,7 @@ class TestCodeWorkspaceSymbolsTool:
         """Limit parameter truncates results."""
         f = tmp_path / "test.py"
         f.write_text("x = 1\n")
-        with patch("code_intel.lsp.tools_handler.get_lsp_manager") as mock_get_mgr:
+        with _patch_lsp_manager() as mock_get_mgr:
             mock_mgr = MagicMock()
             mock_bridge = MagicMock()
             mock_bridge.ensure_initialized.return_value = True
@@ -1310,7 +1334,7 @@ class TestCodeRenameTool:
         """With pyright-langserver available, the bridge is real and works."""
         f = tmp_path / "test.py"
         f.write_text("x = 1\n")
-        with patch("code_intel.lsp.tools_handler.get_lsp_manager") as mock_get_mgr:
+        with _patch_lsp_manager() as mock_get_mgr:
             mock_mgr = MagicMock()
             mock_mgr.get_bridge.return_value = None
             mock_get_mgr.return_value = mock_mgr
@@ -1321,7 +1345,7 @@ class TestCodeRenameTool:
     def test_rename_dry_run(self, tmp_path):
         f = tmp_path / "test.py"
         f.write_text("x = 1\n")
-        with patch("code_intel.lsp.tools_handler.get_lsp_manager") as mock_get_mgr:
+        with _patch_lsp_manager() as mock_get_mgr:
             mock_mgr = MagicMock()
             mock_bridge = MagicMock()
             mock_bridge.ensure_initialized.return_value = True
@@ -1346,7 +1370,7 @@ class TestCodeRenameTool:
     def test_rename_no_edits(self, tmp_path):
         f = tmp_path / "test.py"
         f.write_text("x = 1\n")
-        with patch("code_intel.lsp.tools_handler.get_lsp_manager") as mock_get_mgr:
+        with _patch_lsp_manager() as mock_get_mgr:
             mock_mgr = MagicMock()
             mock_bridge = MagicMock()
             mock_bridge.ensure_initialized.return_value = True
@@ -1360,7 +1384,7 @@ class TestCodeRenameTool:
     def test_rename_apply(self, tmp_path):
         f = tmp_path / "test.py"
         f.write_text("x = 1\n")
-        with patch("code_intel.lsp.tools_handler.get_lsp_manager") as mock_get_mgr:
+        with _patch_lsp_manager() as mock_get_mgr:
             mock_mgr = MagicMock()
             mock_bridge = MagicMock()
             mock_bridge.ensure_initialized.return_value = True
@@ -1388,7 +1412,7 @@ class TestCodeRenameTool:
         """Handle documentChanges format (alternative to 'changes')."""
         f = tmp_path / "test.py"
         f.write_text("x = 1\n")
-        with patch("code_intel.lsp.tools_handler.get_lsp_manager") as mock_get_mgr:
+        with _patch_lsp_manager() as mock_get_mgr:
             mock_mgr = MagicMock()
             mock_bridge = MagicMock()
             mock_bridge.ensure_initialized.return_value = True
@@ -1428,7 +1452,7 @@ class TestCodeHoverTool:
         """With pyright-langserver available, the bridge is real and works."""
         f = tmp_path / "test.py"
         f.write_text("x = 1\n")
-        with patch("code_intel.lsp.tools_handler.get_lsp_manager") as mock_get_mgr:
+        with _patch_lsp_manager() as mock_get_mgr:
             mock_mgr = MagicMock()
             mock_mgr.get_bridge.return_value = None
             mock_get_mgr.return_value = mock_mgr
@@ -1438,7 +1462,7 @@ class TestCodeHoverTool:
     def test_hover_with_result(self, tmp_path):
         f = tmp_path / "test.py"
         f.write_text("x = 1\n")
-        with patch("code_intel.lsp.tools_handler.get_lsp_manager") as mock_get_mgr:
+        with _patch_lsp_manager() as mock_get_mgr:
             mock_mgr = MagicMock()
             mock_bridge = MagicMock()
             mock_bridge.ensure_initialized.return_value = True
@@ -1455,7 +1479,7 @@ class TestCodeHoverTool:
     def test_hover_with_no_result(self, tmp_path):
         f = tmp_path / "test.py"
         f.write_text("x = 1\n")
-        with patch("code_intel.lsp.tools_handler.get_lsp_manager") as mock_get_mgr:
+        with _patch_lsp_manager() as mock_get_mgr:
             mock_mgr = MagicMock()
             mock_bridge = MagicMock()
             mock_bridge.ensure_initialized.return_value = True
@@ -1470,7 +1494,7 @@ class TestCodeHoverTool:
         """Hover with list of MarkedStrings."""
         f = tmp_path / "test.py"
         f.write_text("x = 1\n")
-        with patch("code_intel.lsp.tools_handler.get_lsp_manager") as mock_get_mgr:
+        with _patch_lsp_manager() as mock_get_mgr:
             mock_mgr = MagicMock()
             mock_bridge = MagicMock()
             mock_bridge.ensure_initialized.return_value = True
@@ -1503,21 +1527,21 @@ class TestCodeTypeDefinitionTool:
         """With pyright-langserver available, the bridge is real and works."""
         f = tmp_path / "test.py"
         f.write_text("x = 1\n")
-        with patch("code_intel.lsp.tools_handler.get_lsp_manager") as mock_get_mgr:
+        with _patch_lsp_manager() as mock_get_mgr:
             mock_mgr = MagicMock()
             mock_mgr.get_bridge.return_value = None
             mock_get_mgr.return_value = mock_mgr
             result = json.loads(code_type_definition_tool(path=str(f), line=1))
-        # Real pyright may create bridge successfully; accept ok or error
-        assert result.get("status") in ("ok", "error")
-        assert "type_definitions" in result or "error" in result
+        # Ohne Bridge liefert der Op den dokumentierten info-Status (R40-02).
+        assert result.get("status") == "info"
+        assert "requires LSP" in result.get("message", "")
 
     def test_type_definition_found(self, tmp_path):
         f = tmp_path / "test.py"
         f.write_text("x = 1\n")
         type_f = tmp_path / "type_def.py"
         type_f.write_text("class MyType: pass\n")
-        with patch("code_intel.lsp.tools_handler.get_lsp_manager") as mock_get_mgr:
+        with _patch_lsp_manager() as mock_get_mgr:
             mock_mgr = MagicMock()
             mock_bridge = MagicMock()
             mock_bridge.ensure_initialized.return_value = True
@@ -1537,32 +1561,36 @@ class TestCodeTypeDefinitionTool:
     def test_type_definition_not_found(self, tmp_path):
         f = tmp_path / "test.py"
         f.write_text("x = 1\n")
-        with patch("code_intel.lsp.tools_handler.get_lsp_manager") as mock_get_mgr:
+        with _patch_lsp_manager() as mock_get_mgr:
             mock_mgr = MagicMock()
             mock_bridge = MagicMock()
             mock_bridge.ensure_initialized.return_value = True
+            mock_bridge.command = "test-lsp"
             mock_bridge.type_definition.return_value = None
             mock_mgr.get_bridge.return_value = mock_bridge
             mock_get_mgr.return_value = mock_mgr
             result = json.loads(code_type_definition_tool(path=str(f), line=1))
-        # Real bridge is used; pyright finds type def for 'x'
-        assert result.get("status") in ("ok", "error")
-        assert "type_definitions" in result or "error" in result
+        # Leeres LSP-Ergebnis ist ein gueltiger Leerfall, kein Fehler (R40-02).
+        assert result.get("status") == "ok"
+        assert result.get("count") == 0
+        assert result.get("results") == []
+        assert result.get("lsp_server") == "test-lsp"
 
     def test_type_definition_exception(self, tmp_path):
         f = tmp_path / "test.py"
         f.write_text("x = 1\n")
-        with patch("code_intel.lsp.tools_handler.get_lsp_manager") as mock_get_mgr:
+        with _patch_lsp_manager() as mock_get_mgr:
             mock_mgr = MagicMock()
             mock_bridge = MagicMock()
             mock_bridge.ensure_initialized.return_value = True
+            mock_bridge.command = "test-lsp"
             mock_bridge.type_definition.side_effect = RuntimeError("boom")
             mock_mgr.get_bridge.return_value = mock_bridge
             mock_get_mgr.return_value = mock_mgr
             result = json.loads(code_type_definition_tool(path=str(f), line=1))
-        # Real bridge is used; no exception from real pyright
-        assert result.get("status") in ("ok", "error")
-        assert "type_definitions" in result or "error" in result
+        # Ausnahme im Server, kein AST-Fallback fuer 'x = 1' -> info (R40-02).
+        assert result.get("status") == "info"
+        assert "requires LSP" in result.get("message", "")
 
 
 class TestCodeSignaturesTool:
@@ -1579,7 +1607,7 @@ class TestCodeSignaturesTool:
     def test_bridge_not_available(self, tmp_path):
         f = tmp_path / "test.py"
         f.write_text("x = 1\n")
-        with patch("code_intel.lsp.tools_handler.get_lsp_manager") as mock_get_mgr:
+        with _patch_lsp_manager() as mock_get_mgr:
             mock_mgr = MagicMock()
             mock_mgr.get_bridge.return_value = None
             mock_get_mgr.return_value = mock_mgr
@@ -1617,7 +1645,7 @@ class TestCodeSignaturesTool:
     def test_signature_help_not_found(self, tmp_path):
         f = tmp_path / "test.py"
         f.write_text("foo(\n")
-        with patch("code_intel.lsp.tools_handler.get_lsp_manager") as mock_get_mgr:
+        with _patch_lsp_manager() as mock_get_mgr:
             mock_mgr = MagicMock()
             mock_bridge = MagicMock()
             mock_bridge.ensure_initialized.return_value = True

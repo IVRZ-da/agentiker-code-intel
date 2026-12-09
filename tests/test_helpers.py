@@ -25,8 +25,13 @@ class TestUriToPath:
     def test_strips_file_prefix(self):
         assert _uri_to_path("file:///tmp/test.ts") == "/tmp/test.ts"
 
-    def test_preserves_windows_path(self):
-        assert _uri_to_path("file:///C:/Users/test.ts") == "/C:/Users/test.ts"
+    def test_windows_laufwerk_ohne_fuehrenden_slash(self):
+        """R40-B01: ``file:///C:/x`` ist ein Laufwerkspfad, kein POSIX-Pfad.
+
+        Der führende Slash machte aus ``C:/Users/test.ts`` ein Verzeichnis
+        ``/C:`` — LSP-Locations auf Windows-Pfaden liefen ins Leere.
+        """
+        assert _uri_to_path("file:///C:/Users/test.ts") == "C:/Users/test.ts"
 
     def test_no_prefix_returns_unchanged(self):
         assert _uri_to_path("/raw/path.ts") == "/raw/path.ts"

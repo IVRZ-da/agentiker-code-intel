@@ -959,8 +959,13 @@ def code_batch_refactor_tool(
     # Dateisystem — hier wird der ast-grep-Pfad an ihn angeglichen.
     skipped_files: List[Dict[str, str]] = []
     if sg_path and not used_fallback:
-        readable, skipped_files = _probe_candidate_files(directory, file_glob)
-        files_scanned = readable
+        if single_file:
+            # R40-A2: im Einzeldatei-Modus ist nur die Zieldatei Kandidat —
+            # vorher zaehlte der ganze Elternbaum (files_scanned/skipped_files).
+            files_scanned = {scan_root}
+        else:
+            readable, skipped_files = _probe_candidate_files(directory, file_glob)
+            files_scanned = readable
 
     # --- Apply changes (non-dry-run, fallback path) ---
     changes_applied = 0
@@ -970,15 +975,24 @@ def code_batch_refactor_tool(
     if not dry_run and used_fallback and matches:
         for file_result in matches:
             fpath = file_result.get("path", "")
-            new_text = file_result.get("new_text", "")
-            if not fpath or not new_text:
+            new_text = file_result.get("new_text")
+            if not fpath:
                 continue
+            if new_text is None:
+                continue
+            # R40-A6: ein Rewrite auf den leeren String ist ein bewusstes
+            # Leeren der Datei und wird geschrieben. Vorher hiess `if not
+            # new_text: continue` stilles Ueberspringen bei status ok.
             filepath = Path(fpath)
             if not filepath.exists():
                 continue
             _denied = guard_write_in_root(filepath, directory)
             if _denied:
-                return fmt_err(_denied)
+                # R40-A1: nicht mitten in der Schleife abbrechen. Vorherige
+                # Dateien sind bereits geschrieben und gesichert; ein nacktes
+                # Error-Panel verschwieg sie und ihre Backups.
+                write_errors.append({"path": str(filepath), "error": _denied, "kind": "guard"})
+                continue
             try:
                 # R33-C4: kein ".bak" im Baum. shutil.copy2 folgt einem
                 # haengenden Symlink und schreibt ausserhalb des Root;
@@ -1011,7 +1025,9 @@ def code_batch_refactor_tool(
 
     # --- Build result ---
     result = {
-        "path": directory,
+        # R40-A2: im Einzeldatei-Modus ist die Zieldatei der Pfad, nicht der
+        # Elternbaum — sonst behauptet der Payload einen breiteren Lauf.
+        "path": scan_root if single_file else directory,
         "pattern": pattern,
         "rewrite": rewrite,
         "file_glob": file_glob,

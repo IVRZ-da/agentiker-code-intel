@@ -2283,12 +2283,24 @@ class LSPBridge:
 
     @staticmethod
     def _uri_to_path(uri: str) -> str:
-        """Convert a ``file://`` URI to a local path."""
+        """Convert a ``file://`` URI to a local path (R40-B01).
+
+        Vorher stand hier ``uri[7:]``: die Prozent-Kodierung (Leerzeichen,
+        Umlaute, ``#``) blieb stehen, jede Location auf solchen Pfaden zeigte
+        ins Leere — ``text`` und ``context`` blieben leer. Der R39-Fix deckte
+        nur den Schreibpfad ab.
+        """
+        from urllib.parse import unquote
+
         if not isinstance(uri, str):
             return ""
-        if uri.startswith("file://"):
-            return uri[7:]
-        return uri
+        if not uri.startswith("file://"):
+            return uri
+        rest = unquote(uri[7:])
+        # file:///C:/x -> C:/x ; file://server/share/x -> //server/share/x
+        if rest.startswith("/") and len(rest) > 2 and rest[2] == ":":
+            rest = rest[1:]
+        return rest
 
     # ---- New LSP 3.18 methods for code_intel tools ----
 

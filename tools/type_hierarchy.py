@@ -39,6 +39,14 @@ _PYTHON_CLASS_EXTENDS = """
     )
 ) @class_def
 
+; R40-C04: qualifizierte Subscript-Basis — typing.Generic[T], a.b.Base[T].
+(class_definition
+    name: (identifier) @class_name
+    (argument_list
+        (subscript value: (attribute) @extends_name)
+    )
+) @class_def
+
 ; R39-P2-15: *bases / *kwargs — list_splat.
 (class_definition
     name: (identifier) @class_name
@@ -111,6 +119,27 @@ _TS_CLASS_EXTENDS = """
     )
 ) @class_def
 
+; R40-C02: abstract class ohne extends, aber mit implements — vorher lieferte
+; das None, weil nur class_declaration ein implements-Muster hatte.
+(abstract_class_declaration
+    name: (type_identifier) @class_name
+    (class_heritage
+        (implements_clause
+            [(type_identifier) (member_expression) (nested_type_identifier)] @extends_name
+        )
+    )
+) @class_def
+
+; R40-C02: abstract class Foo implements Store<Product> { }
+(abstract_class_declaration
+    name: (type_identifier) @class_name
+    (class_heritage
+        (implements_clause
+            (generic_type (type_identifier) @extends_name)
+        )
+    )
+) @class_def
+
 ; const Foo = class extends Bar { }
 (variable_declarator
     name: (identifier) @class_name
@@ -173,14 +202,16 @@ def _walk_ast_supertypes(
                     logger.debug("_ast_type_hierarchy_supertypes: decoding class_name: %s", e)
                     continue
                 if name != target_class_name and cn == target_class_name:
-                    for def_node in cd.get("class_def", []):
+                    for _def_node in cd.get("class_def", []):
                         # R35-L3: hier stand die Zeile des KINDES (class_def des
                         # Matches), nicht die Deklaration der Elternklasse. Ein
                         # Agent, der zur Zeile springt, landete beim Kind.
                         parent_line = _declaration_line(tree, source, name)
+                        # R40-C03: kind beschreibt die BASIS, nicht das Kind.
+                        parent_kind = _declaration_kind(tree, source, name) or "class"
                         result.append({
                             "name": name,
-                            "kind": "class" if "class" in str(def_node.type) else "interface",
+                            "kind": parent_kind,
                             "line": parent_line,
                             "file": str(target_path) if parent_line else None,
                         })
@@ -279,6 +310,40 @@ def _class_name_at_line(tree, source: bytes, line: int) -> Optional[str]:
     return None
 
 
+def _declaration_kind(tree, source: bytes, name: str) -> Optional[str]:
+    """R40-C03: ``interface`` oder ``class`` der Deklaration von *name*.
+
+    Vorher wurde das ``kind`` aus dem Typ des KIND-Knotens abgeleitet
+    (``class Kid implements Root`` → Root galt als ``class``, und
+    ``interface I extends Base`` → Base als ``interface``). ``None`` heisst:
+    die Basis steht nicht in dieser Datei, ihr Typ ist unbekannt.
+    """
+    simple = name.rsplit(".", 1)[-1] if "." in name else name
+    weak: Optional[str] = None
+    for node in _iter_ast_nodes(tree.root_node):
+        node_type = str(getattr(node, "type", ""))
+        if "class" not in node_type and "interface" not in node_type:
+            continue
+        try:
+            name_node = node.child_by_field_name("name")
+        except Exception:  # noqa: BLE001 — Fremdgrammatik ohne Feldnamen
+            name_node = None
+        if name_node is None:
+            continue
+        try:
+            found = source[name_node.start_byte:name_node.end_byte].decode(
+                "utf-8", errors="replace"
+            )
+        except (UnicodeDecodeError, IndexError):
+            continue
+        kind = "interface" if "interface" in node_type else "class"
+        if found == name:
+            return kind
+        if found == simple and weak is None:
+            weak = kind
+    return weak
+
+
 def _declaration_line(tree, source: bytes, name: str):
     """R35-L3: 1-basierte Zeile der Deklaration von *name* — ``None``, wenn die
     Elternklasse nicht in dieser Datei steht (dann ist die Zeile unbekannt, nicht
@@ -339,10 +404,14 @@ _SUBTYPE_SCAN_TIME_S = 2.0
 
 #: R39-P2-17: Endungen je Sprach-Key. detect_language kennt mehr als die vier,
 #: die der Scan vorher hart kodiert hatte (.mjs/.cjs/.mts/.cts/.jsx/.pyi).
+#: R40-A5: ein ``.tsx``-Ziel hatte nur ``.tsx`` — Subklassen in ``.ts`` fielen
+#: weg, obwohl beide dieselbe Grammatik nutzen. TSX und TypeScript teilen sich
+#: deshalb dieselbe Endungsliste.
+_TS_SUBTYPE_EXTENSIONS = (".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs")
 _SUBTYPE_SCAN_EXTENSIONS = {
     "python": (".py", ".pyi"),
-    "typescript": (".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs"),
-    "tsx": (".tsx",),
+    "typescript": _TS_SUBTYPE_EXTENSIONS,
+    "tsx": _TS_SUBTYPE_EXTENSIONS,
     "javascript": (".js", ".jsx", ".mjs", ".cjs"),
 }
 

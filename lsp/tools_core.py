@@ -601,7 +601,10 @@ def _resolve_target_and_lang(
     lang = language or _detect_language_for_lsp(str(target))
     character_resolved = character
     if character_resolved is None:
-        character_resolved = _auto_detect_identifier_column(str(target), line)
+        # R40-B02: _auto_detect_identifier_column erwartet eine 0-basierte
+        # Zeile; hier stand die 1-basierte `line` — die Spalte stammte damit
+        # aus der Folgezeile (gemessen: col=1 statt 5).
+        character_resolved = _auto_detect_identifier_column(str(target), line - 1)
     col = character_resolved if character_resolved is not None else 1
     return target, lang, col
 

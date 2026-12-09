@@ -37,9 +37,18 @@ _IMPORT_QUERIES: Dict[str, str] = {
             module_name: [(dotted_name) (relative_import)] @from_module
         )
 
-        ; from . import x — capture the imported name x (e.g. "utils")
+        ; R40-C01: importierte NAMEN sind Attribute, keine Module. Nur bei
+        ; "from . import x" ist x ein Untermodul (Kante), bei "from .mod import x"
+        ; ist x ein Attribut von mod. Name und Modul werden deshalb zusammen
+        ; erfasst statt global gesammelt — sonst wurde aus
+        ; "from .helpers import thing" eine Phantom-Kante auf thing.py.
         (import_from_statement
-            name: (dotted_name) @from_symbol
+            module_name: [(dotted_name) (relative_import)] @from_module_name
+            name: (dotted_name) @from_name
+        )
+        (import_from_statement
+            module_name: [(dotted_name) (relative_import)] @from_module_name
+            name: (aliased_import name: (dotted_name) @from_name)
         )
     """,
     "typescript": """
@@ -177,7 +186,7 @@ def parse_imports_in_file(file_path: str) -> list[str]:
     # Captures durchgehen — nutzt QueryCursor (tree-sitter API v0.23+)
     imports = []
     from_modules = []  # @from_module captures
-    from_symbols = []  # @from_symbol captures
+    rel_symbols = []  # (Modul, importierter Name) aus EINEM Match
     seen = set()
     qc = QueryCursor(query)
     for _pattern_idx, captures_dict in qc.matches(tree.root_node):
@@ -195,17 +204,27 @@ def parse_imports_in_file(file_path: str) -> list[str]:
                 seen.add(raw)
                 from_modules.append(raw)
 
-        # 3. from . import y → symbol name (y)
-        for node in captures_dict.get("from_symbol", []):
-            raw = _extract_node_text(source_bytes, node)
-            if raw:
-                from_symbols.append(raw)
+        # 3. R40-C01: Name und Modul gehoeren zusammen — ein Match ohne Modul
+        # darf keinen Namen als Kante erzeugen.
+        rel_mods = [
+            raw
+            for node in captures_dict.get("from_module_name", [])
+            for raw in [_extract_node_text(source_bytes, node)]
+            if raw
+        ]
+        rel_names = [
+            raw
+            for node in captures_dict.get("from_name", [])
+            for raw in [_extract_node_text(source_bytes, node)]
+            if raw
+        ]
+        for rel in rel_mods:
+            for sym in rel_names:
+                rel_symbols.append((rel, sym))
 
     # From-Import Verarbeitung:
-    has_relative_from = False
     for mod in from_modules:
         if mod.startswith("."):
-            has_relative_from = True
             # Punkt-Praefix EXAKT erhalten: "._fmt" bleibt "._fmt".
             # Frueher wurde das Praefix verdoppelt (".._fmt") — dadurch ging
             # jede relative Aufloesung eine Ebene zu hoch (Kanten-Bug 2026-11-30).
@@ -215,11 +234,26 @@ def parse_imports_in_file(file_path: str) -> list[str]:
         else:
             imports.append(mod)
 
-    if has_relative_from or not from_modules:
-        for sym in from_symbols:
-            if sym not in seen:
-                seen.add(sym)
-                imports.append(f"./{sym}")
+    # R40-C01: Ein from-Import liefert als Kante nur das MODUL — der Name ist
+    # ein Attribut. Frueher wurde "from .helpers import thing" zu "./thing"
+    # und damit zu einer Phantom-Kante auf ein gleichnamiges thing.py.
+    # Der zusammengesetzte Modulpfad (".helpers.thing", "pkg.name") wird nur
+    # aufgeloest, wenn es den Untermodul wirklich gibt; "from . import c"
+    # (Modul ohne Rest) ist dagegen selbst ein Untermodul → "./c".
+    for rel, sym in rel_symbols:
+        if not rel.startswith("."):
+            # Absolut: "from pkg import name" → "pkg.name" (Punktnotation).
+            cand = f"{rel}.{sym}"
+        else:
+            level = len(rel) - len(rel.lstrip("."))
+            rest = rel[level:]
+            if rest:
+                cand = f"{rel}.{sym}"
+            else:
+                cand = f"./{sym}" if level == 1 else "." * level + sym
+        if cand not in seen:
+            seen.add(cand)
+            imports.append(cand)
 
     return imports
 

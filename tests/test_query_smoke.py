@@ -20,15 +20,24 @@ pytest.importorskip("tree_sitter")
 from tree_sitter import Language, Query  # noqa: E402
 
 # Module, die Query-Literale halten. Neue Query-Module hier eintragen.
+# R40-C09: diese Liste enthielt drei Module, die der Sammler nie erfassen kann,
+# weil sie ihre Queries erst zur Laufzeit bauen (siehe _DYNAMIC_QUERY_MODULES).
+# Sie zaehlten nur zur Schwelle und verdeckten damit den Ausfall echter Module.
 _QUERY_MODULES = [
     "code_intel.tools.search_by_error",
-    "code_intel.tools.search_extractor",
     "code_intel.tools.type_hierarchy",
     "code_intel.tools.unused",
     "code_intel.tools.duplicates_extractor",
-    "code_intel.tools.imports",
-    "code_intel.tools.call_graph",
     "code_intel._import_graph",
+]
+
+# R40-C11: Module mit Queries, die erst im Aufruf entstehen (Builder/Format).
+# Ein statisches Sammel-Gate erreicht sie nicht — sie brauchen Verhaltenstests.
+# R40-C09: hier standen zusaetzlich "code_intel.tools.imports" und
+# "code_intel.tools.call_graph" — beide Module existieren nicht; sie fuellten
+# nur die Schwelle.
+_DYNAMIC_QUERY_MODULES = [
+    "code_intel.tools.search_extractor",
 ]
 
 
@@ -103,8 +112,21 @@ def _all_queries() -> list[tuple[str, str, str]]:
 
 def test_query_smoke_covers_the_repo():
     queries = _all_queries()
-    # Untergrenze: faellt der Sammler aus, soll das Gate nicht still gruen sein.
-    assert len(queries) >= 30, f"nur {len(queries)} Queries gefunden — Sammler pruefen"
+    # R40-C09: 45 ist der Ist-Stand. Die alte Schwelle 30/45 liess den Ausfall
+    # eines ganzen Moduls (z.B. _import_graph mit 7 Queries) gruen durch.
+    assert len(queries) >= 45, f"nur {len(queries)} Queries gefunden — Sammler pruefen"
+
+
+def test_jedes_statische_query_modul_liefert_queries():
+    """Ein gelistetes Modul muss tatsaechlich Queries beisteuern (R40-C09)."""
+    empty = [mod for mod in _QUERY_MODULES if not _collect(mod)]
+    assert not empty, f"Module ohne gefundene Query: {empty}"
+
+
+def test_dynamische_query_module_sind_ladbar():
+    """R40-C11: das statische Gate erreicht sie nicht — mindestens ladbar."""
+    for mod in _DYNAMIC_QUERY_MODULES:
+        importlib.import_module(mod)
 
 
 def test_every_query_compiles_for_its_grammar():

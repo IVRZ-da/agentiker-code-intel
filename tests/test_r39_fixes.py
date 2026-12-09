@@ -314,13 +314,21 @@ def test_hierarchy_subtypes_mjs_extension(tmp_path):
 
 
 def test_hierarchy_subtypes_budget_counts_only_matching_language(tmp_path):
-    """2000 .py-Dateien duerfen das Budget fuer eine .ts-Zieldatei nicht fressen."""
-    for i in range(60):
+    """2100 .py-Dateien duerfen das Budget fuer ein .tsx-Ziel nicht fressen.
+
+    R40-C08/A5: der Test legte vorher nur 60 Dateien an (das Budget von 2000
+    wurde nie erreicht) und das Kind lag in derselben Datei — mit zurueckgedrehtem
+    Fix blieb er gruen. Jetzt liegt das Fuellmaterial ueber dem Budget und das
+    Kind getrennt in einer .ts-Datei.
+    """
+    for i in range(2100):
         (tmp_path / f"m{i}.py").write_text("x = 1\n", encoding="utf-8")
-    target = tmp_path / "target.ts"
-    target.write_text("class Base {}\nclass Kid extends Base {}\n", encoding="utf-8")
+    target = tmp_path / "target.tsx"
+    target.write_text("class Base {}\n", encoding="utf-8")
+    (tmp_path / "kid.ts").write_text("class Kid extends Base {}\n", encoding="utf-8")
     got = _subs(target, 1) or []
-    assert "Kid" in [g.get("name") for g in got], got
+    names = [g.get("name") for g in got]
+    assert "Kid" in names, (names, "Kind in .ts muss trotz 2100 .py-Dateien gefunden werden")
 
 
 # ── P2-02: Fehlerzweig nennt die angelegten Backups ─────────────────────────

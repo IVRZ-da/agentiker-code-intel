@@ -206,7 +206,12 @@ def code_action_tool(
 
     lang = language or _detect_language_for_lsp(str(target))
     if not lang:
-        return fmt_err(f"No LSP bridge for {lang}")
+        # R40-B04: die Bridge wurde hier nie gefragt — unerkannt war die
+        # Sprache. Acht Zeilen tiefer ist dieselbe Klasse schon richtig gefixt.
+        return fmt_err(
+            f"Cannot detect language for {path} — pass language= "
+            "(e.g. python, typescript, tsx, javascript)"
+        )
 
     lsp_line = int(line) - 1
     lsp_end_line = (end_line - 1) if end_line else lsp_line

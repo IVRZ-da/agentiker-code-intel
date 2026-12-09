@@ -1,5 +1,68 @@
 # Changelog
 
+## [0.6.104] — 2026-12-09
+
+Bughunt-Runde 40: 30 Befunde (1 P1, 17 P2, 12 P3) auf dem Stand der
+Runde-39-Fixwelle (0.6.103). Details in `references/bughunt-runde40.md`.
+Kern: die Suite war auf 0.6.103 rot, weil der Health-Check global alle
+Language-Server beendete.
+
+### P1 — fremde Prozesse
+
+- **R40-01** `scripts/health_check.py` rief ein globales `pkill -f "[p]ylsp"`.
+  Im xdist-Testlauf beendete das die LSP-Server fremder Worker (Suite rot mit
+  `rc=-15`), im Betrieb die Bridges anderer Sessions. Neu: `_run_isolated()`
+  startet die Probescripts mit `start_new_session=True` und `_kill_process_group()`
+  beendet ausschliesslich die eigene Gruppe. Messung: Gegenprobe mit
+  `--deselect tests/test_r11_health_check.py` → 4821 passed, 0 failed;
+  danach die volle Suite 4825 passed.
+
+### Suite und Tests
+
+- **R40-02** 40 Teststellen patchten `code_intel.lsp.tools_handler.get_lsp_manager`,
+  der aufgerufene Code liegt aber in `lsp/extra/*` (Split v0.6.12). Der Mock war
+  wirkungslos, die Tests starteten echte Server. Neu: `_patch_lsp_manager()`
+  patcht jede Manager-Bindung mit demselben Mock; die drei Vertragstests pinnen
+  jetzt `status: info` (kein Server) bzw. `ok` + `count: 0` (leeres Ergebnis).
+- **R40-A5/C06** Regression aus R39: ein `.tsx`-Ziel scannte nur `*.tsx`, `.ts`-
+  Subtypen fielen weg. TSX und TypeScript teilen jetzt dieselbe Endungsliste.
+- **R40-C08** Budget-Test legte 60 statt 2000+ Dateien an (mit Revert gruen).
+  Jetzt 2100 Füllmaterial und das Kind getrennt in `.ts`.
+- **R40-C09/C11** Das Query-Smoke-Gate zählte drei Module mit, die der Sammler
+  nie erreicht (zwei davon existieren nicht) und liess dadurch den Ausfall eines
+  ganzen Moduls durch. Schwelle 45, ein Test je statischem Modul, die
+  Laufzeit-Module separat benannt.
+
+### LSP
+
+- **R40-B01** `LSPBridge._uri_to_path` dekodierte die Prozent-Kodierung nicht
+  (`uri[7:]`): jede Location auf Pfaden mit Leerzeichen/Umlauten zeigte ins
+  Leere. Drei Tests schrieben das falsche Verhalten fest und sind korrigiert.
+- **R40-B02** Die Spaltenerkennung bekam die 1-basierte Zeile, erwartet eine
+  0-basierte — die Spalte stammte aus der Folgezeile.
+- **R40-B04** `lsp/extra/actions.py` meldete „No LSP bridge for None", wenn die
+  Sprache unerkannt war; jetzt nennt die Meldung die Sprache.
+
+### Schreibpfade
+
+- **R40-A1** Ein Guard-Verstoss mitten im Fallback-Lauf brach mit einem nackten
+  Error-Panel ab, obwohl vorherige Dateien geschrieben und gesichert waren.
+  Jetzt `status: partial` mit `write_errors`, `backups_created` und den
+  geschriebenen Dateien.
+- **R40-A2** Im Einzeldatei-Modus stammten `path`, `files_scanned` und
+  `skipped_files` aus dem Elternbaum; ein nicht dekodierbares Geschwister kippte
+  den Lauf auf `partial`.
+- **R40-A6** Ein Rewrite auf den leeren String wurde still übersprungen
+  (`status: ok`, `files_actually_changed: 0`). Fehlende und leere Werte sind
+  jetzt getrennt (`None` vs. `""`).
+
+### Offen (Runde 41)
+
+A3 (Dry-Run/Apply-Parität für `$1`-Templates), A4 (unused-Importqueries
+go/rust/java capturen `@_source` statt `@import_name` — braucht den Sprach-Key
+durch den Extraktor), B03 (drei Statusverträge für „kein Language-Server"),
+C01-C04, C05/C07 und der P3-Block A7-A9/B05-B09.
+
 ## [0.6.103] — 2026-12-09
 
 Bughunt-Runde 39: 40 Befunde (21 P2, 17 P3, 2 INFO), jeder P2 im Hauptprozess
