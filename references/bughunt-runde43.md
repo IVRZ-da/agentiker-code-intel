@@ -109,6 +109,22 @@ Doku/Vertrag prüfen (P3).
    `references/`).
 4. **Welle 4 — Kosmetik (P3):** die sieben P3 oben.
 
+## Umsetzungsstand Welle 1 (0.6.115, Commit `ecaddd3`)
+
+| Befund | Umsetzung | Test |
+|---|---|---|
+| R43-P1-1 Platzhalter-Guard | `declared_single` in `_rewrite_placeholder_problem`, eigene Meldung für multi→single | `test_r43_placeholder_*` |
+| R43-P1-2 explain/FIFO | `file_problem()`-Guard vor `open()` | `test_r43_fifo_*` |
+| R43-P2-11 Syntax-Gate | neues `_write_gate.syntax_problem`; eingebaut in `replace_body` (Shim), `code_refactor`, `code_migration`, `code_batch_refactor` (mit Snapshot-Rollback) | `test_r43_gate_*`, `test_r43_*_gate` |
+| R43-P2-4 `include_decorators` | Zweig über `decorated_definition.parent`; ersetzt nur, wenn `new_body` selbst mit `@` beginnt | `test_r43_decorators_*` |
+| R43-P2-5 BOM-`insert_before` | `_expand_symbol_span` startet hinter dem BOM | `test_r43_bom_*` |
+| R43-P2-6 rename-Gegenprobe | `_module_only_reference` filtert Modulnamen im Import | `test_r43_rename_*` |
+| R43-P2-7/18 rule_error_count | Doppelzählung raus, Rewrite-/Commit-Fehler zählen + `partial` | `test_code_migration.py::test_rewrite_failure` |
+
+Nicht in dieser Welle: `hypothesis` in die Gate-Env (Welle 3), die 24 roten
+Integrationstests (Welle 3), `blast_radius`/`git_log_symbol`-Bounds und die
+Zähler-Verträge (Welle 2), alle P3 (Welle 4).
+
 ## Offen aus dieser Runde
 
 - None offen in der Erhebung. Die 9 Lane-C-P3 (C7–C15) stehen als Sammelposten im Bericht und als
