@@ -186,6 +186,13 @@ def code_migration_tool(
     target = Path(path).expanduser().resolve()
     if not target.exists():
         return fmt_err(f"Path not found: {path}")
+    # R41-A11: mit einem Dateipfad statt einem Verzeichnis lief rglob leer und
+    # die Antwort war status ok mit 0 Treffern — ein stiller Null-Lauf.
+    if not target.is_dir():
+        return fmt_err(
+            f"code_migration: target must be a directory (got file {target}). "
+            "Use code_batch_refactor for a single file."
+        )
 
     # Apply each rule
     results = []

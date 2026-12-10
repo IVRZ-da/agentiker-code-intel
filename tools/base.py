@@ -463,12 +463,12 @@ def _setup_query(lang_key: str):
         return None
     query_text = _SYMBOL_QUERIES.get(lang_key)
     if not query_text:
-        query_text = (
-            "(function_definition name: (identifier) @name) @def\n"
-            "(class_definition name: (identifier) @name) @def\n"
-            "(function_declaration name: (identifier) @name) @def\n"
-            "(class_declaration name: (type_identifier) @name) @def\n"
-        )
+        # R41-D02: hier stand ein sprachgemischter Fallback (Python- und
+        # C-artige Muster in einem Query). Er kompilierte fuer keine der
+        # geladenen Grammatiken, fiel auf "return None" und meldete das nur
+        # auf debug — jeder Aufruf lief also still ins Leere.
+        logger.debug("No symbol query for language '%s'", lang_key)
+        return None
     try:
         query = Query(lang, query_text)
     except Exception as e:

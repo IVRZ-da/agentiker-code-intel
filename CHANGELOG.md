@@ -1,5 +1,35 @@
 # Changelog
 
+## [0.6.109] — 2026-12-10
+
+R41-Restpunkte, die nach Welle 4 offen geblieben waren. Repro vor dem Fix in
+`scratch/r41/rest_repro.md` (Skripte `rest_probe*.py`).
+
+- **R41-A11** `code_migration` mit einem **Dateipfad** statt einem Verzeichnis
+  lief ins Leere: `target.rglob()` fand nichts, die Antwort war `status: ok`
+  mit `total_matches: 0`. Jetzt `status: error` mit Hinweis auf
+  `code_batch_refactor`.
+- **R41-A12** `code_insert_after` haengte den abschliessenden Umbruch blind an:
+  am Dateiende entstand eine Leerzeile, vor vorhandenem Folgeinhalt bis zu drei
+  Umbruchzeichen, und eine Datei ohne Schluss-Umbruch bekam gar keinen. Der
+  Tail wird jetzt bestimmt (`_rest`, fuehrende Umbruchzeichen entfernt) und die
+  Naht danach gesetzt: `nl + block + nl` am Dateiende, `nl + nl` vor Inhalt,
+  bei `newline=False` direkt anschliessend.
+- **R41-D02** Der Fallback in `_setup_query` mischte Python- und C-artige
+  Muster in einem Query und kompilierte damit fuer keine Grammatik; erreichbar
+  war er nur fuer Sprachen ohne Eintrag, und die haben hier keine Grammatik.
+  Der Zweig ist entfernt (`None` + debug-Log statt Mischtext).
+- **R41-C07-Spalte** Der `type_hierarchy`-Payload gab das Argument `character`
+  aus (`null`), obwohl die Spalte intern ermittelt wird — jetzt der aufgeloeste
+  Wert.
+- **R41-C07-Wurzel widerlegt:** die Behauptung, der Subtype-Scan ab
+  `target.parent` verfehle Unterordner, ist nicht reproduzierbar — `rglob`
+  laeuft rekursiv. Kein Code geaendert.
+
+Tests: `tests/test_r41_rest.py` (10). `_setup_query("ruby")` liefert bewusst
+`None`; eine Quelltext-Assertion haelt den Mischtext draussen.
+
+## [0.6.108] — 2026-12-10
 ## [0.6.108] — 2026-12-10
 
 Bughunt-Runde 41, Welle 4: die elf offenen P2/P3-Befunde. Damit ist R41

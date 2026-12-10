@@ -201,7 +201,16 @@ def code_insert_after_tool(
     _span_start, indent = _expand_symbol_span(source_bytes, symbol_info["start_byte"])
     insert_at = symbol_info["end_byte"]
     block = _indent_block(code, indent, nl)
-    text_block = nl + block + (nl if newline else "")
+    # R41-A12: das Symbol endet vor seinem Zeilenumbruch. Der Block bekommt
+    # genau eine Leerzeile davor; der abschliessende Umbruch haengt davon ab,
+    # ob danach noch Inhalt folgt. Vorher sammelten sich am Dateiende bzw. vor
+    # einem Tail bis zu drei Umbruchzeichen.
+    _tail = source_bytes[insert_at:]
+    _rest = _tail.lstrip(b" \t\r\n") if newline else _tail
+    if newline:
+        text_block = nl + block + (nl + nl if _rest else nl)
+    else:
+        text_block = nl + block
     try:
         code_bytes = _encode_fragment(text_block, encoding)
     except UnicodeEncodeError as e:
@@ -221,7 +230,7 @@ def code_insert_after_tool(
             "message": "Dry-run mode. Set dry_run=False to apply.",
         })
 
-    new_content = source_bytes[:insert_at] + code_bytes + source_bytes[insert_at:]
+    new_content = source_bytes[:insert_at] + code_bytes + _rest
 
     parse_err = _parse_check(source_bytes, new_content, str(target), language)
     if parse_err:

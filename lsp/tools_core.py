@@ -925,11 +925,14 @@ def code_type_hierarchy_tool(
     # ("Supertypes (hier.py:4): ...") — ein Agent konnte die Antwort nicht
     # parsen, waehrend jede andere LSP-Op JSON liefert.
     if json_mode():
+        # R41-C07: der Payload zeigte das Argument (oft null), obwohl die
+        # Spalte intern laengst ermittelt wird.
+        _char_out = character if character is not None else resolve_character(str(target), line, None)
         return fmt_json({
             "status": "ok",
             "path": str(target),
             "line": line,
-            "character": character,
+            "character": _char_out,
             "direction": direction,
             "language": lang,
             "supertypes": supers or [],

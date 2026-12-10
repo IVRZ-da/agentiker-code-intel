@@ -89,11 +89,11 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 <!-- README_AUTO -->
 
-[![Version](https://img.shields.io/badge/version-0.6.108-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-5064%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
+[![Version](https://img.shields.io/badge/version-0.6.109-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-5074%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
 
-**Version:** 0.6.108
+**Version:** 0.6.109
 
-**Tests:** 5064 tests
+**Tests:** 5074 tests
 
 **Tools (70):**
 
@@ -184,12 +184,10 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 ### Recent Changelog
 
-## [0.6.108] — 2026-12-10
+## [0.6.109] — 2026-12-10
 
-Bughunt-Runde 41, Welle 4: die elf offenen P2/P3-Befunde. Damit ist R41
-abgearbeitet; Details in `references/bughunt-runde41.md`.
-
-### Schreibpfade
+R41-Restpunkte, die nach Welle 4 offen geblieben waren. Repro vor dem Fix in
+`scratch/r41/rest_repro.md` (Skripte `rest_probe*.py`).
 
 
 <!-- END README_AUTO -->
