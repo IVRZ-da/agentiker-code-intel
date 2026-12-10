@@ -138,7 +138,10 @@ def _walk(node, keep, str_max, lists, strings, path=""):  # noqa: PLR0913
         if _is_data_mapping(node):
             kept = keep(len(entries))
             if kept < len(entries):
-                lists.append((f"{path}{{}}", kept, len(entries)))
+                # R43-W4-P3-08: bei einer Daten-Map auf oberster Ebene ist path
+                # leer — das Label hiess dann "{}" und niemand wusste, welche
+                # Liste gekuerzt wurde.
+                lists.append((f"{path or '<root>'}{{}}", kept, len(entries)))
                 entries = entries[: max(0, kept)]
         return {
             key: _walk(

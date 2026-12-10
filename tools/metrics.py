@@ -183,6 +183,13 @@ def code_metrics_tool(path: str = ".", directory: bool = True, depth: int = 5) -
     # Walk directory tree with depth limit.
     # R32-C9: ``metrics`` auf / lief 106 s trotz alarm(20) — der Walk hatte
     # keinen eigenen Deckel. 30 s sind fuer ein Projekt reichlich.
+    # R43-W4-P3-07: ``depth=-1`` liess den Walk sofort leerlaufen (0 > -1) und
+    # meldete "No source files found in directory" — obwohl Dateien da sind.
+    if depth < 0:
+        return fmt_err(
+            f"code_metrics: depth must be >= 0 (got {depth}) — 0 zaehlt nur das "
+            f"Verzeichnis selbst, 1 die direkten Unterverzeichnisse."
+        )
     deadline = time.monotonic() + 30.0
     timed_out = False
     stack = [(target, 0)]

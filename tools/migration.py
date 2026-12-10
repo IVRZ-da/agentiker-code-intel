@@ -151,7 +151,26 @@ def _rule_globs(file_glob: str, language: str, target: Path) -> List[str]:
 
     common = max(counts, key=lambda e: counts[e])
     detected_lang = _ext_map[common]
-    return [f"**/*{ext}" for ext in _LANG_PRIMARY_EXTS.get(detected_lang, [common])]
+    _ = detected_lang
+    # R43-W4-P2-02: hier kamen nur die Endungen der MEHRHEITSSPRACHE zurueck.
+    # In einem Baum mit a.py, b.py, c.js lief die Regel ohne ``language`` nur
+    # auf Python — c.js blieb still unveraendert (status ok, skipped_files
+    # leer, keine Warnung). Jetzt zaehlt jede Sprache, die im Baum vorkommt
+    # (mit ihrer ganzen Endungsfamilie); die Sprache wird je Datei bestimmt.
+    languages: List[str] = []
+    for ext in counts:
+        _lang = _ext_map.get(ext)
+        if _lang and _lang not in languages:
+            languages.append(_lang)
+    globs: List[str] = []
+    for _lang in languages:
+        for ext in _LANG_PRIMARY_EXTS.get(_lang, []):
+            candidate = f"**/*{ext}"
+            if candidate not in globs:
+                globs.append(candidate)
+    if not globs:
+        globs = [f"**/*{ext}" for ext in sorted(counts)]
+    return sorted(globs)
 
 
 def _load_rules_from_yaml(yaml_path: str) -> List[Dict]:
@@ -264,6 +283,8 @@ def code_migration_tool(
         # Dateibaum abgeleitet; laesst sich nichts bestimmen, ist das ein Fehler.
         file_glob = rule.get("file_glob", "") or ""
         language = rule.get("language", "") or ""
+        # R43-W4-P2-02: ohne language-Feld entscheidet die Endung JE DATEI.
+        language_given = bool(language)
         rule_name = rule.get("name", f"rule-{idx + 1}")
 
         # Typ und Form am Eingang pruefen: ein Absolute-Pfad oder ".." liess
@@ -298,14 +319,15 @@ def code_migration_tool(
         if not language and rule_files:
             from .base import _EXT_TO_LANG as _ext_map
 
+            # R43-W4-P2-02: nur noch fuer Report und Sprach-Ableitung je Datei.
             language = _ext_map.get(sorted(rule_files)[0].suffix.lower(), "")
 
         if not pattern or not rewrite:
             errors.append(f"Rule '{rule_name}': missing pattern or rewrite")
             continue
 
-        # Determine ast-grep language
-        ag_lang = _AST_GREP_LANG_MAP.get(language) if language else None
+        # Determine ast-grep language (je Datei im Loop; R43-W4-P2-02)
+        _ = _AST_GREP_LANG_MAP.get(language) if language else None
 
         try:
             import ast_grep_py as sg
@@ -354,21 +376,30 @@ def code_migration_tool(
                 })
                 continue
 
+            # R43-W4-P2-02: Sprache je Datei. Vorher galt fuer den ganzen Lauf
+            # die Sprache der ersten Regel-Datei; c.js fiel still heraus.
+            from .base import _EXT_TO_LANG as _ext_lang_map
+
+            file_lang = language if language_given else _ext_lang_map.get(
+                fpath.suffix.lower(), ""
+            )
+            file_ag = _AST_GREP_LANG_MAP.get(file_lang) or ""
+            if not file_ag:
+                skipped_files.append({
+                    "file": str(fpath),
+                    "reason": (
+                        f"Sprache fuer '{fpath.suffix}' nicht bestimmbar — "
+                        f"language in der Regel setzen"
+                    ),
+                })
+                continue
+
             try:
-                root = sg.SgRoot(source, ag_lang or _AST_GREP_LANG_MAP.get("typescript", "typescript"))
+                root = sg.SgRoot(source, file_ag)
             except Exception:
-                logger.debug("migration: SgRoot auto-detection failed, trying fallback")
-                # Try auto-detection
-                ext = fpath.suffix
-                for lang, ag in _AST_GREP_LANG_MAP.items():
-                    if ext in (".py", ".ts", ".tsx", ".js", ".jsx", ".go", ".rs", ".java"):
-                        ag_lang = ag
-                        break
-                try:
-                    root = sg.SgRoot(source, ag_lang or "typescript")
-                except Exception as e:
-                    rule_errors.append(f"  {fpath}: parse failed: {e}")
-                    continue
+                logger.debug("migration: SgRoot(%s) failed for %s", file_ag, fpath)
+                rule_errors.append(f"  {fpath}: parse failed ({file_ag})")
+                continue
 
             # R42-P3-A9: ``find_all`` stand ausserhalb jedes try. Ein
             # mehrdeutiges Muster (``cannot get matcher``) riss den Lauf nach
@@ -422,7 +453,7 @@ def code_migration_tool(
 
                 _gate_bytes = encode_for_gate(new_source, source_encoding)
                 _problem = (
-                    syntax_problem(_gate_bytes, str(fpath), ag_lang)
+                    syntax_problem(_gate_bytes, str(fpath), file_ag)
                     if _gate_bytes is not None else None
                 )
                 if _problem:

@@ -109,14 +109,25 @@ def _impact_ast_fallback(target: Path, name: str, line: int) -> tuple:
     """
     import re as _re
 
-    root = target.parent
+    # R43-W4-P2-03: die Suche lief nur unter ``target.parent`` — ein Aufrufer im
+    # Schwesterverzeichnis (tests/) fehlte und die Zahl sah vollstaendig aus.
+    # Jetzt ab der Projektwurzel (naechstes Verzeichnis mit .git/package.json/
+    # pyproject.toml), hoechstens eine Ebene ueber ``target.parent``.
+    from .base import _find_project_root
+
+    try:
+        root = Path(_find_project_root(str(target)))
+        if not str(root) or root == Path(""):
+            root = target.parent
+    except Exception:  # noqa: BLE001 — Root ist Bonus
+        root = target.parent
     pattern = _re.compile(r"(?<![\w$])" + _re.escape(name) + r"(?![\w$])")
     hits: dict = {}
     scanned = 0
     for ext in _IMPACT_SCAN_EXTS:
         for f in root.glob(f"**/*{ext}"):
             if scanned >= 400:
-                return hits, scanned, True
+                return hits, scanned, True, str(root)
             if any(p in str(f) for p in ("node_modules", ".venv", "__pycache__", ".git")):
                 continue
             scanned += 1
@@ -130,7 +141,7 @@ def _impact_ast_fallback(target: Path, name: str, line: int) -> tuple:
                 if f == target and no == line:
                     continue  # die Deklaration selbst
                 hits.setdefault(str(f), []).append({"line": no})
-    return hits, scanned, False
+    return hits, scanned, False, str(root)
 
 
 def code_impact_tool(
@@ -232,12 +243,15 @@ def code_impact_tool(
         except Exception:  # noqa: BLE001 — Name ist Bonus
             name = symbol or ""
         if name:
-            fallback_hits, _scanned, _capped = _impact_ast_fallback(target, name, int(line))
+            fallback_hits, _scanned, _capped, _root_hint = _impact_ast_fallback(
+                target, name, int(line)
+            )
             if fallback_hits:
                 by_file = fallback_hits
             warnings.append(
                 f"references counted by AST/text fallback ({lsp_error or 'LSP ohne Treffer'}) — "
-                "Treffer in Kommentaren und Strings zaehlen mit, plus die Zeile der eigenen Deklaration"
+                f"Treffer in Kommentaren und Strings zaehlen mit, die eigene "
+                f"Deklarationszeile ist ausgenommen; Suchwurzel: {_root_hint}"
             )
         else:
             warnings.append(
@@ -475,6 +489,11 @@ def code_blast_radius_tool(
         "line": line,
         "impact": impact,
         "depth": depth,
+        "depth_note": (
+            "depth 0: nur direkte Aufrufer — der transitive Anteil wurde nicht "
+            "ausgewertet, 'impact' ist damit eine Untergrenze."
+            if depth < 1 else None
+        ),
         "direct_callers": {
             "count": len(direct_callers),
             "method": caller_method,
@@ -692,6 +711,13 @@ def code_pr_impact_tool(
 
     """
     from pathlib import Path as _Path
+
+    # R43-W4-P3-09: max_files=0/-1 lief durch ("Large diff (1 files) - showing
+    # top 0") und schnitt die letzte Datei weg, ohne Fehler.
+    if not isinstance(max_files, int) or max_files < 1:
+        return fmt_err(
+            f"code_pr_impact: max_files must be >= 1 (got {max_files!r})."
+        )
 
     # Step 1: Auto-detect base branch
     base_branch = _detect_base_branch(auto_detect, base_branch, path)

@@ -1,5 +1,55 @@
 # Changelog
 
+## [0.6.118] — 2026-12-10
+
+Fixwelle 4 der Bughunt-Runde 43 — P3-Sammelposten und die drei P2-Reste.
+Bericht: `references/bughunt-runde43.md`.
+
+Dry-Run sagt jetzt dasselbe wie der Apply:
+- **`batch_refactor`** zeigte im Dry-Run `new: ""` — als wuerde geloescht. Das
+  Rewrite-Template wird nun in beiden Zweigen als `new` gesetzt und mit
+  `new_is_template: true` markiert (R43-f843f807).
+- **`insert_before`/`insert_after`** gaben im Dry-Run den Roh-code aus statt des
+  eingerueckten Blocks, den der Apply schreibt, und liefen vor der
+  Syntaxpruefung — ein kaputter Block meldete `ok`, der Apply verweigerte.
+  Beide zeigen jetzt `insertion` = geschriebener Text (plus `raw_code`) und
+  verweigern wie der Apply (R43-778ca5a6).
+- **`insert_after`** haengte am Dateiende zwei Schlussumbrueche an
+  (R43-f06dd036).
+
+Kodierung:
+- **Rename-Preview** las Dateien als UTF-8 mit `errors="replace"`; in einer
+  latin-1-Datei galt jede Zeile mit 0xF6/0xDF als geaendert. Jetzt mit der
+  erkannten Kodierung; `edit_count` (Vorkommen) und `lsp_edits` (TextEdits) sind
+  getrennt, `total_edits` summiert die TextEdits (R43-fc734c59).
+- **`code_move`-Diff** dekodiert beide Seiten mit der erkannten Kodierung, statt
+  "def gr??e(x)" zu zeigen (R43-e34e0d49).
+
+Rewrite-Vertrag:
+- **`\$` erzeugt ein woertliches Dollar-Zeichen.** `rewrite: 'x = "\$HOME"'` ist
+  jetzt ausdrueckbar; unescapete Platzhalter werden weiter abgelehnt, die
+  Fehlermeldung nennt den Escape (R43-c5edd815). `batch_refactor` erzwingt fuer
+  `\$` den Text-Fallback (ast-grep kennt den Escape nicht).
+
+Scope:
+- **`code_migration` ohne `language`-Feld** migrierte nur die Mehrheitssprache
+  und liess z. B. `c.js` still unveraendert (`status ok`, `skipped_files` leer).
+  Jetzt zaehlen alle Sprachen im Baum, die Sprache wird je Datei aus der Endung
+  bestimmt; unbekannte Endungen stehen in `skipped_files` (R43-ca297268).
+- **impact-Text-Fallback** zaehlt ab der Projektwurzel statt nur unter
+  `target.parent` (Aufrufer in `tests/` fehlten) und die Warnung behauptet nicht
+  mehr, die eigene Deklarationszeile zaehle mit (R43-550b68a3).
+
+Grenzargumente (Lane C):
+- `metrics depth<0` → Fehler statt "No source files found" (C7)
+- `git_blame limit=0` = unbegrenzt, wie das Schema sagt (C8)
+- `pr_impact max_files<1` → Fehler (C9)
+- `blast_radius depth<1` nennt die Untergrenze in `depth_note` (C12)
+- `security_scan severity` gegen die erlaubten Werte geprueft (C15)
+- `cap_output` labelt eine gekuerzte Root-Map als `<root>{}` statt `{}` (P3)
+
+Tests: `tests/test_r43_welle4.py` (18).
+
 ## [0.6.117] — 2026-12-10
 
 Fixwelle 3 der Bughunt-Runde 43 — Gate-Hygiene: was im Pre-Commit-Gate *nicht*

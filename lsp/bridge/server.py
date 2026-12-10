@@ -256,6 +256,16 @@ def _parse_workspace_edit(workspace_edit: dict) -> Dict[str, list]:
     return edits_by_file
 
 
+def _decode_like_file(data: bytes) -> str:
+    """Dekodiert Dateibytes mit der erkannten Kodierung (R43-W4-P3-05)."""
+    try:
+        from ...tools.ast_edit_tools.base import detect_encoding
+
+        return data.decode(detect_encoding(data), errors="replace")
+    except Exception:
+        return data.decode("utf-8", errors="replace")
+
+
 def _build_rename_preview(edits_by_file: Dict[str, list], new_name: str = "") -> List[dict]:
     """Build a human-readable preview of rename edits.
 
@@ -282,9 +292,14 @@ def _build_rename_preview(edits_by_file: Dict[str, list], new_name: str = "") ->
             )
             if full_text_edit:
                 try:
-                    old = Path(fp).read_text(encoding="utf-8", errors="replace")
+                    raw_old = Path(fp).read_bytes()
                 except OSError:
-                    old = ""
+                    raw_old = b""
+                # R43-W4-P3-05: utf-8 mit errors='replace' machte aus jeder
+                # latin-1-Zeile mit 0xF6/0xDF eine "Aenderung" — der Preview
+                # nannte Scheinzeilen (z. B. [2,5,6,10] bei einer echten
+                # Aenderung). Jetzt wird mit der erkannten Kodierung gelesen.
+                old = _decode_like_file(raw_old) if raw_old else ""
                 if old:
                     old_lines = old.splitlines()
                     new_lines = text.splitlines()
@@ -305,7 +320,16 @@ def _build_rename_preview(edits_by_file: Dict[str, list], new_name: str = "") ->
                     continue
             lines.add(start + 1)
             count += 1
-        preview.append({"file": fp, "edit_count": count or len(tedits), "lines": sorted(lines)})
+        preview.append({
+            "file": fp,
+            "edit_count": count or len(tedits),
+            # R43-W4-P3-05: edit_count zaehlt Vorkommen, lsp_edits die
+            # TextEdits des Servers. ``total_edits`` summierte die Vorkommen und
+            # passte damit nicht zu applied[].edits.
+            "lsp_edits": len(tedits),
+            "occurrences": count,
+            "lines": sorted(lines),
+        })
     return preview
 
 

@@ -862,7 +862,8 @@ def code_rename_tool(
         "dry_run": dry_run,
         "new_name": new_name,
         "files_affected": len(edits_by_file),
-        "total_edits": sum(p["edit_count"] for p in preview),
+        "total_edits": sum(p.get("lsp_edits", p["edit_count"]) for p in preview),
+        "total_occurrences": sum(p.get("occurrences", 0) for p in preview),
         "preview": preview,
         "lsp_server": bridge.command,
     }

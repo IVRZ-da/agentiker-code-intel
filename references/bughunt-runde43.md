@@ -152,6 +152,34 @@ Offen bleibt Welle 4 (P3-Sammelposten) und die Reste aus Welle 1/2, die
 ausdrücklich nicht angefasst wurden (`ca297268` Sprachmehrheit,
 `550b68a3` impact-Text-Fallback, `095939da` cap_output-Label).
 
+### Welle 4 (0.6.118)
+
+| Befund | Umsetzung | Test |
+|---|---|---|
+| `f843f807` Dry-Run zeigt Loeschung | Template in beiden Zweigen + `new_is_template` | `test_r43_w4_dryrun_batch_shows_template_not_deletion` |
+| `778ca5a6` insert-Dry-Run unindentiert, ohne Syntaxpruefung | `insertion` = geschriebener Text, Gate vor dem Dry-Run | `test_r43_w4_dryrun_insert_before_*` |
+| `f06dd036` zwei Schlussumbrueche | `_body` gerstriped, R41-Vertrag bleibt | `test_r43_w4_dryrun_insert_after_*` |
+| `fc734c59` Scheinzeilen im Rename-Preview | `_decode_like_file`, `lsp_edits`/`occurrences`, `total_occurrences` | `test_r43_w4_encoding_rename_preview_*` |
+| `e34e0d49` move-Diff als UTF-8 | `_dec` mit erkannter Kodierung | `test_r43_w4_encoding_move_diff_keeps_latin1` |
+| `c5edd815` Dollar-Literale nicht ausdrueckbar | `\$`-Escape, Batch erzwingt Text-Fallback | `test_r43_w4_escape_*` |
+| `ca297268` Migration nur Mehrheitssprache | Globs aller Sprachen im Baum, Sprache je Datei | `test_r43_w4_scope_migration_covers_all_languages` |
+| `550b68a3` impact-Fallback zu eng | Projektwurzel + ehrliche Warnung + `depth_note` | `test_r43_w4_scope_impact_fallback_scans_project_root` |
+| `095939da` Label `{}` bei Root-Map | `<root>{}` | `test_r43_w4_surface_cap_output_labels_root_map` |
+| `f4c2cc73` `code_create` fehlt | kein Tool, keine Doku behauptet es — Datei-Anlage laeuft ueber `write_file`; Befund als Vertrags-Korrektur geschlossen | — |
+| `581da1bf` Regex-Refactor via `code_refactor` | Doku: Regex-Rewrites gehen ueber `code_batch_refactor`; Fehlermeldung nennt den Weg | `test_r43_w4_escape_unescaped_still_rejected_with_hint` |
+| `f7ccdfcc` C7-C15 | C7/C8/C9/C12/C15 gefixt, C10/C11/C13/C14 bereits durch Welle 2 abgedeckt | `test_r43_w4_surface_*`, `test_r43_w4_edges_*` |
+
+### Abschluss Runde 43
+
+| Welle | Version | Commit | Findings |
+|---|---|---|---|
+| 1 | 0.6.115 | `ecaddd3` | 2 P1, 12 P2 |
+| 2 | 0.6.116 | `1b07fd3` | 9 P2 |
+| 3 | 0.6.117 | `01c9bd2` | 2 P2 (Gate) |
+| 4 | 0.6.118 | siehe `git log` | 3 P2, 9 P3 |
+
+Alle 34 Findings der Session `296af1a0-6e8` sind damit bearbeitet.
+
 ## Offen aus dieser Runde
 
 - None offen in der Erhebung. Die 9 Lane-C-P3 (C7–C15) stehen als Sammelposten im Bericht und als

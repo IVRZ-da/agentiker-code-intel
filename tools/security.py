@@ -485,6 +485,16 @@ def code_security_scan_tool(
     if scan_path is None:
         return fmt_err(f"Path does not exist or is not a directory: {path}")
 
+    # R43-W4-P3-10: ein unbekannter Wert ('bogus') fiel durch
+    # _matches_severity_threshold und wirkte wie "all" — der Report behauptete
+    # dann einen Filter, den es nicht gab.
+    _allowed = ("all", "critical", "high", "medium", "low")
+    if str(severity).lower() not in _allowed:
+        return fmt_err(
+            f"code_security_scan: unknown severity {severity!r} — use one of "
+            f"{', '.join(_allowed)}."
+        )
+
     patterns, err = _filter_scan_patterns(pattern_ids)
     if patterns is None:
         assert err is not None  # guaranteed by _filter_scan_patterns contract

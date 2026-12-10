@@ -850,7 +850,11 @@ def code_batch_refactor_tool(
     _regex_capture = bool(re.search(r"\$\d", pattern or "")) or bool(
         re.search(r"\$\d", rewrite or "")
     )
-    sg_path = _find_ast_grep() if language and not _regex_capture else None
+    # R43-W4-P2-01: dasselbe fuer den Dollar-Escape ``\$`` (woertliches "$").
+    # Python-``re.sub`` versteht ihn, ast-grep nicht — der Text-Fallback
+    # uebernimmt, damit "logger.info('\$HOME')" ausdrueckbar ist.
+    _dollar_escape = "\\$" in (pattern or "") or "\\$" in (rewrite or "")
+    sg_path = _find_ast_grep() if language and not _regex_capture and not _dollar_escape else None
     used_fallback = False
     matches: Any = None
     pre_state: dict[str, bytes] = {}
@@ -1041,18 +1045,17 @@ def code_batch_refactor_tool(
         for m in file_matches:
             line = m.get("line", 0)
             old = m.get("old", "")
-            new_hint = ""
+            new_hint = m.get("new", "")
             from_template = False
-            if not dry_run:
-                new_hint = m.get("new", "")
-                # For ast-grep apply, the response format might differ
-                if not new_hint and rewrite:
-                    # R37-11: hier stand das Rewrite-TEMPLATE als "new" in der
-                    # Antwort ("$A = $B + 1" statt "q = 1 + 1"). Das Feld wird
-                    # jetzt als Template markiert, statt das Ergebnis zu
-                    # behaupten.
-                    new_hint = rewrite
-                    from_template = True
+            if not new_hint and rewrite:
+                # R37-11: hier stand das Rewrite-TEMPLATE als "new" in der
+                # Antwort ("$A = $B + 1" statt "q = 1 + 1"). Das Feld wird
+                # jetzt als Template markiert, statt das Ergebnis zu
+                # behaupten.
+                # R43-W4-P3-02: das galt nur im Apply-Zweig. Der Dry-Run zeigte
+                # deshalb "new: ''" — eine Loeschung, die nie stattfindet.
+                new_hint = rewrite
+                from_template = True
             entry = {
                 "file": fpath,
                 "line": line,

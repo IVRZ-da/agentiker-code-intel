@@ -160,7 +160,11 @@ def code_git_blame_tool(
     if line < 0:
         return fmt_err(f"line must be >= 0 (0 = whole file), got {line}")
     if limit < 0:
-        return fmt_err(f"limit must be >= 0 (0 = no lines), got {limit}")
+        return fmt_err(f"limit must be >= 0 (0 = no line cap), got {limit}")
+    # R43-W4-C8: das Schema beschreibt 0 als "unlimited", der Handler lieferte
+    # dafuer 0 Zeilen. Jetzt gilt die Zusage; der harte Deckel bleibt 200.
+    if limit == 0:
+        limit = 200
 
     git_root = _find_git_root(str(target))
     if not git_root:

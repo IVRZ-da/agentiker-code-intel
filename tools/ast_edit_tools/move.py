@@ -169,8 +169,20 @@ def _build_move_diff(
     """Build a unified diff string for both files."""
     import difflib as _dl
 
-    source_old = source_bytes.decode("utf-8", errors="replace")
-    source_new = new_source_bytes.decode("utf-8", errors="replace")
+    # R43-W4-P3-06: beide Diff-Seiten wurden als utf-8 gelesen — in einer
+    # latin-1-Datei stand im Diff "def gr??e(x)". Jetzt mit der erkannten
+    # Kodierung, damit der Diff zeigt, was wirklich geschrieben wird.
+    def _dec(data: bytes) -> str:
+        try:
+            from .base import detect_encoding
+
+            enc = detect_encoding(data) if data else "utf-8"
+            return data.decode(enc, errors="replace")
+        except Exception:
+            return data.decode("utf-8", errors="replace")
+
+    source_old = _dec(source_bytes)
+    source_new = _dec(new_source_bytes)
     source_diff = list(_dl.unified_diff(
         source_old.splitlines(keepends=True),
         source_new.splitlines(keepends=True),
@@ -178,8 +190,8 @@ def _build_move_diff(
         tofile=f"b/{source_path.name}",
         n=3,
     ))
-    target_old = target_bytes.decode("utf-8", errors="replace")
-    target_new = new_target_bytes.decode("utf-8", errors="replace")
+    target_old = _dec(target_bytes)
+    target_new = _dec(new_target_bytes)
     target_diff = list(_dl.unified_diff(
         target_old.splitlines(keepends=True),
         target_new.splitlines(keepends=True),

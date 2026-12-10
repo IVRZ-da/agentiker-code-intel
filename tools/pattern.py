@@ -42,6 +42,19 @@ def _check_ast_grep_reqs() -> bool:
     return True
 
 
+_DOLLAR_ESCAPE = "\x00DOLLAR\x00"
+
+
+def _protect_escaped_dollars(text: str) -> str:
+    """``\\$`` als woertliches Dollar-Zeichen schuetzen (R43-W4-P2-01)."""
+    return (text or "").replace("\\$", _DOLLAR_ESCAPE)
+
+
+def _unescape_dollars(text: str) -> str:
+    """Geschuetzte ``\\$`` in ein woertliches ``$`` zurueckwandeln."""
+    return (text or "").replace(_DOLLAR_ESCAPE, "$")
+
+
 def _ast_grep_rewrite(src: str, rewrite_template: str, variables: dict) -> str:
     """Interpolate ast-grep meta variables into a rewrite template.
 
@@ -56,7 +69,7 @@ def _ast_grep_rewrite(src: str, rewrite_template: str, variables: dict) -> str:
             placeholder = f"{prefix}{var_name}"
             if placeholder in result:
                 result = result.replace(placeholder, variables[var_name])
-    return result
+    return _unescape_dollars(result)
 
 
 def _rewrite_placeholder_problem(pattern: str, rewrite: str) -> Optional[str]:
@@ -79,31 +92,38 @@ def _rewrite_placeholder_problem(pattern: str, rewrite: str) -> Optional[str]:
     declared_single = {
         name for multi, name in _AST_GREP_VAR_RE.findall(pattern or "") if not multi
     }
-    for found in _REWRITE_PLACEHOLDER_RE.finditer(rewrite or ""):
+    # R43-W4-P2-01: ``\$`` ist der Escaping-Vertrag fuer ein woertliches
+    # Dollar-Zeichen ("$HOME" in JS/PHP/Shell). Vor der Platzhalterpruefung
+    # schuetzen, sonst gilt "$HOME" als unbekannter Platzhalter und der Rewrite
+    # ist nicht ausdrueckbar.
+    protected = _protect_escaped_dollars(rewrite)
+    for found in _REWRITE_PLACEHOLDER_RE.finditer(protected):
         dollars, name = found.group(1), found.group(2)
+        shown = _unescape_dollars(found.group(0))
         if dollars:
             return (
-                f"'{found.group(0)}' ist ein Mehrfach-Capture und wird im Rewrite nicht "
+                f"'{shown}' ist ein Mehrfach-Capture und wird im Rewrite nicht "
                 f"interpoliert (ast-grep liefert es nur als Knotenliste). Nutze einen "
                 f"$NAME-Einzel-Capture oder code_batch_refactor. Nichts geschrieben."
             )
         if name.isdigit():
             return (
-                f"'{found.group(0)}' (numerischer Capture) wird von ast-grep-Rewrites nicht "
-                f"unterstuetzt. Nutze benannte Captures wie $ARG. Nichts geschrieben."
+                f"'{shown}' (numerischer Capture) wird von ast-grep-Rewrites nicht "
+                f"unterstuetzt. Nutze benannte Captures wie $ARG oder "
+                f"code_batch_refactor (Regex + $1). Nichts geschrieben."
             )
         if name in declared_single:
             continue
         if name in declared:
             return (
-                f"'{found.group(0)}' greift auf einen Mehrfach-Capture aus dem Pattern zu "
+                f"'{shown}' greift auf einen Mehrfach-Capture aus dem Pattern zu "
                 f"(dort steht '$$${name}'). Der Rewrite-Pfad interpoliert nur Einzel-Captures "
                 f"— nutze '$NAME' im Pattern oder code_batch_refactor. Nichts geschrieben."
             )
         return (
-            f"'{found.group(0)}' steht nicht im Pattern — der Platzhalter bliebe woertlich "
-            f"in der Datei stehen. Nichts geschrieben. (Fuer ein woertliches Dollar-Zeichen "
-            f"gibt es derzeit keinen Escape, siehe R43-P2-17.)"
+            f"'{shown}' steht nicht im Pattern — der Platzhalter bliebe woertlich "
+            f"in der Datei stehen. Nichts geschrieben. (Fuer ein woertliches "
+            f"Dollar-Zeichen schreibe '\\$', z. B. '\\$HOME'.)"
         )
     return None
 

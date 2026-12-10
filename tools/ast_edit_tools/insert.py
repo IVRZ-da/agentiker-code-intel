@@ -86,6 +86,15 @@ def code_insert_before_tool(
     except UnicodeEncodeError as e:
         return fmt_err(f"Cannot encode code in file encoding '{encoding}': {e}")
 
+    new_content = source_bytes[:insert_at] + code_bytes + source_bytes[insert_at:]
+
+    # R43-W4-P3-03: der Dry-Run lief vor dieser Pruefung und meldete "ok", wo
+    # der Apply verweigert — und er zeigte den Roh-code statt des eingerueckten
+    # Blocks, den der Apply schreibt. Beides jetzt derselbe Weg.
+    parse_err = _parse_check(source_bytes, new_content, str(target), language)
+    if parse_err:
+        return fmt_err(parse_err)
+
     if dry_run:
         preview = source_bytes[max(0, insert_at - 200):insert_at].decode(
             encoding, errors="replace"
@@ -97,16 +106,11 @@ def code_insert_before_tool(
             "insert_before_line": symbol_info["start_line"],
             "indent": indent,
             "encoding": encoding,
-            "insertion": code,
+            "insertion": block,
+            "raw_code": code if code != block else None,
             "preview_context": preview,
             "message": "Dry-run mode. Set dry_run=False to apply.",
         })
-
-    new_content = source_bytes[:insert_at] + code_bytes + source_bytes[insert_at:]
-
-    parse_err = _parse_check(source_bytes, new_content, str(target), language)
-    if parse_err:
-        return fmt_err(parse_err)
 
     write_err = _write_bytes(target, new_content, encoding)
     if write_err:
@@ -211,14 +215,27 @@ def code_insert_after_tool(
     # Methode rutschte damit aus ihrer Klasse auf Modulebene (syntaktisch
     # valide, semantisch zerstoert, status ok).
     _rest = _tail.lstrip(b"\r\n") if newline else _tail
+    # R43-W4-P3-04: hier stand ``nl + block + (nl + nl if _rest else nl)`` mit
+    # ``block``, das selbst schon mit einem Umbruch endet — am Dateiende standen
+    # dadurch zwei Schlussumbrueche. Der Vertrag aus R41 bleibt: der Block folgt
+    # direkt auf die Symbolzeile, die Leerzeile trennt ihn vom folgenden Tail.
+    _body = block.rstrip("\r\n")
     if newline:
-        text_block = nl + block + (nl + nl if _rest else nl)
+        text_block = nl + _body + (nl + nl if _rest else nl)
     else:
         text_block = nl + block
     try:
         code_bytes = _encode_fragment(text_block, encoding)
     except UnicodeEncodeError as e:
         return fmt_err(f"Cannot encode code in file encoding '{encoding}': {e}")
+
+    new_content = source_bytes[:insert_at] + code_bytes + _rest
+
+    # R43-W4-P3-03: Dry-Run erst nach der Syntaxpruefung — sonst meldet er "ok",
+    # wo der Apply verweigert, und zeigt den Roh-code statt des Blocks.
+    parse_err = _parse_check(source_bytes, new_content, str(target), language)
+    if parse_err:
+        return fmt_err(parse_err)
 
     if dry_run:
         preview = source_bytes[insert_at:insert_at + 200].decode(encoding, errors="replace")
@@ -229,16 +246,11 @@ def code_insert_after_tool(
             "insert_after_line": symbol_info["end_line"],
             "indent": indent,
             "encoding": encoding,
-            "insertion": code,
+            "insertion": text_block,
+            "raw_code": code if code != block else None,
             "preview_context": preview,
             "message": "Dry-run mode. Set dry_run=False to apply.",
         })
-
-    new_content = source_bytes[:insert_at] + code_bytes + _rest
-
-    parse_err = _parse_check(source_bytes, new_content, str(target), language)
-    if parse_err:
-        return fmt_err(parse_err)
 
     write_err = _write_bytes(target, new_content, encoding)
     if write_err:

@@ -89,11 +89,11 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 <!-- README_AUTO -->
 
-[![Version](https://img.shields.io/badge/version-0.6.117-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-5182%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
+[![Version](https://img.shields.io/badge/version-0.6.118-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-5200%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
 
-**Version:** 0.6.117
+**Version:** 0.6.118
 
-**Tests:** 5182 tests
+**Tests:** 5200 tests
 
 **Tools (70):**
 
@@ -184,22 +184,22 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 ### Recent Changelog
 
-## [0.6.117] — 2026-12-10
+## [0.6.118] — 2026-12-10
 
-Fixwelle 3 der Bughunt-Runde 43 — Gate-Hygiene: was im Pre-Commit-Gate *nicht*
-lief. Bericht: `references/bughunt-runde43.md`.
+Fixwelle 4 der Bughunt-Runde 43 — P3-Sammelposten und die drei P2-Reste.
+Bericht: `references/bughunt-runde43.md`.
 
-Sammlung (R43-f94ba215, P2):
-- **`hypothesis` fehlte in der Laufzeit-Env.** `tests/test_property_based.py`
-  macht `pytest.importorskip("hypothesis")` — ohne Paket sammelt die Datei **0**
-  Tests, ohne Fehler und ohne Skip. Dev 5040 gesammelt, Gate 5029: die 11
-  Property-Tests existierten im Gate nicht, der Hook meldete trotzdem grün.
-  Paket installiert (6.170.40) und pytest-Plugins in der facts.json-Env ergänzt.
-- **Neuer Check 16: Sammelminimum** (`scripts/collect_floor.py`,
-  `.collect_minimum`). Der Hook vergleicht `pytest --collect-only` mit dem im
-  Repo hinterlegten Minimum und bricht bei zu wenig gesammelten Tests ab
-  (`--update` zieht es nach bewusstem Entfernen nach). Genau dieser Check hätte
-  den Befund im November gefunden.
+Dry-Run sagt jetzt dasselbe wie der Apply:
+- **`batch_refactor`** zeigte im Dry-Run `new: ""` — als wuerde geloescht. Das
+  Rewrite-Template wird nun in beiden Zweigen als `new` gesetzt und mit
+  `new_is_template: true` markiert (R43-f843f807).
+- **`insert_before`/`insert_after`** gaben im Dry-Run den Roh-code aus statt des
+  eingerueckten Blocks, den der Apply schreibt, und liefen vor der
+  Syntaxpruefung — ein kaputter Block meldete `ok`, der Apply verweigerte.
+  Beide zeigen jetzt `insertion` = geschriebener Text (plus `raw_code`) und
+  verweigern wie der Apply (R43-778ca5a6).
+- **`insert_after`** haengte am Dateiende zwei Schlussumbrueche an
+  (R43-f06dd036).
 
 
 <!-- END README_AUTO -->

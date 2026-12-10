@@ -471,18 +471,18 @@ class TestCodeMigrationToolRules:
         assert any("test.ts" in entry["file"] for entry in result["skipped_files"])
 
     def test_parse_failure_auto_detection(self, tmp_path: Path) -> None:
-        """Lines 164-177: first parse fails → auto-detection loop succeeds."""
+        """Parse-Fehler ist ein Regel-Fehler, kein zweiter Rateversuch.
+
+        R43-W4-P2-02: der frueher hier gepruefte "auto-detection"-Zweig war
+        wirkungslos — er waehlte die Sprache ueber eine konstante Tupel-Pruefung
+        (``ext in (".py", ".ts", ...)``) und landete immer beim ersten Eintrag
+        der Map, also derselben Sprache, die schon gescheitert war. Jetzt gibt
+        es genau einen Versuch mit der aus der Endung abgeleiteten Sprache; ein
+        Fehler wird als Regel-Fehler gemeldet.
+        """
         (tmp_path / "test.py").write_text("x = 1\n")
 
-        # First SgRoot call raises, second returns a valid mock
-        mock_root_node = MagicMock()
-        mock_root_node.find_all.return_value = [_make_match()]
-        mock_sg_root = MagicMock()
-        mock_sg_root.root.return_value = mock_root_node
-
-        mock_mod = _make_sg_module(
-            sg_root_side_effect=[Exception("parse fail"), mock_sg_root]
-        )
+        mock_mod = _make_sg_module(sg_root_side_effect=[Exception("parse fail")])
 
         result = self._run(
             path=str(tmp_path),
@@ -494,10 +494,10 @@ class TestCodeMigrationToolRules:
             ast_grep_mock=mock_mod,
         )
 
-        _assert_ok(result)
-        assert result["total_matches"] >= 1
-        # SgRoot was called twice (first fail, then auto-detect)
-        assert mock_mod.SgRoot.call_count == 2
+        assert result["total_matches"] == 0
+        assert mock_mod.SgRoot.call_count == 1
+        # Der Fehler muss im Report auftauchen (Schluessel variiert je Zweig).
+        assert "parse failed" in json.dumps(result), result
 
     def test_parse_failure_both_attempts(self, tmp_path: Path) -> None:
         """Lines 174-176: both parse attempts fail → rule_errors reported."""
