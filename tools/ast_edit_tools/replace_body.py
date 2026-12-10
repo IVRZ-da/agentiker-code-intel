@@ -56,10 +56,42 @@ def _shift_body(text: str, prefix: str) -> str:
     lines = text.split("\n")
     if len(lines) < 2:
         return text
+    # R42-P2: Zeilen INNERHALB eines mehrzeiligen Literals gehoeren zum
+    # Literalwert. ``prefix + line`` schob dort vier Leerzeichen hinein: die
+    # Datei parste weiter, der String-Inhalt war aber veraendert (status ok).
+    protected = _literal_continuation_lines(text)
     out = [lines[0]]
-    for line in lines[1:]:
-        out.append(prefix + line if line.strip() else "")
+    for idx, line in enumerate(lines[1:], start=2):
+        if idx in protected:
+            out.append(line)
+        else:
+            out.append(prefix + line if line.strip() else "")
     return "\n".join(out)
+
+
+def _literal_continuation_lines(text: str) -> set:
+    """Zeilennummern (1-basiert), die als Fortsetzung IN einem Literal liegen.
+
+    Die Oeffnungszeile bleibt aussen vor: sie ist Code und darf verschoben
+    werden. Alles ab der zweiten Zeile eines mehrzeiligen Strings ist Inhalt und
+    muss unveraendert bleiben — inklusive f-Strings.
+    """
+    import io
+    import tokenize
+
+    protected: set = set()
+    try:
+        for tok in tokenize.generate_tokens(io.StringIO(text).readline):
+            name = tokenize.tok_name.get(tok.type, "")
+            if name != "STRING" and not name.startswith("FSTRING"):
+                continue
+            if tok.end[0] > tok.start[0]:
+                protected.update(range(tok.start[0] + 1, tok.end[0] + 1))
+    except (tokenize.TokenError, IndentationError, SyntaxError):
+        # Unlesbarer Zwischenstand: dann lieber gar nicht schuetzen, der
+        # Parse-Check am Ende entscheidet ohnehin.
+        return set()
+    return protected
 
 
 def _syntax_error(content: bytes, path: str, language: Optional[str]) -> Optional[str]:
@@ -72,6 +104,8 @@ def _syntax_error(content: bytes, path: str, language: Optional[str]) -> Optiona
     ``class K:`` mit einem ``return`` im Klassenrumpf fehlerfrei, obwohl
     CPython das ablehnt.
     """
+    import warnings
+
     from ...code_tools import _get_language, _get_parser, detect_language
 
     lang_key = detect_language(path, language)
@@ -79,8 +113,6 @@ def _syntax_error(content: bytes, path: str, language: Optional[str]) -> Optiona
         return None
 
     if lang_key == "python":
-        import ast
-
         try:
             # R26-16: Dateien mit UTF-8-BOM (Windows-Editoren) scheiterten an
             # ``U+FEFF`` — utf-8-sig entfernt das BOM vor dem Parsen.
@@ -90,9 +122,18 @@ def _syntax_error(content: bytes, path: str, language: Optional[str]) -> Optiona
                 text = content.decode("utf-8-sig")
             except UnicodeDecodeError:
                 text = content.decode("latin-1")
-            ast.parse(text)
+            # R42-P2: ``ast.parse`` prueft nur die Grammatik. ``return`` ausserhalb
+            # einer Funktion ist grammatisch erlaubt, aber nicht kompilierbar —
+            # ``code_replace_body`` schrieb ``class A:\n        return 42`` und
+            # meldete status ok. ``compile`` lehnt das ab und deckt damit auch
+            # ``break``/``continue``/``yield`` im falschen Scope ab.
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore")
+                compile(text, str(path or "<replace_body>"), "exec")
         except SyntaxError as exc:
             return f"SyntaxError at line {exc.lineno}: {exc.msg}"
+        except ValueError as exc:  # z. B. Nullbytes im Quelltext
+            return f"SyntaxError: {exc}"
         return None
 
     parser = _get_parser(lang_key)

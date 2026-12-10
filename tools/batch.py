@@ -759,14 +759,21 @@ def code_batch_refactor_tool(
             "match — use code_safe_delete for deletion."
         )
 
-    if rewrite and re.search(r"\$\d", rewrite) and _is_code_fragment(pattern):
-        return fmt_err(
-            "code_batch_refactor: numeric capture ($1) together with a code-fragment "
-            "pattern (no regex groups). ast-grep treats $1 as a missing metavariable and "
-            "the text fallback inserts fragments literally — either way text is lost. "
-            "Use named metavariables ($NAME, same as in the pattern) or a regex pattern "
-            "with groups."
-        )
+    # R42-P2: der Guard hing an ``_is_code_fragment(pattern)``. "$" steht aber
+    # selbst in ``_REGEX_HINT_RE`` — ein Muster mit Metavariable ("foo($A)") galt
+    # damit als Regex und der Guard fiel aus: "foo($A)" + "bar($1)" loeschte das
+    # Argument ("bar()"), status ok. Ein ast-grep-Muster erkennt man am sicheren
+    # Merkmal (Metavariable im Muster), nicht am Fehlen von Regex-Zeichen.
+    # ``$N`` ist in Python-Ersetzungen keine Rueckreferenz (dort ``\1``/``\g<1>``);
+    # als ast-grep-Rewrite deletet es die Capture. Beides ist Textverlust, also
+    # gilt der Platzhalter-Guard fuer jedes ast-grep-artige Muster — und der
+    # deckt zusaetzlich ``$$``/``$$$`` und unbekannte ``$NAME`` ab.
+    if _astgrep_var_in_pattern(pattern) or _is_code_fragment(pattern):
+        from .pattern import _rewrite_placeholder_problem
+
+        _placeholder_problem = _rewrite_placeholder_problem(pattern, rewrite)
+        if _placeholder_problem:
+            return fmt_err(f"code_batch_refactor: {_placeholder_problem}")
 
     # Determine scan root
     # R39-P2-01: `path=<Datei>` schrieb bisher das ganze Elternverzeichnis um —

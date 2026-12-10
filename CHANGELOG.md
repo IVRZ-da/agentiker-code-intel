@@ -1,5 +1,35 @@
 # Changelog
 
+## [0.6.111] — 2026-12-10
+
+Fixwelle 2 der Bughunt-Runde 42 — vier stille Falschaussagen im Schreibpfad.
+Bericht: `references/bughunt-runde42.md`.
+
+- **R42-P2-01** `code_replace_body` prueft den Kandidaten mit `ast.parse`. Das ist
+  nur die Grammatik: `class A:\n        return 42` parst, ist aber nicht
+  kompilierbar — die Datei wurde geschrieben, `status ok.` Jetzt entscheidet
+  `compile(..., "exec")`; damit fallen auch `break`/`continue`/`yield` im falschen
+  Scope auf.
+- **R42-P2-02** `code_batch_refactor` verlor bei einem ast-grep-Muster mit
+  Metavariable das Argument: `foo($A)` + `bar($1)` ergab `bar()`, `status ok`.
+  Der Guard hing an `_is_code_fragment(pattern)`, und `$` steht selbst in
+  `_REGEX_HINT_RE` — jedes Muster mit Metavariable galt als Regex. Jetzt greift er,
+  sobald das Muster eine Metavariable enthaelt (oder ein Codefragment ist), und
+  deckt ueber `_rewrite_placeholder_problem` auch `$$`/`$$$` und unbekannte
+  `$NAME` ab. Echte Regex-Muster (`\1`, `$1` als Gruppe) bleiben erlaubt.
+- **R42-P2-03** `_shift_body` hob Folgezeilen **innerhalb** eines mehrzeiligen
+  Literals an: der String-Inhalt bekam vier Leerzeichen, die Datei parste weiter
+  (`status ok`). Fortsetzungszeilen von Literalen (auch f-Strings) bleiben jetzt
+  unveraendert (`_literal_continuation_lines` per `tokenize`).
+- **R42-P2-04** `code_migration` defaultete je Regel auf `file_glob="**/*.ts"`. In
+  einem Python- oder Go-Projekt lief die Migration still leer (0 Treffer,
+  `status ok`). Der Glob wird jetzt aus `language` bzw. der haeufigsten
+  Code-Endung im Baum abgeleitet (mehrere Endungen je Sprache, z. B. `.js/.jsx/
+  .mjs`), und die Sprache fuer ast-grep kommt aus derselben Quelle. Ist nichts
+  bestimmbar, ist das ein Regel-Fehler statt eines Null-Laufs.
+
+Tests: `tests/test_r42_welle2.py` (12).
+
 ## [0.6.110] — 2026-12-10
 
 Fixwelle 1 der Bughunt-Runde 42 — die drei P1, die Daten zerstoerten und dabei

@@ -78,7 +78,7 @@ CODE_MIGRATION_SCHEMA = {
                 "description": (
                     "JSON-encoded list of migration rule dicts. Each rule has: "
                     "pattern (required), rewrite (required), "
-                    "file_glob (optional, default '**/*.ts'), "
+                    "file_glob (optional, abgeleitet aus language bzw. dem Projekt), "
                     "language (optional, auto-detected), "
                     "name (optional rule name for reporting). "
                     "Example: '[{\"pattern\":\"old\",\"rewrite\":\"new\"}]'"
@@ -106,6 +106,54 @@ CODE_MIGRATION_SCHEMA = {
 # ---------------------------------------------------------------------------
 # YAML file loader
 # ---------------------------------------------------------------------------
+#: Kanonische Endungen je Sprache — Grundlage fuer den abgeleiteten file_glob.
+_LANG_PRIMARY_EXTS = {
+    "python": [".py", ".pyi"],
+    "javascript": [".js", ".jsx", ".mjs", ".cjs"],
+    "typescript": [".ts", ".mts", ".cts"],
+    "tsx": [".tsx"],
+    "go": [".go"],
+    "rust": [".rs"],
+    "java": [".java"],
+    "c": [".c", ".h"],
+    "cpp": [".cpp", ".cc", ".cxx", ".hpp"],
+}
+
+
+def _rule_globs(file_glob: str, language: str, target: Path) -> List[str]:
+    """Globs fuer eine Regel (R42-P2).
+
+    Ohne explizites ``file_glob`` stand vorher hart ``**/*.ts`` im Code: ein
+    Python- oder Go-Projekt lief still leer (0 Treffer, ``status ok``). Jetzt
+    entscheidet die Regel-Sprache, sonst die haeufigste Code-Endung im Baum.
+    Leere Liste = nicht bestimmbar; der Aufrufer meldet das als Regel-Fehler,
+    statt einen Null-Lauf als Erfolg zu verkaufen.
+    """
+    if file_glob:
+        return [file_glob]
+
+    if language and language in _LANG_PRIMARY_EXTS:
+        return [f"**/*{ext}" for ext in _LANG_PRIMARY_EXTS[language]]
+
+    from .base import _EXT_TO_LANG as _ext_map
+
+    counts: Dict[str, int] = {}
+    for path in target.rglob("*"):
+        if not path.is_file() or path.is_symlink():
+            continue
+        if any(part in _SKIP_DIRS for part in path.parts):
+            continue
+        ext = path.suffix.lower()
+        if ext in _ext_map:
+            counts[ext] = counts.get(ext, 0) + 1
+    if not counts:
+        return []
+
+    common = max(counts, key=lambda e: counts[e])
+    detected_lang = _ext_map[common]
+    return [f"**/*{ext}" for ext in _LANG_PRIMARY_EXTS.get(detected_lang, [common])]
+
+
 def _load_rules_from_yaml(yaml_path: str) -> List[Dict]:
     """Load migration rules from a YAML file.
 
@@ -206,24 +254,47 @@ def code_migration_tool(
     for idx, rule in enumerate(resolved_rules):
         pattern = rule.get("pattern", "")
         rewrite = rule.get("rewrite", "")
-        file_glob = rule.get("file_glob", "**/*.ts")
-        language = rule.get("language", "")
+        # R42-P2: hier stand hart "**/*.ts". In einem Python- oder Go-Projekt
+        # lief code_migration damit still leer (0 Treffer, status ok). Ohne
+        # file_glob wird der Glob jetzt aus der Regel-Sprache bzw. aus dem
+        # Dateibaum abgeleitet; laesst sich nichts bestimmen, ist das ein Fehler.
+        file_glob = rule.get("file_glob", "") or ""
+        language = rule.get("language", "") or ""
         rule_name = rule.get("name", f"rule-{idx + 1}")
 
         # Typ und Form am Eingang pruefen: ein Absolute-Pfad oder ".." liess
         # ``rglob`` mit NotImplementedError abstuerzen und riss den Turn ab
         # (R7-23); ein Nicht-String loeste TypeError aus.
-        if not isinstance(file_glob, str) or not file_glob:
+        if not isinstance(file_glob, str):
             errors.append(
-                f"Rule '{rule_name}': file_glob must be a non-empty string."
+                f"Rule '{rule_name}': file_glob must be a string."
             )
             continue
-        if Path(file_glob).is_absolute() or ".." in Path(file_glob).parts:
+        if file_glob and (Path(file_glob).is_absolute() or ".." in Path(file_glob).parts):
             errors.append(
                 f"Rule '{rule_name}': file_glob must stay inside the project "
                 f"(got {file_glob!r})."
             )
             continue
+        rule_globs = _rule_globs(file_glob, language, target)
+        if not rule_globs and language:
+            # Explizit genannte, unbekannte Sprache: Eingabefehler, nicht "nichts zu tun".
+            errors.append(
+                f"Rule '{rule_name}': unbekannte Sprache {language!r} — file_glob laesst sich "
+                f"daraus nicht ableiten. Setze file_glob explizit."
+            )
+            continue
+        # Ohne Sprache und ohne Code-Dateien im Baum ist ein Null-Lauf ehrlich:
+        # es gibt nichts zu migrieren. ``rule_globs`` bleibt dann leer.
+        # Die Dateiliste ist zugleich die Sprachquelle: ohne ``language`` leitete
+        # ast-grep die Sprache vorher aus einem festen Kandidaten-Array ab und
+        # parste Go-Dateien als TypeScript — 0 Treffer, status ok. Die Endung der
+        # ersten Regel-Datei entscheidet jetzt.
+        rule_files = {p for _glob in rule_globs for p in target.rglob(_glob)}
+        if not language and rule_files:
+            from .base import _EXT_TO_LANG as _ext_map
+
+            language = _ext_map.get(sorted(rule_files)[0].suffix.lower(), "")
 
         if not pattern or not rewrite:
             errors.append(f"Rule '{rule_name}': missing pattern or rewrite")
@@ -245,8 +316,8 @@ def code_migration_tool(
         file_errors = 0
         rule_errors = []
 
-        # Scan files
-        for fpath in sorted(target.rglob(file_glob)):
+        # Scan files (mehrere Globs fuer eine Sprache, z. B. .js/.jsx/.mjs)
+        for fpath in sorted(rule_files):
             # file_glob kann aus dem Root ausbrechen ("../../*.py"). Solche
             # Treffer werden gemeldet, aber nie geschrieben (Bughunt R7-01).
             try:
@@ -344,6 +415,9 @@ def code_migration_tool(
         results.append({
             "rule": rule_name,
             "pattern": pattern[:60],
+            # R42-P2: sichtbar machen, mit welchem Glob die Regel gelaufen ist —
+            # sonst ist ein Null-Lauf nicht von "falscher Glob" zu unterscheiden.
+            "file_glob": rule_globs[0] if len(rule_globs) == 1 else list(rule_globs),
             "matches": file_matches,
             "files_changed": file_changes,
             "errors": rule_errors[:5],  # Cap error reporting

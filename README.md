@@ -89,11 +89,11 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 <!-- README_AUTO -->
 
-[![Version](https://img.shields.io/badge/version-0.6.110-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-5084%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
+[![Version](https://img.shields.io/badge/version-0.6.111-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-5098%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
 
-**Version:** 0.6.110
+**Version:** 0.6.111
 
-**Tests:** 5084 tests
+**Tests:** 5098 tests
 
 **Tools (70):**
 
@@ -184,10 +184,10 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 ### Recent Changelog
 
-## [0.6.110] — 2026-12-10
+## [0.6.111] — 2026-12-10
 
-Fixwelle 1 der Bughunt-Runde 42 — die drei P1, die Daten zerstoerten und dabei
-`status: ok` meldeten. Bericht: `references/bughunt-runde42.md`.
+Fixwelle 2 der Bughunt-Runde 42 — vier stille Falschaussagen im Schreibpfad.
+Bericht: `references/bughunt-runde42.md`.
 
 
 <!-- END README_AUTO -->
