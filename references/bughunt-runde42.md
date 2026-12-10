@@ -91,6 +91,27 @@ Regel für alle Wellen: jeder Fix bekommt einen Test, der ohne den Fix rot ist (
 anschließend Release-Suite, `debug_all_ops.py` (70 Ops, Worktree sauber), VERSION/CHANGELOG,
 Deploy per `~/.hermes/bin/plugin-deploy`, danach Live-Gegenprobe der geänderten Ops.
 
+## Umsetzungsstand Welle 1 — 0.6.110 (2026-12-10)
+
+Umgesetzt und live, Commit `6a0b592`, Tag `v0.6.110`:
+
+| Befund | Fix | Beleg |
+|---|---|---|
+| R42-P1-01 `$$$`-Rewrite | `_rewrite_placeholder_problem(pattern, rewrite)` prüft vor dem ersten Match: Mehrfach-Capture (`$$`/`$$$`), numerischer Capture (`$1`) oder ein Platzhalter, der nicht im Pattern steht → Absage mit Hinweis. Schema-Beispiel nennt nur noch `$NAME`. | `tests/test_r42_welle1.py::test_refactor_lehnt_*`, Alt-Test `test_code_intel.py::TestCodeRefactor` auf den neuen Vertrag umgestellt |
+| R42-P1-02 `replace_body` leer | leerer/fehlender `new_body` (auch reine Whitespaces) ist eine Absage mit Verweis auf `code_safe_delete`, vor jedem Schreiben | `test_replace_body_leerer_rumpf_abgelehnt` |
+| R42-P1-03 `insert_after`-Naht | `_tail.lstrip(b"\r\n")` statt `b" \t\r\n"` — die Einrückung der Folgezeile bleibt, Methoden bleiben in der Klasse | `test_insert_after_haelt_folgemethode_in_der_klasse` |
+
+Gate: Werkstatt-Suite **4938 passed / 41 skipped** (580 s), Pre-Commit-Hook **15/15 Checks**
+(inkl. Release-Suite in der Laufzeit-Env: 4927 passed, Coverage 91 %), Deploy
+`agentiker-code-intel 0.6.110` (7 Tools, 4 Hooks, 68 Plugins neu geladen), Live-Anker
+**16/16 Erwartungen** gegen den deployten Stand (`scratch/r42w1/live-anchor.md`).
+
+Nebenbei gefunden und mitgefixt: das Coverage-Gate des Pre-Commit-Hooks fragte
+`pytest --help` mit dem geerbten Env ab, lief selbst aber mit `PYTHONPATH=~/.hermes/plugins`.
+Brachte das geerbte Env `pytest-timeout` mit, beschloss die Probe `--timeout=180`, der Lauf
+kannte das Argument nicht und pytest brach mit exit 4 ab — jeder Commit mit `.py`-Dateien
+war blockiert. Probe und Lauf teilen jetzt dasselbe Env (`scripts/pre-commit-hook`).
+
 ## Offen für R43
 
 - Aus R42 unangetastet: die drei P3-Sammelposten (A6–A11, B4–B8, Lane-C-Liste), UNC-Roundtrip,
