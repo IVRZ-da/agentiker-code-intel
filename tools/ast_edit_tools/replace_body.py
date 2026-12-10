@@ -161,6 +161,16 @@ def code_replace_body_tool(
     if symbol_info is None:
         return fmt_err(f"Symbol '{symbol}' not found in {path}")
 
+    # R42-P1-02: ein leerer new_body loeschte die Definition komplett und meldete
+    # status ok (der Rest der Datei parst weiter, deshalb griff kein Gate). Die
+    # Absage steht vor dem ersten Schreiben — dieselbe Klasse wie R41-A10.
+    if not new_body or not new_body.strip():
+        return fmt_err(
+            "new_body is empty — an empty replacement deletes the whole definition. "
+            "Pass the complete definition (def/decorator line included), or use "
+            "code_safe_delete for a deletion. Nothing was written."
+        )
+
     try:
         source_bytes = target.read_bytes()
     except (OSError, IOError) as e:

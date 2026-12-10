@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import logging
 import re
+from typing import Optional
 
 from .._offsets import write_source
 from .._write_guard import guard_write
@@ -32,6 +33,9 @@ _AST_GREP_LANG_MAP = {
 # Reusable regex for extracting ast-grep meta variable names from a pattern
 _AST_GREP_VAR_RE = re.compile(r'\$(\$)?([A-Z_][A-Z0-9_]*)')
 
+# Platzhalter, die im Rewrite stehen bleiben koennen: $$$NAME, $$NAME, $NAME, $1.
+_REWRITE_PLACEHOLDER_RE = re.compile(r"\$(\$*)(\d+|[A-Za-z_][A-Za-z0-9_]*)")
+
 
 def _check_ast_grep_reqs() -> bool:
     """Always return True so the tool is visible, but fail gracefully."""
@@ -53,6 +57,39 @@ def _ast_grep_rewrite(src: str, rewrite_template: str, variables: dict) -> str:
             if placeholder in result:
                 result = result.replace(placeholder, variables[var_name])
     return result
+
+
+def _rewrite_placeholder_problem(pattern: str, rewrite: str) -> Optional[str]:
+    """Rewrite-Vorlage pruefen, BEVOR irgendetwas geschrieben wird (R42-P1-01).
+
+    ``_ast_grep_rewrite`` interpoliert nur Einzel-Captures (``$NAME``). ast-grep
+    liefert Mehrfach-Captures (``$$BODY``, ``$$$ARGS``) ausschliesslich ueber
+    ``get_multiple_matches``, und numerische Captures (``$1``) unterstuetzt es im
+    Rewrite gar nicht. Beide landeten vorher woertlich in der Zieldatei — bei
+    ``$$$BODY`` war damit der ganze Funktionsrumpf weg (Bughunt R42, 0.6.110).
+
+    Rueckgabe: Fehlertext oder ``None`` (Vorlage ist schreibbar).
+    """
+    declared = {name for _multi, name in _AST_GREP_VAR_RE.findall(pattern or "")}
+    for found in _REWRITE_PLACEHOLDER_RE.finditer(rewrite or ""):
+        dollars, name = found.group(1), found.group(2)
+        if dollars:
+            return (
+                f"'{found.group(0)}' ist ein Mehrfach-Capture und wird im Rewrite nicht "
+                f"interpoliert (ast-grep liefert es nur als Knotenliste). Nutze einen "
+                f"$NAME-Einzel-Capture oder code_batch_refactor. Nichts geschrieben."
+            )
+        if name.isdigit():
+            return (
+                f"'{found.group(0)}' (numerischer Capture) wird von ast-grep-Rewrites nicht "
+                f"unterstuetzt. Nutze benannte Captures wie $ARG. Nichts geschrieben."
+            )
+        if name not in declared:
+            return (
+                f"'{found.group(0)}' steht nicht im Pattern — der Platzhalter bliebe woertlich "
+                f"in der Datei stehen. Nichts geschrieben."
+            )
+    return None
 
 
 def _build_refactor_changes(matches, source_lines, pattern, rewrite, context_lines):
@@ -146,6 +183,7 @@ def _apply_refactor_changes(changes, matches, source_lines, target, dry_run, *, 
 __all__ = [
     "_check_ast_grep_reqs",
     "_ast_grep_rewrite",
+    "_rewrite_placeholder_problem",
     "_build_refactor_changes",
     "_apply_refactor_changes",
     "_AST_GREP_LANG_MAP",

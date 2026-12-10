@@ -861,7 +861,13 @@ def check_coverage(staged_files: list[str]) -> bool:
     # pytest-timeout ist optional: ohne Plugin bricht pytest mit exit 4 ab
     # ("unrecognized arguments: --timeout=60"). Vorher lief das Gate deshalb
     # nie und meldete nur "Coverage-Report nicht gefunden".
-    probe = run_cmd([VENV_PYTHON, "-m", "pytest", "--help"], timeout=20)
+    #
+    # R42: Die Probe lief mit dem geerbten Env, der Lauf darunter mit cov_env.
+    # Hier zeigt PYTHONPATH der Shell auf ein 3.14-venv, das pytest-timeout
+    # mitbringt — die Probe sah "--timeout", der Lauf nicht, und pytest brach
+    # mit exit 4 ab ("Gate nicht messbar"). Probe und Lauf teilen jetzt dasselbe Env.
+    cov_env = {**os.environ, "PYTHONPATH": os.path.expanduser("~/.hermes/plugins")}
+    probe = run_cmd([VENV_PYTHON, "-m", "pytest", "--help"], timeout=20, env=cov_env)
     if "--timeout" in probe.stdout:
         # R12-11: 60 s waren zu knapp. Der Concurrency-Test
         # (test_symbol_cache_survives_concurrent_clear_and_invalidate) braucht
@@ -879,7 +885,6 @@ def check_coverage(staged_files: list[str]) -> bool:
     # scheitern und das Gate meldet 73 % statt 91 % — reproduzierbar, bei jedem
     # Commit. Runde 5 hatte denselben Fehler in ``run_tests`` gefixt (siehe
     # Docstring von ``run_cmd``), ``check_coverage`` blieb dabei aussen vor.
-    cov_env = {**os.environ, "PYTHONPATH": os.path.expanduser("~/.hermes/plugins")}
     r = run_cmd(args, timeout=300, env=cov_env)
     if r.returncode == 124:
         print("⏱️  Timeout — Gate nicht messbar, Commit blockiert")

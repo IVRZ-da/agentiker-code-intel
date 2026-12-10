@@ -206,7 +206,11 @@ def code_insert_after_tool(
     # ob danach noch Inhalt folgt. Vorher sammelten sich am Dateiende bzw. vor
     # einem Tail bis zu drei Umbruchzeichen.
     _tail = source_bytes[insert_at:]
-    _rest = _tail.lstrip(b" \t\r\n") if newline else _tail
+    # R42-P1-03: der Strip darf nur die Umbruchzeichen nach dem Symbol fressen.
+    # Mit ``b" \t\r\n"`` verschwand auch die Einrueckung der Folgezeile — eine
+    # Methode rutschte damit aus ihrer Klasse auf Modulebene (syntaktisch
+    # valide, semantisch zerstoert, status ok).
+    _rest = _tail.lstrip(b"\r\n") if newline else _tail
     if newline:
         text_block = nl + block + (nl + nl if _rest else nl)
     else:

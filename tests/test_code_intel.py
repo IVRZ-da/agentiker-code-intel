@@ -670,6 +670,11 @@ class TestCodeRefactor:
         assert "error" in result
 
     def test_python_function_rename_pattern(self, tmp_path):
+        """R42-P1-01: Mehrfach-Captures im Rewrite sind eine Absage, kein Literal.
+
+        Vorher lieferte genau dieses Muster eine Vorschau, in der ``$$$BODY``
+        woertlich stand — beim Anwenden war danach der Rumpf weg.
+        """
         src = "def old_name(x):\n    return x + 1\n\ndef other():\n    pass\n"
         f = tmp_path / "test.py"
         f.write_text(src)
@@ -681,9 +686,25 @@ class TestCodeRefactor:
                 language="python",
             )
         )
+        assert result["status"] == "error"
+        assert "$$$" in result["error"]
+        assert f.read_text() == src
+
+    def test_python_call_rename_preview(self, tmp_path):
+        """Einzel-Captures bleiben nutzbar und liefern weiter eine Vorschau."""
+        f = tmp_path / "test.py"
+        f.write_text("old_name(1)\n")
+        result = json.loads(
+            code_refactor_tool(
+                str(f),
+                pattern="old_name($A)",
+                rewrite="new_name($A)",
+                language="python",
+            )
+        )
         assert result["dry_run"] is True
         assert result["match_count"] == 1
-        assert result["changes"][0]["original"].startswith("def old_name")
+        assert result["changes"][0]["replacement"] == "new_name(1)"
 
     def test_variables_extracted(self, tmp_path):
         src = 'foo(42, "hello")\n'

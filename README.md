@@ -89,11 +89,11 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 <!-- README_AUTO -->
 
-[![Version](https://img.shields.io/badge/version-0.6.109-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-5074%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
+[![Version](https://img.shields.io/badge/version-0.6.110-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-5084%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
 
-**Version:** 0.6.109
+**Version:** 0.6.110
 
-**Tests:** 5074 tests
+**Tests:** 5084 tests
 
 **Tools (70):**
 
@@ -184,10 +184,10 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 ### Recent Changelog
 
-## [0.6.109] — 2026-12-10
+## [0.6.110] — 2026-12-10
 
-R41-Restpunkte, die nach Welle 4 offen geblieben waren. Repro vor dem Fix in
-`scratch/r41/rest_repro.md` (Skripte `rest_probe*.py`).
+Fixwelle 1 der Bughunt-Runde 42 — die drei P1, die Daten zerstoerten und dabei
+`status: ok` meldeten. Bericht: `references/bughunt-runde42.md`.
 
 
 <!-- END README_AUTO -->

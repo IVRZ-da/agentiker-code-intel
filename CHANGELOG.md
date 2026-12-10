@@ -1,5 +1,37 @@
 # Changelog
 
+## [0.6.110] — 2026-12-10
+
+Fixwelle 1 der Bughunt-Runde 42 — die drei P1, die Daten zerstoerten und dabei
+`status: ok` meldeten. Bericht: `references/bughunt-runde42.md`.
+
+- **R42-P1-01** `code_refactor` schrieb unaufloesbare Platzhalter woertlich in die
+  Zieldatei. `_ast_grep_rewrite` interpoliert nur Einzel-Captures; Mehrfach-Captures
+  (`$$BODY`, `$$$ARGS`) liefert ast-grep ausschliesslich ueber `get_multiple_matches`,
+  numerische Captures (`$1`) gar nicht. Mit dem im Schema beworbenen Muster
+  `def $NAME($$$ARGS): $$$BODY` war danach der **ganze Funktionsrumpf weg**
+  (`files_changed: 1`, Datei nicht mehr kompilierbar). Jetzt prueft
+  `_rewrite_placeholder_problem()` Pattern und Rewrite **vor** jedem Match: Mehrfach-
+  Capture, numerischer Capture oder ein Platzhalter, der nicht im Pattern steht, sind
+  eine Absage. Das Schema-Beispiel nennt nur noch `$NAME`.
+- **R42-P1-02** `code_replace_body` mit leerem `new_body` **loeschte die Definition**
+  und meldete `status: ok` (der Rest der Datei parst weiter, deshalb griff kein Gate).
+  Leerer oder fehlender Rumpf ist jetzt eine Absage mit Hinweis auf `code_safe_delete`
+  — dieselbe Klasse wie R41-A10 beim leeren `rewrite`.
+- **R42-P1-03** `code_insert_after` strippte den Tail mit `lstrip(b" \t\r\n")` und
+  frass damit die **Einrueckung der Folgezeile**: eine Methode rutschte aus ihrer Klasse
+  auf Modulebene — syntaktisch valide, semantisch zerstoert, `status: ok`. Der Strip
+  entfernt jetzt nur `\r\n`.
+
+Tests: `tests/test_r42_welle1.py` (9).
+
+Nebenbei: das Coverage-Gate des Pre-Commit-Hooks fragte `pytest --help` mit dem
+geerbten Env ab, lief aber selbst mit `PYTHONPATH=~/.hermes/plugins`. Brachte das
+geerbte Env `pytest-timeout` mit, beschloss die Probe `--timeout=180` und der Lauf
+kannte das Argument nicht (exit 4, „Gate nicht messbar") — jeder Commit mit
+`.py`-Dateien war blockiert. Probe und Lauf teilen jetzt dasselbe Env.
+
+
 ## [0.6.109] — 2026-12-10
 
 R41-Restpunkte, die nach Welle 4 offen geblieben waren. Repro vor dem Fix in

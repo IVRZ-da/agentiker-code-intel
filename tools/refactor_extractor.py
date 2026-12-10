@@ -13,7 +13,12 @@ from .base import (
     _EXT_TO_LANG,
     detect_language,
 )
-from .pattern import _AST_GREP_LANG_MAP, _apply_refactor_changes, _build_refactor_changes
+from .pattern import (
+    _AST_GREP_LANG_MAP,
+    _apply_refactor_changes,
+    _build_refactor_changes,
+    _rewrite_placeholder_problem,
+)
 
 logger = _setup_code_intel_logger(__name__)
 
@@ -212,6 +217,13 @@ def code_refactor_tool(
     if not target.exists():
         return fmt_err(f"Path not found: {path}")
 
+    # R42-P1-01: Platzhalter, die der Rewrite nicht aufloesen kann ($$$BODY, $1,
+    # $TIppfehler), landeten vorher woertlich in der Datei — bei $$$BODY war der
+    # ganze Funktionsrumpf weg, bei $1 das Argument. Absage vor jedem Schreiben.
+    _placeholder_problem = _rewrite_placeholder_problem(pattern, rewrite)
+    if _placeholder_problem:
+        return fmt_err(_placeholder_problem)
+
     if target.is_dir():
         if language:
             # Language override with directory — warn but proceed (applied per-file)
@@ -250,7 +262,7 @@ CODE_REFACTOR_SCHEMA = {
         "type": "object",
         "properties": {
             "path": {"type": "string", "description": "Absolute file or directory path"},
-            "pattern": {"type": "string", "description": "ast-grep pattern (e.g. 'console.log($ARG)', 'def $NAME($$$ARGS): $$$BODY')"},
+            "pattern": {"type": "string", "description": "ast-grep pattern (e.g. 'console.log($ARG)', 'def $NAME($ARG)')"},
             "rewrite": {"type": "string", "description": "Replacement template with meta variables (e.g. 'console.info($ARG)')"},
             "language": {"type": "string", "description": "Override language auto-detection (single file only)"},
             "dry_run": {"type": "boolean", "description": "Preview changes without writing (default: true)"},
