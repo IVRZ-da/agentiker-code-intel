@@ -240,7 +240,8 @@ def _walk_ast_supertypes(
     return result if result else None
 
 
-def _anon_class_supertypes(tree, source: bytes, line: int) -> Optional[list]:
+def _anon_class_supertypes(tree, source: bytes, line: int,
+                           target_path=None) -> Optional[list]:
     """Supertypes einer namenlosen Klasse (R41-C05).
 
     ``export default class extends Base`` hat kein ``name``-Feld; der
@@ -266,7 +267,18 @@ def _anon_class_supertypes(tree, source: bytes, line: int) -> Optional[list]:
                 if text and text not in names:
                     names.append(text)
         if names:
-            return [{"name": n, "kind": "class", "line": line} for n in names]
+            # R42-P3-C10: hier stand die Zeile des KINDES und kein ``file``.
+            # Ein Agent, der dem Eintrag folgt, landete beim Kind ohne Datei.
+            entries = []
+            for n in names:
+                parent_line = _declaration_line(tree, source, n)
+                entries.append({
+                    "name": n,
+                    "kind": _declaration_kind(tree, source, n) or "class",
+                    "line": parent_line or line,
+                    "file": str(target_path) if parent_line and target_path else None,
+                })
+            return entries
         return None
     return None
 
@@ -321,7 +333,7 @@ def _ast_type_hierarchy_supertypes(path: str, line: int) -> Optional[list]:
     target_class_name = _find_target_class_name(str(target), line, lang_key, parser, query, source)
     # R41-C05: anonyme Klasse — Query greift nicht, Knoten direkt lesen.
     if target_class_name == "default":
-        _anon = _anon_class_supertypes(tree, source, line)
+        _anon = _anon_class_supertypes(tree, source, line, target_path=path)
         if _anon:
             return _anon
     if not target_class_name:

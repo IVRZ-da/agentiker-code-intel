@@ -70,8 +70,11 @@ def _apply_resource_operation(change: dict) -> dict:
             return {"file": new, "edits": 0, "status": f"error: {denied}"}
         try:
             if target.exists():
-                return {"file": new, "edits": 0, "status": "ok", "operation": "create",
-                        "note": "already exists"}
+                # R42-P3-A7: ``ok`` hiess hier "nichts erzeugt, aber Erfolg" — die
+                # Datei landete damit in ``applied_files``. ``skipped`` haelt
+                # "nichts passiert" von "erzeugt" getrennt.
+                return {"file": new, "edits": 0, "status": "skipped", "operation": "create",
+                        "note": "already exists — nothing created"}
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text("", encoding="utf-8")
             return {"file": new, "edits": 1, "status": "ok", "operation": "create"}

@@ -14,8 +14,8 @@ from .base import (
     _get_language,
     _get_parser,
     detect_language,
+    iter_source_files,
 )
-from .base import iter_source_files
 
 logger = _setup_code_intel_logger(__name__)
 
@@ -403,9 +403,13 @@ def _format_duplicate_results(all_groups: list, top_n: int, total_functions: int
         "timed_out": timed_out,
     }
     if timed_out:
+        # R42-P3: der Abbruch stand nur im Log und als `timed_out: true`. Ohne
+        # `partial` las der Aufrufer "status ok" und damit "nichts gefunden".
+        payload["status"] = "partial"
+        payload["partial"] = True
         payload["warning"] = (
             "Zeitbudget waehrend der Aehnlichkeitspruefung ueberschritten — "
-            "die Liste ist unvollstaendig."
+            "die Liste ist unvollstaendig; 'keine Duplikate' ist NICHT belegt."
         )
     # R10-19: eine gekappte Dateiliste war unsichtbar — "keine Duplikate" konnte
     # auch heissen "nur 200 von 4000 Dateien angesehen".

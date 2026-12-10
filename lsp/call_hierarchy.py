@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from .._fmt import fmt_err, fmt_ok
+from ..tools.symbols_extractor import resolve_symbol_position
 from .bridge import (
     LSPBridge,
     _cached_read_lines,
@@ -22,7 +23,6 @@ from .bridge import (
 )
 from .heuristics import _auto_detect_identifier_column
 from .tools_core import _detect_language_for_lsp, _resolve_target_and_lang, code_references_tool
-from ..tools.symbols_extractor import resolve_symbol_position
 
 
 def _try_lsp_callers(target, lang, line, col):
@@ -112,7 +112,10 @@ def _callers_from_text_references(
     """
     try:
         raw = code_references_tool(
-            target, line, character, lang, include_declaration=False, _raw=True
+            target, line, character, lang, include_declaration=False, _raw=True,
+            # R42-P3-B8: der Aufrufer hat die Bridge schon gefragt; ein zweiter
+            # Request liefert dieselbe leere Antwort.
+            lsp_first=False,
         )
         data = _json.loads(raw) if isinstance(raw, str) else raw
     except Exception as exc:  # noqa: BLE001 — ein Fallback darf nie werfen
@@ -483,6 +486,7 @@ def code_call_hierarchy_tool(
     max_callers_per_level: int = 20,
     language: Optional[str] = None,
     symbol: Optional[str] = None,
+    format: Optional[str] = None,
 ) -> str:
     """Find call hierarchy — incoming calls (who calls this) and outgoing calls (what this calls).
 
@@ -493,6 +497,16 @@ def code_call_hierarchy_tool(
     aufgeloest, bei Mehrdeutigkeit kommt eine Kandidatenliste (R10-C7).
     """
     from pathlib import Path
+
+    # R42-P3-C21: ``format`` stand weder im Schema noch wurde es gelesen — der
+    # Wert landete in ignored_fields und sah wie ein Fehler aus, ohne einer zu
+    # sein. Jetzt ist er ein echter Parameter.
+    _fmt_mode = str(format).strip().lower() if format is not None else "json"
+    if _fmt_mode not in ("json", "tree"):
+        return fmt_err(
+            f"code_call_hierarchy: format={format!r} is not supported "
+            "(valid: json, tree)"
+        )
 
     if direction not in ("incoming", "outgoing", "both"):
         # R9-03: das Namespace-Schema erlaubt fuer code_graph auch 'LR'/'TD'
@@ -600,7 +614,12 @@ def code_call_hierarchy_tool(
         "incoming": incoming,
         "outgoing": outgoing,
         "rendered": "\n".join(result_lines),
+        "format": _fmt_mode,
     }
+    if _fmt_mode == "tree":
+        # Der Textbaum IST das Ergebnis; die Listen bleiben daneben stehen,
+        # damit ein Agent sie weiterverarbeiten kann.
+        payload["tree"] = payload["rendered"]
     if warnings:
         payload["warnings"] = warnings
     if not incoming and not outgoing:
@@ -630,6 +649,11 @@ CODE_CALL_HIERARCHY_SCHEMA = {
             "max_callers_per_level": {"type": "integer", "description": "Max callers shown per level (default: 20)"},
             "language": {"type": "string", "description": "Language override"},
             "symbol": {"type": "string", "description": "Symbol name — resolves line= when omitted."},
+            "format": {
+                "type": "string",
+                "enum": ["json", "tree"],
+                "description": "json (default) = structured lists; tree = rendered call tree.",
+            },
         },
 "required": ["path"],
     },

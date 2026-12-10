@@ -442,7 +442,11 @@ class TestCodeMigrationToolRules:
         assert result["errors"] == 1
 
     def test_file_read_error(self, tmp_path: Path) -> None:
-        """Lines 160-162: unreadable file → logger.debug + continue."""
+        """Unlesbare Datei wird gemeldet, nicht verschluckt (R42-P3-A8).
+
+        Vorher landete der Lesefehler nur im Debug-Log: der Report war ``ok``
+        mit ``file_errors: 0``, und "nicht migriert" sah aus wie "nichts zu tun".
+        """
         d = tmp_path / "test.ts"
         d.mkdir()  # directory behaves like an unreadable "file"
         (tmp_path / "good.ts").write_text(SAMPLE_TS)
@@ -455,9 +459,11 @@ class TestCodeMigrationToolRules:
             ast_grep_mock=mock_mod,
         )
 
-        _assert_ok(result)
+        _assert_partial(result)
         # Should only match good.ts
         assert result["total_matches"] == 1
+        assert result["skipped_files_count"] == 1
+        assert any("test.ts" in entry["file"] for entry in result["skipped_files"])
 
     def test_parse_failure_auto_detection(self, tmp_path: Path) -> None:
         """Lines 164-177: first parse fails → auto-detection loop succeeds."""

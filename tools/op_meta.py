@@ -75,7 +75,7 @@ _ROWS: tuple[tuple[Any, ...], ...] = (
     ("prepare_rename", "code_lsp", 3, ("path", "line"), ("character", "language"), 50, 2000, "LSP-Ergebnis: position/range/contents als JSON", ()),
     ("callers", "code_graph", 1, ("path",), ("character", "group_by_file", "language", "line", "symbol"), 100, 1500, "Graph-Ergebnis: Knoten, Kanten, Zaehler", ("impact",)),
     ("callees", "code_graph", 1, ("path",), ("language", "line", "symbol"), 100, 1500, "Graph-Ergebnis: Knoten, Kanten, Zaehler", ("impact",)),
-    ("call_hierarchy", "code_graph", 2, ("path",), ("character", "direction", "language", "line", "max_callers_per_level", "max_depth", "symbol"), 50, 2000, "Graph-Ergebnis: Knoten, Kanten, Zaehler", ()),
+    ("call_hierarchy", "code_graph", 2, ("path",), ("character", "direction", "format", "language", "line", "max_callers_per_level", "max_depth", "symbol"), 50, 2000, "Graph-Ergebnis: Knoten, Kanten, Zaehler", ()),
     ("blast_radius", "code_graph", 2, ("path",), ("character", "depth", "language", "line", "symbol", "test_coverage"), 50, 2000, "Graph-Ergebnis: Knoten, Kanten, Zaehler", ()),
     ("impact", "code_graph", 1, ("path",), ("language", "line", "symbol"), 100, 1500, "Betroffene Symbole/Dateien, Risikostufe, Testabdeckung", ("tests_for_symbol",)),
     ("dependency_graph", "code_graph", 2, ("path",), ("depth", "direction", "format", "module_level"), 200, 2000, "Graph-Ergebnis: Knoten, Kanten, Zaehler", ("cycle_detector",)),

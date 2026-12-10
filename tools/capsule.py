@@ -69,6 +69,26 @@ def _capsule_get_definition(target: str, line: int, lang: Optional[str]) -> dict
         return {"error": str(exc)}
 
 
+def _capsule_path_of(loc: dict) -> str:
+    """Dateipfad einer LSP-Location (R42-P3-C18).
+
+    LSP-Referenzen tragen ``uri`` (``file:///…``), der Text-Fallback ``file``.
+    Vorher stand derselbe Schluessel je nach Quelle in zwei Formaten im selben
+    ``top_references``-Array. ``impact`` wandelt seit R28 genauso um.
+    """
+    raw = loc.get("file") or loc.get("uri") or ""
+    if not isinstance(raw, str):
+        return str(raw)
+    if raw.startswith("file://"):
+        try:
+            from ..lsp._uris import uri_to_path
+
+            return uri_to_path(raw)
+        except Exception:  # noqa: BLE001 — Pfad bleibt lieber roh als falsch
+            return raw
+    return raw
+
+
 def _location_line(loc: dict) -> Optional[int]:
     """R31-09: Zeile einer LSP-Location (1-basiert fuer die Antwort).
 
@@ -122,7 +142,7 @@ def _capsule_get_references(
     # Gruppiere nach Datei
     by_file: Dict[str, list] = {}
     for loc in refs:
-        fp = loc.get("file", loc.get("uri", ""))
+        fp = _capsule_path_of(loc)
         by_file.setdefault(fp, []).append(loc)
 
     top_refs = []
@@ -188,7 +208,7 @@ def _capsule_find_tests(
             return []
         test_files = set()
         for loc in refs:
-            fp = loc.get("file", loc.get("uri", ""))
+            fp = _capsule_path_of(loc)
             if "test" in fp.lower() or "spec" in fp.lower():
                 test_files.add(fp)
         return sorted(test_files)[:3]
@@ -290,6 +310,16 @@ def code_capsule_tool(
         "top_references": refs_result["top"],
         "files_affected": refs_result["files"],
     }
+
+    # R42-P3-C19: ``_capsule_get_definition`` meldet "No LSP bridge",
+    # "No definition found" und Exceptions — der Payload warf die Meldung weg
+    # und lieferte ``definition: null`` ohne Grund.
+    if isinstance(def_data, dict) and def_data.get("error") and not def_data.get("definition"):
+        capsule["definition_error"] = def_data["error"]
+        capsule["status"] = "partial"
+        capsule.setdefault("warnings", []).append(
+            f"definition not resolved: {def_data['error']}"
+        )
 
     # 5. Optional: find tests referencing this symbol
     if include_tests:

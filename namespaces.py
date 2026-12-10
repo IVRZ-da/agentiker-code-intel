@@ -761,7 +761,28 @@ def _make_handler(group: str, ops: list[str], catalog: dict[str, dict[str, Any]]
                 if sub_op == "batch":
                     results.append({"index": idx, "error": "'batch' cannot nest"})
                     continue
-                merged = dict(base)
+                # R42-P3-C22: der Basis-Payload ging ungefiltert an jeden
+                # Sub-Op. ``direction="LR"`` (Mermaid, dependency_graph) landete
+                # damit bei call_hierarchy, wo es die Rufrichtung bedeutet und
+                # abgelehnt wird — ein Feld vergiftete die Geschwister.
+                _dropped = []
+                merged = {}
+                for k, v in base.items():
+                    _props = ((catalog.get(f"code_{sub_op}") or {}).get("schema") or {}).get(
+                        "parameters", {}
+                    ).get("properties") or {}
+                    if not _props:
+                        merged[k] = v          # unbekannte Op: nicht filtern
+                        continue
+                    _spec = _props.get(k)
+                    if _spec is None:
+                        _dropped.append(k)
+                        continue
+                    _enum = _spec.get("enum")
+                    if _enum and str(v) not in {str(a) for a in _enum}:
+                        _dropped.append(k)
+                        continue
+                    merged[k] = v
                 merged.update({k: v for k, v in sub.items() if v is not None})
                 out = _run(merged)
                 try:
@@ -771,13 +792,18 @@ def _make_handler(group: str, ops: list[str], catalog: dict[str, dict[str, Any]]
                 # R32-C6: ok folgte aus "op ist in dieser Gruppe", nicht aus
                 # dem Ergebnis — ein fehlgeschlagener Sub-Op meldete ok:true.
                 sub_status = decoded.get("status") if isinstance(decoded, dict) else None
-                results.append({
+                _entry = {
                     "index": idx,
                     "op": sub_op,
                     "ok": sub_status == "ok",
                     "status": sub_status or "error",
                     "result": decoded,
-                })
+                }
+                if _dropped:
+                    # R42-P3-C22: sichtbar machen, welche Basis-Felder dieser
+                    # Sub-Op nicht kennt — sonst wirkt der Batch still anders.
+                    _entry["dropped_base_fields"] = _dropped
+                results.append(_entry)
             if len(subs) > _MAX_BATCH:
                 results.append({"error": f"only first {_MAX_BATCH} ops executed"})
             # R33-A1: JEDES Sub-Result einzeln budgetieren. Vorher ging der

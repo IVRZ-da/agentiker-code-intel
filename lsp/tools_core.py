@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from .._fmt import fmt_err, fmt_json, fmt_ok, fmt_result, json_mode
+from ._uris import path_to_uri
 from .bridge import (
     LSPBridge,
     _cached_read_lines,
@@ -17,7 +18,6 @@ from .bridge import (
     get_lsp_manager,
     logger,
 )
-from ._uris import path_to_uri
 
 
 def _with_lsp_note(payload: str, bridge: Any) -> str:
@@ -97,7 +97,7 @@ def code_definition_tool(
     # Auto-detect character position if not provided
     if character is None:
         character = _auto_detect_identifier_column(str(target), lsp_line)
-    lsp_char = resolve_character(str(target), lsp_line, character) - 1
+    lsp_char = max(0, resolve_character(str(target), lsp_line, character) - 1)
 
     logger.info("code_definition_tool: %s:%d:%s lang=%s", path, line, character or "auto", lang)
 
@@ -167,7 +167,7 @@ def code_highlight_tool(
     # Auto-detect character position if not provided
     if character is None:
         character = _auto_detect_identifier_column(str(target), lsp_line)
-    lsp_char = resolve_character(str(target), lsp_line, character) - 1
+    lsp_char = max(0, resolve_character(str(target), lsp_line, character) - 1)
 
     logger.info("code_highlight_tool: %s:%d:%s lang=%s", path, line, character, lang)
 
@@ -403,6 +403,7 @@ def code_references_tool(
     group_by_file: bool = False,
     max_results: int = 0,
     _raw: bool = False,
+    lsp_first: bool = True,
 ) -> str:
     """Find all references to a symbol across the project.
 
@@ -433,7 +434,7 @@ def code_references_tool(
     # Auto-detect character position if not provided
     if character is None:
         character = _auto_detect_identifier_column(str(target), lsp_line)
-    lsp_char = resolve_character(str(target), lsp_line, character) - 1
+    lsp_char = max(0, resolve_character(str(target), lsp_line, character) - 1)
 
     logger.info("code_references_tool: %s:%d:%s lang=%s includeDecl=%s",
         path, line, character, lang, include_declaration)
@@ -441,7 +442,9 @@ def code_references_tool(
     # Try LSP first
     manager = get_lsp_manager()
     lsp_bridge = None  # fuer die Fehlschlag-Notiz im Fallback (R8-10)
-    if lang:
+    # R42-P3-B8: Aufrufer, die die Bridge schon befragt haben (capsule,
+    # call-hierarchy-Fallback), fragten sie hier ein zweites Mal.
+    if lsp_first and lang:
         bridge = manager.get_bridge(lang, str(target))
         lsp_bridge = bridge
         if bridge is None:
@@ -821,7 +824,6 @@ __all__ = [
 ]
 
 from .heuristics import (
-    resolve_character,  # noqa: F401
     _ast_fallback_callees,
     _ast_fallback_definition,
     _ast_fallback_diagnostics,
@@ -841,6 +843,7 @@ from .heuristics import (
     _rg_search,
     _tsjs_import_heuristic,
     one_based_diagnostics,
+    resolve_character,  # noqa: F401
 )
 
 
@@ -924,6 +927,10 @@ def code_type_hierarchy_tool(
             logger.debug("code_type_hierarchy_tool: LSP type hierarchy failed: %s", e)
             pass
 
+    # R42-P3-C13: der AST-Fallback kennt nur python/typescript/js. Fuer alle
+    # anderen Sprachen kam "status ok + leere Listen" ohne jeden Hinweis.
+    _TYPE_HIERARCHY_FALLBACK_LANGS = {"python", "typescript", "tsx", "javascript", "jsx"}
+
     # AST-Fallback (Python/TypeScript)
     if supers is None and subs is None:
         try:
@@ -937,8 +944,15 @@ def code_type_hierarchy_tool(
                 warnings.append(_cap_warning)
             if supers or subs:
                 warnings.append("via AST analysis (LSP typeHierarchy not available for this language)")
+            elif lang not in _TYPE_HIERARCHY_FALLBACK_LANGS:
+                warnings.append(
+                    f"{lang}: no AST type-hierarchy fallback — only "
+                    "python/typescript/javascript are covered; an empty answer "
+                    "here means 'not checked', not 'no hierarchy'."
+                )
         except Exception as e:
             logger.debug("code_type_hierarchy_tool: AST fallback failed: %s", e)
+            warnings.append(f"AST type-hierarchy failed: {type(e).__name__}")
             pass
 
     # R37-05: im JSON-Modus ein Objekt liefern. Vorher gab die Op immer Text
@@ -954,6 +968,10 @@ def code_type_hierarchy_tool(
             character if character is not None
             else resolve_character(str(target), int(line) - 1, None)
         )
+        # R42-P3-C12: ``direction`` filterte nur die Textausgabe. Im JSON standen
+        # immer beide Listen — wer subtypes fragte, bekam still die supertypes mit.
+        _show_supers = direction in ("supertypes", "both")
+        _show_subs = direction in ("subtypes", "both")
         return fmt_json({
             "status": "ok",
             "path": str(target),
@@ -961,8 +979,8 @@ def code_type_hierarchy_tool(
             "character": _char_out,
             "direction": direction,
             "language": lang,
-            "supertypes": supers or [],
-            "subtypes": subs or [],
+            "supertypes": (supers or []) if _show_supers else [],
+            "subtypes": (subs or []) if _show_subs else [],
             "warnings": warnings,
         })
 

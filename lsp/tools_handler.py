@@ -11,7 +11,6 @@ from .._offsets import line_starts, position_to_offset, read_source, write_sourc
 from .._write_guard import guard_write, reject_symlink_target
 from ..tools.symbols_extractor import resolve_symbol_position
 from ._uris import uri_to_path
-from .heuristics import resolve_character
 from .bridge import (
     _apply_edits_by_file,
     _build_rename_preview,
@@ -20,10 +19,10 @@ from .bridge import (
     get_lsp_manager,
     logger,
 )
+from .heuristics import resolve_character
 from .tools_core import *  # noqa: F401, F403
 from .tools_core import _auto_detect_identifier_column  # noqa: F401
 from .tools_extra import *  # noqa: F401, F403
-
 
 _LINE_HINT = (
     'pass the 1-based line of the declaration — code_search op=symbols '
@@ -112,6 +111,8 @@ def _handle_code_call_hierarchy(args, **kw):
         max_depth=args.get("max_depth", 3),
         max_callers_per_level=args.get("max_callers_per_level", 20),
         language=args.get("language"),
+        # R42-P3-C21: ohne diese Zeile fiel der Wert in ignored_fields.
+        format=args.get("format"),
     )
 
 

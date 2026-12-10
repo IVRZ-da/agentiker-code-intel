@@ -662,8 +662,10 @@ class TestHandleCodeTestsForSymbol:
             mod = _import_mod()
             result = mod._handle_code_tests_for_symbol({})
             parsed = json.loads(result)
-            # empty path resolves to cwd which exists, so we get ok (no refs)
-            assert parsed.get("status") == "ok"
+            # R42-P3-C20: ohne line und ohne symbol ist das ein Eingabefehler —
+            # vorher kam "ok" mit "0 Tests", was wie "ungetestet" aussah.
+            assert parsed.get("status") == "error"
+            assert "line or symbol required" in parsed.get("error", "")
         finally:
             import os
             os.unlink(tmp_path)

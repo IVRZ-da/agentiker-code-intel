@@ -23,8 +23,8 @@ from .base import (  # noqa: E402
     _get_language,
     _get_parser,
     detect_language,
+    iter_source_files,  # noqa: E402 — Import-Block endet erst hier
 )
-from .base import iter_source_files  # noqa: E402 — Import-Block endet erst hier
 
 # ---------------------------------------------------------------------------
 # Module-level constants
@@ -644,8 +644,13 @@ def _extract_functions_from_file(
     all_texts: dict,
     max_files: int,
     path: str,
+    depth: int = 5,
 ) -> tuple[dict, dict, bool]:
     """Scan source files for function definitions via tree-sitter.
+
+    ``depth`` gilt seit R42-P3-C15 wie im Import-Zweig: 0 = unbegrenzt, sonst
+    die Zahl der Verzeichnisebenen unterhalb der Wurzel. Vorher war der Wert im
+    Schema versprochen und hier nie gelesen.
 
     Returns:
         (file_functions, all_texts, limit_reached)
@@ -666,6 +671,10 @@ def _extract_functions_from_file(
             for f in iter_source_files(root, f"*{ext}"):
                 rel = f.relative_to(root)
                 parts = rel.parts
+                # R42-P3-C15: dieselbe Semantik wie im Import-Scan (dort
+                # ``len(parts) > depth + 1``), 0 = unbegrenzt.
+                if depth > 0 and len(parts) > depth + 1:
+                    continue
                 if any(
                     p in ("node_modules", ".git", "__pycache__", "venv", ".venv", "dist", "build", ".next", "target")
                     for p in parts
@@ -719,14 +728,17 @@ def _extract_functions_from_file(
                 continue
 
             functions = []
-            seen_names = set()
+            # R42-P3-C16: ``seen_names`` deduplizierte pro **Name**. Die zweite
+            # ``def run`` in derselben Datei galt damit als Referenz der ersten —
+            # beide "benutzt", keine gemeldet. Jetzt zaehlt (Name, Zeile).
+            seen_defs = set()
             qc = QueryCursor(query)
             for _pattern_idx, captures_dict in qc.matches(tree.root_node):
                 for node in captures_dict.get("name", []):
                     name = source_bytes[node.start_byte : node.end_byte].decode("utf-8", errors="replace")
-                    if name and name not in seen_names:
-                        seen_names.add(name)
-                        line_num = node.start_point[0] + 1
+                    line_num = node.start_point[0] + 1
+                    if name and (name, line_num) not in seen_defs:
+                        seen_defs.add((name, line_num))
                         functions.append((name, line_num))
             if functions:
                 file_functions[fpath_str] = functions
@@ -739,6 +751,16 @@ def _extract_functions_from_file(
             continue
 
     return file_functions, all_texts, limit_reached
+
+
+_DEFINITION_NODE_TYPES = frozenset({
+    "function_definition", "function_declaration", "function_item",
+    "method_definition", "method_declaration", "method_signature",
+    "class_definition", "class_declaration", "class_specifier",
+    "type_declaration", "type_alias_declaration", "type_spec",
+    "struct_item", "enum_item", "trait_item", "interface_declaration",
+    "const_item", "contract_declaration",
+})
 
 
 def _walk_ast_for_function_ref(
@@ -787,7 +809,17 @@ def _walk_ast_for_function_ref(
         # sind im AST ``field_identifier``, kein ``identifier``. Ohne den Knoten
         # blieb jede Methode ohne Treffer und galt als unbenutzt.
         if node_type in ("identifier", "property_identifier", "field_identifier"):
-            if not in_import and not in_annotation:
+            # R42-P3-C16: der Name einer Definition ist keine Referenz. Vorher
+            # wurde nur die Zeile der *eigenen* Definition ausgeschlossen — eine
+            # zweite ``def run`` in derselben Datei zaehlte als Aufruf der ersten.
+            parent = node.parent
+            is_def_name = False
+            if parent is not None and parent.type in _DEFINITION_NODE_TYPES:
+                try:
+                    is_def_name = parent.child_by_field_name("name") == node
+                except Exception:  # noqa: BLE001 — Grammatik ohne name-Feld
+                    is_def_name = False
+            if not in_import and not in_annotation and not is_def_name:
                 try:
                     text = source_bytes[node.start_byte : node.end_byte].decode("utf-8")
                 except Exception:
@@ -803,16 +835,41 @@ def _walk_ast_for_function_ref(
 
 
 def _definition_kind(text: str, def_line: int) -> str:
-    """``class`` oder ``function`` fuer die Zeile der Definition (R30-05).
+    """Art der Definition aus der Quellzeile (R30-05, R42-P3-C17).
 
     Der functions-Zweig kennt nur (name, zeile); ohne diesen Blick auf die
-    Quellzeile wurden Klassen als ``kind: "function"`` gemeldet.
+    Quellzeile wurden Klassen **und** Go-Typen als ``kind: "function"``
+    gemeldet — ein unbenutzter ``struct`` sah damit wie eine Funktion aus.
     """
     lines = text.splitlines()
-    if 1 <= def_line <= len(lines):
-        stripped = lines[def_line - 1].lstrip()
-        if stripped.startswith("class "):
-            return "class"
+    if not (1 <= def_line <= len(lines)):
+        return "function"
+    stripped = lines[def_line - 1].lstrip()
+
+    if stripped.startswith(("class ", "abstract class ", "export default class ",
+                            "export class ")):
+        return "class"
+    if stripped.startswith(("interface ", "export interface ")):
+        return "interface"
+    # Go: ``type X struct {``, ``type X interface {``, ``type X = ...``
+    if stripped.startswith("type "):
+        if " struct" in stripped:
+            return "struct"
+        if " interface" in stripped:
+            return "interface"
+        return "type"
+    # Go-Methoden: ``func (r *R) Save() …``
+    if stripped.startswith("func ("):
+        return "method"
+    # Rust: ``struct``/``enum``/``trait``
+    for kw, kind in (("struct ", "struct"), ("enum ", "enum"), ("trait ", "trait"),
+                     ("impl ", "impl")):
+        if stripped.startswith(("pub " + kw, kw)):
+            return kind
+    if stripped.startswith(("def ", "func ", "function ", "async def ", "async func ",
+                            "export function ", "export async function ",
+                            "export const ", "const ")):
+        return "function"
     return "function"
 
 
@@ -896,13 +953,17 @@ def _check_functions_for_unused(file_functions: dict, all_texts: dict,
 
 
 def _find_unused_functions(path: str, depth: int = 5, max_files: int = 0,
-                           timeout: float = 0) -> list:
-    """Find unused functions across a project."""
+                           timeout: float = 0) -> tuple:
+    """Find unused functions across a project.
+
+    Rueckgabe: ``(unused, files_scanned)`` — die Zahl gehoert in den Report
+    (R42-P3-C14), sonst steht dort ``files_scanned: 0`` neben 39 Befunden.
+    """
     from pathlib import Path as _Path
 
     root = _Path(path).expanduser().resolve()
     if not root.exists():
-        return []
+        return [], 0
 
     all_texts: dict = {}
     file_functions, all_texts, limit_reached = _extract_functions_from_file(
@@ -910,10 +971,12 @@ def _find_unused_functions(path: str, depth: int = 5, max_files: int = 0,
         all_texts,
         max_files,
         path,
+        depth=depth,
     )
+    files_read = len(all_texts)
 
     if not file_functions:
-        return []
+        return [], files_read
 
     unused = _check_functions_for_unused(file_functions, all_texts, timeout)
 
@@ -932,7 +995,7 @@ def _find_unused_functions(path: str, depth: int = 5, max_files: int = 0,
             "Referenzzaehlung unvollstaendig", max_files, path,
         )
 
-    return unused
+    return unused, files_read
 
 
 def code_unused_finder_tool(
@@ -991,6 +1054,8 @@ def code_unused_finder_tool(
 
     # R36-01: Deckel-Zustand des Import-Scans getrennt mitfuehren.
     import_scan_state = {"limit_reached": False, "files_scanned": 0, "timed_out": False}
+    # R42-P3-C14: der Funktions-Zweig las Dateien, ohne sie zu zaehlen.
+    function_scan_state = {"limit_reached": False, "files_scanned": 0}
 
     def _run_scan():
         scan_results = []
@@ -1005,9 +1070,10 @@ def code_unused_finder_tool(
             scan_results.extend(found)
 
         if "functions" in kinds:
-            found = _find_unused_functions(
+            found, functions_files = _find_unused_functions(
                 path, depth=depth, max_files=max_files, timeout=timeout
             )
+            function_scan_state["files_scanned"] = functions_files
             scan_results.extend(found)
 
         return scan_results
@@ -1051,7 +1117,14 @@ def code_unused_finder_tool(
         "status": "ok",
         "project": str(path),
         "total_unused": total,
-        "files_scanned": import_scan_state["files_scanned"],
+        # R42-P3-C14: "gelesene Dateien" ist die Summe der Scans der aktiven
+        # Zweige; die Aufteilung steht daneben, damit die Zahl nachvollziehbar
+        # bleibt (eine Datei kann in beiden Zweigen gelesen werden).
+        "files_scanned": import_scan_state["files_scanned"] + function_scan_state["files_scanned"],
+        "scan_files": {
+            "imports": import_scan_state["files_scanned"],
+            "functions": function_scan_state["files_scanned"],
+        },
         "files": grouped,
     }
 

@@ -1,5 +1,58 @@
 # Changelog
 
+## [0.6.114] — 2026-12-10
+
+Fixwelle 5 der Bughunt-Runde 42 — der P3-Sammelposten (Lane A/B/C, 26 Einzelbefunde).
+Bericht: `references/bughunt-runde42.md`.
+
+Status-Ehrlichkeit (die Antwort sagte „ok", wo nichts belegt war):
+- **A7** `create` auf eine existierende Datei meldete `status: ok` und stand in
+  `applied_files` — jetzt `skipped` mit `note`.
+- **A8** `code_migration` verschluckte unlesbare Dateien (Rechte, Groesse,
+  Kodierung) im Debug-Log; sie stehen jetzt als `skipped_files` im Report, der
+  Status ist `partial`.
+- **A9** `find_all` lief ausserhalb jedes `try`: ein mehrdeutiges Muster brach den
+  Lauf nach bereits erfolgten Schreibvorgaengen ohne Report ab. Jetzt
+  `rule_errors` + `rule_error_count` + `status: partial`.
+- **duplicates** meldete nach dem 60-s-Abbruch `status: ok`; jetzt `partial` mit
+  `partial: true`.
+- **C14/C15** `unused_finder`: `files_scanned` war im functions-Zweig immer 0
+  (jetzt Summe plus `scan_files` je Zweig), `depth` wurde dort nie gelesen.
+- **C20** `tests_for_symbol` ohne `line` und ohne `symbol` antwortete
+  „0 Tests / ok"; das ist jetzt ein Eingabefehler.
+
+Payload-Vertraege:
+- **C10** Supertype eines anonymen Kindes trug die Zeile des Kindes und kein
+  `file`; jetzt Deklarationszeile der Basis, `kind` aus deren Knoten.
+- **C11** Klassenausdruecke heissen nicht mehr `kind: "interface"`.
+- **C12** `direction` filtert auch im JSON (`supertypes`/`subtypes` leer).
+- **C13** Sprachen ohne AST-Fallback (z. B. go) warnen, statt `ok` + leer zu melden.
+- **C16** gleichnamige Definitionen in einer Datei verdecken sich nicht mehr
+  (`seen_defs` auf `(name, line)`; Definitionsnamen zaehlen nicht als Referenz).
+- **C17** Go-Typen/Aliase/Methoden bekommen ihren `kind` (`struct`/`type`/`method`).
+- **C18** `capsule.top_references[].file` ist immer ein Pfad, nie eine `file://`-URI.
+- **C19** eine nicht aufgeloeste Definition steht als `definition_error` +
+  `status: partial` im Payload.
+- **C21** `code_call_hierarchy` deklariert `format` (`json|tree`) und wertet es aus.
+- **C22** `batch` reicht Basis-Felder nur an Sub-Ops weiter, die sie im eigenen
+  Schema deklarieren; Verworfene stehen als `dropped_base_fields` im Eintrag.
+
+Spalten und Schreibpfad:
+- **B4** `character=0` wurde zu `-1` im LSP-Request (nie negativ: `max(0, …)`).
+- **B5** `prepare_rename` meldete die 0-basierte Spalte im 1-basierten Feld.
+- **B6** `completion`/`selection_range`/`linked_editing`/`prepare_rename`
+  versprachen eine Auto-Spalte und sendeten 0; jetzt wird der Identifier gesucht.
+- **A10** `replace_body` prüfte im `dry_run` weder Syntax noch Rettung — der Diff
+  zeigte einen anderen Text als der Apply (oder „ok", wo der Apply absagt).
+  Dry-Run laeuft jetzt ueber denselben Pfad und liefert `would_write`.
+- **A11** `uri_to_path("file://server/share/x")` gab einen relativen Pfad zurueck;
+  UNC bleibt `//server/share/x` (Gegenstueck zu `path_to_uri`).
+- **B8** `capsule` fragte dieselbe Referenzliste zweimal ab (Text-Fallback jetzt
+  ohne zweiten LSP-Request).
+- **INFO** die doppelte `## [0.6.108]`-Ueberschrift im CHANGELOG ist weg.
+
+Tests: `tests/test_r42_welle5.py` (19).
+
 ## [0.6.113] — 2026-12-10
 
 Fixwelle 4 der Bughunt-Runde 42 — sieben P2 aus den LSP- und Vertrags-Pfaden. Bericht:
@@ -168,7 +221,6 @@ R41-Restpunkte, die nach Welle 4 offen geblieben waren. Repro vor dem Fix in
 Tests: `tests/test_r41_rest.py` (10). `_setup_query("ruby")` liefert bewusst
 `None`; eine Quelltext-Assertion haelt den Mischtext draussen.
 
-## [0.6.108] — 2026-12-10
 ## [0.6.108] — 2026-12-10
 
 Bughunt-Runde 41, Welle 4: die elf offenen P2/P3-Befunde. Damit ist R41

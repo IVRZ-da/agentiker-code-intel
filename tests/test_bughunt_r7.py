@@ -151,9 +151,11 @@ def test_unused_functions_marks_capped_scan(tmp_path):
         encoding="utf-8",
     )
 
-    capped = _find_unused_functions(str(tmp_path), max_files=1)
+    # R42-P3-C14: die Funktion liefert (unused, files_scanned).
+    capped, files_read = _find_unused_functions(str(tmp_path), max_files=1)
 
     assert capped, "gekappter Lauf muss den Kandidaten nennen"
+    assert files_read >= 0
     assert all(entry.get("references_complete") is False for entry in capped)
     assert all("unbekannt" in entry.get("note", "") for entry in capped)
 
@@ -167,9 +169,10 @@ def test_unused_functions_full_scan_has_no_limit_flag(tmp_path):
         encoding="utf-8",
     )
 
-    full = _find_unused_functions(str(tmp_path), max_files=0)
+    full, files_read = _find_unused_functions(str(tmp_path), max_files=0)
 
     assert all("references_complete" not in entry for entry in full)
+    assert files_read >= 2
 
 
 # ── R7-06/R7-07: Deadlines werden durchgesetzt ─────────────────────────

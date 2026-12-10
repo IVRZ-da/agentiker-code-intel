@@ -188,6 +188,27 @@ Drei Verträge haben sich hörbar geändert (nicht still):
 - `impact` ohne LSP meldet `reference_type: ast_fallback` statt `lsp` und trägt eine Warnung.
 - Ein Batch mit nur fehlgeschlagenen oder gekürzten Sub-Ops meldet `error`/`partial`, nicht `ok`.
 
+## Umsetzungsstand Welle 5 — 0.6.114 (2026-12-10)
+
+Der P3-Sammelposten, live in 0.6.114. 26 Einzelbefunde, gruppiert:
+
+| Gruppe | Fix | Beleg |
+|---|---|---|
+| Status-Ehrlichkeit | A7 `create` auf existierender Datei → `skipped` statt `ok`; A8 `skipped_files` + `partial` in `code_migration`; A9 `find_all` in `try` → `rule_errors`/`rule_error_count`; duplicates nach Zeitbudget → `partial`; C20 `tests_for_symbol` ohne Position → Fehler | `test_r42_welle5.py` (19) |
+| unused_finder | C14 `files_scanned` + `scan_files` je Zweig, C15 `depth` im functions-Zweig, C16 `seen_defs` auf `(name, line)` + Definitionsnamen zaehlen nicht als Referenz, C17 `kind` aus der Quellzeile (`struct`/`type`/`method`) | `test_unused_functions_*`, `test_same_name_*`, `test_go_types_*` |
+| Payload-Vertraege | C10 Supertype mit `file` + Deklarationszeile, C11 Klassenausdruck nicht `interface`, C12 `direction` filtert JSON, C13 Warnung ohne Fallback-Sprache, C18 `capsule.file` als Pfad, C19 `definition_error`, C21 `format` deklariert+ausgewertet, C22 `dropped_base_fields` | `test_anonymous_supertype_*`, `test_type_hierarchy_*`, `test_call_hierarchy_*`, `test_batch_drops_*` |
+| Spalten | B4 `max(0, …)` gegen `-1`, B5 `prepare_rename` 1-basiert (LSP + AST-Fallback), B6 Auto-Spalte in `completion`/`selection_range`/`linked_editing`/`prepare_rename` | `test_r42_welle5.py` + Probe `probe_lsp.py` |
+| Schreibpfad/URI | A10 `dry_run` ueber denselben Pfad (`would_write`, Absage sichtbar), A11 UNC-Roundtrip `//server/share`, B8 `capsule` ein Referenzabruf, CHANGELOG-Dublette entfernt | `test_replace_body_dry_run_*`, `test_unc_roundtrip_*` |
+
+Nicht mehr zu fixen (beim Nachmessen schon erledigt): A6 (Zeilenenden werden seit
+`_indent_block` in beide Richtungen normalisiert), C8 (`impact` traegt
+`truncated`/`file_count` seit dem Welle-4-Umbau), C9 (identisch mit R42-P2-01).
+
+Gate: Werkstatt-Suite **4981+ passed**, Pre-Commit 15/15 (Release-Suite in der
+Laufzeit-Env), Deploy `agentiker-code-intel 0.6.114`, Live-Anker
+`scratch/r42w5/live-anchor.md`. Repro-Baseline vor dem Fix: 12 Verletzungen in
+`probe_core.py` und 8 in `probe_lsp.py`.
+
 ## Offen für R43
 
 - Aus R42 unangetastet: die drei P3-Sammelposten (A6–A11, B4–B8, Lane-C-Liste), UNC-Roundtrip,

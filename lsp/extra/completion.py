@@ -44,13 +44,28 @@ _LSP_COMPLETION_KIND = {
 }
 
 
-def _lsp_column(character: Optional[int]) -> int:
-    """R31-05: 1-basierte Eingabe -> LSP-Spalte (0-basiert).
+def _lsp_column(
+    character: Optional[int],
+    file_path=None,
+    lsp_line: int = 0,
+) -> int:
+    """1-basierte Eingabe -> LSP-Spalte (0-basiert).
 
     ``character or 0`` machte aus einer expliziten 0 eine -1; ``max(0, ...)``
-    versteckte das. ``None`` heisst "nicht angegeben" und faellt auf Spalte 0.
+    versteckte das. ``None`` heisst "nicht angegeben": dann wird der Bezeichner
+    auf der Zeile gesucht (R42-P3-B6 — vorher ging eine 0 an den Server, und
+    ``completion``/``selection_range``/``linked_editing``/``prepare_rename``
+    versprachen im Schema eine Auto-Spalte, die nie ermittelt wurde).
     """
-    return 0 if character is None else max(0, int(character) - 1)
+    if character is not None:
+        return max(0, int(character) - 1)
+    if file_path is not None:
+        from ..heuristics import _auto_detect_identifier_column
+
+        detected = _auto_detect_identifier_column(str(file_path), int(lsp_line))
+        if detected is not None:
+            return max(0, int(detected) - 1)
+    return 0
 
 
 def code_completion_tool(
@@ -73,7 +88,7 @@ def code_completion_tool(
         return fmt_err("Could not auto-detect language")
 
     lsp_line = int(line) - 1
-    lsp_char = _lsp_column(character)
+    lsp_char = _lsp_column(character, target, lsp_line)
 
     manager = get_lsp_manager()
     bridge = manager.get_bridge(lang, str(target))
@@ -549,7 +564,7 @@ def code_selection_range_tool(
         return fmt_err("Could not auto-detect language")
 
     lsp_line = int(line) - 1
-    lsp_char = _lsp_column(character)
+    lsp_char = _lsp_column(character, target, lsp_line)
 
     manager = get_lsp_manager()
     bridge = manager.get_bridge(lang, str(target))
@@ -652,7 +667,7 @@ def code_linked_editing_tool(
         return fmt_err("Could not auto-detect language")
 
     lsp_line = int(line) - 1
-    lsp_char = _lsp_column(character)
+    lsp_char = _lsp_column(character, target, lsp_line)
 
     manager = get_lsp_manager()
     bridge = manager.get_bridge(lang, str(target))
@@ -670,7 +685,7 @@ def code_linked_editing_tool(
         {
             "path": str(target),
             "line": line,
-            "character": character or 0,
+            "character": int(character) if character is not None else lsp_char + 1,
             "language": lang,
             "word_range": {
                 "start_line": word_range.get("start", {}).get("line", 0) + 1,
@@ -724,9 +739,10 @@ def _prepare_rename_fallback(
         if sym.get("line") != line or not sym.get("name"):
             continue
         signature = str(sym.get("signature") or "")
-        # Spalte des Bezeichners in der Zeile (1-basiert); 0 = Zeilenanfang
+        # R42-P3-B5: ``str.find`` liefert 0-basiert, das Feld ist 1-basiert —
+        # vorher stand dort die Spalte des Zeichens davor.
         col = signature.find(sym["name"])
-        start_col = max(0, col) if col >= 0 else 0
+        start_col = (col + 1) if col >= 0 else 1
         return {
             "path": str(target),
             "line": line,
@@ -763,7 +779,7 @@ def code_prepare_rename_tool(
         return fmt_err("Could not auto-detect language")
 
     lsp_line = int(line) - 1
-    lsp_char = _lsp_column(character)
+    lsp_char = _lsp_column(character, target, lsp_line)
 
     manager = get_lsp_manager()
     bridge = manager.get_bridge(lang, str(target))
@@ -777,7 +793,9 @@ def code_prepare_rename_tool(
             {
                 "path": str(target),
                 "line": line,
-                "character": character or 0,
+                # R42-P3-B5: das Feld ist 1-basiert; der 0-basierte lsp_char
+                # gehoert in den Request, nicht in die Antwort.
+                "character": int(character) if character is not None else lsp_char + 1,
                 "language": lang,
                 "renameable": True,
                 "range": {
@@ -802,7 +820,7 @@ def code_prepare_rename_tool(
         {
             "path": str(target),
             "line": line,
-            "character": character or 0,
+            "character": int(character) if character is not None else lsp_char + 1,
             "language": lang,
             "renameable": False,
             "lsp_server": getattr(bridge, "command", "unknown"),

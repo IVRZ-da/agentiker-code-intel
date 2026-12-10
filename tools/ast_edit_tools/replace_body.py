@@ -6,13 +6,13 @@ from typing import Optional
 
 from ..._fmt import fmt_err, fmt_ok
 from ..._offsets import write_source
-from .base import _edit_encoding_problem, _find_symbol_in_ast
 from ..._write_guard import guard_write, reject_symlink_target
 from ._backup import (
     create_backup,
     drop_backup,
     restore_from_backup,
 )
+from .base import _edit_encoding_problem, _find_symbol_in_ast
 
 logger = logging.getLogger("agentiker_code_intel")
 
@@ -264,25 +264,6 @@ def code_replace_body_tool(
 
     old_text = source_bytes[start_byte:end_byte].decode(_encoding, errors="replace")
 
-    if dry_run:
-        import difflib as _dl
-        _diff_lines = list(_dl.unified_diff(
-            old_text.splitlines(keepends=True),
-            new_body.splitlines(keepends=True),
-            fromfile=f"a/{target.name}",
-            tofile=f"b/{target.name}",
-            n=3,
-        ))
-        diff_text = "".join(_diff_lines)
-        return fmt_ok({
-            "dry_run": True,
-            "symbol": symbol_info["name"],
-            "kind": symbol_info["kind"],
-            "line": symbol_info["start_line"],
-            "diff": diff_text,
-            "message": "Dry-run mode. Set dry_run=False to apply.",
-        })
-
     # --- Apply ---
     # R31-12: der Rumpf bringt seinen eigenen abschliessenden Umbruch mit; der
     # alte blieb stehen und wurde zur Leerzeile (Datei wuchs je Aufruf um eine).
@@ -318,6 +299,37 @@ def code_replace_body_tool(
             "complete definition with its own def/decorator line and indentation, "
             "not just the body. Nothing was written."
         )
+
+    # R42-P3-A10: der dry_run-Zweig kehrte VOR Syntaxpruefung, ``_shift_body``-
+    # Rettung und Umbruch-Anpassung zurueck. Der gezeigte Diff war damit weder
+    # der geschriebene Text noch sagte er, dass abgelehnt wird.
+    if dry_run:
+        import difflib as _dl
+
+        _would_write = new_content.decode(_encoding, errors="replace")
+        _new_slice = new_content[
+            start_byte:start_byte + len(new_body_bytes)
+        ].decode(_encoding, errors="replace")
+        _diff_lines = list(_dl.unified_diff(
+            old_text.splitlines(keepends=True),
+            _new_slice.splitlines(keepends=True),
+            fromfile=f"a/{target.name}",
+            tofile=f"b/{target.name}",
+            n=3,
+        ))
+        return fmt_ok({
+            "dry_run": True,
+            "symbol": symbol_info["name"],
+            "kind": symbol_info["kind"],
+            "line": symbol_info["start_line"],
+            "diff": "".join(_diff_lines),
+            "would_write": _would_write if len(_would_write) <= 4000 else None,
+            "validated": True,
+            "message": (
+                "Dry-run: the diff shows exactly what would be written "
+                "(syntax checked). Set dry_run=False to apply."
+            ),
+        })
 
     # Create backup (guard_write + Symlink-Schutz, siehe _backup.py)
     backup_error = create_backup(target, source_bytes)

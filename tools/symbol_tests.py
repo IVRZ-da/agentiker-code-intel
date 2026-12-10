@@ -227,6 +227,16 @@ def code_tests_for_symbol_tool(
     if not target.exists():
         return fmt_err(f"Path not found: {path}")
 
+    # R42-P3-C20: ohne ``line`` und ohne ``symbol`` blieb ``line = 0``, die
+    # Referenzsuche lief ins Leere und der Payload meldete "0 Tests / status ok".
+    # "Keine Position" ist ein Eingabefehler, kein Testergebnis.
+    if not line and not symbol:
+        return fmt_err(
+            "code_tests_for_symbol: line or symbol required — without a position "
+            "the tool cannot know which symbol to look for, and '0 tests' would "
+            "not mean 'untested'"
+        )
+
     if symbol and not line:
         from .symbols_extractor import locate_symbol
 

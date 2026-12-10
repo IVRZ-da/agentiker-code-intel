@@ -53,5 +53,12 @@ def uri_to_path(uri: str) -> str:
     raw = unquote(raw)
     # file:///C:/x -> C:/x
     if raw.startswith("/") and len(raw) > 2 and raw[2] == ":":
-        raw = raw[1:]
+        return raw[1:]
+    # file://C:/x (Windows ohne fuehrendes Slash) bleibt wie es ist
+    if len(raw) > 1 and raw[1] == ":":
+        return raw
+    # R42-P3-A11: ``file://server/share/x`` ist UNC. Ohne das ``//`` wurde
+    # daraus ein relativer Pfad — die Gegenrichtung zu ``path_to_uri``.
+    if raw and not raw.startswith("/"):
+        return "//" + raw
     return raw

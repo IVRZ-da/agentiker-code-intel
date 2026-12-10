@@ -15,8 +15,8 @@ import yaml
 from .._fmt import fmt_err, fmt_ok
 from .._logging import setup_logger as _setup_code_intel_logger
 from .._offsets import read_source, write_source
-from .pattern import _AST_GREP_LANG_MAP
 from .._write_guard import guard_write, guard_write_in_root
+from .pattern import _AST_GREP_LANG_MAP
 
 logger = _setup_code_intel_logger(__name__)
 
@@ -249,7 +249,11 @@ def code_migration_tool(
     total_file_errors = 0
     errors = []
     skipped_symlinks: list = []
+    # R42-P3-A8: Dateien, die nicht gelesen werden konnten (Rechte, Groesse,
+    # Kodierung). Vorher nur im Debug-Log — der Report blieb "ok" mit 0 Fehlern.
+    skipped_files: list = []
     backup_files: list = []
+    total_rule_errors = 0
 
     for idx, rule in enumerate(resolved_rules):
         pattern = rule.get("pattern", "")
@@ -344,6 +348,10 @@ def code_migration_tool(
                 source, source_encoding = read_source(fpath)
             except Exception as e:
                 logger.debug("code_migration: reading %s: %s", fpath, e)
+                skipped_files.append({
+                    "file": str(fpath),
+                    "reason": f"{type(e).__name__}: {e}",
+                })
                 continue
 
             try:
@@ -362,7 +370,15 @@ def code_migration_tool(
                     rule_errors.append(f"  {fpath}: parse failed: {e}")
                     continue
 
-            matches = root.root().find_all(pattern=pattern)
+            # R42-P3-A9: ``find_all`` stand ausserhalb jedes try. Ein
+            # mehrdeutiges Muster (``cannot get matcher``) riss den Lauf nach
+            # bereits geschriebenen Dateien ab, ohne Report.
+            try:
+                matches = root.root().find_all(pattern=pattern)
+            except Exception as e:  # noqa: BLE001 — Bibliothek wirft beliebig
+                rule_errors.append(f"  {fpath}: pattern rejected: {e}")
+                total_rule_errors += 1
+                continue
             if not matches:
                 continue
 
@@ -411,6 +427,7 @@ def code_migration_tool(
         total_matches += file_matches
         total_files_changed += file_changes
         total_file_errors += file_errors
+        total_rule_errors += sum(1 for e in rule_errors if "pattern rejected" in e)
 
         results.append({
             "rule": rule_name,
@@ -435,13 +452,18 @@ def code_migration_tool(
         # Text mit ausgeben: vorher sah der Agent nur eine Zahl und konnte
         # den abgelehnten file_glob nicht korrigieren (R7-23).
         "error_messages": errors[:5],
+        # R42-P3-A8: "nicht migriert, weil unlesbar" ist eine Aussage, die der
+        # Aufrufer braucht — vorher fehlte sie komplett.
+        "skipped_files": skipped_files[:10],
+        "skipped_files_count": len(skipped_files),
+        "rule_error_count": total_rule_errors,
         "skipped_symlinks": skipped_symlinks[:10],
         "backup_files": backup_files[:10],
         "results": results,
     }
 
     # Inkonsistenz der Familie R9B-04: "status: ok" neben "errors: 3".
-    if errors or total_file_errors:
+    if errors or total_file_errors or total_rule_errors or skipped_files:
         report["status"] = "partial"
 
     return fmt_ok(report)
