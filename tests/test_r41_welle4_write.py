@@ -65,7 +65,11 @@ def test_bom_datei_hat_einrueckung_null():
     start_byte = src.index(b"def")
     start, indent = _expand_symbol_span(src, start_byte)
     assert indent == 0, "BOM-Bytes wurden als Einrueckung gezaehlt"
-    assert start == 0
+    # R43-P2 (A6): die Spanne beginnt hinter dem BOM. Mit 0 lag ein Einschub vor
+    # dem BOM (`insert_before` verweigerte mit U+FEFF) und move/safe_delete
+    # haetten es geloescht.
+    assert start == 3
+    assert src[start:start + 3] == b"def"
 
 
 def test_eingeruecktes_symbol_bleibt_erkannt():

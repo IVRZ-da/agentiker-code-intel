@@ -289,7 +289,11 @@ def _expand_symbol_span(source: bytes, start_byte: int) -> tuple:
     indent = start_byte - line_start
     if line_start == 0 and source.startswith(b"\xef\xbb\xbf"):
         indent = max(0, indent - 3)
-    pos = line_start
+    # R43-P2 (A6): ``pos`` begann in einer BOM-Datei bei 0 — der Einschub lag
+    # damit VOR dem BOM. ``insert_before`` verweigerte anschliessend mit
+    # "invalid non-printable character U+FEFF", ``move``/``safe_delete`` haetten
+    # das BOM geloescht. Die Spanne beginnt hinter dem BOM.
+    pos = 3 if (line_start == 0 and source.startswith(b"\xef\xbb\xbf")) else line_start
     while pos > 0:
         prev_start = source.rfind(b"\n", 0, pos - 1) + 1
         raw_line = source[prev_start:pos]

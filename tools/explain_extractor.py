@@ -38,6 +38,15 @@ def code_explain_tool(
 
     # R33-A10: eine Zeile ausserhalb der Datei lieferte ein Ergebnis mit
     # symbol=null, complexity 1/"A" und status=ok — erfunden, nicht leer.
+    # R43-P1-02: ``open()`` auf einer FIFO blockiert unbegrenzt, bis ein Writer
+    # kommt — der Tool-Call hing, bis der Prozess abgeschossen wurde (RC 124).
+    # Alle anderen Leser pruefen ``file_problem``; dieser Pfad nicht.
+    from .._limits import file_problem
+
+    _file_problem = file_problem(target)
+    if _file_problem:
+        return fmt_err(f"Cannot read {path}: {_file_problem}")
+
     try:
         with target.open("rb") as fh:
             total_lines = sum(1 for _ in fh)

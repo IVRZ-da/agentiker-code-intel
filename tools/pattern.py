@@ -71,6 +71,14 @@ def _rewrite_placeholder_problem(pattern: str, rewrite: str) -> Optional[str]:
     Rueckgabe: Fehlertext oder ``None`` (Vorlage ist schreibbar).
     """
     declared = {name for _multi, name in _AST_GREP_VAR_RE.findall(pattern or "")}
+    # R43-P1-01: die FORM gehoert zur Deklaration. ``$$$BODY`` im Pattern ist ein
+    # Mehrfach-Capture; ein ``$BODY`` im Rewrite interpoliert
+    # ``_ast_grep_rewrite`` nicht (``get_match`` liefert dafuer None) und liess
+    # den Platzhalter woertlich in der Datei stehen — ``status ok``,
+    # ``applied: true``, Datei kompiliert nicht.
+    declared_single = {
+        name for multi, name in _AST_GREP_VAR_RE.findall(pattern or "") if not multi
+    }
     for found in _REWRITE_PLACEHOLDER_RE.finditer(rewrite or ""):
         dollars, name = found.group(1), found.group(2)
         if dollars:
@@ -84,11 +92,19 @@ def _rewrite_placeholder_problem(pattern: str, rewrite: str) -> Optional[str]:
                 f"'{found.group(0)}' (numerischer Capture) wird von ast-grep-Rewrites nicht "
                 f"unterstuetzt. Nutze benannte Captures wie $ARG. Nichts geschrieben."
             )
-        if name not in declared:
+        if name in declared_single:
+            continue
+        if name in declared:
             return (
-                f"'{found.group(0)}' steht nicht im Pattern — der Platzhalter bliebe woertlich "
-                f"in der Datei stehen. Nichts geschrieben."
+                f"'{found.group(0)}' greift auf einen Mehrfach-Capture aus dem Pattern zu "
+                f"(dort steht '$$${name}'). Der Rewrite-Pfad interpoliert nur Einzel-Captures "
+                f"— nutze '$NAME' im Pattern oder code_batch_refactor. Nichts geschrieben."
             )
+        return (
+            f"'{found.group(0)}' steht nicht im Pattern — der Platzhalter bliebe woertlich "
+            f"in der Datei stehen. Nichts geschrieben. (Fuer ein woertliches Dollar-Zeichen "
+            f"gibt es derzeit keinen Escape, siehe R43-P2-17.)"
+        )
     return None
 
 
@@ -174,7 +190,23 @@ def _apply_refactor_changes(changes, matches, source_lines, target, dry_run, *, 
             first = lines_out[sr][:sc] + replacement
             last = lines_out[er][ec:] if er < len(lines_out) else ""
             lines_out[sr:er + 1] = [first + last]
-        write_source(target, "\n".join(lines_out), encoding)
+        candidate = "\n".join(lines_out)
+        # R43-P2-11: derselbe Nachlauf wie in code_replace_body. Vorher schrieb
+        # dieser Pfad das Rewrite ungeprueft: ``return $A +`` machte aus drei
+        # Dateien ``return x + 1 +`` und meldete ``status ok``.
+        from .._write_gate import encode_for_gate, syntax_problem
+
+        _gate_bytes = encode_for_gate(candidate, encoding)
+        _problem = syntax_problem(_gate_bytes, str(target)) if _gate_bytes is not None else None
+        if _problem:
+            return {
+                "error": (
+                    f"Refused, result would not parse ({_problem}). The rewrite would have "
+                    f"produced broken code in {target} — nothing was written."
+                ),
+                "match_count": len(changes),
+            }
+        write_source(target, candidate, encoding)
         return True
     except Exception as e:
         return {"error": f"Failed to apply: {e}", "match_count": len(changes)}

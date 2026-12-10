@@ -393,12 +393,16 @@ def code_migration_tool(
                     file_matches += 1
                 except Exception as e:  # noqa: BLE001 — Bibliothek wirft beliebig
                     rule_errors.append(f"  {fpath}: rewrite failed: {e}")
+                    # R43-P2 (B6): ein fehlgeschlagener Rewrite erhoehte keinen
+                    # Zaehler — der Lauf sah aus wie "0 Treffer, alles ok".
+                    total_rule_errors += 1
             if not edits:
                 continue
             try:
                 new_source = root.root().commit_edits(edits)
             except Exception as e:  # noqa: BLE001 — Bibliotheksfehler, Regel melden
                 rule_errors.append(f"  {fpath}: commit failed: {e}")
+                total_rule_errors += 1
                 continue
             if new_source == source:
                 continue
@@ -408,6 +412,23 @@ def code_migration_tool(
                 _denied = guard_write(fpath) or guard_write_in_root(fpath, target)
                 if _denied:
                     rule_errors.append(f"  {fpath}: {_denied}")
+                    file_errors += 1
+                    continue
+                # R43-P2-11: Nachlauf-Gate wie in code_replace_body/refactor.
+                # Vorher schrieb die Migration das Rewrite ungeprueft — eine
+                # Regel mit ``return $A +`` zerlegte drei Dateien und der
+                # Report sagte ``errors 0``.
+                from .._write_gate import encode_for_gate, syntax_problem
+
+                _gate_bytes = encode_for_gate(new_source, source_encoding)
+                _problem = (
+                    syntax_problem(_gate_bytes, str(fpath), ag_lang)
+                    if _gate_bytes is not None else None
+                )
+                if _problem:
+                    rule_errors.append(
+                        f"  {fpath}: refused, result would not parse ({_problem})"
+                    )
                     file_errors += 1
                     continue
                 try:
@@ -427,7 +448,9 @@ def code_migration_tool(
         total_matches += file_matches
         total_files_changed += file_changes
         total_file_errors += file_errors
-        total_rule_errors += sum(1 for e in rule_errors if "pattern rejected" in e)
+        # R43-P2 (B5): ``pattern rejected`` wurde hier ein zweites Mal gezaehlt
+        # (der Zweig oben erhoeht total_rule_errors bereits) — drei Fehler in
+        # drei Dateien ergaben rule_error_count 6 bei errors 0.
 
         results.append({
             "rule": rule_name,

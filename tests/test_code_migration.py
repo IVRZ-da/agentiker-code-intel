@@ -277,7 +277,12 @@ class TestCodeMigrationToolRules:
         """Lines 191-196: dry_run=False → files written."""
         (tmp_path / "test.ts").write_text(SAMPLE_TS)
 
-        mock_mod = _make_sg_module(find_all_return=[_make_match()])
+        # R43: der Nachlauf parst das Rewrite-Ergebnis. Der Mock lieferte
+        # vorher "# rewritten by test" — in einer .ts-Datei ein Parse-Fehler.
+        mock_mod = _make_sg_module(
+            find_all_return=[_make_match()],
+            commit_result="console.info(ARG_VALUE);\n",
+        )
 
         result = self._run(
             path=str(tmp_path),
@@ -534,10 +539,13 @@ class TestCodeMigrationToolRules:
             ast_grep_mock=mock_mod,
         )
 
-        _assert_ok(result)
+        # R43-B6: ein fehlgeschlagener Rewrite ist kein Erfolg — er zaehlt jetzt
+        # in rule_error_count und die Antwort ist partial.
         errors = result["results"][0].get("errors", [])
         assert len(errors) > 0
         assert any("rewrite failed" in e for e in errors)
+        assert result["rule_error_count"] == 1
+        assert result["status"] == "partial"
 
     def test_write_failure(self, tmp_path: Path) -> None:
         """Lines 193-195: dry_run=False, write fails → rule_errors."""

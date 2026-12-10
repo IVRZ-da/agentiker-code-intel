@@ -95,56 +95,17 @@ def _literal_continuation_lines(text: str) -> set:
 
 
 def _syntax_error(content: bytes, path: str, language: Optional[str]) -> Optional[str]:
-    """R19-05: Parse-Fehler im Ergebnis, ``None`` wenn sauber.
+    """Kompatibilitaets-Shim auf :func:`code_intel._write_gate.syntax_problem`.
 
-    Nur eine Plausibilitaetspruefung: fehlt der Parser (Sprache unbekannt,
-    tree-sitter nicht installiert), wird bewusst nicht blockiert.
-
-    Fuer Python entscheidet ``ast.parse`` — tree-sitter-python akzeptiert
-    ``class K:`` mit einem ``return`` im Klassenrumpf fehlerfrei, obwohl
-    CPython das ablehnt.
+    R43-P2-11: die Pruefung lag nur hier, waehrend ``code_refactor``,
+    ``code_migration`` und ``code_batch_refactor`` ungeprueft schrieben. Sie
+    sitzt jetzt in ``_write_gate`` und wird von allen Schreibpfaden benutzt;
+    der Name bleibt, weil Tests und Aufrufer ihn importieren.
     """
-    import warnings
+    from ..._write_gate import syntax_problem
 
-    from ...code_tools import _get_language, _get_parser, detect_language
+    return syntax_problem(content, path, language)
 
-    lang_key = detect_language(path, language)
-    if not lang_key:
-        return None
-
-    if lang_key == "python":
-        try:
-            # R26-16: Dateien mit UTF-8-BOM (Windows-Editoren) scheiterten an
-            # ``U+FEFF`` — utf-8-sig entfernt das BOM vor dem Parsen.
-            # R32-B1: die Datei kann latin-1 sein; hartes UTF-8 machte aus
-            # ``größe`` ein Ersatzzeichen-Paar und blockierte legitime Edits.
-            try:
-                text = content.decode("utf-8-sig")
-            except UnicodeDecodeError:
-                text = content.decode("latin-1")
-            # R42-P2: ``ast.parse`` prueft nur die Grammatik. ``return`` ausserhalb
-            # einer Funktion ist grammatisch erlaubt, aber nicht kompilierbar —
-            # ``code_replace_body`` schrieb ``class A:\n        return 42`` und
-            # meldete status ok. ``compile`` lehnt das ab und deckt damit auch
-            # ``break``/``continue``/``yield`` im falschen Scope ab.
-            with warnings.catch_warnings():
-                warnings.simplefilter("ignore")
-                compile(text, str(path or "<replace_body>"), "exec")
-        except SyntaxError as exc:
-            return f"SyntaxError at line {exc.lineno}: {exc.msg}"
-        except ValueError as exc:  # z. B. Nullbytes im Quelltext
-            return f"SyntaxError: {exc}"
-        return None
-
-    parser = _get_parser(lang_key)
-    if parser is None or _get_language(lang_key) is None:
-        return None
-    tree = parser.parse(content)
-    if not tree.root_node.has_error:
-        return None
-    node = _first_error_node(tree.root_node)
-    line = (node.start_point[0] + 1) if node is not None else 1
-    return f"parse error near line {line}"
 
 
 def code_replace_body_tool(
@@ -170,7 +131,6 @@ def code_replace_body_tool(
 
     """
     from ...code_tools import (
-        _get_language,
         _get_parser,
         _invalidate_cache,
         detect_language,
@@ -239,28 +199,29 @@ def code_replace_body_tool(
             "Nothing was written."
         )
 
-    if not include_decorators:
-        lang_key2 = detect_language(str(target), language)
-        if lang_key2:
-            # imports not needed — _get_parser/_get_language handles this
-            _p2 = _get_parser(lang_key2)
-            _l2 = _get_language(lang_key2)
-            if _p2 and _l2:
-                _tree2 = _p2.parse(source_bytes)
-            # Walk from root to find the exact node at start_byte
+    # R43-P2 (A5): ``include_decorators`` war wirkungslos. Der frueherer Zweig
+    # lief nur bei ``False`` und suchte einen ``decorated_definition``-Knoten an
+    # ``start_byte`` — dort steht aber immer die ``function_definition``
+    # (``decorated_definition`` beginnt am '@'). ``True`` und ``False`` lieferten
+    # deshalb byte-identische Dateien, ``@property`` blieb immer stehen.
+    _decorator_span_start = None
+    _lang_key2 = detect_language(str(target), language)
+    if _lang_key2:
+        _p2 = _get_parser(_lang_key2)
+        if _p2 is not None:
+            _tree2 = _p2.parse(source_bytes)
             _node_at = _tree2.root_node.named_descendant_for_byte_range(
                 start_byte, start_byte + 1
             )
-            # If it's a decorated_definition, find the inner definition
-            if _node_at and _node_at.type == "decorated_definition":
-                for _child in _node_at.children:
-                    if _child.type in (
-                        "function_definition", "class_definition",
-                        "function_declaration", "class_declaration",
-                        "method_definition",
-                    ):
-                        start_byte = _child.start_byte
-                        break
+            _parent = getattr(_node_at, "parent", None)
+            if _parent is not None and _parent.type == "decorated_definition":
+                _decorator_span_start = _parent.start_byte
+    # Dekoratoren nur ersetzen, wenn der neue Text selbst welche mitbringt: der
+    # Default ist ``True``, ein Aufruf ohne '@'-Zeile darf dem Symbol nicht
+    # still sein ``@property`` nehmen.
+    if include_decorators and _decorator_span_start is not None:
+        if new_body.lstrip().startswith("@"):
+            start_byte = _decorator_span_start
 
     old_text = source_bytes[start_byte:end_byte].decode(_encoding, errors="replace")
 
@@ -278,7 +239,7 @@ def code_replace_body_tool(
     # Wurde nur der Rumpf geliefert, entstand eine Datei, die nicht mehr parst —
     # die Antwort war trotzdem status: ok. Deshalb: vor dem Schreiben parsen.
     _syntax = _syntax_error(new_content, str(target), language)
-    _starts_with_definition = new_body.lstrip().startswith(("def ", "async def ", "class "))
+    _starts_with_definition = new_body.lstrip().startswith(("@", "def ", "async def ", "class "))
     if _syntax and _sym_indent and _starts_with_definition:
         # R41-A7: erst beim Fehlschlag anheben — ein korrekt eingerueckter
         # Block bleibt unangetastet, ein flacher Methodenrumpf wird gerettet.

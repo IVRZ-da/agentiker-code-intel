@@ -1,5 +1,53 @@
 # Changelog
 
+## [0.6.115] — 2026-12-10
+
+Fixwelle 1 der Bughunt-Runde 43 — die beiden P1 und die Schreibpfad-P2.
+Bericht: `references/bughunt-runde43.md`.
+
+Platzhalter-Guard (R43-P1-1):
+- **`$BODY` für einen `$$$BODY`-Capture** ging durch den Guard: geprüft wurden nur
+  *Namen*, nicht die Form. `pattern="def $NAME($$$ARGS): $$$BODY"` mit
+  `rewrite="def $NAME(x): $BODY"` schrieb `def alpha(x): $BODY` in die Datei
+  (`status ok`, `applied: true`, Datei kompiliert nicht). Der Guard führt jetzt
+  `declared_single` und nennt den Fall beim Namen.
+- Die Absage für fremde Platzhalter weist auf R43-P2-17 hin: für ein wörtliches
+  Dollar-Zeichen gibt es noch keinen Escape (Welle 4).
+
+Hänger (R43-P1-2):
+- **`code_explain` blockierte auf FIFO/Device unbegrenzt** (`open()` ohne
+  `file_problem()`); `timeout 20` endete mit RC 124, der Agent hing. Jetzt
+  `Cannot read …: not_regular`.
+
+Syntax-Gate (R43-P2-11):
+- Neues Modul `_write_gate.syntax_problem` (Python über `compile()`, sonst
+  tree-sitter-Fehlerknoten). `code_replace_body` nutzt es über den bisherigen
+  Namen `_syntax_error`.
+- **`code_refactor`**, **`code_migration`** und **`code_batch_refactor`** prüfen
+  das Ergebnis jetzt vor dem Schreiben. Vorher schrieb ein Rewrite wie
+  `return $A +` kaputten Code und meldete `status ok` / `errors 0`.
+  `code_batch_refactor` nimmt kaputte Dateien aus einem Snapshot zurück
+  (`files_restored`, `parse_errors`), `code_migration` überspringt sie mit
+  `file_errors` + `status partial`.
+
+ast_edit (R43-P2):
+- **`include_decorators` wirkt**: der Zweig suchte `decorated_definition` an der
+  Def-Zeile und feuerte nie. `True` + neuer `@`-Zeile ersetzt jetzt auch die
+  Dekoratoren; ohne `@`-Zeile im `new_body` bleiben sie stehen (Default ist `True`,
+  ein Aufruf darf dem Symbol nicht still sein `@property` nehmen).
+- **`insert_before` vor dem ersten Symbol einer UTF-8-BOM-Datei** funktioniert:
+  die Spanne beginnt hinter dem BOM statt davor (`U+FEFF`-Absage).
+- **`rename`-Gegenprobe** zählt einen Modulnamen im Import
+  (`from alpha import Service`) nicht mehr als Symbolreferenz — der Rename brach
+  vorher mit einer falschen `missing_files`-Liste ab.
+
+Zahlen (R43-P2):
+- `rule_error_count` zählt `pattern rejected` nicht mehr doppelt (drei Fehler
+  ergaben 6) und Rewrite-/Commit-Fehler erhöhen den Zähler überhaupt erst —
+  inklusive `status partial`.
+
+Tests: `tests/test_r43_welle1.py` (15).
+
 ## [0.6.114] — 2026-12-10
 
 Fixwelle 5 der Bughunt-Runde 42 — der P3-Sammelposten (Lane A/B/C, 26 Einzelbefunde).

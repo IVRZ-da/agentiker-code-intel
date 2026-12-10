@@ -695,6 +695,9 @@ def _rename_missing_files(
             ctx = (ref.get("context") or "").strip()
             if ctx.startswith("#") or ctx.startswith("//"):
                 continue
+            # R43-P2 (A7): ein Modulname im Import ist keine Symbolreferenz.
+            if _module_only_reference(ctx, symbol_name):
+                continue
             resolved = str(Path(ref["file"]).resolve())
             if resolved != str(Path(target).resolve()):
                 referencing[resolved] = referencing.get(resolved, 0) + 1
@@ -703,6 +706,26 @@ def _rename_missing_files(
 
     missing = {fp: n for fp, n in referencing.items() if fp not in covered}
     return [f"{fp} ({n} refs)" for fp, n in sorted(missing.items())]
+
+
+def _module_only_reference(context: str, name: str) -> bool:
+    """True, wenn *context* den Namen nur als Modul in einem Import nennt (R43-P2-A7).
+
+    ``from alpha import Service`` referenziert das Modul ``alpha``, nicht das
+    Symbol ``alpha``. Die alte Pruefung war ein Substring-Treffer und liess
+    ``rename`` mit einer falschen ``missing_files``-Liste abbrechen.
+    """
+    import re as _re
+
+    ctx = (context or "").strip()
+    if not ctx or not name:
+        return False
+    esc = _re.escape(name)
+    m = _re.match(rf"^from\s+{esc}\s+import\s+(.*)$", ctx)
+    if m:
+        # ``from alpha import alpha`` ist eine echte Referenz.
+        return not _re.search(rf"\b{esc}\b", m.group(1))
+    return bool(_re.match(rf"^import\s+{esc}(\s*$|\s*[,;])", ctx))
 
 
 def code_rename_tool(

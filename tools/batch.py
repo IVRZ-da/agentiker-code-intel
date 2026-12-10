@@ -188,6 +188,36 @@ def _ast_grep_scan(
     return [{"path": p, "matches": ms} for p, ms in grouped.items()]
 
 
+def _snapshot_bytes(paths) -> dict:
+    """Bytes der Kandidaten vor dem ast-grep-Lauf (R43-P2-11).
+
+    ast-grep schreibt selbst und prueft nicht, ob das Ergebnis noch parst.
+    Ohne diese Kopie laesst sich ein kaputter Rewrite nicht zuruecknehmen.
+    Gedeckelt (Einzeldatei 5 MB, gesamt 64 MB), damit ein Riesenbaum nicht den
+    Speicher fuellt — was nicht im Snapshot steht, wird nicht zurueckgerollt.
+    """
+    from .._limits import MAX_FILE_BYTES
+
+    snap: dict = {}
+    total = 0
+    for item in paths or []:
+        fp = item.get("path") if isinstance(item, dict) else str(item)
+        if not fp:
+            continue
+        try:
+            p = Path(fp)
+            if not p.is_file():
+                continue
+            size = p.stat().st_size
+            if size > MAX_FILE_BYTES or total + size > 64 * 1024 * 1024:
+                continue
+            snap[str(p)] = p.read_bytes()
+            total += size
+        except OSError:
+            continue
+    return snap
+
+
 def _ast_grep_apply(
     sg_path: str,
     directory: str,
@@ -851,6 +881,7 @@ def code_batch_refactor_tool(
                 # Dateien bereits geaendert waren. Deshalb vorher den Zustand
                 # der Kandidaten merken und danach am Dateisystem messen.
                 pre_state = _snapshot_files(preview)
+                pre_bytes = _snapshot_bytes(preview)
                 # R35-W12 (R38-05): ast-grep schreibt selbst und kennt unser
                 # Backup-Verzeichnis nicht. Vorher sichern, sonst ist der Lauf
                 # die einzige Kopie des Originals. backups_created meldet es.
@@ -908,6 +939,52 @@ def code_batch_refactor_tool(
                         f"Ursache: {_reason}.{_suffix}"
                     )
                 matches = preview
+
+                # R43-P2-11: Nachlauf-Gate. ast-grep schreibt selbst und prueft
+                # nicht, ob das Ergebnis noch parst: ein Rewrite ``return $A +``
+                # zerlegte acht Dateien und der Report nannte keinen Grund.
+                # Kaputte Ergebnisse werden aus dem Snapshot zurueckgenommen.
+                from .._write_gate import syntax_problem
+
+                _broken: List[Dict[str, Any]] = []
+                for _fp, _old_bytes in pre_bytes.items():
+                    try:
+                        _now_bytes = Path(_fp).read_bytes()
+                    except OSError:
+                        continue
+                    if _now_bytes == _old_bytes:
+                        continue
+                    _problem = syntax_problem(_now_bytes, _fp, language)
+                    if not _problem:
+                        continue
+                    try:
+                        Path(_fp).write_bytes(_old_bytes)
+                        _broken.append({"path": _fp, "error": _problem, "restored": True})
+                    except OSError as _exc:
+                        _broken.append({
+                            "path": _fp, "error": _problem, "restored": False,
+                            "restore_error": str(_exc),
+                        })
+                if _broken:
+                    return fmt_ok({
+                        "status": "partial",
+                        "path": directory,
+                        "pattern": pattern,
+                        "rewrite": rewrite,
+                        "dry_run": False,
+                        "used_ast_grep": True,
+                        "files_restored": sum(1 for _b in _broken if _b["restored"]),
+                        "parse_errors": _broken[:50],
+                        "error": (
+                            f"{len(_broken)} Datei(en) haetten nach dem Rewrite nicht mehr "
+                            "geparst — aus dem Snapshot zurueckgenommen. Der Rewrite ist so "
+                            "nicht anwendbar."
+                        ),
+                        "hint": (
+                            "Rewrite begrenzen (z. B. die def-Zeile mit aufnehmen) oder "
+                            "code_replace_body nutzen."
+                        ),
+                    })
 
         if matches is None:
             # ast-grep failed — fall back
