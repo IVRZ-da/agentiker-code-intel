@@ -89,11 +89,11 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 <!-- README_AUTO -->
 
-[![Version](https://img.shields.io/badge/version-0.6.116-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-5174%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
+[![Version](https://img.shields.io/badge/version-0.6.117-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-5182%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
 
-**Version:** 0.6.116
+**Version:** 0.6.117
 
-**Tests:** 5174 tests
+**Tests:** 5182 tests
 
 **Tools (70):**
 
@@ -184,19 +184,22 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 ### Recent Changelog
 
-## [0.6.116] — 2026-12-10
+## [0.6.117] — 2026-12-10
 
-Fixwelle 2 der Bughunt-Runde 43 — Zähler, Zeitbudgets und Verträge.
-Bericht: `references/bughunt-runde43.md`.
+Fixwelle 3 der Bughunt-Runde 43 — Gate-Hygiene: was im Pre-Commit-Gate *nicht*
+lief. Bericht: `references/bughunt-runde43.md`.
 
-line-Bereich (R43-P2-C2/C5/C14):
-- **`line` hinter dem Dateiende ist jetzt ein Fehler** — zentral im
-  Dispatcher-Guard (`_guards._line_range_problem`), nicht in jedem Handler.
-  `blast_radius` antwortete bei `line=100000` in einer 13-Zeilen-Datei über das
-  *letzte* Symbol („impact LOW", Freigabe für einen Lösch-Refactor),
-  `git_log_symbol` klemmte die Zeile still, `capsule`/`tests_for_symbol`/`action`
-  liefen mit `ok` durch. Optionales `line < 1` wird ebenfalls abgewiesen
-  (Ausnahme `git_blame`, dort ist 0 dokumentiert).
+Sammlung (R43-f94ba215, P2):
+- **`hypothesis` fehlte in der Laufzeit-Env.** `tests/test_property_based.py`
+  macht `pytest.importorskip("hypothesis")` — ohne Paket sammelt die Datei **0**
+  Tests, ohne Fehler und ohne Skip. Dev 5040 gesammelt, Gate 5029: die 11
+  Property-Tests existierten im Gate nicht, der Hook meldete trotzdem grün.
+  Paket installiert (6.170.40) und pytest-Plugins in der facts.json-Env ergänzt.
+- **Neuer Check 16: Sammelminimum** (`scripts/collect_floor.py`,
+  `.collect_minimum`). Der Hook vergleicht `pytest --collect-only` mit dem im
+  Repo hinterlegten Minimum und bricht bei zu wenig gesammelten Tests ab
+  (`--update` zieht es nach bewusstem Entfernen nach). Genau dieser Check hätte
+  den Befund im November gefunden.
 
 
 <!-- END README_AUTO -->

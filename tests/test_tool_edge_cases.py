@@ -438,10 +438,15 @@ class TestCodeTestsForSymbolToolEdgeCases:
         test_file.write_text("def test_myfunc():\n    pass\n")
 
         by_file = {str(test_file): [{"line": 1}]}
-        with patch.object(_lsp_bridge, "code_references_tool") as mock_ref:
-            mock_ref.return_value = json.dumps({"by_file": by_file})
-            with patch.object(Path, "read_text", side_effect=[OSError("can't read"), OSError("can't read")]):
-                result = json.loads(code_tests_for_symbol_tool(str(src), line=1))
+        # R43-W3: symbol_tests holt die Referenzen direkt aus der Bridge;
+        # ``code_references_tool`` wird dort nicht mehr aufgerufen.
+        with patch(
+            "code_intel.tools.symbol_tests._tests_find_references", return_value=by_file
+        ):
+            with patch.object(Path, "read_text", side_effect=OSError("can't read")):
+                result = json.loads(
+                    code_tests_for_symbol_tool(str(src), line=1, symbol="myfunc")
+                )
                 assert result["test_files"][0]["describe_blocks"] == []
 
 

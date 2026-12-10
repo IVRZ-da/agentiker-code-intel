@@ -323,6 +323,10 @@ _KEEP: set[str] = {
     "code_intel.tools.timeline",
     "code_intel.tools.knowledge_graph",
     "code_intel.tools.review_assistant",
+    # R43-W3: Tests patchen ``_tests_find_references`` hier; ohne _KEEP wird das
+    # Modul zwischen Tests neu importiert und der Patch trifft ein anderes
+    # Objekt als die beim Import gebundene Funktion (haelt ihre Globals).
+    "code_intel.tools.symbol_tests",
 }
 
 

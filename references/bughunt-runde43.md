@@ -140,6 +140,18 @@ Integrationstests, alle P3.
 Offen bleiben Welle 3 (Gate-Hygiene: `hypothesis`, 24 Integrationstests) und
 Welle 4 (P3-Sammelposten).
 
+### Welle 3 (0.6.117)
+
+| Befund | Umsetzung | Test |
+|---|---|---|
+| `f94ba215` Gate-Env ohne hypothesis | Paket in die Laufzeit-Env (6.170.40), pytest-Plugins in der facts.json-Env; beide Envs sammeln 5077 | `--collect-only` beide Envs |
+| (neu) Sammelminimum | `scripts/collect_floor.py` + `.collect_minimum`, Hook-Check 16 | `test_r43_collect_floor_*` |
+| `107bd707` 24 rote Integrationstests | Patch-Ziele auf `lsp/extra/*`, `symbol_tests` in conftests `_KEEP`, veraltete Verträge angepasst — 105/105 grün | `test_r43_lsp_tests_patch_real_modules` |
+
+Offen bleibt Welle 4 (P3-Sammelposten) und die Reste aus Welle 1/2, die
+ausdrücklich nicht angefasst wurden (`ca297268` Sprachmehrheit,
+`550b68a3` impact-Text-Fallback, `095939da` cap_output-Label).
+
 ## Offen aus dieser Runde
 
 - None offen in der Erhebung. Die 9 Lane-C-P3 (C7–C15) stehen als Sammelposten im Bericht und als

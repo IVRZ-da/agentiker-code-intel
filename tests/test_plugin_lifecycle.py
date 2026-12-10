@@ -39,8 +39,12 @@ class TestPluginLifecycle:
         """LSPBridge initialisiert pyright-langserver."""
         from code_intel.lsp_bridge import get_lsp_manager
 
+        # R43-W3: get_bridge nimmt nur regulaere Dateien (R38-Haertung) —
+        # ein Verzeichnis liefert bewusst None.
+        target = tmp_path / "x.py"
+        target.write_text("x = 1\n", encoding="utf-8")
         manager = get_lsp_manager()
-        bridge = manager.get_bridge("python", str(tmp_path))
+        bridge = manager.get_bridge("python", str(target))
         assert bridge is not None
         assert bridge.ensure_initialized()
 

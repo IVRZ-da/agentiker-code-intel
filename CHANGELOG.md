@@ -1,5 +1,39 @@
 # Changelog
 
+## [0.6.117] — 2026-12-10
+
+Fixwelle 3 der Bughunt-Runde 43 — Gate-Hygiene: was im Pre-Commit-Gate *nicht*
+lief. Bericht: `references/bughunt-runde43.md`.
+
+Sammlung (R43-f94ba215, P2):
+- **`hypothesis` fehlte in der Laufzeit-Env.** `tests/test_property_based.py`
+  macht `pytest.importorskip("hypothesis")` — ohne Paket sammelt die Datei **0**
+  Tests, ohne Fehler und ohne Skip. Dev 5040 gesammelt, Gate 5029: die 11
+  Property-Tests existierten im Gate nicht, der Hook meldete trotzdem grün.
+  Paket installiert (6.170.40) und pytest-Plugins in der facts.json-Env ergänzt.
+- **Neuer Check 16: Sammelminimum** (`scripts/collect_floor.py`,
+  `.collect_minimum`). Der Hook vergleicht `pytest --collect-only` mit dem im
+  Repo hinterlegten Minimum und bricht bei zu wenig gesammelten Tests ab
+  (`--update` zieht es nach bewusstem Entfernen nach). Genau dieser Check hätte
+  den Befund im November gefunden.
+
+Integrationstests (R43-107bd707, P2):
+- **24 von 105 integration-markierten Tests waren rot** und liefen im Gate nie
+  (`addopts -m 'not integration'`). Jetzt **105/105 grün**.
+- Ursache 1: nach dem Umzug nach `lsp/extra/` ist `lsp/tools_extra.py` nur noch
+  eine Re-Export-Fassade. 18 Tests patchten dort `get_lsp_manager` — der Patch
+  erreichte den echten Manager nicht, die Tests liefen gegen pyright und
+  verglichen Mock-Zahlen mit echten Antworten (183 Completions statt 2).
+  Patch-Ziele jetzt `code_intel.lsp.extra.completion|actions`.
+- Ursache 2: `tests/conftest.py` entfernt Module zwischen Tests (Test-Isolation);
+  `code_intel.tools.symbol_tests` fehlte in `_KEEP`, wurde neu importiert und der
+  Patch traf ein anderes Objekt als die gebundene Funktion. Modul in `_KEEP`.
+- Ursache 3: veraltete Erwartungen an den LSP-Vertrag — leere Ergebnisse sind
+  seit 0.6.116 `ok`, `get_bridge` nimmt nur reguläre Dateien,
+  `prepare_rename`/`selection_range` haben AST-/Symbol-Fallbacks.
+
+Tests: `tests/test_r43_welle3.py` (8).
+
 ## [0.6.116] — 2026-12-10
 
 Fixwelle 2 der Bughunt-Runde 43 — Zähler, Zeitbudgets und Verträge.

@@ -1103,6 +1103,36 @@ def check_runtime_suite() -> bool:
     return True
 
 
+def check_collect_floor() -> bool:
+    """Sammlung gegen ``.collect_minimum`` pruefen (R43-W3).
+
+    ``pytest.importorskip`` laesst ein Modul mit fehlendem Paket auf **0
+    gesammelte Tests** fallen — ohne Fehler, ohne Skip. Der Hook meldete
+    "5029 passed" und die 11 Property-Tests existierten faktisch nicht.
+    """
+    script = os.path.join(REPO_ROOT, "scripts", "collect_floor.py")
+    if not os.path.exists(script):
+        print("  📉 Sammelminimum: Skript fehlt — Gate nicht messbar")
+        return False
+    rt = _runtime_env()
+    if not rt or not rt.get("site"):
+        print("  📉 Sammelminimum: Laufzeit-Env nicht ermittelbar — uebersprungen")
+        return True
+    run_env = dict(rt["env"])
+    run_env["HERMES_RUNTIME_PY"] = rt["python"]
+    run_env["HERMES_RUNTIME_SITE"] = rt["site"]
+    r = run_cmd([rt["python"], script, "--check"], timeout=300, env=run_env)
+    lines = [ln for ln in (r.stdout or "").strip().splitlines() if ln.strip()]
+    if lines:
+        print("     " + lines[-1][:200])
+    if r.returncode != 0:
+        if (r.stderr or "").strip():
+            print("     " + (r.stderr or "").strip().splitlines()[-1][:200])
+        return False
+    print("  ✅ Sammlung vollstaendig")
+    return True
+
+
 # ── Main ──────────────────────────────────────────────
 
 def check_schema_budget() -> bool:
@@ -1368,7 +1398,16 @@ def main():
             print("\n❌ Release ohne bewiesene Laufzeit-Kompatibilitaet — Commit abgebrochen.")
             return 1
 
-    print(f"\n✅ Alle {15} Pre-Commit-Checks bestanden")
+    # 16. Sammelminimum (blockierend, R43-W3): fehlende Pakete lassen einen
+    # importorskip still auf 0 Tests fallen — der Hook meldete trotzdem gruen.
+    if "VERSION" in staged or any(f.startswith("tests/") for f in staged):
+        print_header("📉 Sammelminimum")
+        if not check_collect_floor():
+            print("\n❌ Sammlung unter dem Minimum — Commit abgebrochen.")
+            print("  (nach bewusstem Entfernen: python3 scripts/collect_floor.py --update)")
+            return 1
+
+    print(f"\n✅ Alle {16} Pre-Commit-Checks bestanden")
     elapsed = __import__("time").time() - (start_time if "start_time" in dir() else __import__("time").time())
     print(f"⏱️  Dauer: {elapsed:.1f}s")
     return 0

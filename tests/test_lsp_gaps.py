@@ -50,7 +50,7 @@ def _patch_lsp_tools(lang="python", bridge_data: dict = None) -> MagicMock:
 
     Yields the mock bridge so callers can set return values on bridge methods.
     """
-    import code_intel.lsp.tools_extra as _lsp_extra
+    from code_intel.lsp.extra import completion as _lsp_extra
 
     if bridge_data is None:
         bridge_data = {}
@@ -127,8 +127,10 @@ class TestCodeCompletionTool:
         bridge.completion.return_value = None
 
         result = json.loads(code_completion_tool(path=str(f), line=1))
-        assert result.get("status") == "error"
-        assert "No completions" in result.get("error", "")
+        # R43-P3: ein leeres Ergebnis ist kein Fehler.
+        assert result.get("status") == "ok"
+        assert result.get("total") == 0
+        assert result.get("completions") == []
 
     def test_handler_dispatch(self, tmp_path: Path):
         """_handle_code_completion unpacks args correctly."""
@@ -195,7 +197,7 @@ class TestCodeCodeLensTool:
         f = tmp_path / "test.xyz"
         f.write_text("data\n")
 
-        import code_intel.lsp.tools_extra as _lsp_extra
+        from code_intel.lsp.extra import completion as _lsp_extra
 
         with patch.object(_lsp_extra, "_detect_language_for_lsp", return_value=None):
             result = json.loads(code_code_lens_tool(path=str(f)))
@@ -253,7 +255,7 @@ class TestCodeFoldingRangeTool:
         f = tmp_path / "test.py"
         f.write_text("x = 1\n")
 
-        import code_intel.lsp.tools_extra as _lsp_extra
+        from code_intel.lsp.extra import completion as _lsp_extra
 
         with patch.object(_lsp_extra, "get_lsp_manager") as mock_get_mgr:
             mgr = MagicMock()
@@ -308,8 +310,11 @@ class TestCodeSelectionRangeTool:
         bridge.selection_range.return_value = None
 
         result = json.loads(code_selection_range_tool(path=str(f), line=1))
-        assert result.get("status") == "error"
-        assert "No selection ranges" in result.get("error", "")
+        # R43-W3: ohne Bridge greift der AST-Fallback (gleiche Bauart wie bei
+        # folding_range); ein Ergebnis aus dem Fallback ist kein Fehler.
+        assert result.get("status") == "ok"
+        assert result.get("source") == "ast-fallback"
+        assert result.get("selection_levels", 0) >= 1
 
 
 # =============================================================================
@@ -351,7 +356,7 @@ class TestCodeLinkedEditingTool:
         assert "Path not found" in result.get("error", "")
 
     def test_bridge_returns_none(self, tmp_path: Path):
-        """LSP returns None → fmt_err."""
+        """LSP returns None → gueltiges leeres Ergebnis (empty_lsp_answer)."""
         f = tmp_path / "test.html"
         f.write_text("<div></div>\n")
 
@@ -359,8 +364,11 @@ class TestCodeLinkedEditingTool:
         bridge.linked_editing.return_value = None
 
         result = json.loads(code_linked_editing_tool(path=str(f), line=1))
-        assert result.get("status") == "error"
-        assert "No linked editing" in result.get("error", "")
+        # R43-W3: ein Server ohne linkedEditing-Ranges ist kein Fehler;
+        # empty_lsp_answer liefert ok + leere Liste + Hinweis.
+        assert result.get("status") == "ok"
+        assert result.get("results") == []
+        assert "valid empty result" in result.get("note", "")
 
 
 # =============================================================================
@@ -408,7 +416,7 @@ class TestCodePrepareRenameTool:
         assert "Path not found" in result.get("error", "")
 
     def test_bridge_returns_none(self, tmp_path: Path):
-        """LSP returns None → renameable=False (no crash)."""
+        """LSP returns None → Symbol-Fallback entscheidet (R33-B10)."""
         f = tmp_path / "test.py"
         f.write_text("x = 1\n")
 
@@ -416,8 +424,12 @@ class TestCodePrepareRenameTool:
         bridge.prepare_rename.return_value = None
 
         result = json.loads(code_prepare_rename_tool(path=str(f), line=1))
+        # R33-B10: ohne prepareRename-Antwort liefert der Symbol-Fallback den
+        # Bezeichner — ``code_rename`` arbeitet an derselben Position genauso.
+        # Frueher stand hier renameable=False, obwohl der Rename funktioniert.
         assert result.get("status") == "ok"
-        assert result.get("renameable") is False
+        assert result.get("renameable") is True
+        assert result.get("placeholder") == "x"
 
 
 # =============================================================================
