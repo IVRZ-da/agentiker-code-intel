@@ -117,3 +117,13 @@ Subtypes-Suche nur im Basisverzeichnis.
   (insert_after-Leerzeile), C07-Scanwurzel (`target.parent` statt
   Projektwurzel) und D02 (toter Fallback-Query, nicht reproduziert). Die drei
   Sammel-Findings stehen im Store auf `in_progress`.
+- **0.6.109** (`a7d44e6`, Tag `v0.6.109`): Restpunkte. `code_migration` lehnt
+  einen Dateipfad ab (vorher stiller Null-Lauf), `code_insert_after` setzt die
+  Naht (eine Leerzeile vor Inhalt, genau ein Umbruch am Dateiende), der
+  sprachgemischte Fallback-Query in `_setup_query` ist entfernt, und der
+  `type_hierarchy`-Payload fuehrt die aufgeloeste Spalte. Zehn neue Tests in
+  `tests/test_r41_rest.py`, Repro in `scratch/r41/rest_repro.md`.
+- **Widerlegt:** die C07-Scanwurzel-Behauptung. `rglob` laeuft rekursiv ab
+  `target.parent`; eine Probe mit Basis in `src/` und Sub in `src/deep/` findet
+  den Sub. Kein Code geaendert.
+- Damit ist R41 vollstaendig abgearbeitet (21 Befunde, alle `fixed`).
