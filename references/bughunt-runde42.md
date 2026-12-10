@@ -112,6 +112,28 @@ Brachte das geerbte Env `pytest-timeout` mit, beschloss die Probe `--timeout=180
 kannte das Argument nicht und pytest brach mit exit 4 ab — jeder Commit mit `.py`-Dateien
 war blockiert. Probe und Lauf teilen jetzt dasselbe Env (`scripts/pre-commit-hook`).
 
+## Umsetzungsstand Welle 2 — 0.6.111 (2026-12-10)
+
+Umgesetzt und live, Commit `79820ce`, Tag `v0.6.111`:
+
+| Befund | Fix | Beleg |
+|---|---|---|
+| R42-P2-01 `ast.parse` statt `compile` | `_syntax_error` kompiliert den Kandidaten (`compile(..., "exec")`, Warnungen stumm): `class A:` mit `return` im Rumpf ist grammatisch erlaubt, aber nicht kompilierbar — wurde vorher geschrieben, `status ok`. Deckt auch `break`/`continue`/`yield` im falschen Scope ab. | `test_replace_body_nimmt_nicht_kompilierbaren_rumpf_nicht` |
+| R42-P2-02 `$1`-Guard im batch | Guard hängt nicht mehr an `_is_code_fragment` (`$` steht selbst in `_REGEX_HINT_RE`, jedes Muster mit Metavariable galt als Regex), sondern feuert bei Metavariable im Muster; nutzt denselben `_rewrite_placeholder_problem` wie `code_refactor` (deckt `$$`/`$$$`/unbekannte `$NAME` mit ab). Echte Regex-Muster bleiben erlaubt. | `test_batch_numeric_capture_mit_metavariable_abgelehnt`, `test_batch_regex_pattern_wird_nicht_blockiert` |
+| R42-P2-03 `_shift_body` | Fortsetzungszeilen mehrzeiliger Literale (auch f-Strings) werden per `tokenize` erkannt und nicht verschoben; vorher bekam der String-Inhalt vier Leerzeichen, die Datei parste weiter. | `test_shift_body_laesst_literal_inhalt_stehen`, `test_literal_continuation_lines_erkennt_mehrzeilige_strings` |
+| R42-P2-04 `code_migration`-Glob | `file_glob` fällt nicht mehr hart auf `**/*.ts` zurück: Glob aus Regel-`language` (alle Endungen der Sprache) bzw. aus der häufigsten Code-Endung im Baum; die Sprache für ast-grep kommt aus derselben Quelle. Unbekannte explizite Sprache = Regel-Fehler, ein Baum ohne Code-Dateien = ehrlicher Null-Lauf. Der Regel-Report nennt den benutzten Glob. | `test_migration_glob_aus_sprache`, `test_migration_glob_aus_projektbaum`, `test_migration_rule_report_nennt_den_glob` |
+
+Gate: Werkstatt-Suite **4952 passed / 41 skipped** (491 s), Pre-Commit-Hook **15/15** (Release-Suite
+in der Laufzeit-Env 4941 passed, Coverage 91 %), Deploy `agentiker-code-intel 0.6.111`, Live-Anker
+**17/17** (`scratch/r42w2/live-anchor.md`). Repro-Baseline vor dem Fix: 9 Verletzungen
+(`scratch/r42w2/probe-before.out`).
+
+Zwei Struktur-Entscheidungen, die über den Einzelbefund hinausgehen:
+- Beide Schreibpfade (`code_refactor`, `code_batch_refactor`) teilen jetzt **einen** Platzhalter-Guard;
+  ein künftiger Capture-Typ muss nur noch an einer Stelle ergänzt werden.
+- `code_migration` leitet die Sprache **einmal** aus der Regel-Dateiliste ab und benutzt sie für
+  Scan-Glob *und* ast-grep — vorher riet ein Kandidaten-Array die Sprache und parste Go als TypeScript.
+
 ## Offen für R43
 
 - Aus R42 unangetastet: die drei P3-Sammelposten (A6–A11, B4–B8, Lane-C-Liste), UNC-Roundtrip,
