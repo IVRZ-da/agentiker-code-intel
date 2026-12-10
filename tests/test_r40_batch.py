@@ -61,16 +61,19 @@ def test_einzeldatei_ignoriert_kaputtes_geschwister(tmp_path, json_mode, ohne_as
 
 
 # ── A6: Rewrite auf den leeren String ───────────────────────────────────────
-def test_leerer_rewrite_leert_die_datei(tmp_path, json_mode, ohne_ast_grep):
+def test_leerer_rewrite_wird_abgelehnt(tmp_path, json_mode, ohne_ast_grep):
+    # R41-A10: ein leerer Rewrite "ersetzte" jeden Treffer — also geloescht,
+    # mit status ok. Loeschen ist eine eigene Absicht (code_safe_delete); der
+    # Test hielt das alte Verhalten fest und ist umgedreht.
     f = tmp_path / "leer.ts"
     f.write_text("console.log(1)\n", encoding="utf-8")
 
     out = json.loads(batch.code_batch_refactor_tool(
         path=str(f), pattern=r"console\.log\(1\)", rewrite="", dry_run=False,
     ))
-    assert out.get("status") == "ok", out
-    assert out.get("files_actually_changed") == 1, out.get("files_actually_changed")
-    assert f.read_text(encoding="utf-8").strip() == "", repr(f.read_text(encoding="utf-8"))
+    assert out.get("status") == "error", out
+    assert "empty" in str(out.get("error", "")), out
+    assert f.read_text(encoding="utf-8").strip() == "console.log(1)"
 
 
 # ── A1: Guard-Verweigerung mitten im Lauf ───────────────────────────────────

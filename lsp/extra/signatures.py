@@ -77,7 +77,14 @@ def code_signatures_tool(
         return fmt_err(f"No LSP server available for {lang}")
 
     sig = bridge.signature_help(str(target), lsp_line, lsp_char)
-    if not sig or not sig.get("signatures"):
+    # R41-F8: ``None`` heisst "keine Antwort" (Timeout/Prozess tot) — vorher
+    # wurde daraus "cursor must be INSIDE parens", also eine falsche Diagnose.
+    if sig is None:
+        return fmt_err(
+            f"No response from {bridge.command} (timeout or server died). "
+            "Cursor position is not the problem — check the LSP server."
+        )
+    if not sig.get("signatures"):
         return fmt_ok({
             "found": False,
             "query": {"path": str(target), "line": line, "character": character},

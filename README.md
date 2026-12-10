@@ -89,11 +89,11 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 <!-- README_AUTO -->
 
-[![Version](https://img.shields.io/badge/version-0.6.107-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-5038%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
+[![Version](https://img.shields.io/badge/version-0.6.108-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-5064%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
 
-**Version:** 0.6.107
+**Version:** 0.6.108
 
-**Tests:** 5038 tests
+**Tests:** 5064 tests
 
 **Tools (70):**
 
@@ -184,25 +184,12 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 ### Recent Changelog
 
-## [0.6.107] — 2026-12-10
+## [0.6.108] — 2026-12-10
 
-Bughunt-Runde 41, Welle 3: URIs an einer Stelle, `tsx`/`jsx` als TS/JS,
-Pull-Leer als Antwort, sichtbarer Diagnose-Deckel. Details in
-`references/bughunt-runde41.md`.
+Bughunt-Runde 41, Welle 4: die elf offenen P2/P3-Befunde. Damit ist R41
+abgearbeitet; Details in `references/bughunt-runde41.md`.
 
-### LSP — URIs (F3, F7, D01, B09-Rest)
-
-- **R41-B3** Request-URIs wurden als `f"file://{pfad}"` gebaut (36 Stellen in
-  `lsp/bridge/server.py` und `lsp/tools_core.py`): Leerzeichen blieben roh,
-  `%`/`#`/Umlaute waren unkodiert oder doppelt kodiert. Neu `path_to_uri()` in
-  `lsp/_uris.py` (`quote(safe="/:")`); fuer ASCII-Pfade ist das Ergebnis
-  identisch mit dem alten Bau.
-- **R41-F7** Die zwei Dekoder liefen auseinander: `LSPBridge._uri_to_path`
-  machte aus `file://localhost/…` ein `localhost/home/…`. Die Bridge delegiert
-  jetzt an `uri_to_path()`; die Laufwerksbehandlung (`file:///C:/x` → `C:/x`)
-  liegt dort.
-- **R41-D01** `workspace/symbol`-Ergebnisse und die AST-Fallback-Wurzel in
-  `lsp/tools_handler.py:373/470` dekodieren jetzt ebenfalls (vorher `uri[7:]`).
+### Schreibpfade
 
 
 <!-- END README_AUTO -->

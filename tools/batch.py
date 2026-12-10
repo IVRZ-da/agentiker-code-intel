@@ -751,6 +751,14 @@ def code_batch_refactor_tool(
     # still: der Dry-Run meldet Treffer, der Apply 0 oder verstuemmelten Text.
     # Bei einem echten Regex-Muster bleibt `$1` erlaubt — dort ist es eine
     # Regex-Gruppe und der Fallback uebersetzt es korrekt.
+    # R41-A10: ein leerer Rewrite hat Treffer "ersetzt" — also geloescht, mit
+    # status ok. Loeschen ist eine eigene Absicht (code_safe_delete).
+    if not rewrite or not rewrite.strip():
+        return fmt_err(
+            "code_batch_refactor: rewrite is empty. An empty rewrite deletes every "
+            "match — use code_safe_delete for deletion."
+        )
+
     if rewrite and re.search(r"\$\d", rewrite) and _is_code_fragment(pattern):
         return fmt_err(
             "code_batch_refactor: numeric capture ($1) together with a code-fragment "

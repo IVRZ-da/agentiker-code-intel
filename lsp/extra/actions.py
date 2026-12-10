@@ -59,6 +59,11 @@ def _apply_resource_operation(change: dict) -> dict:
         return {"file": old or new or "?", "edits": 0,
                 "status": "error: documentChanges entry without kind"}
     if kind == "create":
+        # R41-B8: fehlte newUri, wurde ``Path("")`` = CWD geprueft und die
+        # Antwort meldete "already exists" mit applied true.
+        if not new:
+            return {"file": "?", "edits": 0,
+                    "status": "error: create needs newUri", "operation": "create"}
         target = Path(new)
         denied = reject_symlink_target(target) or guard_write(target)
         if denied:
@@ -310,6 +315,7 @@ def code_action_tool(
         )
     if failed_files:
         payload["partial"] = True
+        payload["status"] = "partial"
         payload["warning"] = (
             f"{len(failed_files)} Datei(en) nicht geschrieben, {len(ok_files)} uebernommen — "
             "kein Rollback; failed_files pruefen."

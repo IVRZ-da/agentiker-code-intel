@@ -6,6 +6,7 @@ Extracted from tools_core.py.
 from __future__ import annotations
 
 import json as _json
+import re as _re
 from pathlib import Path
 from typing import Dict, List, Optional
 
@@ -69,8 +70,24 @@ def _auto_detect_paren_column(file_path: str, lsp_line: int) -> int:
     return (idx + 2) if idx >= 0 else 1
 
 
+def resolve_character(file_path: str, line: int, character: Optional[int]) -> int:
+    """1-basierte Spalte fuer einen LSP-Request bestimmen (R41-F12).
+
+    ``_auto_detect_identifier_column`` liefert eine **0-basierte** Spalte; hier
+    wird daraus die 1-basierte, damit Aufrufer nicht zweimal rechnen. Vorher
+    ergab ``(character or 1) - 1`` ein Zeichen links vom Identifier.
+    """
+    if character is not None:
+        return character
+    col1 = _auto_detect_identifier_column(file_path, line)
+    return col1 if col1 is not None else 1
+
+
 def _auto_detect_identifier_column(file_path: str, line: int) -> Optional[int]:
-    """Find the column of the first meaningful identifier on *line* (0-based).
+    """1-based column of the first meaningful identifier on *line*.
+
+    ``return start + 1`` — der Docstring behauptete lange "0-based", und
+    Aufrufer mit ``(wert or 0) - 1`` landeten ein Zeichen links (R41-F12).
 
     Skips common language keywords (import, export, from, const, etc.) to land
     on actual symbol names like ``createLogger`` or ``PropertyService``.
@@ -217,12 +234,15 @@ def _rg_search(identifier: str, root: str) -> list:
         for match_line in result.stdout.strip().split("\n"):
             if not match_line:
                 continue
-            parts = match_line.split(":", 2)
-            if len(parts) >= 3:
+            # R41-F4: ``split(":", 2)`` zerlegte "C:\\x\\y.py:12:text" in
+            # ("C", "\x\y.py:text") — int() warf, der except schluckte die
+            # gesamte Suche. Non-greedy bis zur letzten ":<zahl>:"-Form.
+            m = _re.match(r"^(.+?):(\d+):(.*)$", match_line)
+            if m:
                 refs.append({
-                    "file": parts[0],
-                    "line": int(parts[1]),
-                    "text": parts[2].strip()[:200],
+                    "file": m.group(1),
+                    "line": int(m.group(2)),
+                    "text": m.group(3).strip()[:200],
                 })
         return refs
     except Exception:
@@ -321,7 +341,11 @@ def _ast_fallback_definition(
 
 
 def _ast_fallback_references(
-    file_path: str, line: int, character: Optional[int], lang: Optional[str]
+    file_path: str,
+    line: int,
+    character: Optional[int],
+    lang: Optional[str],
+    include_declaration: bool = True,
 ) -> str:
     """Fallback: use grep-style search for references."""
 
@@ -362,6 +386,16 @@ def _ast_fallback_references(
     # behoben (``Path(file_path).parent``); hier fehlte sie.
     root = str(Path(file_path).resolve().parent)
     refs = _rg_search(identifier, root)
+
+    # R41-F9: der Definitionsort ist die Deklaration — vorher wurde der Parameter
+    # in der Tool-Signatur ignoriert und immer mitgezaehlt.
+    if not include_declaration:
+        _self = str(Path(file_path).resolve())
+        def _is_decl(r: dict) -> bool:
+            f = r.get("file") or ""
+            same = str(Path(f).resolve()) == _self if Path(f).is_absolute() else f == file_path
+            return same and r.get("line") == int(line)
+        refs = [r for r in refs if not _is_decl(r)]
 
     by_file: Dict[str, List[dict]] = {}
     for r in refs:
@@ -461,7 +495,10 @@ def _build_unused_import_diags(
     diagnostics: list[dict] = []
     for name in sorted(imported - used - defined):
         for i, line_text in enumerate(content.split("\n"), 1):
-            if name in line_text and ("import" in line_text or "from " in line_text):
+            # R41-F11: "os" matchte "from host import x" — Wortgrenze statt Substring.
+            if _re.search(r"\b" + _re.escape(name) + r"\b", line_text) and (
+                "import" in line_text or "from " in line_text
+            ):
                 diagnostics.append({
                     "severity": 2,
                     "message": f"Possibly unused import: {name}",

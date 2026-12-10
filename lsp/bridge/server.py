@@ -1138,6 +1138,10 @@ class LSPBridge:
                         "LSP << %s (id=%d) JSON-RPC error %s: %s",
                         method, req_id, err_code, err.get("message"),
                     )
+                    # R41-F10: eine Fehlerantwort beweist, dass der Server lebt.
+                    # Vorher blieb der Timeout-Zaehler stehen, und -32601-Antworten
+                    # (MethodNotFound) markierten den Server faelschlich als tot.
+                    self._consecutive_timeouts = 0
                     if strict:
                         raise LspRpcError(
                             err.get("code"), str(err.get("message", "")), method

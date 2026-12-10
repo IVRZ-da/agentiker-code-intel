@@ -11,7 +11,7 @@ from ..bridge import (
     get_lsp_manager,
     logger,
 )
-from ..heuristics import _auto_detect_identifier_column, empty_lsp_answer
+from ..heuristics import empty_lsp_answer, resolve_character
 
 
 def _ast_fallback_type_definition(target, line):
@@ -84,14 +84,12 @@ def code_type_definition_tool(
         return fmt_err("Could not auto-detect language")
 
     lsp_line = int(line) - 1
-    if character is None:
-        character = _auto_detect_identifier_column(str(target), lsp_line)
-    lsp_char = (character or 1) - 1
+    lsp_char = resolve_character(str(target), lsp_line, character) - 1
 
     manager = get_lsp_manager()
     bridge = manager.get_bridge(lang, str(target))
     if bridge is None or not bridge.ensure_initialized():
-        _raw = _ast_fallback_type_definition(target, lsp_line)
+        _raw = _ast_fallback_type_definition(target, line)
         if _raw:
             return fmt_ok({"type_definitions": _raw, "source": "ast-fallback"})
         return fmt_info("Type definition requires LSP — no AST fallback available", title="Type Definition")
@@ -100,7 +98,7 @@ def code_type_definition_tool(
         locs = bridge.type_definition(str(target), lsp_line, lsp_char)
     except Exception as exc:
         logger.debug("type_definition error for %s:%d: %s", str(target), line, exc)
-        _raw = _ast_fallback_type_definition(target, lsp_line)
+        _raw = _ast_fallback_type_definition(target, line)
         if _raw:
             return fmt_ok({"type_definitions": _raw, "source": "ast-fallback"})
         return fmt_info("Type definition requires LSP — no AST fallback available", title="Type Definition")
@@ -175,9 +173,7 @@ def code_implementations_tool(
         return fmt_err("Could not auto-detect language")
 
     lsp_line = int(line) - 1
-    if character is None:
-        character = _auto_detect_identifier_column(str(target), lsp_line)
-    lsp_char = (character or 1) - 1
+    lsp_char = resolve_character(str(target), lsp_line, character) - 1
 
     manager = get_lsp_manager()
     bridge = manager.get_bridge(lang, str(target))

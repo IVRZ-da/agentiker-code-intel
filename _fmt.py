@@ -135,7 +135,10 @@ def fmt_ok(data: dict, title: str = _DEFAULT_OK_TITLE) -> str:
     kann die Drift beider Seiten bemerken.
     """
     if json_mode():
-        payload: dict = {"status": "ok", **data}
+        # R41-B5: ein Teilausfall (``partial: true``) ist kein "ok" — vorher
+        # meldeten code_action/refactor_dirs status ok mit partial true.
+        _default_status = "partial" if isinstance(data, dict) and data.get("partial") else "ok"
+        payload: dict = {"status": _default_status, **data}
         if title != _DEFAULT_OK_TITLE:
             payload["title"] = title
         return fmt_json(payload)

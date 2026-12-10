@@ -1,5 +1,77 @@
 # Changelog
 
+## [0.6.108] — 2026-12-10
+
+Bughunt-Runde 41, Welle 4: die elf offenen P2/P3-Befunde. Damit ist R41
+abgearbeitet; Details in `references/bughunt-runde41.md`.
+
+### Schreibpfade
+
+- **R41-A5** `code_replace_body` bestimmte die Kodierung nur per UTF-8-Probe:
+  eine ASCII-Datei mit `# -*- coding: latin-1 -*-` wurde als UTF-8
+  zurueckgeschrieben (Mojibake). Jetzt entscheidet `_offsets.detect_encoding`
+  (BOM + Cookie); das BOM bleibt im Prefix.
+- **R41-A7** Ein flacher Methodenrumpf (`def m(self):` + `return` auf Spalte 4)
+  scheiterte am Parse-Check. Wenn der erste Versuch nicht parst **und** der
+  Block mit `def`/`class` beginnt, werden die Folgezeilen einmalig um die
+  Symbol-Einrueckung angehoben. Ein nackter Rumpf bleibt eine Absage.
+- **R41-A6** In einer BOM-Datei zaehlten die drei BOM-Bytes als Einrueckung
+  (`indent == 3` bei Symbol in Zeile 1) — `_expand_symbol_span` rechnet sie
+  jetzt heraus.
+- **R41-A8** Ein mehrzeiliger Rewrite brachte LF in eine CRLF-Datei; das
+  Replacement folgt jetzt dem Zeilenende der Datei.
+- **R41-A9** Fehlerdicts aus dem Refactor-Schreibpfad (Guard, Encode, Parse)
+  gingen durch `fmt_ok` als `status: ok` heraus — jetzt `status: error`.
+
+### LSP
+
+- **R41-F12** `_auto_detect_identifier_column` liefert 1-basiert, der Docstring
+  behauptete "0-based"; Aufrufer mit `(wert or 0) - 1` landeten ein Zeichen
+  links. Eine zentrale `resolve_character()` (1-basiert) ersetzt die neun
+  verstreuten Rechnungen.
+- **R41-F11** Die Unused-Import-Heuristik verglich Substrings: `os` traf
+  `from host import x`. Jetzt Wortgrenze.
+- **R41-F4** `_rg_search` zerlegte `C:\proj\a.py:12:text` am ersten Doppelpunkt;
+  `int()` warf und der `except` schluckte die ganze Suche. Jetzt Regex bis zum
+  letzten `:<zahl>:`.
+- **R41-F5** Der Type-Definition-Fallback bekam die 0-basierte Zeile, rechnete
+  aber mit `node.lineno` (1-basiert) — jetzt die 1-basierte Zeile.
+- **R41-F8** `signature_help == None` (Timeout/toter Server) wurde als
+  "cursor must be INSIDE parens" gemeldet. Jetzt ein Fehler mit der echten
+  Ursache; eine leere Signaturliste bleibt "nicht gefunden".
+- **R41-F10** Eine JSON-RPC-Fehlerantwort setzt den Timeout-Zaehler zurueck —
+  der Server hat geantwortet, also lebt er. Vorher konnte -32601 den
+  Circuit Breaker faelschlich ausloesen.
+- **R41-F9** `include_declaration=False` wurde im AST-Fallback ignoriert; der
+  Definitionsort wird jetzt ausgeschlossen.
+- **R41-B5** `partial: true` ergab `status: ok`. `fmt_ok` (und der
+  conftest-Spiegel) leiten den Status daraus ab.
+- **R41-B8** Ein `create`-Eintrag ohne `newUri` pruefte `Path("")` (CWD) und
+  meldete "already exists" mit `applied: true` — jetzt ein Fehler.
+
+### Analyse
+
+- **R41-A10** Ein leerer `rewrite` "ersetzte" jeden Treffer, also geloescht,
+  mit `status: ok`. Jetzt eine Absage mit Hinweis auf `code_safe_delete`.
+- **R41-C07** `type_hierarchy`-Subtypes verglichen nur den vollen Namen
+  (`ns.Root` fand `Root` nicht); das letzte Namenssegment zaehlt jetzt mit.
+- **R41-C05** `export default class extends Base` hat kein `name`-Feld und fiel
+  aus dem extends-Query; die Supertypes werden am Knoten direkt gelesen.
+- Der Befund "`total_unused: 1` bei leerer Liste" liess sich nicht
+  reproduzieren (0 bei einer Datei ohne Importe) — vermutlich durch die
+  Welle-2-Fixes mitbehoben.
+
+### Tests
+
+- Neu: `test_r41_welle4_write.py` (9), `test_r41_welle4_lsp.py` (12),
+  `test_r41_welle4_analyse.py` (5). Vorher/Nachher auf `v0.6.107` belegt
+  (BOM 3→0, latin-1-Cookie UTF-8→latin-1, Rumpf error→ok, CRLF 2→3 ohne
+  nackte LF, Encode-Fehler ok→error).
+- Drei Bestandstests hielten altes Verhalten fest und sind bewusst umgedreht:
+  leerer Rewrite (loeschen → ablehnen), `signature_help=None` (found false →
+  error), Mehrknoten-Pattern (ok → error).
+
+## [0.6.107] — 2026-12-10
 ## [0.6.107] — 2026-12-10
 
 Bughunt-Runde 41, Welle 3: URIs an einer Stelle, `tsx`/`jsx` als TS/JS,

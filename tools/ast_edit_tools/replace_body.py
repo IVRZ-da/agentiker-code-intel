@@ -30,17 +30,36 @@ def _first_error_node(node):
 
 
 def _detect_source_encoding(data: bytes) -> str:
-    """R31-03: Kodierung einer Quelldatei fuer das Rueckschreiben bestimmen.
+    """R31-03/R41-A5: Kodierung einer Quelldatei fuer das Rueckschreiben bestimmen.
 
-    UTF-8, wenn das Original dekodierbar ist; sonst latin-1 (verlustfrei fuer
-    beliebige Bytes). Ein BOM bleibt im Prefix der Datei stehen, ``utf-8``
-    genuegt deshalb fuer den eingesetzten Rumpf.
+    Fragt ``_offsets.detect_encoding`` (BOM + PEP-263-Cookie). Vorher galt eine
+    ASCII-only Datei mit ``# -*- coding: latin-1 -*-`` als UTF-8; der Rumpf wurde
+    dann als UTF-8 eingeschrieben und Python las ihn laut Cookie als latin-1
+    (Mojibake). BOM-Codecs bleiben aussen vor: das BOM steht bereits im Prefix
+    von ``source_bytes``, ein ``utf-8-sig``-Encode wuerde ein zweites einsetzen.
     """
-    try:
-        data.decode("utf-8")
-        return "utf-8"
-    except UnicodeDecodeError:
-        return "latin-1"
+    from ..._offsets import detect_encoding
+
+    enc = detect_encoding(data)
+    return {"utf-8-sig": "utf-8"}.get(enc, enc)
+
+
+def _shift_body(text: str, prefix: str) -> str:
+    """Hebt die Folgezeilen eines Blocks um ``prefix`` an (R41-A7).
+
+    ``new_body`` wird ab dem Symbol-Byte eingesetzt; die Einrückung der
+    *ersten* Zeile steckt schon im Prefix der Datei, die Folgezeilen nicht. Ein
+    flacher Methodenrumpf (``return`` auf Spalte 4) endet damit auf Spalte 4
+    statt 8 — "expected an indented block". Angehoben wird erst, wenn der erste
+    Versuch nicht parst, damit ein bereits korrekt eingerückter Block bleibt.
+    """
+    lines = text.split("\n")
+    if len(lines) < 2:
+        return text
+    out = [lines[0]]
+    for line in lines[1:]:
+        out.append(prefix + line if line.strip() else "")
+    return "\n".join(out)
 
 
 def _syntax_error(content: bytes, path: str, language: Optional[str]) -> Optional[str]:
@@ -156,6 +175,11 @@ def code_replace_body_tool(
     if _newline == "\r\n":
         new_body = new_body.replace("\r\n", "\n").replace("\n", "\r\n")
     _encoding = _detect_source_encoding(source_bytes)
+    # R41-A7: Einrueckung der Symbolzeile fuer den zweiten Versuch merken.
+    _line_start = source_bytes.rfind(b"\n", 0, start_byte) + 1
+    _line_end = source_bytes.find(b"\n", _line_start)
+    _line = source_bytes[_line_start: _line_end if _line_end != -1 else len(source_bytes)]
+    _sym_indent = _line[: len(_line) - len(_line.lstrip())].decode("utf-8", errors="replace")
     try:
         new_body_bytes = new_body.encode(_encoding)
     except (UnicodeEncodeError, LookupError):
@@ -222,6 +246,21 @@ def code_replace_body_tool(
     # Wurde nur der Rumpf geliefert, entstand eine Datei, die nicht mehr parst —
     # die Antwort war trotzdem status: ok. Deshalb: vor dem Schreiben parsen.
     _syntax = _syntax_error(new_content, str(target), language)
+    _starts_with_definition = new_body.lstrip().startswith(("def ", "async def ", "class "))
+    if _syntax and _sym_indent and _starts_with_definition:
+        # R41-A7: erst beim Fehlschlag anheben — ein korrekt eingerueckter
+        # Block bleibt unangetastet, ein flacher Methodenrumpf wird gerettet.
+        # Nur mit def/class-Zeile: ein nackter Rumpf bleibt eine Absage.
+        _shifted = _shift_body(new_body, _sym_indent)
+        if _shifted != new_body:
+            try:
+                _shifted_bytes = _shifted.encode(_encoding)
+            except (UnicodeEncodeError, LookupError):
+                _shifted_bytes = None
+            if _shifted_bytes is not None:
+                _cand = source_bytes[:start_byte] + _shifted_bytes + source_bytes[end_byte:]
+                if _syntax_error(_cand, str(target), language) is None:
+                    new_content, new_body_bytes, _syntax = _cand, _shifted_bytes, None
     if _syntax:
         return fmt_err(
             f"Refused, result would not parse ({_syntax}). new_body must contain the "

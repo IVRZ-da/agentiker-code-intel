@@ -58,7 +58,10 @@ def _fmt_ok(data: Any = None, title: str | None = None) -> str:
     kennt. Diese Drift blieb unbemerkt, weil der Mock überall benutzt wird und
     sich selbst prüft (Runde-6-Befund 9a88fff4).
     """
-    result: dict[str, Any] = {"status": "ok"}
+    result: dict[str, Any] = {
+        # R41-B5: gleiche Regel wie das Original — partial schlaegt ok.
+        "status": "partial" if isinstance(data, dict) and data.get("partial") else "ok"
+    }
     if isinstance(data, dict):
         result.update(data)
     if title:

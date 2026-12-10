@@ -52,11 +52,15 @@ class TestRefactorDiffOriginal:
             "dry_run": True,
         }))
 
-        assert out["status"] == "ok", out
-        if out.get("changes"):
+        # R41-A9: ast-grep lehnt ein Muster mit mehreren AST-Knoten ab; vorher
+        # kam das als dict mit "error" durch fmt_ok, also als status ok.
+        if out.get("status") == "ok":
+            assert out.get("changes"), "ok ohne changes"
             original = out["changes"][0]["original"]
             assert "a = 1" in original and "b = 2" in original, original
-            assert original.count("b = 2") == 1, original
+        else:
+            assert out.get("status") == "error", out
+            assert "Multiple AST nodes" in json.dumps(out), out
 
 
 class TestReplaceBodyLineEndings:

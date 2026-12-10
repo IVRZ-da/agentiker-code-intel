@@ -123,11 +123,18 @@ def _apply_refactor_changes(changes, matches, source_lines, target, dry_run, *, 
         return {"error": denied, "match_count": len(changes)}
     try:
         lines_out = source_lines[:]
+        # R41-A8: ein mehrzeiliger Rewrite brachte LF in eine CRLF-Datei und
+        # erzeugte gemischte Zeilenenden. In ``split("\n")`` traegt jede Zeile
+        # der Datei ihr ``\r`` selbst — nur das Replacement muss mitziehen.
+        _nl = "\r\n" if any(line.endswith("\r") for line in source_lines[:5]) else "\n"
         for change, match in zip(reversed(changes), reversed(matches)):
             rng = match.range()
             sr, sc = rng.start.line, rng.start.column
             er, ec = rng.end.line, rng.end.column
-            first = lines_out[sr][:sc] + change["replacement"]
+            replacement = change["replacement"]
+            if _nl == "\r\n":
+                replacement = replacement.replace("\r\n", "\n").replace("\n", "\r\n")
+            first = lines_out[sr][:sc] + replacement
             last = lines_out[er][ec:] if er < len(lines_out) else ""
             lines_out[sr:er + 1] = [first + last]
         write_source(target, "\n".join(lines_out), encoding)

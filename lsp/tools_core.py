@@ -89,7 +89,7 @@ def code_definition_tool(
     # Auto-detect character position if not provided
     if character is None:
         character = _auto_detect_identifier_column(str(target), lsp_line)
-    lsp_char = (character or 0) - 1  # Convert to 0-based
+    lsp_char = resolve_character(str(target), lsp_line, character) - 1
 
     logger.info("code_definition_tool: %s:%d:%s lang=%s", path, line, character or "auto", lang)
 
@@ -159,7 +159,7 @@ def code_highlight_tool(
     # Auto-detect character position if not provided
     if character is None:
         character = _auto_detect_identifier_column(str(target), lsp_line)
-    lsp_char = (character or 0) - 1  # Convert to 0-based
+    lsp_char = resolve_character(str(target), lsp_line, character) - 1
 
     logger.info("code_highlight_tool: %s:%d:%s lang=%s", path, line, character, lang)
 
@@ -425,7 +425,7 @@ def code_references_tool(
     # Auto-detect character position if not provided
     if character is None:
         character = _auto_detect_identifier_column(str(target), lsp_line)
-    lsp_char = (character or 0) - 1  # Convert to 0-based
+    lsp_char = resolve_character(str(target), lsp_line, character) - 1
 
     logger.info("code_references_tool: %s:%d:%s lang=%s includeDecl=%s",
         path, line, character, lang, include_declaration)
@@ -507,7 +507,9 @@ def code_references_tool(
     # Fallback: AST-based references search
     logger.debug("code_references: using AST fallback")
     return _with_lsp_note(
-        _ast_fallback_references(str(target), line, character, lang), lsp_bridge
+        _ast_fallback_references(
+            str(target), line, character, lang, include_declaration=include_declaration
+        ), lsp_bridge
     )
 
 
@@ -798,7 +800,8 @@ __all__ = [
     "CODE_DIAGNOSTICS_SCHEMA",
 ]
 
-from .heuristics import (  # noqa: F401
+from .heuristics import (
+    resolve_character,  # noqa: F401
     _ast_fallback_callees,
     _ast_fallback_definition,
     _ast_fallback_diagnostics,

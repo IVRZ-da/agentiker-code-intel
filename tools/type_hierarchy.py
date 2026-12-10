@@ -218,6 +218,37 @@ def _walk_ast_supertypes(
     return result if result else None
 
 
+def _anon_class_supertypes(tree, source: bytes, line: int) -> Optional[list]:
+    """Supertypes einer namenlosen Klasse (R41-C05).
+
+    ``export default class extends Base`` hat kein ``name``-Feld; der
+    extends-Query verlangt eines und lieferte deshalb nichts. Hier wird die
+    ``class_heritage`` direkt am Knoten gelesen.
+    """
+    for node in _iter_ast_nodes(tree.root_node):
+        if "class" not in str(getattr(node, "type", "")):
+            continue
+        start_point = getattr(node, "start_point", None)
+        if not start_point or start_point[0] != line - 1:
+            continue
+        names: list = []
+        for child in node.children:
+            if "heritage" not in str(getattr(child, "type", "")):
+                continue
+            for sub in _iter_ast_nodes(child):
+                if str(getattr(sub, "type", "")) not in (
+                    "identifier", "type_identifier", "member_expression", "nested_type_identifier",
+                ):
+                    continue
+                text = source[sub.start_byte:sub.end_byte].decode("utf-8", errors="replace")
+                if text and text not in names:
+                    names.append(text)
+        if names:
+            return [{"name": n, "kind": "class", "line": line} for n in names]
+        return None
+    return None
+
+
 def _ast_type_hierarchy_supertypes(path: str, line: int) -> Optional[list]:
     """AST-basierte Supertypes (Eltern-Klassen/Interfaces).
 
@@ -266,6 +297,11 @@ def _ast_type_hierarchy_supertypes(path: str, line: int) -> Optional[list]:
         return None
 
     target_class_name = _find_target_class_name(str(target), line, lang_key, parser, query, source)
+    # R41-C05: anonyme Klasse — Query greift nicht, Knoten direkt lesen.
+    if target_class_name == "default":
+        _anon = _anon_class_supertypes(tree, source, line)
+        if _anon:
+            return _anon
     if not target_class_name:
         return None
 
@@ -305,7 +341,8 @@ def _class_name_at_line(tree, source: bytes, line: int) -> Optional[str]:
         except Exception:  # noqa: BLE001 — Fremdgrammatik ohne Feldnamen
             name_node = None
         if name_node is None:
-            continue
+            # R41-C05: ``export default class extends Base`` hat kein name-Feld.
+            return "default"
         return source[name_node.start_byte:name_node.end_byte].decode("utf-8", errors="replace")
     return None
 
@@ -481,7 +518,13 @@ def _scan_subtypes_in_project(
                     except (UnicodeDecodeError, IndexError) as e:
                         logger.debug("_scan_subtypes_in_project: decoding extends_name: %s", e)
                         continue
-                    if name == target_class_name:
+                    # R41-C07: "ns.Root" fand "Root" nicht — das letzte
+                    # Namenssegment vergleichen, wenn der volle Name nicht passt.
+                    _target_short = (target_class_name or "").split(".")[-1]
+                    _name_short = (name or "").split(".")[-1]
+                    if name == target_class_name or (
+                        _target_short and _name_short == _target_short
+                    ):
                         for def_node in cd2.get("class_def", []):
                             start = def_node.start_point[0] if hasattr(def_node, "start_point") else 0
                             cn = "?"

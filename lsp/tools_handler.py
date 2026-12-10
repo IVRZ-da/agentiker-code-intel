@@ -11,6 +11,7 @@ from .._offsets import line_starts, position_to_offset, read_source, write_sourc
 from .._write_guard import guard_write, reject_symlink_target
 from ..tools.symbols_extractor import resolve_symbol_position
 from ._uris import uri_to_path
+from .heuristics import resolve_character
 from .bridge import (
     _apply_edits_by_file,
     _build_rename_preview,
@@ -756,9 +757,7 @@ def code_rename_tool(
         return fmt_err("Could not auto-detect language")
 
     lsp_line = int(line) - 1
-    if character is None:
-        character = _auto_detect_identifier_column(str(target), lsp_line)
-    lsp_char = (character or 1) - 1
+    lsp_char = resolve_character(str(target), lsp_line, character) - 1
 
     manager = get_lsp_manager()
     bridge = manager.get_bridge(lang, str(target))
@@ -942,8 +941,7 @@ def code_hover_tool(
         return fmt_err("Could not auto-detect language")
 
     lsp_line = int(line) - 1
-    if character is None:
-        character = _auto_detect_identifier_column(str(target), lsp_line)
+    character = resolve_character(str(target), lsp_line, character)
 
     # R32-C4: eine Position ausserhalb der Datei ist ein Fehler. Vorher klemmte
     # pylsp sie auf das Zeilenende und lieferte den Docstring des letzten

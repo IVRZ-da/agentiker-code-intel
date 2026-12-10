@@ -1602,7 +1602,7 @@ class TestCodeSignaturesTool:
             mock_mgr = MagicMock()
             mock_bridge = MagicMock()
             mock_bridge.ensure_initialized.return_value = True
-            mock_bridge.signature_help.return_value = None
+            mock_bridge.signature_help.return_value = {"signatures": []}
             mock_mgr.get_bridge.return_value = mock_bridge
             mock_get_mgr.return_value = mock_mgr
             result = json.loads(code_signatures_tool(path=str(f), line=1))

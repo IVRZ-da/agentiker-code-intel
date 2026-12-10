@@ -278,12 +278,17 @@ def _expand_symbol_span(source: bytes, start_byte: int) -> tuple:
     ``insert_before`` der Dekorator ueber der eingeschobenen Funktion stehen
     und bei ``move``/``safe_delete`` als Waise zurueck.
 
+    R41-A6: in einer BOM-Datei zaehlten die drei BOM-Bytes als Einrueckung, wenn
+    das Symbol in Zeile 1 beginnt (``indent == 3``).
+
     Returns:
         ``(start_byte, indent)`` — ``indent`` ist die Spalte der
         Definitionszeile, also die Einrueckung, die ein Einschub braucht.
     """
     line_start = source.rfind(b"\n", 0, start_byte) + 1
     indent = start_byte - line_start
+    if line_start == 0 and source.startswith(b"\xef\xbb\xbf"):
+        indent = max(0, indent - 3)
     pos = line_start
     while pos > 0:
         prev_start = source.rfind(b"\n", 0, pos - 1) + 1

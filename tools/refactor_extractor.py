@@ -228,6 +228,10 @@ def code_refactor_tool(
             )
 
     result = _code_refactor_single_file(target, pattern, rewrite, lang_key, dry_run, context_lines)
+    # R41-A9: Fehlerdicts (Guard, Encode, Parse) kamen durch ``fmt_ok`` heraus —
+    # ein nicht schreibbarer Rumpf sah aus wie ein Erfolg mit 0 Aenderungen.
+    if isinstance(result, dict) and result.get("error"):
+        return fmt_err(str(result["error"]))
     return fmt_ok(result)
 
 
