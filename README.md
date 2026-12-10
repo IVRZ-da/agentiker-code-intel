@@ -89,11 +89,11 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 <!-- README_AUTO -->
 
-[![Version](https://img.shields.io/badge/version-0.6.112-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-5110%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
+[![Version](https://img.shields.io/badge/version-0.6.113-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-5126%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
 
-**Version:** 0.6.112
+**Version:** 0.6.113
 
-**Tests:** 5110 tests
+**Tests:** 5126 tests
 
 **Tools (70):**
 
@@ -184,9 +184,9 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 ### Recent Changelog
 
-## [0.6.112] — 2026-12-10
+## [0.6.113] — 2026-12-10
 
-Fixwelle 3 der Bughunt-Runde 42 — fuenf Defekte in `unused_finder`. Bericht:
+Fixwelle 4 der Bughunt-Runde 42 — sieben P2 aus den LSP- und Vertrags-Pfaden. Bericht:
 `references/bughunt-runde42.md`.
 
 

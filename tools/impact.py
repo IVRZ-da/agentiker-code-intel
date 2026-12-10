@@ -95,6 +95,44 @@ def _impact_file_level(target, language, base_r, _json):
         return fmt_err(f"Unable to analyze imports: {exc}")
 
 
+_IMPACT_SCAN_EXTS = (".py", ".pyi", ".ts", ".tsx", ".mts", ".cts", ".js", ".jsx",
+                     ".mjs", ".cjs", ".go", ".rs", ".java")
+
+
+def _impact_ast_fallback(target: Path, name: str, line: int) -> tuple:
+    """Textbasierter Notfall-Zaehler fuer impact (R42-P2-06).
+
+    Reines Wort-Zaehlen im Nachbarverzeichnis, ohne LSP: findet jede Datei, in
+    der ``name`` als ganzes Wort vorkommt. Das ist grob (Treffer in Kommentaren
+    und Strings zaehlen mit), aber es ist die Wahrheit ueber den Aufruf statt
+    eines blinden "0 Referenzen, risk low".
+    """
+    import re as _re
+
+    root = target.parent
+    pattern = _re.compile(r"(?<![\w$])" + _re.escape(name) + r"(?![\w$])")
+    hits: dict = {}
+    scanned = 0
+    for ext in _IMPACT_SCAN_EXTS:
+        for f in root.glob(f"**/*{ext}"):
+            if scanned >= 400:
+                return hits, scanned, True
+            if any(p in str(f) for p in ("node_modules", ".venv", "__pycache__", ".git")):
+                continue
+            scanned += 1
+            try:
+                text = f.read_text(encoding="utf-8")
+            except (OSError, UnicodeDecodeError):
+                continue
+            for no, source_line in enumerate(text.splitlines(), start=1):
+                if not pattern.search(source_line):
+                    continue
+                if f == target and no == line:
+                    continue  # die Deklaration selbst
+                hits.setdefault(str(f), []).append({"line": no})
+    return hits, scanned, False
+
+
 def code_impact_tool(
     path: str, line: int = 0, language: Optional[str] = None,
     symbol: Optional[str] = None,
@@ -156,6 +194,7 @@ def code_impact_tool(
 
     lang = language or _detect_language_for_lsp(str(target)) or detect_language(str(target))
     by_file = {}
+    lsp_error: Optional[str] = None
     try:
         manager = get_lsp_manager()
         bridge = manager.get_bridge(lang, str(target)) if lang else None
@@ -171,8 +210,40 @@ def code_impact_tool(
                     start = rng.get("start", {}) or {}
                     ref_line = start.get("line", 0) + 1
                     by_file.setdefault(fpath, []).append({"line": ref_line})
+            else:
+                lsp_error = f"{bridge.command} lieferte keine Referenz"
+        else:
+            lsp_error = f"kein LSP-Bridge fuer language={lang}"
     except Exception as exc:
-        return fmt_err(f"Failed to resolve references for {str(target)} at line {line}: {exc}")
+        # R42-P2-06: vorher war ein LSP-Fehler ein harter fmt_err — ohne LSP gab
+        # es aber gar keinen zweiten Weg, also war "0 Referenzen, risk low"
+        # die einzige Antwort. Jetzt: Fehler merken, Text-Fallback rechnen.
+        lsp_error = f"{type(exc).__name__}: {exc}"
+
+    reference_type = "lsp"
+    warnings: list = []
+    if not by_file:
+        # R42-P2-06: "0, risk low, ok" ohne Herkunft ist die falsche Antwort.
+        reference_type = "ast_fallback"
+        from ..lsp.heuristics import _extract_identifier
+
+        try:
+            name = symbol or _extract_identifier(str(target), int(line), None) or ""
+        except Exception:  # noqa: BLE001 — Name ist Bonus
+            name = symbol or ""
+        if name:
+            fallback_hits, _scanned, _capped = _impact_ast_fallback(target, name, int(line))
+            if fallback_hits:
+                by_file = fallback_hits
+            warnings.append(
+                f"references counted by AST/text fallback ({lsp_error or 'LSP ohne Treffer'}) — "
+                "Treffer in Kommentaren und Strings zaehlen mit, plus die Zeile der eigenen Deklaration"
+            )
+        else:
+            warnings.append(
+                f"kein Symbolname bestimmbar ({lsp_error or 'LSP ohne Treffer'}) — "
+                "reference_count ist NICHT belegt"
+            )
 
     direct_refs = 0
     test_files = []
@@ -191,9 +262,21 @@ def code_impact_tool(
         "reference_count": direct_refs,
         "files_affected": files_affected[:20],
         "test_files": test_files[:10],
+        # R42-P2-06: die Herkunft der Zahl gehoert in den Payload — "0" aus
+        # einem kaputten LSP ist nicht dasselbe wie "0" aus einer Zaehlung.
+        "reference_type": reference_type,
     }
-    b["confidence"] = "high" if direct_refs > 10 else ("medium" if direct_refs > 3 else "low")
-    b["risk_level"] = "high" if direct_refs > 30 else ("medium" if direct_refs > 10 else "low")
+    if len(files_affected) > 20:
+        b["truncated"] = {"dropped": len(files_affected) - 20, "of": len(files_affected)}
+    if warnings:
+        b["warning"] = " ".join(warnings)
+    if reference_type != "lsp":
+        b["confidence"] = "low"
+        b["risk_level"] = "high" if direct_refs > 30 else ("medium" if direct_refs > 3 else "low")
+        b["risk_basis"] = "ast_fallback"
+    else:
+        b["confidence"] = "high" if direct_refs > 10 else ("medium" if direct_refs > 3 else "low")
+        b["risk_level"] = "high" if direct_refs > 30 else ("medium" if direct_refs > 10 else "low")
     return fmt_json(b)
 
 

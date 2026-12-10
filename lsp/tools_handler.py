@@ -468,8 +468,15 @@ def code_workspace_symbols_tool(
         #   a) Server kennt workspace/symbol nicht (pylsp 1.14 hat kein Plugin dafuer,
         #      antwortet mit null -> Bridge normalisiert zu [])
         #   b) Server unterstuetzt es, findet aber nichts -> AST-Scan ist die bessere Antwort
-        root_uri = bridge.root_uri or ""
-        root = Path(uri_to_path(root_uri)) if root_uri.startswith("file://") else Path(anchor)
+        # R42-P2-02: ``bridge.root_uri`` ist ein **Pfad**, keine URI (pool.py:166,
+        # server.py:912) — der file://-Zweig war toter Code, und mit einem
+        # Dateipfad als Anker wurde die Datei selbst zur Scanwurzel
+        # (files_scanned 0). Erst dekodieren, dann eine Datei auf ihr
+        # Elternverzeichnis heben.
+        _root_uri = bridge.root_uri or ""
+        root = Path(uri_to_path(_root_uri)) if _root_uri else Path(anchor)
+        if root.is_file():
+            root = root.parent
         fb = _wss_ast_fallback(query, root, kind, max_results, lang)
         payload = {
             "query": query,

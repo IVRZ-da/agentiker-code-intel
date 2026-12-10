@@ -48,10 +48,18 @@ def _with_lsp_note(payload: str, bridge: Any) -> str:
         return payload
     data["method"] = "ast-fallback"
     data["lsp_error"] = note
-    data["hint"] = (
-        f"LSP request failed ({note.get('kind')}): {note.get('message')} — "
-        "the fallback result may be incomplete; retry before trusting it"
-    )
+    # R42-P2-03: "retry" ist bei einer fehlenden Methode die falsche Empfehlung —
+    # der Server wird sie beim zweiten Versuch genauso wenig koennen.
+    if note.get("kind") == "unsupported_method":
+        data["hint"] = (
+            f"LSP server does not implement the method ({note.get('message')}) — "
+            "the fallback result is all there is; asking again will not change it"
+        )
+    else:
+        data["hint"] = (
+            f"LSP request failed ({note.get('kind')}): {note.get('message')} — "
+            "the fallback result may be incomplete; retry before trusting it"
+        )
     try:
         return _json.dumps(data, ensure_ascii=False)
     except (TypeError, ValueError):
@@ -550,7 +558,7 @@ def code_diagnostics_tool(
                 lsp_answered = True
                 logger.info("code_diagnostics: got %d cached diagnostics for %s", len(cached), str(target))
 
-    diagnostics, pulled = _pull_lsp_diagnostics(diagnostics, bridge, str(target))
+    diagnostics, pulled, lsp_rpc_error = _pull_lsp_diagnostics(diagnostics, bridge, str(target))
     # R41-F1: ein leeres Pull-Ergebnis ({"items": []}) ist eine Antwort, keine
     # fehlende — ohne dieses Flag fiel eine saubere Datei in die AST-Heuristik,
     # die dann "possibly unused import" erfand.
@@ -575,32 +583,44 @@ def code_diagnostics_tool(
 
     # Fallback: AST heuristic
     logger.debug("code_diagnostics: using AST fallback")
-    return _with_lsp_note(_ast_fallback_diagnostics(str(target), lang), bridge)
+    return _with_lsp_note(
+        _ast_fallback_diagnostics(str(target), lang, lsp_rpc_error=lsp_rpc_error), bridge
+    )
 
 
 
 def _pull_lsp_diagnostics(diagnostics: list, bridge, target: str) -> tuple:
     """Try LSP 3.17+ diagnostic pull.
 
-    Rueckgabe ``(diagnostics, answered)``. ``answered`` ist True, sobald der
-    Server geantwortet hat — auch mit ``{"items": []}``: das ist eine gueltige
-    Null-Diagnose, keine fehlende Antwort (R41-F1).
+    Rueckgabe ``(diagnostics, answered, rpc_error)``. ``answered`` ist True, sobald
+    der Server geantwortet hat — auch mit ``{"items": []}``: das ist eine gueltige
+    Null-Diagnose, keine fehlende Antwort (R41-F1). ``rpc_error`` traegt die
+    JSON-RPC-Antwort, wenn der Server die Methode ablehnt (R42-P2-03): dann ist
+    er erreichbar und die Meldung "server unavailable" schlicht falsch.
     """
     if diagnostics or not bridge or not bridge.ensure_initialized():
-        return diagnostics, bool(diagnostics)
+        return diagnostics, bool(diagnostics), None
     try:
         resp = bridge._send_request("textDocument/diagnostic", {
             "textDocument": {"uri": path_to_uri(target)},
             "identifier": "code_intel",
             "previousResultId": None,
-        }, timeout=10)
+        }, timeout=10, strict=True)
         if resp is not None and "items" in resp:
             diagnostics = resp["items"]
             logger.info("code_diagnostics: LSP pull returned %d items", len(diagnostics))
-            return diagnostics, True
+            return diagnostics, True, None
     except Exception as exc:
         logger.debug("textDocument/diagnostic not supported by %s: %s", bridge.command, exc)
-    return diagnostics, False
+        code = getattr(exc, "code", None)
+        if code is not None:
+            return diagnostics, False, {
+                "code": code,
+                "message": str(getattr(exc, "message", exc)),
+                "method": "textDocument/diagnostic",
+                "server": getattr(bridge, "command", None),
+            }
+    return diagnostics, False, None
 
 
 def _resolve_target_and_lang(
@@ -927,7 +947,13 @@ def code_type_hierarchy_tool(
     if json_mode():
         # R41-C07: der Payload zeigte das Argument (oft null), obwohl die
         # Spalte intern laengst ermittelt wird.
-        _char_out = character if character is not None else resolve_character(str(target), line, None)
+        # R42-P2-01: ``resolve_character`` erwartet eine **0-basierte** Zeile
+        # (der korrekte Aufruf steht oben in ``col``) — hier ging die 1-basierte
+        # durch, der Payload-character stammte damit aus der Folgezeile.
+        _char_out = (
+            character if character is not None
+            else resolve_character(str(target), int(line) - 1, None)
+        )
         return fmt_json({
             "status": "ok",
             "path": str(target),

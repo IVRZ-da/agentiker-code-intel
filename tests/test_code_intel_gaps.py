@@ -729,16 +729,24 @@ class TestCodeImpactToolEdgeCases:
             assert "error" in result
 
     def test_impact_refs_exception(self, tmp_py):
-        """When code_references_tool raises, handled gracefully (lines 2161-2162)."""
+        """Ein LSP-Fehler ist kein Totalausfall mehr (R42-P2-06).
+
+        Vorher war die Ausnahme ein harter ``fmt_err``: ohne LSP gab es keinen
+        zweiten Weg, also blieb nur "error" — der Aufrufer erfuhr nie, wie viele
+        Referenzen es wirklich gibt. Jetzt laeuft der Text-Fallback, der Fehler
+        steht als Warnung im Payload.
+        """
         mock_bridge = MagicMock()
         mock_bridge.ensure_initialized.return_value = True
+        mock_bridge.command = "fake-lsp"
         mock_bridge.find_references.side_effect = Exception("refs error")
         mock_manager = MagicMock()
         mock_manager.get_bridge.return_value = mock_bridge
         with patch("code_intel.lsp_bridge.get_lsp_manager", return_value=mock_manager):
             result = json.loads(code_impact_tool(str(tmp_py), line=3))
-            assert "error" in result
-            assert "Failed to resolve references" in result["error"]
+            assert "error" not in result, result
+            assert result["reference_type"] == "ast_fallback", result
+            assert "refs error" in result["warning"], result["warning"]
 
 
 # ===========================================================================

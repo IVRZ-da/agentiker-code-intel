@@ -242,18 +242,20 @@ class TestCodeImpactTool:
         assert data["risk_level"] == "medium"  # 15 > 10 → medium risk
 
     def test_symbol_level_parse_error(self, tmp_path):
-        """symbol-level: references data is not a dict."""
+        """symbol-level: ein LSP-Fehler fuehrt in den Fallback (R42-P2-06)."""
         f = _make_py_file(tmp_path, content="def foo():\n    pass\n")
         mock_bridge = MagicMock()
         mock_bridge.ensure_initialized.return_value = True
+        mock_bridge.command = "fake-lsp"
         mock_bridge.find_references.side_effect = RuntimeError("parse error")
         mock_manager = MagicMock()
         mock_manager.get_bridge.return_value = mock_bridge
         with patch("code_intel.lsp_bridge.get_lsp_manager", return_value=mock_manager):
             result = code_impact_tool(path=str(f), line=1)
         data = _load(result)
-        assert data["status"] == "error"
-        assert "Failed to resolve references" in data["error"]
+        assert data.get("status") != "error", data
+        assert data["reference_type"] == "ast_fallback", data
+        assert "parse error" in data["warning"], data["warning"]
 
     def test_handler_wrapper(self):
         """_handle_code_impact delegates correctly."""

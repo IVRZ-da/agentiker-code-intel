@@ -167,6 +167,13 @@ GROUPS: dict[str, dict[str, Any]] = {
 }
 
 _CATALOG: dict[str, dict[str, Any]] | None = None
+#: Katalog je Registrier-Paar. Vorher gab es genau **einen** Cache: ein Test,
+#: der nach ``reset_catalog()`` mit einem anderen LSP-Registrar baute
+#: (``lsp.handlers.register_lsp_tools`` statt ``_register_lsp_and_cache``),
+#: ueberschrieb den Katalog fuer alle spaeteren Aufrufe. Unter xdist fiel dann
+#: in einem Worker ``code_meta op=workspace_symbols`` als "unknown op" aus —
+#: ordnungsabhaengig, je Lauf andere Tests (R42-Nebenfund).
+_CATALOGS: dict[tuple[str, str], dict[str, dict[str, Any]]] = {}
 
 
 def namespaces_enabled() -> bool:
@@ -205,26 +212,41 @@ class _Catalog:
         return _noop
 
 
+def _registrar_key(fn: Callable[..., Any]) -> str:
+    """Stabiler Schluessel je Registrar (Modul + Qualname)."""
+    return f"{getattr(fn, '__module__', '')}.{getattr(fn, '__qualname__', repr(fn))}"
+
+
 def build_catalog(
     register_ast: Callable[[Any], None], register_lsp: Callable[[Any], None]
 ) -> dict[str, dict[str, Any]]:
-    """Replay the legacy registrations into a recorder and return name -> tool."""
+    """Replay the legacy registrations into a recorder and return name -> tool.
+
+    Der Cache haengt am Registrar-Paar: verschiedene Registrierer liefern
+    verschiedene Kataloge, und ein geteilter Cache liess den zuletzt gebauten
+    fuer alle gelten (siehe :data:`_CATALOGS`).
+    """
     global _CATALOG
-    if _CATALOG is not None:
-        return _CATALOG
+    key = (_registrar_key(register_ast), _registrar_key(register_lsp))
+    cached = _CATALOGS.get(key)
+    if cached is not None:
+        _CATALOG = cached
+        return cached
 
     collector = _Catalog()
     register_ast(collector)
     register_lsp(collector)
+    _CATALOGS[key] = collector.tools
     _CATALOG = collector.tools
     logger.debug("code_intel namespaces: catalog built with %d tools", len(_CATALOG))
     return _CATALOG
 
 
 def reset_catalog() -> None:
-    """Drop the cached catalog (tests)."""
+    """Drop all cached catalogs (tests)."""
     global _CATALOG
     _CATALOG = None
+    _CATALOGS.clear()
 
 
 #: Felder, bei denen zwei Ops denselben Namen fuer verschiedene Wertebereiche
@@ -784,7 +806,27 @@ def _make_handler(group: str, ops: list[str], catalog: dict[str, dict[str, Any]]
                         "truncated": {"bytes": len(raw_inner.encode("utf-8")), "hint": "call the op alone"},
                     }
                 entry["result_truncated"] = True
-            return _ensure_status(json.dumps({"group": group, "batch": results}, ensure_ascii=False))
+            # R42-P2-04: das Envelope trug keinen eigenen Status; _ensure_status
+            # setzte blind "ok". Liefen alle Sub-Ops auf error, stand trotzdem
+            # status ok im Payload — der Aufrufer erkannte den Totalausfall nicht.
+            envelope: dict[str, Any] = {"group": group, "batch": results}
+            _statuses = [r.get("status") for r in results if r.get("status")]
+            # "truncated" und "partial" sind kein Ausfall, aber auch kein voller
+            # Erfolg: ein reiner Deckel-Batch bleibt partial, nicht error.
+            _err_n = sum(1 for s in _statuses if s not in ("ok", "partial", "truncated"))
+            _soft_n = sum(1 for s in _statuses if s in ("partial", "truncated"))
+            if _statuses and _err_n == len(_statuses):
+                envelope["status"] = "error"
+                envelope["error"] = (
+                    f"all {len(_statuses)} sub-ops failed — see 'batch' for details"
+                )
+            elif _err_n or _soft_n:
+                envelope["status"] = "partial"
+                envelope["warning"] = (
+                    f"{_err_n + _soft_n} of {len(_statuses)} sub-ops did not succeed "
+                    "— 'batch' names each status"
+                )
+            return _ensure_status(json.dumps(envelope, ensure_ascii=False))
 
         if op == "help":
             target = str(

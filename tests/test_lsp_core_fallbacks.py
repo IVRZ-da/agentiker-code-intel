@@ -297,7 +297,7 @@ class _PullBridge:
     def ensure_initialized(self):
         return True
 
-    def _send_request(self, method, params, timeout=None):
+    def _send_request(self, method, params, timeout=None, strict=False):
         self.calls.append(method)
         if self._raises:
             raise self._raises
@@ -307,35 +307,56 @@ class _PullBridge:
 def test_pull_diagnostics_returns_existing_without_asking(monkeypatch):
     bridge = _PullBridge(response={"items": [{"message": "neu"}]})
     vorhanden = [{"message": "alt"}]
-    diags, answered = tools_core._pull_lsp_diagnostics(vorhanden, bridge, "/tmp/x.py")
+    diags, answered, rpc_error = tools_core._pull_lsp_diagnostics(vorhanden, bridge, "/tmp/x.py")
     assert diags == vorhanden
     assert answered is True, "vorhandene Diagnosen sind eine Antwort"
+    assert rpc_error is None
     assert bridge.calls == [], "vorhandene Diagnosen werden nicht neu geholt"
 
 
 def test_pull_diagnostics_without_bridge():
-    assert tools_core._pull_lsp_diagnostics([], None, "/tmp/x.py") == ([], False)
+    # R42-P2-03: dritter Wert traegt die JSON-RPC-Antwort (hier: keine Bridge).
+    assert tools_core._pull_lsp_diagnostics([], None, "/tmp/x.py") == ([], False, None)
 
 
 def test_pull_diagnostics_uses_pull_result():
     bridge = _PullBridge(response={"items": [{"message": "gepullt"}]})
-    out, answered = tools_core._pull_lsp_diagnostics([], bridge, "/tmp/x.py")
+    out, answered, rpc_error = tools_core._pull_lsp_diagnostics([], bridge, "/tmp/x.py")
     assert out == [{"message": "gepullt"}]
     assert answered is True
+    assert rpc_error is None
     assert bridge.calls == ["textDocument/diagnostic"]
 
 
 def test_pull_diagnostics_leeres_ergebnis_ist_eine_antwort():
     """R41-F1: {"items": []} heisst "keine Probleme", nicht "keine Antwort"."""
     bridge = _PullBridge(response={"items": []})
-    out, answered = tools_core._pull_lsp_diagnostics([], bridge, "/tmp/x.py")
+    out, answered, _rpc = tools_core._pull_lsp_diagnostics([], bridge, "/tmp/x.py")
     assert out == []
     assert answered is True
 
 
 def test_pull_diagnostics_swallows_unsupported_error():
     bridge = _PullBridge(raises=RuntimeError("nicht unterstuetzt"))
-    assert tools_core._pull_lsp_diagnostics([], bridge, "/tmp/x.py") == ([], False)
+    assert tools_core._pull_lsp_diagnostics([], bridge, "/tmp/x.py") == ([], False, None)
+
+
+def test_pull_diagnostics_meldet_json_rpc_fehler():
+    """R42-P2-03: eine Fehlerantwort ist keine stumme Leere."""
+    from code_intel.lsp.bridge.server import LspRpcError
+
+    err = LspRpcError(-32601, "Method not found", "textDocument/diagnostic")
+    bridge = _PullBridge(raises=err)
+
+    _out, answered, rpc_error = tools_core._pull_lsp_diagnostics([], bridge, "/tmp/x.py")
+
+    assert answered is False
+    assert rpc_error == {
+        "code": -32601,
+        "message": "Method not found",
+        "method": "textDocument/diagnostic",
+        "server": "fake-lsp",
+    }
 
 
 # ── _try_lsp_callers ────────────────────────────────────────────────

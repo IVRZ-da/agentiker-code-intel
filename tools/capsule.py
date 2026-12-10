@@ -17,14 +17,36 @@ from .path_hints import path_error
 logger = _setup_code_intel_logger(__name__)
 
 
+def _capsule_symbol_span(sym: dict) -> tuple:
+    """1-basierte Spanne eines Symbol-Eintrags.
+
+    R42-P2-07: der Extraktor liefert ``line``/``end_line``, nicht ``start_line``.
+    Der alte Zugriff las ``0`` und damit war jedes Symbol "enthalten" — die
+    Auswahl fiel auf den ersten Eintrag der Datei, nicht auf den umschliessenden.
+    """
+    sl = sym.get("start_line")
+    if sl is None:
+        sl = sym.get("line", 0)
+    el = sym.get("end_line", sl)
+    try:
+        sl_i = int(sl or 0)
+        el_i = int(el if el is not None else sl_i)
+    except (TypeError, ValueError):
+        return (0, 0)
+    return (sl_i, el_i)
+
+
 def _capsule_find_symbol(symbols: list, line: int) -> Optional[dict]:
-    """Finde den Symbol-Eintrag der die angegebene Zeile enthält."""
+    """Finde den Symbol-Eintrag der die angegebene Zeile enthält (engste Spanne)."""
+    best = None
+    best_span = None
     for sym in symbols:
-        sl = sym.get("start_line", 0)
-        el = sym.get("end_line", sl)
-        if sl <= line <= el:
-            return sym
-    return None
+        sl, el = _capsule_symbol_span(sym)
+        if sl and sl <= line <= el:
+            span = el - sl
+            if best_span is None or span < best_span:
+                best, best_span = sym, span
+    return best
 
 
 def _capsule_get_definition(target: str, line: int, lang: Optional[str]) -> dict:
@@ -236,7 +258,16 @@ def code_capsule_tool(
     matched = _capsule_find_symbol(_symbols, line)
 
     # 2. Definition
-    def_data = _capsule_get_definition(str(target), line, lang)
+    # R42-P2-07: lag ``line`` im Rumpf eines Symbols, fragte goto_definition den
+    # Identifier an genau dieser Zeile — der Payload nannte dann einen anderen
+    # Namen (symbol "caller", definition "used_helper"). Die Definition gehoert
+    # zum Symbol, also an dessen Deklarationszeile.
+    _def_at = line
+    if matched:
+        _sym_start, _ = _capsule_symbol_span(matched)
+        if _sym_start and _sym_start != line:
+            _def_at = _sym_start
+    def_data = _capsule_get_definition(str(target), _def_at, lang)
 
     # 3. Top references
     refs_result = _capsule_get_references(str(target), line, matched, lang)
@@ -263,6 +294,17 @@ def code_capsule_tool(
     # 5. Optional: find tests referencing this symbol
     if include_tests:
         capsule["test_files"] = _capsule_find_tests(str(target), line, matched, lang)
+
+    if _def_at != line:
+        # R42-P2-07: die Abweichung wird benannt, nicht stillschweigend gedreht.
+        capsule["definition_for"] = {
+            "symbol": capsule.get("symbol"),
+            "line": _def_at,
+            "reason": (
+                "the requested line was inside the symbol body; the definition "
+                "was resolved at the declaration line"
+            ),
+        }
 
     if isinstance(capsule.get("definition"), dict):
         capsule["definition"]["line_base"] = "0-based (LSP raw)"

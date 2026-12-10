@@ -91,13 +91,17 @@ class _FakeBridge:
 
 
 def test_leeres_pull_ergebnis_gilt_als_antwort(tmp_path):
-    diags, answered = tools_core._pull_lsp_diagnostics([], _FakeBridge({"items": []}), "/x/a.py")
+    diags, answered, _rpc = tools_core._pull_lsp_diagnostics(
+        [], _FakeBridge({"items": []}), "/x/a.py"
+    )
     assert diags == []
     assert answered is True
 
 
 def test_keine_antwort_bleibt_unanswered():
-    diags, answered = tools_core._pull_lsp_diagnostics([], _FakeBridge(None), "/x/a.py")
+    diags, answered, _rpc = tools_core._pull_lsp_diagnostics(
+        [], _FakeBridge(None), "/x/a.py"
+    )
     assert diags == []
     assert answered is False
 

@@ -1142,6 +1142,21 @@ class LSPBridge:
                     # Vorher blieb der Timeout-Zaehler stehen, und -32601-Antworten
                     # (MethodNotFound) markierten den Server faelschlich als tot.
                     self._consecutive_timeouts = 0
+                    # R42-P2-03: eine Fehlerantwort landete nirgends — der
+                    # Aufrufer sah None und behauptete "LSP server unavailable",
+                    # obwohl der Server geantwortet hatte (nur die Methode
+                    # fehlte). Jetzt im Fehlerspeicher, damit last_failure()
+                    # die Wahrheit erzaehlt.
+                    if err_code == -32601:
+                        self._note_failure(
+                            "unsupported_method",
+                            f"{method}: JSON-RPC -32601 (method not found)",
+                        )
+                    else:
+                        self._note_failure(
+                            "rpc_error",
+                            f"{method}: JSON-RPC {err_code} {err.get('message', '')}".strip(),
+                        )
                     if strict:
                         raise LspRpcError(
                             err.get("code"), str(err.get("message", "")), method

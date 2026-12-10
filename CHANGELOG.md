@@ -1,5 +1,52 @@
 # Changelog
 
+## [0.6.113] — 2026-12-10
+
+Fixwelle 4 der Bughunt-Runde 42 — sieben P2 aus den LSP- und Vertrags-Pfaden. Bericht:
+`references/bughunt-runde42.md`.
+
+- **R42-P2-01** `type_hierarchy` reichte die 1-basierte `line` an
+  `resolve_character`, das eine 0-basierte Zeile erwartet — der Payload-`character`
+  stammte aus der Folgezeile (gemessen: 16 statt 9).
+- **R42-P2-02** `workspace_symbols`: `bridge.root_uri` ist ein **Pfad**, keine URI
+  (`pool.py:166`, `server.py:912`) — der `file://`-Zweig war toter Code. Mit einem
+  Dateipfad als `path` wurde die Datei selbst zur Scanwurzel; sie wird jetzt auf
+  ihr Elternverzeichnis gehoben, `workspace_root` nennt das Verzeichnis.
+- **R42-P2-03** Eine JSON-RPC-Fehlerantwort (z. B. `-32601` fuer
+  `textDocument/diagnostic`) landete nicht im Fehlerspeicher: `last_failure()`
+  blieb leer, der AST-Fallback behauptete "LSP server unavailable" und nannte
+  erfundene Hinweise. `_send_request` merkt sich `unsupported_method` /
+  `rpc_error`, der Diagnose-Fallback traegt `lsp_error` samt Code und sagt, dass
+  der Server antwortet, die Methode aber nicht kennt; der Hint empfiehlt bei
+  fehlender Methode keinen zweiten Versuch mehr.
+- **R42-P2-04** Das `batch`-Envelope hatte keinen eigenen Status — `_ensure_status`
+  setzte blind `ok`, auch wenn alle Sub-Ops `error` waren. Status wird jetzt aus
+  den Sub-Ergebnissen abgeleitet (`error` bei Totalausfall, `partial` bei
+  Teilausfall).
+- **R42-P2-05** Anonyme Subtypen (`export default class extends Base`) wurden nie
+  gefunden: der Grammatikknoten ist `class` (Klassen-Ausdruck) und das
+  extends-Muster verlangte ein `name`-Feld. Zusaetzliche Query-Zweige ohne
+  `name:`; im Ergebnis steht der Eintrag mit `anonymous: true` und `name: null`.
+- **R42-P2-06** `impact` zaehlte nur ueber LSP: ohne Referenzen kam
+  `reference_count: 0`, `risk_level: low`, `status: ok` — ein falsches "harmlos",
+  ohne Warnung. Jetzt Text-Fallback im Nachbarverzeichnis, `reference_type:
+  ast_fallback`, `confidence: low`, `risk_basis` und eine Warnung, die Herkunft
+  und Grenzen der Zahl nennt; `files_affected` meldet Kuerzung per `truncated`.
+- **R42-P2-07** `capsule` auf einer Body-Zeile mischte Symbol und Definition
+  (symbol `caller`, definition `used_helper`). Die Definition wird an der
+  Deklarationszeile des Symbols aufgeloest, `definition_for` nennt die Abweichung.
+  Dabei behoben: der Symbol-Extraktor liefert `line`/`end_line`, nicht
+  `start_line` — die Auswahl traf deshalb immer den ersten Eintrag der Datei.
+
+**Nebenfund (Release-Gate):** `build_catalog` cachte genau **einen** Katalog. Ein Test,
+der nach `reset_catalog()` mit einem anderen LSP-Registrar baute
+(`lsp.handlers.register_lsp_tools`), ueberschrieb ihn fuer alle spaeteren Aufrufe —
+unter xdist fiel dann in einem Worker `code_meta op=workspace_symbols` als "unknown op"
+aus, je Lauf ein anderer Test (in der Laufzeit-Env reproduzierbar, einzeln gruen). Der
+Cache haengt jetzt am Registrar-Paar (`_CATALOGS`), `reset_catalog()` leert alle.
+
+Tests: `tests/test_r42_welle4.py` (15).
+
 ## [0.6.112] — 2026-12-10
 
 Fixwelle 3 der Bughunt-Runde 42 — fuenf Defekte in `unused_finder`. Bericht:

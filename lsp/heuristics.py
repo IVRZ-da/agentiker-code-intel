@@ -563,20 +563,42 @@ def one_based_diagnostics(diagnostics: list) -> list:
     return out
 
 
-def _format_diagnostics_result(file_path: str, diagnostics: list[dict]) -> str:
-    """Build the final JSON string for a diagnostics response."""
-    return fmt_ok({
+def _format_diagnostics_result(
+    file_path: str, diagnostics: list[dict], lsp_rpc_error: Optional[dict] = None
+) -> str:
+    """Build the final JSON string for a diagnostics response.
+
+    R42-P2-03: der Satz stand fest auf "LSP server unavailable". Hat der Server
+    geantwortet und nur die Methode abgelehnt (-32601), war das eine erfundene
+    Diagnose — und die ebenfalls erfundene Empfehlung, den Server zu pruefen.
+    """
+    payload: dict = {
         "path": file_path,
         "method": "ast_heuristic",
-        "warning": "LSP server unavailable. Using lightweight AST heuristic.",
         "diagnostic_count": len(diagnostics),
         "errors": len([d for d in diagnostics if d.get("severity", 1) == 1]),
         "warnings": len([d for d in diagnostics if d.get("severity", 2) == 2]),
         "diagnostics": one_based_diagnostics(diagnostics),
-    })
+    }
+    if lsp_rpc_error:
+        _code = lsp_rpc_error.get("code")
+        _msg = lsp_rpc_error.get("message") or ""
+        payload["lsp_error"] = lsp_rpc_error
+        payload["warning"] = (
+            f"LSP server answered but does not support {lsp_rpc_error.get('method')} "
+            f"(JSON-RPC {_code} {_msg}). Diagnostics below come from a lightweight "
+            "AST heuristic and are incomplete — do not report them as LSP diagnostics."
+        )
+    else:
+        payload["warning"] = (
+            "LSP server unavailable. Using lightweight AST heuristic."
+        )
+    return fmt_ok(payload)
 
 
-def _ast_fallback_diagnostics(file_path: str, lang: Optional[str]) -> str:
+def _ast_fallback_diagnostics(
+    file_path: str, lang: Optional[str], lsp_rpc_error: Optional[dict] = None
+) -> str:
     """Lightweight AST-based heuristic for common issues: unused imports, undefined names."""
     content, error = _read_file_safe(file_path)
     if error:
@@ -605,7 +627,7 @@ def _ast_fallback_diagnostics(file_path: str, lang: Optional[str]) -> str:
                 pass
     elif is_tsjs(lang):
         diagnostics = _tsjs_import_heuristic(content)
-    return _format_diagnostics_result(file_path, diagnostics)
+    return _format_diagnostics_result(file_path, diagnostics, lsp_rpc_error=lsp_rpc_error)
 
 
 # =========================================================================

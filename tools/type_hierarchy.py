@@ -140,6 +140,20 @@ _TS_CLASS_EXTENDS = """
     )
 ) @class_def
 
+; R42-P2-05: export default class extends Base {} hat kein name-Feld. Der
+; Query braucht oben eines, anonyme Subtypen fehlten deshalb komplett
+; (status ok, keine Warnung). Das Matchen ohne name: liefert auch benannte
+; Klassen — die werden im Scan ueber das name-Feld aussortiert.
+; Der Knoten ist im TS-Grammatik ``class`` (Klassen-Ausdruck), nicht
+; ``class_declaration`` — nachgemessen an ``export default class extends Base``.
+(class
+    (class_heritage
+        (extends_clause
+            [(identifier) (member_expression) (nested_type_identifier)] @extends_name
+        )
+    )
+) @class_def
+
 ; const Foo = class extends Bar { }
 (variable_declarator
     name: (identifier) @class_name
@@ -163,6 +177,14 @@ _JS_CLASS_EXTENDS = """
 ; class Foo extends Bar { }
 (class_declaration
     name: (identifier) @class_name
+    (class_heritage
+        (identifier) @extends_name
+    )
+) @class_def
+
+; R42-P2-05: anonyme Klasse (export default class extends Bar {}) — kein
+; name-Feld, deshalb vom Muster oben nie erfasst.
+(class
     (class_heritage
         (identifier) @extends_name
     )
@@ -527,6 +549,33 @@ def _scan_subtypes_in_project(
                     ):
                         for def_node in cd2.get("class_def", []):
                             start = def_node.start_point[0] if hasattr(def_node, "start_point") else 0
+                            # R42-P2-05: das Anon-Clause matcht auch benannte
+                            # Klassen (es hat kein name:-Muster). Nur Klassen
+                            # ohne name-Feld sind wirklich anonym — sonst
+                            # stuende jede Klasse doppelt im Ergebnis.
+                            try:
+                                _has_name = def_node.child_by_field_name("name") is not None
+                            except Exception:  # noqa: BLE001 — Fremdgrammatik
+                                _has_name = True
+                            # Eine ``class`` unter ``const Foo = class …`` traegt
+                            # ihren Namen am Declarator — das erledigt das
+                            # named-Clause, hier waere es ein Duplikat.
+                            _parent_type = str(getattr(getattr(def_node, "parent", None), "type", ""))
+                            if not _has_name and _parent_type not in ("variable_declarator", "pair"):
+                                if any(
+                                    e.get("file") == str(f) and e.get("line") == start + 1
+                                    and e.get("anonymous")
+                                    for e in result
+                                ):
+                                    continue
+                                result.append({
+                                    "name": None,
+                                    "kind": "class" if "class" in str(def_node.type) else "interface",
+                                    "line": start + 1,
+                                    "file": str(f),
+                                    "anonymous": True,
+                                })
+                                continue
                             cn = "?"
                             for cn_node in cd2.get("class_name", []):
                                 try:
@@ -535,6 +584,12 @@ def _scan_subtypes_in_project(
                                     )
                                 except (UnicodeDecodeError, IndexError):
                                     cn = "?"
+                            if any(
+                                e.get("file") == str(f) and e.get("line") == start + 1
+                                and not e.get("anonymous")
+                                for e in result
+                            ):
+                                continue
                             result.append({
                                 "name": cn,
                                 "kind": "class" if "class" in str(def_node.type) else "interface",
