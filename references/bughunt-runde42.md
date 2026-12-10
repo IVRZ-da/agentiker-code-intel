@@ -1,0 +1,103 @@
+# Bughunt Runde 42 — code_intel 0.6.109
+
+Datum: 2026-12-10 · Scout-Session: `941ff662-34b` · Arbeitskopie /home/jo/dev/plugins/code_intel
+Methode: Preflight (Baseline-Suite + Live-Op-Probe) → Diff-first-Audit der R41-Fixwellen
+(0.6.105–0.6.109, ~800 Zeilen Quellcode) → drei parallele Tiefen-Lanes → eigene Nachmessung
+jedes P1 und der bestrittenen P2 im Frischprozess.
+
+## Baseline
+
+- Release-Suite: **4928 passed, 41 skipped, 105 deselected, 500.83 s, exit 0** (grün).
+- Live-Op-Probe `scripts/debug_all_ops.py`: **70 Ops, 69 ok**, 1 Fehler = Matrix-Artefakt
+  (`dependency_graph` bekommt `direction="both"`, Schema-Enum ist `LR|TD`), Worktree sauber.
+- Repo == Live (`plugin.yaml` 0.6.109 auf beiden Seiten).
+
+## Zahlen
+
+45 gemessene Einzelbefunde aus vier Quellen (eigener Diff-Audit 7, Lane A 11, Lane B 8,
+Lane C 22), nach Abzug von zwei Doppelmeldungen (UNC, type_hierarchy-Spalte).
+Im Scout-Store als **26 Einträge**: **3 × P1**, **17 × P2**, **5 × P3** (drei Sammelposten
+mit Verweis auf die Lane-Dateien), **1 × INFO**.
+
+Belege: `scratch/r42/{preflight,diff-audit,verifiziert,laneA,laneB,laneC}.md`,
+Messskripte `scratch/r42/probe1..7.py`, Op-Report `scratch/r42/ops_report.json`,
+Baseline-Log `scratch/r42/baseline-suite.log`.
+
+## P1 — Datenverlust (alle drei selbst nachgemessen)
+
+1. **`code_refactor` mit `$$$`-Metavariablen zerstört Dateien** (`tools/refactor_extractor.py`,
+   Store `007ef9ac`). `pattern="def $NAME($$$ARGS): $$$BODY"` schreibt
+   `def renamed_alpha($$$ARGS): $$$BODY` in die Datei — auf einer Datei mit zwei Funktionen
+   sind **beide Rümpfe weg**, `status ok`, `files_changed 1`, Datei nicht mehr kompilierbar.
+   Das Schema bewirbt genau dieses Muster als Beispiel. Ursache: `_build_refactor_changes`
+   liest nur `match.get_match()`; `$$$X` liegt in `get_multiple_matches`, `_ast_grep_rewrite`
+   kennt nur `$`/`$$`.
+2. **`replace_body` ohne `new_body` löscht das Symbol still** (`tools/ast_edit_tools/replace_body.py`,
+   Store `36f9de36`). Leerer oder fehlender `new_body` → Funktion verschwindet, Antwort
+   `status ok, success true`; der Rest parst, deshalb greift kein Gate. Dieselbe Klasse wie
+   R41-A10 (leerer `rewrite`), hier nicht abgedeckt.
+3. **`insert_after` strippt die Einrückung der Folgezeile** (`tools/ast_edit_tools/insert.py:209/233`,
+   Store `3b52d753`). `_rest = _tail.lstrip(b" \t\r\n")` frisst die 4 Leerzeichen des nächsten
+   Members: eine Methode rutscht aus der Klasse auf Modulebene, `_parse_check` akzeptiert das
+   (syntaktisch valide), Antwort `status ok`.
+
+## P2 — stille Falschaussagen (17)
+
+**Schreibpfad**
+- `replace_body` prüft mit `ast.parse` statt `compile` → `class A:\n        return 42` wird
+  geschrieben, nicht importierbar, `status ok` (`574d4cde`).
+- `batch_refactor`-`$1`-Guard feuert nur bei metavariablenfreiem Muster; `foo($A)` + `bar($1)`
+  löscht das Argument (`bar()`), `status ok, total_matches 1` (`05f0c6f6`).
+- `code_refactor` (Einzeldatei) hat **keinen** `$1`-Schutz und schreibt `bar($1)` wörtlich (`e3286d32`).
+- `_shift_body` verschiebt Zeilen in `"""…"""`-Literalen, Literalwert ändert sich, `status ok` (`8d8d145a`).
+- `code_migration` Default `file_glob="**/*.ts"` → Nicht-TS-Projekte laufen still leer (`c950a5f5`).
+
+**unused_finder** (vier unabhängige Defekte)
+- TS/JS-Supplement erfasst nur den **ersten** Namen eines Imports, `line: 0` (`444e2a14`).
+- Byte-Offsets der Import-Ranges gegen Char-Indizes: Dateien mit Umlauten liefern 0 Befunde (`d9ab54e2`).
+- Verzeichnis-Scan kennt kein `.go/.rs/.java` (`f6ad75bb`).
+- `timeout` im Schema, im Handler wirkungslos (`7119c38d`).
+- Go: `field_identifier` fehlt im Referenzzähler → jede Methode „unbenutzt“ (`e7cba5f7`).
+
+**LSP / Verträge**
+- `type_hierarchy`-Payload liefert die Spalte der Folgezeile (`223cf598`).
+- `workspace_symbols` mit Dateipfad findet nichts (`d3e67d40`).
+- JSON-RPC-Fehler wird als „LSP server unavailable“ gemeldet, `diagnostics` erfindet AST-Hinweise (`326b28b2`).
+- `batch`-Envelope meldet `ok`, auch wenn alle Sub-Ops `error` sind (`fe4ded3b`).
+
+**Analyse**
+- `type_hierarchy` findet anonyme Subtypen nie (`fee73723`).
+- `impact` zählt nur per LSP, ohne Fallback: 0 Referenzen + `risk low` + `status ok` (`255a5e1a`).
+- `capsule` auf Body-Zeile mischt Symbol und Definition (`8c84b16a`).
+
+## P3 / INFO (5 + 1)
+
+- `duplicates` bricht nach 60 s ab und meldet `status ok` ohne `partial` (`f46c3727`).
+- UNC-URI-Roundtrip `//server/share` → relativ (`5caf47f5`).
+- Sammelposten Lane A (`8753421e`, A6–A11), Lane B (`a49f1a36`, B4–B6 + B8), Lane C (`96300436`, 15 Punkte).
+- CHANGELOG trägt die 0.6.108-Überschrift doppelt (`a00e43b0`).
+
+## Fixwellen-Vorschlag
+
+| Welle | Version | Inhalt | Gate |
+|---|---|---|---|
+| 1 | 0.6.110 | die drei P1: `$$$`-Rewrite (Absage oder `get_multiple_matches`), `replace_body`-Leerlauf-Absage, `insert_after`-Naht (`lstrip(b"\r\n")`) | neue Tests je Fall + Suite + `debug_all_ops` |
+| 2 | 0.6.111 | Schreibpfad-P2: `compile()` statt `ast.parse`, `$1`-Guard unabhängig vom Muster (refactor + batch_refactor), `_shift_body` literal-sicher, `migration`-Glob pro Sprache | dito |
+| 3 | 0.6.112 | `unused_finder`: Char- statt Byte-Ranges, vollständige Import-Namen inkl. `line`, Extension-Liste aus `langs.py`, `timeout` verdrahten, Go-`field_identifier` | dito |
+| 4 | 0.6.113 | LSP/Verträge: `type_hierarchy`-Spalte, `workspace_symbols`-Wurzel, RPC-Fehler ≠ Timeout, `batch`-Envelope-Status, `capsule`-Mix, `impact`-Fallback | dito |
+| 5 | 0.6.114 | P3-Sammelposten + CHANGELOG-Dublette | dito |
+
+Regel für alle Wellen: jeder Fix bekommt einen Test, der ohne den Fix rot ist (`test_r42_*.py`),
+anschließend Release-Suite, `debug_all_ops.py` (70 Ops, Worktree sauber), VERSION/CHANGELOG,
+Deploy per `~/.hermes/bin/plugin-deploy`, danach Live-Gegenprobe der geänderten Ops.
+
+## Offen für R43
+
+- Aus R42 unangetastet: die drei P3-Sammelposten (A6–A11, B4–B8, Lane-C-Liste), UNC-Roundtrip,
+  `duplicates`-`partial`.
+- Neu notiert: `.mjs/.cjs` fehlen im `unused_finder`-Walker (Einzeldatei geht), Scout-Session
+  `848d7d6f-9fc` ist eine leere Hülle (0-Byte-JSON mit .lock), und das registrierte
+  Install-Env `29497d62…/venv` hat weiterhin **kein pytest** — der Pre-Commit-Release-Gate
+  würde dort mit „exit 3“ abbrechen.
+- Nicht messbar in dieser Runde: Spaltenverhalten mit echten Language-Servern (pyright/tsserver
+  liefen nur als Attrappe), Windows-spezifische Pfade.
