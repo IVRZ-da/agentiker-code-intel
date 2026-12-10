@@ -85,3 +85,19 @@ Subtypes-Suche nur im Basisverzeichnis.
 - Die echten LSP-Server-Startpfade (neue Prozesse) wurden nicht angefasst — der Health-Check
   killt seit 0.6.104 nur die eigene Prozessgruppe, die drei Lanes haben das nicht widerlegt.
 - Die R40-P3-Reste (B03, B06, B07, B09, C10) sind weiter offen und hier nur referenziert.
+
+## Umgesetzt (Stand 2026-12-10)
+
+- **0.6.105** (`55fd4d2`, Tag `v0.6.105`): Welle 1 = P1-01..04, sechs
+  Regressionstests, Gegenprobe 5/6 rot auf dem Stand davor.
+- **0.6.106** (`cab0d7b`, Tag `v0.6.106`): Welle 2 = P1-05/P1-06, zehn Tests,
+  Gegenprobe 5/10 rot. Dabei zwei zusätzliche Ursachen gefunden, die im
+  Rundenbericht noch nicht standen: `import { foo } from './foo'` zählte den
+  Namen über den Modulpfad als Referenz (jeder TS-Import galt damit als
+  benutzt), und `_SKIP_IMPORT_NAMES` (List/Set/Dict) wirkte sprachunabhängig
+  und schluckte `import java.util.List`.
+- Beide Stände sind deployt und live geprüft (`code_edit op=refactor` liefert
+  `replacement_preview`; `$1`+Codefragment wird abgelehnt;
+  `code_review op=unused_finder` findet `fmt` in einer Go-Datei).
+- Offen bleiben Welle 3 (URIs, tsx/jsx-Normalisierung, Pull-Sentinel) und
+  Welle 4 (P3-Sammeleinträge)
