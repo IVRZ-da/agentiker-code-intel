@@ -1,5 +1,45 @@
 # Changelog
 
+## [0.6.107] — 2026-12-10
+
+Bughunt-Runde 41, Welle 3: URIs an einer Stelle, `tsx`/`jsx` als TS/JS,
+Pull-Leer als Antwort, sichtbarer Diagnose-Deckel. Details in
+`references/bughunt-runde41.md`.
+
+### LSP — URIs (F3, F7, D01, B09-Rest)
+
+- **R41-B3** Request-URIs wurden als `f"file://{pfad}"` gebaut (36 Stellen in
+  `lsp/bridge/server.py` und `lsp/tools_core.py`): Leerzeichen blieben roh,
+  `%`/`#`/Umlaute waren unkodiert oder doppelt kodiert. Neu `path_to_uri()` in
+  `lsp/_uris.py` (`quote(safe="/:")`); fuer ASCII-Pfade ist das Ergebnis
+  identisch mit dem alten Bau.
+- **R41-F7** Die zwei Dekoder liefen auseinander: `LSPBridge._uri_to_path`
+  machte aus `file://localhost/…` ein `localhost/home/…`. Die Bridge delegiert
+  jetzt an `uri_to_path()`; die Laufwerksbehandlung (`file:///C:/x` → `C:/x`)
+  liegt dort.
+- **R41-D01** `workspace/symbol`-Ergebnisse und die AST-Fallback-Wurzel in
+  `lsp/tools_handler.py:373/470` dekodieren jetzt ebenfalls (vorher `uri[7:]`).
+
+### LSP — Sprache und Diagnosen (F1, F2, F6)
+
+- **R41-B2** `tsx`/`jsx` fielen aus allen TS/JS-Zweigen (tsconfig-Root,
+  Diagnose-Heuristik, Callee-Heuristik). Neu `lsp/langs.py` mit `is_tsjs()`;
+  `pool.py` und `heuristics.py` pruefen darueber. Messung: tsx-Diagnosen 0 → 1
+  (gleichauf mit typescript).
+- **R41-B1** Ein leeres Pull-Ergebnis (`{"items": []}`) galt als „keine
+  Antwort"; der AST-Fallback erfand dann `possibly unused import` auf einer
+  sauberen Datei. `_pull_lsp_diagnostics` gibt jetzt `(diagnostics, answered)`
+  und die Aufrufstelle fuehrt `lsp_answered` mit. Leer heisst sauber.
+- **R41-F6** `diagnostics[:20]` kappte unsichtbar; bei mehr Treffern traegt der
+  Payload `truncated: {dropped, of}`.
+
+### Tests
+
+- `tests/test_r41_welle3_uris.py` (11) und `tests/test_r41_welle3_lang.py` (18)
+  neu; `tests/test_lsp_core_fallbacks.py` auf die Tupel-Signatur umgestellt plus
+  ein Test fuer „leeres Pull-Ergebnis ist eine Antwort“. Vorher/Nachher auf
+  `cab0d7b` belegt (tsx 0→1, `_pull` list→tuple, `path_to_uri` fehlt→kodiert).
+
 ## [0.6.106] — 2026-12-10
 
 Bughunt-Runde 41, Welle 2: der `$1`-Rewrite-Vertrag und `unused_finder` fuer

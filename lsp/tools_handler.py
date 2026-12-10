@@ -10,6 +10,7 @@ from .._fmt import fmt_err, fmt_ok
 from .._offsets import line_starts, position_to_offset, read_source, write_source
 from .._write_guard import guard_write, reject_symlink_target
 from ..tools.symbols_extractor import resolve_symbol_position
+from ._uris import uri_to_path
 from .bridge import (
     _apply_edits_by_file,
     _build_rename_preview,
@@ -370,7 +371,7 @@ def _wss_format_symbol_results(raw: list, kind: Optional[str], max_results: int)
     for sym in raw:
         loc = sym.get("location") or {}
         uri = loc.get("uri", "")
-        file_path = uri[7:] if uri.startswith("file://") else uri
+        file_path = uri_to_path(uri) if uri.startswith("file://") else uri
         rng = loc.get("range") or {}
         start = rng.get("start") or {}
         kind_num = sym.get("kind", 0)
@@ -467,7 +468,7 @@ def code_workspace_symbols_tool(
         #      antwortet mit null -> Bridge normalisiert zu [])
         #   b) Server unterstuetzt es, findet aber nichts -> AST-Scan ist die bessere Antwort
         root_uri = bridge.root_uri or ""
-        root = Path(root_uri[7:]) if root_uri.startswith("file://") else Path(anchor)
+        root = Path(uri_to_path(root_uri)) if root_uri.startswith("file://") else Path(anchor)
         fb = _wss_ast_fallback(query, root, kind, max_results, lang)
         payload = {
             "query": query,

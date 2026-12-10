@@ -19,7 +19,7 @@ logger = logging.getLogger("agentiker_code_intel")
 from ..._logging import setup_logger as _setup_lsp_bridge_logger
 from ..._offsets import read_source, write_source
 from ..._write_guard import guard_write, reject_symlink_target
-from .._uris import uri_to_path
+from .._uris import path_to_uri, uri_to_path
 
 # Umgebungs-Allowlist fuer Language-Server-Prozesse (Hermes-Review #157345, Punkt 4).
 # Ein LSP-Server ist ein Fremdprozess und bekommt nur, was eine Toolchain braucht --
@@ -909,13 +909,13 @@ class LSPBridge:
             self._reader_thread.start()
 
             # Initialize handshake
-            root_uri = f"file://{self.root_uri}"
+            root_uri = path_to_uri(self.root_uri)
             init_params: Dict[str, Any] = {
                 "processId": os.getpid(),
                 "rootUri": root_uri,
                 "rootPath": self.root_uri,
                 "workspaceFolders": [
-                    {"uri": f"file://{f}", "name": Path(f).name}
+                    {"uri": path_to_uri(f), "name": Path(f).name}
                     for f in self.workspace_folders
                 ] if self.workspace_folders else None,
                 "capabilities": {
@@ -1553,7 +1553,7 @@ class LSPBridge:
         close a document that was *not* actually open. We suppress the known
         reconciliation noise in the log handler.
         """
-        uri = f"file://{file_path}"
+        uri = path_to_uri(file_path)
         # If the URI is currently being closed (didClose in flight), wait briefly
         # for it to complete before opening. Uses TTL (0.5s) on the timestamp to
         # prevent didClose from killing a freshly opened document.
@@ -1643,7 +1643,7 @@ class LSPBridge:
         The notification is sent outside the lock to avoid deadlock with
         ``_write_message`` (which also takes ``self._lock``).
         """
-        uri = f"file://{file_path}"
+        uri = path_to_uri(file_path)
         with self._lock:
             if uri not in self._open_documents:
                 return
@@ -1695,7 +1695,7 @@ class LSPBridge:
         t0 = time.monotonic()
         logger.debug("goto_definition: %s:%d:%s", file_path, line, character)
         result = self._send_request("textDocument/definition", {
-            "textDocument": {"uri": f"file://{file_path}"},
+            "textDocument": {"uri": path_to_uri(file_path)},
             "position": {"line": line, "character": character},
         })
         logger.debug("  definition response in %.2fs, raw keys: %s",
@@ -1721,7 +1721,7 @@ class LSPBridge:
             if def_path == file_path and def_line == line:
                 logger.debug("  -> import binding detected, trying typeDefinition...")
                 td_result = self._send_request("textDocument/typeDefinition", {
-                    "textDocument": {"uri": f"file://{file_path}"},
+                    "textDocument": {"uri": path_to_uri(file_path)},
                     "position": {"line": line, "character": character},
                 })
                 td_normalized = self._normalize_locations(td_result)
@@ -1736,7 +1736,7 @@ class LSPBridge:
             logger.debug("  definition empty, retrying after 50ms...")
             self._wait_for_document_ready()
             result2 = self._send_request("textDocument/definition", {
-                "textDocument": {"uri": f"file://{file_path}"},
+                "textDocument": {"uri": path_to_uri(file_path)},
                 "position": {"line": line, "character": character},
             })
             normalized = self._normalize_locations(result2)
@@ -1769,7 +1769,7 @@ class LSPBridge:
         logger.debug("find_references: %s:%d:%s (includeDeclaration=%s)",
             file_path, line, character, include_declaration)
         result = self._send_request("textDocument/references", {
-            "textDocument": {"uri": f"file://{file_path}"},
+            "textDocument": {"uri": path_to_uri(file_path)},
             "position": {"line": line, "character": character},
             "context": {"includeDeclaration": include_declaration},
         })
@@ -1784,7 +1784,7 @@ class LSPBridge:
             logger.debug("  references empty, retrying after 50ms...")
             self._wait_for_document_ready()
             result2 = self._send_request("textDocument/references", {
-                "textDocument": {"uri": f"file://{file_path}"},
+                "textDocument": {"uri": path_to_uri(file_path)},
                 "position": {"line": line, "character": character},
                 "context": {"includeDeclaration": include_declaration},
             })
@@ -1812,7 +1812,7 @@ class LSPBridge:
         self._wait_for_document_ready()
 
         result = self._send_request("textDocument/documentHighlight", {
-            "textDocument": {"uri": f"file://{file_path}"},
+            "textDocument": {"uri": path_to_uri(file_path)},
             "position": {"line": line, "character": character},
         })
         self._cache_set("highlight", file_path, line, character, result)
@@ -1841,7 +1841,7 @@ class LSPBridge:
         lsp_start = max(0, start_line - 1)
         lsp_end = (end_line - 1) if end_line >= 1 else 9999
         return self._send_request("textDocument/inlayHint", {
-            "textDocument": {"uri": f"file://{file_path}"},
+            "textDocument": {"uri": path_to_uri(file_path)},
             "range": {
                 "start": {"line": lsp_start, "character": 0},
                 "end": {"line": lsp_end, "character": 0},
@@ -1870,7 +1870,7 @@ class LSPBridge:
         self.open_document(file_path)
         self._wait_for_document_ready()
         return self._send_request("textDocument/documentSymbol", {
-            "textDocument": {"uri": f"file://{file_path}"},
+            "textDocument": {"uri": path_to_uri(file_path)},
         })
 
     def workspace_symbol(self, query: str, anchor_file: Optional[str] = None) -> Optional[List[dict]]:
@@ -1917,7 +1917,7 @@ class LSPBridge:
             result = self._send_request(
                 "textDocument/rename",
                 {
-                    "textDocument": {"uri": f"file://{file_path}"},
+                    "textDocument": {"uri": path_to_uri(file_path)},
                     "position": {"line": line, "character": character},
                     "newName": new_name,
                 },
@@ -1937,7 +1937,7 @@ class LSPBridge:
 
         logger.debug("hover: %s:%d:%s", file_path, line, character)
         result = self._send_request("textDocument/hover", {
-            "textDocument": {"uri": f"file://{file_path}"},
+            "textDocument": {"uri": path_to_uri(file_path)},
             "position": {"line": line, "character": character},
         })
 
@@ -1962,7 +1962,7 @@ class LSPBridge:
 
         logger.debug("format: %s", file_path)
         result = self._send_request("textDocument/formatting", {
-            "textDocument": {"uri": f"file://{file_path}"},
+            "textDocument": {"uri": path_to_uri(file_path)},
             "options": {"tabSize": 4, "insertSpaces": True},
         })
 
@@ -1983,7 +1983,7 @@ class LSPBridge:
         self._wait_for_document_ready()
 
         result = self._send_request("textDocument/typeDefinition", {
-            "textDocument": {"uri": f"file://{file_path}"},
+            "textDocument": {"uri": path_to_uri(file_path)},
             "position": {"line": line, "character": character},
         })
 
@@ -2005,7 +2005,7 @@ class LSPBridge:
         self._wait_for_document_ready()
 
         result = self._send_request("textDocument/implementation", {
-            "textDocument": {"uri": f"file://{file_path}"},
+            "textDocument": {"uri": path_to_uri(file_path)},
             "position": {"line": line, "character": character},
         })
 
@@ -2021,7 +2021,7 @@ class LSPBridge:
         self._wait_for_document_ready()
         try:
             result = self._send_request("textDocument/signatureHelp", {
-                "textDocument": {"uri": f"file://{file_path}"},
+                "textDocument": {"uri": path_to_uri(file_path)},
                 "position": {"line": line, "character": character},
             })
         except Exception as exc:
@@ -2051,7 +2051,7 @@ class LSPBridge:
             context["only"] = only_kinds
         try:
             result = self._send_request("textDocument/codeAction", {
-                "textDocument": {"uri": f"file://{file_path}"},
+                "textDocument": {"uri": path_to_uri(file_path)},
                 "range": {
                     "start": {"line": line, "character": character},
                     "end": {"line": end_l, "character": end_c},
@@ -2093,7 +2093,7 @@ class LSPBridge:
         self.open_document(file_path)
         self._wait_for_document_ready()
         result = self._send_request("textDocument/diagnostic", {
-            "textDocument": {"uri": f"file://{file_path}"},
+            "textDocument": {"uri": path_to_uri(file_path)},
         }, timeout=10)
         if result and isinstance(result, dict) and "items" in result:
             return result["items"]
@@ -2110,7 +2110,7 @@ class LSPBridge:
         self._wait_for_document_ready()
         # Prepare call hierarchy item first
         prep = self._send_request("textDocument/prepareCallHierarchy", {
-            "textDocument": {"uri": f"file://{file_path}"},
+            "textDocument": {"uri": path_to_uri(file_path)},
             "position": {"line": line, "character": character},
         }, timeout=10)
         if not prep:
@@ -2144,7 +2144,7 @@ class LSPBridge:
         self.open_document(file_path)
         self._wait_for_document_ready()
         prep = self._send_request("textDocument/prepareCallHierarchy", {
-            "textDocument": {"uri": f"file://{file_path}"},
+            "textDocument": {"uri": path_to_uri(file_path)},
             "position": {"line": line, "character": character},
         }, timeout=10)
         if not prep:
@@ -2178,7 +2178,7 @@ class LSPBridge:
         self.open_document(file_path)
         self._wait_for_document_ready()
         prep = self._send_request("textDocument/prepareTypeHierarchy", {
-            "textDocument": {"uri": f"file://{file_path}"},
+            "textDocument": {"uri": path_to_uri(file_path)},
             "position": {"line": line, "character": character},
         }, timeout=10)
         if not prep:
@@ -2210,7 +2210,7 @@ class LSPBridge:
         self.open_document(file_path)
         self._wait_for_document_ready()
         prep = self._send_request("textDocument/prepareTypeHierarchy", {
-            "textDocument": {"uri": f"file://{file_path}"},
+            "textDocument": {"uri": path_to_uri(file_path)},
             "position": {"line": line, "character": character},
         }, timeout=10)
         if not prep:
@@ -2283,24 +2283,15 @@ class LSPBridge:
 
     @staticmethod
     def _uri_to_path(uri: str) -> str:
-        """Convert a ``file://`` URI to a local path (R40-B01).
+        """``file://``-URI in einen Pfad umsetzen (R41-F7: eine Quelle).
 
-        Vorher stand hier ``uri[7:]``: die Prozent-Kodierung (Leerzeichen,
-        Umlaute, ``#``) blieb stehen, jede Location auf solchen Pfaden zeigte
-        ins Leere — ``text`` und ``context`` blieben leer. Der R39-Fix deckte
-        nur den Schreibpfad ab.
+        Vorher stand hier eine zweite Implementierung, die von
+        ``lsp/_uris.uri_to_path`` abwich (``file://localhost/…`` ergab
+        ``localhost/home/…``). Jetzt delegiert die Bridge.
         """
-        from urllib.parse import unquote
-
         if not isinstance(uri, str):
             return ""
-        if not uri.startswith("file://"):
-            return uri
-        rest = unquote(uri[7:])
-        # file:///C:/x -> C:/x ; file://server/share/x -> //server/share/x
-        if rest.startswith("/") and len(rest) > 2 and rest[2] == ":":
-            rest = rest[1:]
-        return rest
+        return uri_to_path(uri)
 
     # ---- New LSP 3.18 methods for code_intel tools ----
 
@@ -2316,7 +2307,7 @@ class LSPBridge:
         self.open_document(file_path)
         self._wait_for_document_ready()
         return self._send_request("textDocument/completion", {
-            "textDocument": {"uri": f"file://{file_path}"},
+            "textDocument": {"uri": path_to_uri(file_path)},
             "position": {"line": line, "character": character},
             "context": {"triggerKind": 1},
         })
@@ -2331,7 +2322,7 @@ class LSPBridge:
         self.open_document(file_path)
         self._wait_for_document_ready()
         return self._send_request("textDocument/codeLens", {
-            "textDocument": {"uri": f"file://{file_path}"},
+            "textDocument": {"uri": path_to_uri(file_path)},
         })
 
     def folding_range(self, file_path: str) -> Optional[List[dict]]:
@@ -2344,7 +2335,7 @@ class LSPBridge:
         self.open_document(file_path)
         self._wait_for_document_ready()
         return self._send_request("textDocument/foldingRange", {
-            "textDocument": {"uri": f"file://{file_path}"},
+            "textDocument": {"uri": path_to_uri(file_path)},
         })
 
     def selection_range(
@@ -2359,7 +2350,7 @@ class LSPBridge:
         self.open_document(file_path)
         self._wait_for_document_ready()
         return self._send_request("textDocument/selectionRange", {
-            "textDocument": {"uri": f"file://{file_path}"},
+            "textDocument": {"uri": path_to_uri(file_path)},
             "positions": [{"line": line, "character": character}],
         })
 
@@ -2375,7 +2366,7 @@ class LSPBridge:
         self.open_document(file_path)
         self._wait_for_document_ready()
         return self._send_request("textDocument/linkedEditingRange", {
-            "textDocument": {"uri": f"file://{file_path}"},
+            "textDocument": {"uri": path_to_uri(file_path)},
             "position": {"line": line, "character": character},
         })
 
@@ -2392,7 +2383,7 @@ class LSPBridge:
         self.open_document(file_path)
         self._wait_for_document_ready()
         return self._send_request("textDocument/prepareRename", {
-            "textDocument": {"uri": f"file://{file_path}"},
+            "textDocument": {"uri": path_to_uri(file_path)},
             "position": {"line": line, "character": character},
         })
 
@@ -2403,7 +2394,7 @@ class LSPBridge:
         Returns token data with line, startCharacter, length, tokenType, tokenModifiers.
         Useful for code analysis and structure understanding.
         """
-        uri = f"file://{file_path}"
+        uri = path_to_uri(file_path)
         if not self.ensure_initialized():
             return None
         self._wait_for_document_ready()
@@ -2411,7 +2402,7 @@ class LSPBridge:
 
     def semantic_tokens_range(self, file_path: str, line: int, character: int, end_line: int, end_character: int) -> Optional[dict]:
         """Get semantic tokens for a range (LSP textDocument/semanticTokens/range)."""
-        uri = f"file://{file_path}"
+        uri = path_to_uri(file_path)
         if not self.ensure_initialized():
             return None
         self._wait_for_document_ready()
@@ -2429,7 +2420,7 @@ class LSPBridge:
         Returns links to type definitions, references, imports in the document.
         Useful for navigation and understanding dependencies.
         """
-        uri = f"file://{file_path}"
+        uri = path_to_uri(file_path)
         if not self.ensure_initialized():
             return None
         self._wait_for_document_ready()
@@ -2440,7 +2431,7 @@ class LSPBridge:
 
         Shows variable values computed by the language server.
         """
-        uri = f"file://{file_path}"
+        uri = path_to_uri(file_path)
         if not self.ensure_initialized():
             return None
         self._wait_for_document_ready()

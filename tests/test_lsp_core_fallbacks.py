@@ -307,24 +307,35 @@ class _PullBridge:
 def test_pull_diagnostics_returns_existing_without_asking(monkeypatch):
     bridge = _PullBridge(response={"items": [{"message": "neu"}]})
     vorhanden = [{"message": "alt"}]
-    assert tools_core._pull_lsp_diagnostics(vorhanden, bridge, "/tmp/x.py") == vorhanden
+    diags, answered = tools_core._pull_lsp_diagnostics(vorhanden, bridge, "/tmp/x.py")
+    assert diags == vorhanden
+    assert answered is True, "vorhandene Diagnosen sind eine Antwort"
     assert bridge.calls == [], "vorhandene Diagnosen werden nicht neu geholt"
 
 
 def test_pull_diagnostics_without_bridge():
-    assert tools_core._pull_lsp_diagnostics([], None, "/tmp/x.py") == []
+    assert tools_core._pull_lsp_diagnostics([], None, "/tmp/x.py") == ([], False)
 
 
 def test_pull_diagnostics_uses_pull_result():
     bridge = _PullBridge(response={"items": [{"message": "gepullt"}]})
-    out = tools_core._pull_lsp_diagnostics([], bridge, "/tmp/x.py")
+    out, answered = tools_core._pull_lsp_diagnostics([], bridge, "/tmp/x.py")
     assert out == [{"message": "gepullt"}]
+    assert answered is True
     assert bridge.calls == ["textDocument/diagnostic"]
+
+
+def test_pull_diagnostics_leeres_ergebnis_ist_eine_antwort():
+    """R41-F1: {"items": []} heisst "keine Probleme", nicht "keine Antwort"."""
+    bridge = _PullBridge(response={"items": []})
+    out, answered = tools_core._pull_lsp_diagnostics([], bridge, "/tmp/x.py")
+    assert out == []
+    assert answered is True
 
 
 def test_pull_diagnostics_swallows_unsupported_error():
     bridge = _PullBridge(raises=RuntimeError("nicht unterstuetzt"))
-    assert tools_core._pull_lsp_diagnostics([], bridge, "/tmp/x.py") == []
+    assert tools_core._pull_lsp_diagnostics([], bridge, "/tmp/x.py") == ([], False)
 
 
 # ── _try_lsp_callers ────────────────────────────────────────────────

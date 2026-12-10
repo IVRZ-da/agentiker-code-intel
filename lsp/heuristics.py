@@ -11,6 +11,7 @@ from typing import Dict, List, Optional
 
 from .._fmt import fmt_err, fmt_ok
 from .._limits import file_problem
+from .langs import is_tsjs
 from .bridge import (
     _cached_read_lines,
     logger,
@@ -565,7 +566,7 @@ def _ast_fallback_diagnostics(file_path: str, lang: Optional[str]) -> str:
             except Exception as e:
                 logger.debug("_python_import_miss_heuristic: AST parse failed: %s", e)
                 pass
-    elif lang in ("typescript", "javascript"):
+    elif is_tsjs(lang):
         diagnostics = _tsjs_import_heuristic(content)
     return _format_diagnostics_result(file_path, diagnostics)
 
@@ -586,7 +587,7 @@ def _ast_fallback_callees(file_path: str, line: int, lang: Optional[str]) -> str
 
     if lang == "python":
         callees = _extract_python_callees(content, line)
-    elif lang in ("typescript", "javascript"):
+    elif is_tsjs(lang):
         callees = _extract_ts_callees(content, line)
 
     if not callees:

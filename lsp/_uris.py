@@ -1,27 +1,57 @@
-"""URI-Hilfen fuer den LSP-Apply-Pfad.
+"""URI-Hilfen fuer den LSP-Pfad — beide Richtungen an einer Stelle.
 
 R39-P2-05: ``uri[7:]`` reicht nicht — LSP-Clients kodieren Sonderzeichen
 (Leerzeichen, ``#``, ``%``, Umlaute) prozent-kodiert. Ohne ``unquote`` schlaegt
 jeder Apply auf solchen Pfaden mit ``No such file or directory`` fehl.
+
+R41-B3/F7: die **Erzeugung** war unkodiert (``f"file://{pfad}"`` an 36 Stellen),
+und es gab zwei Dekoder (``LSPBridge._uri_to_path`` und diese Datei), die bei
+``file://localhost/…`` und Windows-Laufwerken auseinanderliefen. Beides laeuft
+jetzt hier zusammen: ``path_to_uri`` kodiert, ``uri_to_path`` dekodiert, die
+Bridge delegiert.
 """
 from __future__ import annotations
 
-from urllib.parse import unquote
+import os
+from urllib.parse import quote, unquote
 
-__all__ = ["uri_to_path"]
+__all__ = ["uri_to_path", "path_to_uri"]
+
+
+def path_to_uri(path: object) -> str:
+    """Lokalen Pfad in eine prozent-kodierte ``file://``-URI umsetzen (R41-B3).
+
+    ``quote(safe="/:")`` laesst Pfadtrenner und Laufwerksdoppelpunkt stehen und
+    kodiert Leerzeichen, ``#``, ``%`` und Umlaute. Fuer reine ASCII-Pfade ohne
+    Sonderzeichen ist das Ergebnis identisch mit dem alten ``f"file://{pfad}"``.
+    """
+    raw = str(path)
+    if os.sep != "/":
+        raw = raw.replace(os.sep, "/")
+    if raw.startswith("//"):
+        # UNC: //server/share -> file://server/share
+        return "file:" + quote(raw, safe="/:")
+    if not raw.startswith("/"):
+        raw = "/" + raw          # C:/x -> /C:/x
+    return "file://" + quote(raw, safe="/:")
 
 
 def uri_to_path(uri: str) -> str:
-    """``file://``-URI in einen lokalen Pfad umsetzen, inkl. Prozent-Dekodierung."""
+    """``file://``-URI in einen lokalen Pfad umsetzen, inkl. Prozent-Dekodierung.
+
+    Behandelt die Formen, die real vorkommen: ``file:///pfad``,
+    ``file://localhost/pfad``, ``file:///C:/x`` (Laufwerk ohne fuehrendes Slash)
+    und ``file://server/share`` (UNC bleibt ``server/share``).
+    """
     if not uri:
         return ""
-    raw = uri
-    if raw.startswith("file://"):
-        raw = raw[7:]
-        # file://localhost/pfad -> /pfad ; file:///pfad bleibt /pfad
-        if raw.startswith("localhost/"):
-            raw = raw[len("localhost"):]
-        elif raw and not raw.startswith("/"):
-            # file://server/share/... — UNC-Form, unveraendert weiterreichen
-            pass
-    return unquote(raw)
+    if not uri.startswith("file://"):
+        return uri
+    raw = uri[7:]
+    if raw.startswith("localhost/"):
+        raw = raw[len("localhost"):]
+    raw = unquote(raw)
+    # file:///C:/x -> C:/x
+    if raw.startswith("/") and len(raw) > 2 and raw[2] == ":":
+        raw = raw[1:]
+    return raw

@@ -17,6 +17,7 @@ from .bridge import (
     get_lsp_manager,
     logger,
 )
+from ._uris import path_to_uri
 
 
 def _with_lsp_note(payload: str, bridge: Any) -> str:
@@ -547,7 +548,11 @@ def code_diagnostics_tool(
                 lsp_answered = True
                 logger.info("code_diagnostics: got %d cached diagnostics for %s", len(cached), str(target))
 
-    diagnostics = _pull_lsp_diagnostics(diagnostics, bridge, str(target))
+    diagnostics, pulled = _pull_lsp_diagnostics(diagnostics, bridge, str(target))
+    # R41-F1: ein leeres Pull-Ergebnis ({"items": []}) ist eine Antwort, keine
+    # fehlende — ohne dieses Flag fiel eine saubere Datei in die AST-Heuristik,
+    # die dann "possibly unused import" erfand.
+    lsp_answered = lsp_answered or pulled
 
     if diagnostics or lsp_answered:
         # R35-L16: LSP-Ranges sind 0-basiert — im Payload gilt 1-basiert.
@@ -561,6 +566,9 @@ def code_diagnostics_tool(
             "warnings": len([d for d in diagnostics if d.get("severity", 2) == 2]),
             "diagnostics": diagnostics[:20],  # Cap to avoid token bloat
         }
+        # R41-F6: der Deckel war unsichtbar (count 25, Liste 20, kein Hinweis).
+        if len(diagnostics) > 20:
+            summary["truncated"] = {"dropped": len(diagnostics) - 20, "of": len(diagnostics)}
         return fmt_result(summary, raw=_raw)
 
     # Fallback: AST heuristic
@@ -569,22 +577,28 @@ def code_diagnostics_tool(
 
 
 
-def _pull_lsp_diagnostics(diagnostics: list, bridge, target: str) -> list:
-    """Try LSP 3.17+ diagnostic pull, return updated diagnostics list."""
+def _pull_lsp_diagnostics(diagnostics: list, bridge, target: str) -> tuple:
+    """Try LSP 3.17+ diagnostic pull.
+
+    Rueckgabe ``(diagnostics, answered)``. ``answered`` ist True, sobald der
+    Server geantwortet hat — auch mit ``{"items": []}``: das ist eine gueltige
+    Null-Diagnose, keine fehlende Antwort (R41-F1).
+    """
     if diagnostics or not bridge or not bridge.ensure_initialized():
-        return diagnostics
+        return diagnostics, bool(diagnostics)
     try:
         resp = bridge._send_request("textDocument/diagnostic", {
-            "textDocument": {"uri": f"file://{target}"},
+            "textDocument": {"uri": path_to_uri(target)},
             "identifier": "code_intel",
             "previousResultId": None,
         }, timeout=10)
-        if resp and "items" in resp:
+        if resp is not None and "items" in resp:
             diagnostics = resp["items"]
             logger.info("code_diagnostics: LSP pull returned %d items", len(diagnostics))
+            return diagnostics, True
     except Exception as exc:
         logger.debug("textDocument/diagnostic not supported by %s: %s", bridge.command, exc)
-    return diagnostics
+    return diagnostics, False
 
 
 def _resolve_target_and_lang(

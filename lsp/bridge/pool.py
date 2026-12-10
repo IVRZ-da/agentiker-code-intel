@@ -13,6 +13,7 @@ from typing import Dict, List, Optional, Tuple
 from ..._logging import setup_logger as _setup_lsp_bridge_logger
 from ..auto_install import _auto_install_lsp, _get_install_hint
 from ..discovery import _find_tsconfig_root, _find_workspace_folders, _find_workspace_root
+from ..langs import is_tsjs
 from .server import _LANGUAGE_SERVERS, LSPBridge, _resolve_command
 
 logger = _setup_lsp_bridge_logger(__name__)
@@ -103,7 +104,7 @@ class LSPManager:
 
         # For TS/JS, use tsconfig directory as rootUri for better resolution
         ts_root = None
-        if language_id in ("typescript", "typescriptreact", "javascript", "javascriptreact"):
+        if is_tsjs(language_id):
             ts_root = _find_tsconfig_root(file_path)
             if ts_root:
                 logger.debug("get_bridge: TS detected, tsconfig_root=%s (mono_root=%s)", ts_root, root)

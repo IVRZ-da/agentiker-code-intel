@@ -89,11 +89,11 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 <!-- README_AUTO -->
 
-[![Version](https://img.shields.io/badge/version-0.6.106-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-5008%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
+[![Version](https://img.shields.io/badge/version-0.6.107-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-5038%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
 
-**Version:** 0.6.106
+**Version:** 0.6.107
 
-**Tests:** 5008 tests
+**Tests:** 5038 tests
 
 **Tools (70):**
 
@@ -184,22 +184,25 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 ### Recent Changelog
 
-## [0.6.106] — 2026-12-10
+## [0.6.107] — 2026-12-10
 
-Bughunt-Runde 41, Welle 2: der `$1`-Rewrite-Vertrag und `unused_finder` fuer
-Nicht-Python-Sprachen. Details in `references/bughunt-runde41.md`.
+Bughunt-Runde 41, Welle 3: URIs an einer Stelle, `tsx`/`jsx` als TS/JS,
+Pull-Leer als Antwort, sichtbarer Diagnose-Deckel. Details in
+`references/bughunt-runde41.md`.
 
-### Schreibpfade
+### LSP — URIs (F3, F7, D01, B09-Rest)
 
-- **R41-P1-05** `code_batch_refactor` mit numerischem Capture (`$1`) und einem
-  Codefragment-Muster (kein Regex): der ast-grep-Zweig deutete `$1` als fehlende
-  Metavariable und schrieb `bar()` statt `bar(1)` — Argument weg, `status: ok`;
-  der Text-Fallback aenderte still nichts, waehrend der Dry-Run Treffer meldete.
-  Jetzt wird der Fall vor dem Verzweigen mit einer erklaerenden Meldung
-  abgelehnt. `$1` mit einem echten Regex-Muster bleibt erlaubt (Regex-Gruppe),
-  benannte Metavariablen (`$A`) unveraendert.
-
-### Analyse
+- **R41-B3** Request-URIs wurden als `f"file://{pfad}"` gebaut (36 Stellen in
+  `lsp/bridge/server.py` und `lsp/tools_core.py`): Leerzeichen blieben roh,
+  `%`/`#`/Umlaute waren unkodiert oder doppelt kodiert. Neu `path_to_uri()` in
+  `lsp/_uris.py` (`quote(safe="/:")`); fuer ASCII-Pfade ist das Ergebnis
+  identisch mit dem alten Bau.
+- **R41-F7** Die zwei Dekoder liefen auseinander: `LSPBridge._uri_to_path`
+  machte aus `file://localhost/…` ein `localhost/home/…`. Die Bridge delegiert
+  jetzt an `uri_to_path()`; die Laufwerksbehandlung (`file:///C:/x` → `C:/x`)
+  liegt dort.
+- **R41-D01** `workspace/symbol`-Ergebnisse und die AST-Fallback-Wurzel in
+  `lsp/tools_handler.py:373/470` dekodieren jetzt ebenfalls (vorher `uri[7:]`).
 
 
 <!-- END README_AUTO -->
