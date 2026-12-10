@@ -157,6 +157,37 @@ Zwei Verträge haben sich hörbar geändert (nicht still):
 - Ein abgebrochener Scan meldet jetzt `status: partial` statt `ok`; „keine ungenutzten
   Importe“ ist damit nicht mehr für ungescannte Dateien behauptet.
 
+## Umsetzungsstand Welle 4 — 0.6.113 (2026-12-10)
+
+Umgesetzt und live, Commit `d909777`, Tag `v0.6.113`:
+
+| Befund | Fix | Beleg |
+|---|---|---|
+| R42-P2-01 Spaltenbasis | `type_hierarchy` reichte die 1-basierte `line` an `resolve_character` (0-basiert); der `character` im Payload stammte aus der Folgezeile (gemessen 16 statt 9). Der Aufruf dekrementiert die Zeile jetzt | `test_r42_welle4.py::test_type_hierarchy_*` |
+| R42-P2-02 `workspace_symbols`-Wurzel | `bridge.root_uri` ist ein Pfad, kein URI — der `file://`-Zweig war toter Code, ein Dateipfad als Anker wurde als Scanwurzel genommen (`files_scanned 0`). Jetzt `uri_to_path` + Datei → Elternverzeichnis, `workspace_root` nennt das Verzeichnis | `test_workspace_symbols_*` |
+| R42-P2-03 RPC-Fehler | `_send_request` schreibt `-32601` als `unsupported_method`, andere als `rpc_error` in den Fehlerspeicher; die Diagnose behauptet nicht mehr „LSP server unavailable“, sondern nennt Code und Methode, und der Hinweis empfiehlt keinen sinnlosen Retry | `test_pull_diagnostics_meldet_json_rpc_fehler`, `test_diagnostics_bei_unsupported_method` |
+| R42-P2-04 Batch-Envelope | Status wird aus den Sub-Ops abgeleitet: alle error → `error`, Mischung oder `truncated` → `partial`; vorher setzte `_ensure_status` blind `ok` | `test_batch_totalausfall_meldet_error`, `test_batch_teilausfall_meldet_partial` |
+| R42-P2-05 anonyme Subtypen | Der Grammatikknoten für `export default class extends Base` ist `class` (Klassen-Ausdruck) und das Muster verlangte `name:` — der Fall wurde nie gefunden, Status blieb `ok`. Neue Query-Zweige ohne `name:`, Eintrag mit `anonymous: true`, `name: null` | `test_anonyme_subtyp_*` |
+| R42-P2-06 impact ohne LSP | `impact` zählte nur über LSP: 0 Referenzen, `risk low`, `status ok`, keine Warnung. Jetzt Text-Fallback über `_IMPACT_SCAN_EXTS`, `reference_type: ast_fallback`, `confidence: low`, Warnung mit Herkunft und Grenze der Zahl | `test_impact_faellt_auf_textsuche_zurueck`, Alt-Tests `test_code_intel_gaps.py`/`test_impact_extended.py` auf den neuen Vertrag |
+| R42-P2-07 capsule-Mix | `capsule` mischte Symbol- und Definitionszeile (`symbol: caller`, `definition: used_helper`). Die Definition wird an der Deklarationszeile aufgelöst, `definition_for` benennt sie; der Extraktor liefert `line`/`end_line` (nicht `start_line`), vorher traf die Symbolwahl immer den ersten Eintrag | `test_capsule_*` |
+
+Nebenfund, der das Release-Gate blockierte: `build_catalog` cachte genau **einen** Katalog. Ein
+Test, der nach `reset_catalog()` mit `lsp.handlers.register_lsp_tools` statt
+`_register_lsp_and_cache` baute, überschrieb ihn für alle späteren Aufrufe — unter xdist fiel
+dann je Lauf in einem anderen Worker `code_meta op=workspace_symbols` als „unknown op“ aus
+(einzeln immer grün). Der Cache hängt jetzt am Registrar-Paar (`_CATALOGS`), `reset_catalog()`
+leert alle.
+
+Gate: Werkstatt-Suite **4981 passed / 40 skipped** (513 s), Pre-Commit-Hook **15/15**
+(Release-Suite in der Laufzeit-Env 4969 passed, Coverage 91 %), Deploy
+`agentiker-code-intel 0.6.113`, Live-Anker **20/20** (`scratch/r42w4/live-anchor.md`).
+Repro-Baseline vor dem Fix: 14 Verletzungen (`scratch/r42w4/probe-before.out`).
+
+Drei Verträge haben sich hörbar geändert (nicht still):
+- `_pull_lsp_diagnostics` liefert **drei** Werte (Diagnosen, Antwort-Status, RPC-Fehler).
+- `impact` ohne LSP meldet `reference_type: ast_fallback` statt `lsp` und trägt eine Warnung.
+- Ein Batch mit nur fehlgeschlagenen oder gekürzten Sub-Ops meldet `error`/`partial`, nicht `ok`.
+
 ## Offen für R43
 
 - Aus R42 unangetastet: die drei P3-Sammelposten (A6–A11, B4–B8, Lane-C-Liste), UNC-Roundtrip,
@@ -165,5 +196,8 @@ Zwei Verträge haben sich hörbar geändert (nicht still):
   `848d7d6f-9fc` ist eine leere Hülle (0-Byte-JSON mit .lock), und das registrierte
   Install-Env `29497d62…/venv` hat weiterhin **kein pytest** — der Pre-Commit-Release-Gate
   würde dort mit „exit 3“ abbrechen.
+- Neu notiert: `tests/test_code_intel_gaps.py::…::test_tests_describe_blocks_read_error` ist
+  ordnungsabhängig (einzeln rot auch auf HEAD ohne Welle 4, in der vollen Suite grün) —
+  Kandidat für R43-Testhygiene.
 - Nicht messbar in dieser Runde: Spaltenverhalten mit echten Language-Servern (pyright/tsserver
   liefen nur als Attrappe), Windows-spezifische Pfade.
