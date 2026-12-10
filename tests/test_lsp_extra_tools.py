@@ -86,7 +86,11 @@ def test_completion_without_bridge(monkeypatch, pyfile):
 
 def test_completion_empty_result(monkeypatch, pyfile):
     _use(monkeypatch, FakeBridge(completion=None))
-    assert "No completions" in mod.code_completion_tool(str(pyfile), 5)
+    # R43-P3: leeres Ergebnis ist kein Fehler — der Server hat geantwortet.
+    dump = mod.code_completion_tool(str(pyfile), 5)
+    assert '"status": "ok"' in dump
+    assert "no completions at this position" in dump
+    assert '"total": 0' in dump
 
 
 def test_completion_maps_kind_and_caps_items(monkeypatch, pyfile):
@@ -178,12 +182,17 @@ def test_folding_from_bridge_maps_kind(monkeypatch, pyfile):
     assert payload["ranges"][1]["kind"] == "other"
 
 
-def test_folding_without_any_source_reports_error(monkeypatch, tmp_path):
+def test_folding_without_any_source_is_empty_ok(monkeypatch, tmp_path):
     leer = tmp_path / "leer.py"
     leer.write_text("", encoding="utf-8")
     _use(monkeypatch, FakeBridge(folding_range=None))
 
-    assert "No folding ranges" in mod.code_folding_range_tool(str(leer))
+    # R43-P2 (C6): der Server hat geantwortet und keine Bereiche geliefert —
+    # das ist ein leeres Ergebnis, kein fehlender Server.
+    dump = mod.code_folding_range_tool(str(leer))
+    assert '"status": "ok"' in dump
+    assert '"total": 0' in dump
+    assert "no foldable regions" in dump
 
 
 def test_detect_import_and_comment_blocks():

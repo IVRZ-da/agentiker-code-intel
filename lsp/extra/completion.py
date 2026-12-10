@@ -97,11 +97,27 @@ def code_completion_tool(
 
     result = bridge.completion(str(target), lsp_line, max(0, lsp_char))
     if not result:
-        return fmt_err("No completions at position")
+        # R43-P3: ein leeres Ergebnis ist kein Fehler. Der Server hat geantwortet
+        # und nichts vorzuschlagen — "" als error liest ein Agent als kaputtes Tool.
+        return fmt_ok({
+            "path": str(target),
+            "line": line,
+            "character": character,
+            "total": 0,
+            "completions": [],
+            "note": "no completions at this position",
+        })
 
     items = result.get("items") if isinstance(result, dict) else result
     if not items:
-        return fmt_err("No completions at position")
+        return fmt_ok({
+            "path": str(target),
+            "line": line,
+            "character": character,
+            "total": 0,
+            "completions": [],
+            "note": "no completions at this position",
+        })
 
     max_items = 20
     completions = []
@@ -449,7 +465,16 @@ def code_folding_range_tool(
                     "source": "ast-fallback",
                 }
             )
-        return fmt_err("No folding ranges available — requires an active LSP server (pyright) for the file language")
+        # R43-P2 (C6): der Server hat geantwortet und keine Bereiche geliefert
+        # (z. B. leere Datei). Fruehere Meldung behauptete, es fehle ein Server.
+        return fmt_ok({
+            "path": str(target),
+            "language": lang,
+            "total": 0,
+            "ranges": [],
+            "source": "lsp",
+            "note": "file has no foldable regions",
+        })
 
     folding_kinds = {1: "comments", 2: "imports", 3: "region"}
     ranges = []

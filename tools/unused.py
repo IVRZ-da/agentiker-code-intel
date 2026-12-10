@@ -667,7 +667,8 @@ def _extract_functions_from_file(
     if root.is_file():
         source_files = [root]
     elif root.is_dir():
-        for ext in (".py", ".ts", ".tsx", ".js", ".jsx", ".go", ".rs", ".java"):
+        for ext in (".py", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".mts",
+                    ".cts", ".pyi", ".go", ".rs", ".java"):
             for f in iter_source_files(root, f"*{ext}"):
                 rel = f.relative_to(root)
                 parts = rel.parts
@@ -1057,6 +1058,13 @@ def code_unused_finder_tool(
     # R42-P3-C14: der Funktions-Zweig las Dateien, ohne sie zu zaehlen.
     function_scan_state = {"limit_reached": False, "files_scanned": 0}
 
+    # R43-P2 (C13): ein negatives Zeitbudget wurde als "Scan timed out after -5s"
+    # gemeldet. Ein Budget < 0 ist ein Aufruferfehler, kein Projektbefund.
+    if isinstance(timeout, (int, float)) and not isinstance(timeout, bool) and timeout < 0:
+        return fmt_err(
+            f"timeout must be >= 0 (got {timeout}); 0 disables the time budget."
+        )
+
     def _run_scan():
         scan_results = []
 
@@ -1070,10 +1078,20 @@ def code_unused_finder_tool(
             scan_results.extend(found)
 
         if "functions" in kinds:
+            import time as _time  # der Alias oben ist lokal zu _find_unused_imports
+
+            _t0 = _time.monotonic()
             found, functions_files = _find_unused_functions(
                 path, depth=depth, max_files=max_files, timeout=timeout
             )
+            _elapsed = _time.monotonic() - _t0
             function_scan_state["files_scanned"] = functions_files
+            # R43-P2 (B9): der functions-Zweig prueft kein eigenes Zeitbudget —
+            # timeout=1 auf 750 Funktionen lief voll durch und meldete das
+            # Ergebnis als vollstaendig. Die Ueberschreitung wird jetzt gemessen.
+            if timeout and _elapsed > timeout:
+                function_scan_state["timed_out"] = True
+                function_scan_state["elapsed"] = round(_elapsed, 2)
             scan_results.extend(found)
 
         return scan_results
@@ -1081,7 +1099,9 @@ def code_unused_finder_tool(
     # Synchronous execution - avoids tree-sitter signal.signal() crash in sub-thread
     results = _run_scan()
     # R42-P3-04: der Import-Scan kennt den Timeout jetzt selbst und meldet ihn.
-    timed_out = bool(import_scan_state.get("timed_out"))
+    timed_out = bool(import_scan_state.get("timed_out")) or bool(
+        function_scan_state.get("timed_out")
+    )
 
     # Kappung an den Eintraegen ablesen: bei erreichtem max_files sind
     # 0 Referenzen nicht beweisbar (R7-05).
@@ -1130,12 +1150,18 @@ def code_unused_finder_tool(
 
     warnings = []
     if timed_out:
-        # R42-P3-04: ein abgebrochener Scan ist kein "sauberes Projekt".
+        # R42-P3-04/R43-P2: ein abgebrochener Scan ist kein "sauberes Projekt".
         result["status"] = "partial"
         result["timed_out"] = True
+        _branches = []
+        if import_scan_state.get("timed_out"):
+            _branches.append("imports")
+        if function_scan_state.get("timed_out"):
+            _branches.append("functions")
+        result["timed_out_branches"] = _branches
         warnings.append(
-            f"Scan timed out after {timeout}s — results are incomplete; "
-            f"'no unused imports' is NOT proven for the unscanned files."
+            f"Scan timed out after {timeout}s ({', '.join(_branches) or 'unbekannt'}) — "
+            f"results are incomplete; 'no unused …' is NOT proven for the unscanned files."
         )
     if max_files > 0:
         result["max_files_limit"] = max_files

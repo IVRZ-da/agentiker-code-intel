@@ -1,5 +1,49 @@
 # Changelog
 
+## [0.6.116] — 2026-12-10
+
+Fixwelle 2 der Bughunt-Runde 43 — Zähler, Zeitbudgets und Verträge.
+Bericht: `references/bughunt-runde43.md`.
+
+line-Bereich (R43-P2-C2/C5/C14):
+- **`line` hinter dem Dateiende ist jetzt ein Fehler** — zentral im
+  Dispatcher-Guard (`_guards._line_range_problem`), nicht in jedem Handler.
+  `blast_radius` antwortete bei `line=100000` in einer 13-Zeilen-Datei über das
+  *letzte* Symbol („impact LOW", Freigabe für einen Lösch-Refactor),
+  `git_log_symbol` klemmte die Zeile still, `capsule`/`tests_for_symbol`/`action`
+  liefen mit `ok` durch. Optionales `line < 1` wird ebenfalls abgewiesen
+  (Ausnahme `git_blame`, dort ist 0 dokumentiert).
+
+unused_finder (R43-P2-B8/B9/C13):
+- **Zeitbudget wird gemessen und gemeldet**: der functions-Zweig kannte kein
+  eigenes Budget — `timeout=1` über 750 Funktionen lief voll durch und meldete
+  das Ergebnis als vollständig. Jetzt `status partial`, `timed_out`,
+  `timed_out_branches` und eine Warnung, die den Zweig nennt.
+- **`timeout < 0` ist ein Aufruferfehler** (vorher „Scan timed out after -5s").
+- **`.mjs/.cjs/.mts/.cts/.pyi`** fehlten im functions-Walker, obwohl der
+  imports-Zweig sie liest.
+
+batch (R43-P2-1/B3):
+- **Fehler-Einträge im batch tragen `status: "error"`** — vorher fielen sie aus
+  der Statusbildung, ein Batch aus lauter Strukturfehlern meldete `ok`.
+  Der Deckel-Eintrag („only first 10 ops executed") zählt mit.
+- **Regex-Muster mit `$1` in `batch_refactor` erzwingen den Text-Fallback.**
+  Vorher scannte ast-grep das Muster und meldete `total_matches 0` bei
+  `status ok`, obwohl der Fallback die Rückreferenz versteht.
+
+Zähler (R43-P2-C3/C4):
+- `symbol_count` passt jetzt zur gelieferten Liste; der alte Wert wandert nach
+  `symbol_count_before_truncation` (vorher: 300 gemeldet, 45 geliefert).
+- `files_scanned` im Verzeichnis-Scan zählt auch Dateien **ohne** Treffer
+  (vorher 0 bei einem Verzeichnis ohne Treffer); unlesbare Dateien zählen nicht.
+
+LSP-Vertrag (R43-P3/C6):
+- Leeres `completion`-Ergebnis und `folding_range` ohne Bereiche sind
+  `status ok` mit `total: 0` statt `error` mit falscher Ursache („requires an
+  active LSP server").
+
+Tests: `tests/test_r43_welle2.py` (14).
+
 ## [0.6.115] — 2026-12-10
 
 Fixwelle 1 der Bughunt-Runde 43 — die beiden P1 und die Schreibpfad-P2.

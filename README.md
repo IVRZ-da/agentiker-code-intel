@@ -89,11 +89,11 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 <!-- README_AUTO -->
 
-[![Version](https://img.shields.io/badge/version-0.6.115-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-5160%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
+[![Version](https://img.shields.io/badge/version-0.6.116-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-5174%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
 
-**Version:** 0.6.115
+**Version:** 0.6.116
 
-**Tests:** 5160 tests
+**Tests:** 5174 tests
 
 **Tools (70):**
 
@@ -184,24 +184,19 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 ### Recent Changelog
 
-## [0.6.115] — 2026-12-10
+## [0.6.116] — 2026-12-10
 
-Fixwelle 1 der Bughunt-Runde 43 — die beiden P1 und die Schreibpfad-P2.
+Fixwelle 2 der Bughunt-Runde 43 — Zähler, Zeitbudgets und Verträge.
 Bericht: `references/bughunt-runde43.md`.
 
-Platzhalter-Guard (R43-P1-1):
-- **`$BODY` für einen `$$$BODY`-Capture** ging durch den Guard: geprüft wurden nur
-  *Namen*, nicht die Form. `pattern="def $NAME($$$ARGS): $$$BODY"` mit
-  `rewrite="def $NAME(x): $BODY"` schrieb `def alpha(x): $BODY` in die Datei
-  (`status ok`, `applied: true`, Datei kompiliert nicht). Der Guard führt jetzt
-  `declared_single` und nennt den Fall beim Namen.
-- Die Absage für fremde Platzhalter weist auf R43-P2-17 hin: für ein wörtliches
-  Dollar-Zeichen gibt es noch keinen Escape (Welle 4).
-
-Hänger (R43-P1-2):
-- **`code_explain` blockierte auf FIFO/Device unbegrenzt** (`open()` ohne
-  `file_problem()`); `timeout 20` endete mit RC 124, der Agent hing. Jetzt
-  `Cannot read …: not_regular`.
+line-Bereich (R43-P2-C2/C5/C14):
+- **`line` hinter dem Dateiende ist jetzt ein Fehler** — zentral im
+  Dispatcher-Guard (`_guards._line_range_problem`), nicht in jedem Handler.
+  `blast_radius` antwortete bei `line=100000` in einer 13-Zeilen-Datei über das
+  *letzte* Symbol („impact LOW", Freigabe für einen Lösch-Refactor),
+  `git_log_symbol` klemmte die Zeile still, `capsule`/`tests_for_symbol`/`action`
+  liefen mit `ok` durch. Optionales `line < 1` wird ebenfalls abgewiesen
+  (Ausnahme `git_blame`, dort ist 0 dokumentiert).
 
 
 <!-- END README_AUTO -->

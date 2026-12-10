@@ -548,13 +548,16 @@ def _code_search_directory(
         file_matches = _search_single_file(file_path, file_lang, query, preset,
                                             pattern, remaining)
         if file_matches is None:
+            # unlesbare Datei: nicht als "gescannt" zaehlen
             continue
+        # R43-P2 (C4): ``files_scanned`` zaehlte nur Dateien mit Treffern —
+        # ein Verzeichnis ohne Treffer meldete "0 Dateien gescannt".
+        files_scanned += 1
         if file_matches.get("error"):
             if file_matches["error"] not in query_errors:
                 query_errors.append(file_matches["error"])
             continue
 
-        files_scanned += 1
         results.extend(file_matches["results"])
         remaining = file_matches["remaining"]
 

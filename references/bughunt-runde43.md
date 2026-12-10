@@ -121,9 +121,24 @@ Doku/Vertrag prüfen (P3).
 | R43-P2-6 rename-Gegenprobe | `_module_only_reference` filtert Modulnamen im Import | `test_r43_rename_*` |
 | R43-P2-7/18 rule_error_count | Doppelzählung raus, Rewrite-/Commit-Fehler zählen + `partial` | `test_code_migration.py::test_rewrite_failure` |
 
-Nicht in dieser Welle: `hypothesis` in die Gate-Env (Welle 3), die 24 roten
-Integrationstests (Welle 3), `blast_radius`/`git_log_symbol`-Bounds und die
-Zähler-Verträge (Welle 2), alle P3 (Welle 4).
+Nicht in dieser Welle (Welle 1): `hypothesis` in die Gate-Env, die 24 roten
+Integrationstests, alle P3.
+
+### Welle 2 (0.6.116)
+
+| Befund | Umsetzung | Test |
+|---|---|---|
+| R43-P2-12/15/C14 line-Bounds | `_guards._line_range_problem` prüft jede `line` gegen die Dateilänge (optional auch `< 1`, Ausnahme `git_blame` 0) | `test_r43_line_*` |
+| R43-P2-9/C13 unused-Timeout | functions-Zweig misst die Laufzeit und meldet `partial`/`timed_out`/`timed_out_branches`; `timeout < 0` ist ein Fehler | `test_r43_unused_*` |
+| R43-P2-8 `.mjs`-Walker | `.mjs/.cjs/.mts/.cts/.pyi` im functions-Walker | `test_r43_unused_mjs_*` |
+| R43-P2-1 batch-Envelope | Fehler-Einträge tragen `status: error` und zählen (auch der Deckel-Eintrag) | `test_r43_batch_envelope_*` |
+| R43-P2-10/B3 Regex in batch_refactor | `$1` erzwingt den Text-Fallback statt 0 Treffer bei `ok` | `test_r43_batch_regex_*` |
+| R43-P2-13 `symbol_count` | wird auf die gelieferte Liste gezogen, alter Wert nach `symbol_count_before_truncation` | `test_r43_counts_symbol_*` |
+| R43-P2-14 `files_scanned` | zählt Dateien ohne Treffer mit; unlesbare nicht | `test_r43_counts_search_*` |
+| R43-P3-2/C6 leeres LSP-Ergebnis | `ok` + `total: 0` bei `completion`/`folding_range` | `test_r43_lsp_empty_*` |
+
+Offen bleiben Welle 3 (Gate-Hygiene: `hypothesis`, 24 Integrationstests) und
+Welle 4 (P3-Sammelposten).
 
 ## Offen aus dieser Runde
 

@@ -390,6 +390,7 @@ def _reconcile_count(out: str) -> str:
         return out
     files = data.get("files")
     count = data.get("count")
+    changed = False
     if (
         isinstance(files, list)
         and isinstance(count, int)
@@ -398,6 +399,22 @@ def _reconcile_count(out: str) -> str:
     ):
         data["count_before_truncation"] = count
         data["count"] = len(files)
+        changed = True
+    # R43-P2 (C3): dasselbe fuer ``symbol_count``. ``symbols``/``document_symbols``
+    # meldeten 300 Symbole und lieferten 45 — der Agent hielt die Liste fuer
+    # vollstaendig, weil der Deckel nur in ``truncated`` stand.
+    symbols = data.get("symbols")
+    symbol_count = data.get("symbol_count")
+    if (
+        isinstance(symbols, list)
+        and isinstance(symbol_count, int)
+        and not isinstance(symbol_count, bool)
+        and symbol_count != len(symbols)
+    ):
+        data["symbol_count_before_truncation"] = symbol_count
+        data["symbol_count"] = len(symbols)
+        changed = True
+    if changed:
         return json.dumps(data, ensure_ascii=False)
     return out
 
@@ -755,11 +772,20 @@ def _make_handler(group: str, ops: list[str], catalog: dict[str, dict[str, Any]]
             results: list[dict[str, Any]] = []
             for idx, sub in enumerate(subs[:_MAX_BATCH]):
                 if not isinstance(sub, dict) or not str(sub.get("op") or "").strip():
-                    results.append({"index": idx, "error": "each entry needs 'op'"})
+                    # R43-P2-1: ohne ``status`` fiel der Eintrag aus der
+                    # Statusbildung — ein Batch, der nur aus diesem Fehler
+                    # bestand, meldete ``ok``.
+                    results.append({
+                        "index": idx, "op": None, "ok": False,
+                        "status": "error", "error": "each entry needs 'op'",
+                    })
                     continue
                 sub_op = str(sub.get("op")).strip()
                 if sub_op == "batch":
-                    results.append({"index": idx, "error": "'batch' cannot nest"})
+                    results.append({
+                        "index": idx, "op": sub_op, "ok": False,
+                        "status": "error", "error": "'batch' cannot nest",
+                    })
                     continue
                 # R42-P3-C22: der Basis-Payload ging ungefiltert an jeden
                 # Sub-Op. ``direction="LR"`` (Mermaid, dependency_graph) landete
@@ -805,7 +831,12 @@ def _make_handler(group: str, ops: list[str], catalog: dict[str, dict[str, Any]]
                     _entry["dropped_base_fields"] = _dropped
                 results.append(_entry)
             if len(subs) > _MAX_BATCH:
-                results.append({"error": f"only first {_MAX_BATCH} ops executed"})
+                # R43-P2-1: der Deckel-Eintrag hatte keinen ``status`` — das
+                # Envelope meldete ``ok``, obwohl Ops weggefallen waren.
+                results.append({
+                    "index": None, "ok": False, "status": "error",
+                    "error": f"only first {_MAX_BATCH} ops executed",
+                })
             # R33-A1: JEDES Sub-Result einzeln budgetieren. Vorher ging der
             # fertige Batch-JSON durch cap_output; die Kuerzung entfernte ganze
             # Listeneintraege, ein batch mit zwei Ops lieferte einen. Jetzt

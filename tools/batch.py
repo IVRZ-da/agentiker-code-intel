@@ -842,7 +842,15 @@ def code_batch_refactor_tool(
     # Ohne Sprache kann ast-grep nicht arbeiten (-l ist Pflicht); der
     # sprachfreie Text-Fallback uebernimmt. Vorher stand hier ein Default "ts",
     # der in einem Python-Repo 0 Treffer bei status ok lieferte (R10-22).
-    sg_path = _find_ast_grep() if language else None
+    # R43-P2 (B3): ein Muster mit numerischer Rueckreferenz ist kein
+    # ast-grep-Muster — der Lauf endete mit ``total_matches 0`` und ``status ok``,
+    # weil nur der Scan-Pfad das Muster verstand. Der Text-Fallback kann Regex
+    # (``_compile_fallback_pattern``); die Op erzwingt ihn jetzt, statt still
+    # nichts zu finden.
+    _regex_capture = bool(re.search(r"\$\d", pattern or "")) or bool(
+        re.search(r"\$\d", rewrite or "")
+    )
+    sg_path = _find_ast_grep() if language and not _regex_capture else None
     used_fallback = False
     matches: Any = None
     pre_state: dict[str, bytes] = {}
