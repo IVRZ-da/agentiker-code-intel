@@ -101,3 +101,19 @@ Subtypes-Suche nur im Basisverzeichnis.
   `code_review op=unused_finder` findet `fmt` in einer Go-Datei).
 - Offen bleiben Welle 3 (URIs, tsx/jsx-Normalisierung, Pull-Sentinel) und
   Welle 4 (P3-Sammeleinträge)
+- **0.6.107** (`6ae756f`, Tag `v0.6.107`): Welle 3 = `path_to_uri()` an einer
+  Stelle (36 Bau-Stellen), `uri_to_path()` als einziger Dekoder (localhost,
+  Laufwerk, Roundtrip), `lsp/langs.py` mit `is_tsjs()`, Pull-Sentinel
+  (`{"items": []}` ist eine Antwort), Diagnose-Deckel meldet `truncated`.
+  29 neue Tests; vier Bestandstests auf die Tupel-Signatur gezogen.
+- **0.6.108** (`f638080`, Tag `v0.6.108`): Welle 4 = die elf offenen P2/P3.
+  Write-Pfad (PEP-263, BOM, flacher Rumpf, CRLF, Encode=error), LSP
+  (`resolve_character` 1-basiert, Unused-Wortgrenze, rg-Windows-Pfade,
+  Type-Definition-Zeile, Timeout-Meldung, Circuit-Reset, include_declaration,
+  partial-Status, create ohne newUri), Analyse (leerer Rewrite abgelehnt,
+  Subtypes-Kurzname, anonyme export-default-Klasse). 26 neue Tests, drei
+  Bestandstests bewusst umgedreht, Vorher/Nachher auf `v0.6.107` gemessen.
+- Nach Welle 4 bleiben nur: A11 (migration-Dateipfad), A12
+  (insert_after-Leerzeile), C07-Scanwurzel (`target.parent` statt
+  Projektwurzel) und D02 (toter Fallback-Query, nicht reproduziert). Die drei
+  Sammel-Findings stehen im Store auf `in_progress`.
