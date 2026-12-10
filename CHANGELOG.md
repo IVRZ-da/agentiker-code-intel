@@ -1,5 +1,35 @@
 # Changelog
 
+## [0.6.112] — 2026-12-10
+
+Fixwelle 3 der Bughunt-Runde 42 — fuenf Defekte in `unused_finder`. Bericht:
+`references/bughunt-runde42.md`.
+
+- **R42-P3-01** Das TS/JS-Supplement las nur den **ersten** Namen einer
+  Import-Deklaration (`import { a, b, c }` → `a`) und suchte die Zeile per
+  `find("import {name}")`, was bei Mehrfachimporten `line: 0` ergab. Jetzt werden
+  Default-, benannte, umbenannte (`x as y` → `y`) und Namespace-Importe gelesen,
+  mehrzeilige Formen zusammengezogen, und die Zeile kommt aus der Deklaration.
+- **R42-P3-02** Die Import-Ranges waren **Byte**-Offsets, die Referenzzaehlung
+  lief gegen `source_text` (**Zeichen**). Stand vor dem Import ein Umlaut, lag das
+  Fenster hinter dem Import, der Importname zaehlte als eigene Referenz und der
+  Import galt als benutzt — in Umlaut-Dateien also nie ein Befund. Ranges werden
+  jetzt beim Erzeugen in Zeichen-Offsets umgerechnet.
+- **R42-P3-03** Der Verzeichnis-Scan hatte eine harte Endungsliste
+  (`.py/.ts/.tsx/.js/.jsx`): Go-, Rust- und Java-Dateien wurden nie gelesen, obwohl
+  es Import-Queries dafuer gibt. Die Liste kommt jetzt aus den Queries selbst.
+- **R42-P3-04** `timeout` erreichte nur den Funktions-Zweig. Ein Aufruf mit
+  `timeout=1` auf 500 Dateien lief voll durch und meldete `status: ok`. Der
+  Import-Scan fuehrt jetzt dieselbe Deadline, meldet `timed_out: true`,
+  `status: partial` und die Zahl der tatsaechlich geprueften Dateien;
+  `_find_unused_imports_scan` gibt dafuer `(treffer, limit_reached, files_scanned,
+  timed_out)` zurueck.
+- **R42-P3-05** Ein Go-Methodenaufruf (`r.Save()`) und ein Rust-Feldzugriff sind im
+  AST `field_identifier`, kein `identifier`. Der Referenzzaehler kannte den Knoten
+  nicht — jede Methode galt als unbenutzt. `field_identifier` zaehlt jetzt mit.
+
+Tests: `tests/test_r42_welle3.py` (12).
+
 ## [0.6.111] — 2026-12-10
 
 Fixwelle 2 der Bughunt-Runde 42 — vier stille Falschaussagen im Schreibpfad.

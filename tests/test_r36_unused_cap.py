@@ -57,10 +57,14 @@ class TestImportCap:
     def test_scanner_returns_status_tuple(self, project):
         from code_intel.tools.unused import _find_unused_imports_scan
 
-        results, capped, scanned = _find_unused_imports_scan(str(project), max_files=3)
+        # R42-P3-04: das Tupel traegt seit 0.6.112 auch den Timeout-Zustand.
+        results, capped, scanned, timed_out = _find_unused_imports_scan(
+            str(project), max_files=3
+        )
         assert isinstance(results, list)
         assert capped is True
         assert scanned == 3
+        assert timed_out is False
 
     def test_legacy_wrapper_still_returns_a_list(self, project):
         from code_intel.tools.unused import _find_unused_imports

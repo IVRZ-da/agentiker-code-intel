@@ -23,11 +23,14 @@ def test_supplement_ts_imports_adds_missing_names():
 
     unused._supplement_ts_imports(quelle, importiert)
 
-    assert "useState" in importiert
-    # Die Zeile bleibt 0, wenn der Name nur im {…}-Block steht (kein
-    # "import useState"-Praefix) — das ist das dokumentierte Verhalten.
-    assert isinstance(importiert["useState"][0]["line"], int)
-    assert importiert["useState"][0]["statement"] == "import useState"
+    # R42-P3-01: alle Namen der Deklaration, echte Zeile, ganzer Statement-Text
+    # (vorher nur der erste Name, line 0 und ein erfundenes "import useState").
+    assert sorted(importiert) == ["Foo", "useEffect", "useState"], sorted(importiert)
+    for name, line in (("useState", 1), ("useEffect", 1), ("Foo", 2)):
+        entry = importiert[name][0]
+        assert entry["line"] == line, (name, entry)
+        assert entry["statement"].startswith("import"), entry
+        assert "from" in entry["statement"], entry
 
 
 def test_supplement_ts_imports_keeps_existing_and_skips_from():

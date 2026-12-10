@@ -118,7 +118,8 @@ def _extract_import_names(
 
     Returns:
         (import_ranges, imported_names):
-        import_ranges: list of (start_byte, end_byte) tuples
+        import_ranges: list of (start, end) tuples in **Zeichen**-Offsets —
+        ``_find_identifier_occurrences`` zaehlt in ``source_text`` (str)
         imported_names: dict of name -> [{\"line\", \"statement\", \"name\"}, ...]
     """
     from tree_sitter import QueryCursor
@@ -130,7 +131,9 @@ def _extract_import_names(
     for _pattern_idx, captures_dict in qc.matches(tree.root_node):
         stmt_node = captures_dict.get("import_stmt", [None])[0]
         if stmt_node:
-            import_ranges.append((stmt_node.start_byte, stmt_node.end_byte))
+            import_ranges.append(
+                _byte_span_to_char_span(source_bytes, stmt_node.start_byte, stmt_node.end_byte)
+            )
 
         for node in captures_dict.get("import_name", []):
             name = source_bytes[node.start_byte : node.end_byte].decode("utf-8", errors="replace")
@@ -183,23 +186,110 @@ def _extract_import_names(
     return import_ranges, imported_names
 
 
-def _supplement_ts_imports(source_text: str, imported_names: dict) -> None:
-    """Supplement TypeScript import names not captured by tree-sitter query."""
-    import re as _re
+def _byte_span_to_char_span(source_bytes: bytes, start: int, end: int) -> tuple:
+    """Byte-Offsets in Zeichen-Offsets umrechnen (R42-P3-02).
 
-    ts_imports = _re.findall(
-        r"(?:import\s+)(?:type\s+)?(?:\{?\s*(\w+))",
-        source_text,
-    )
-    for name in ts_imports:
-        if name not in imported_names and name not in ("from",):
-            idx = source_text.find(f"import {name}")
-            if idx == -1:
-                idx = source_text.find(f"{{{name}")
-            line_num = source_text[:idx].count("\n") + 1 if idx >= 0 else 0
+    ``import_ranges`` flossen in ``_find_identifier_occurrences``, das gegen
+    ``source_text`` (str) laeuft. Byte- und Zeichenindex laufen auseinander,
+    sobald vor dem Import ein Umlaut steht: das Fenster lag dann hinter dem
+    Import, der Importname zaehlte als eigene Referenz und der Import galt als
+    benutzt ("unused []" in einer Datei mit Umlauten).
+    """
+
+    def _chars(bound: int) -> int:
+        return len(source_bytes[:bound].decode("utf-8", errors="replace"))
+
+    return (_chars(start), _chars(end))
+
+
+_TS_IMPORT_START_RE = re.compile(r"^\s*import\b")
+_TS_FROM_RE = re.compile(r"""\bfrom\s*['"][^'"]*['"]""")
+
+
+def _iter_ts_import_statements(source_text: str):
+    """(startzeile, statement-text) fuer jede Import-Deklaration.
+
+    Mehrzeilige Formen (``import {\n  a,\n  b,\n} from "./x"``) werden
+    zusammengezogen; die Notbremse verhindert, dass ein unvollstaendiger Import
+    den halben File schluckt.
+    """
+    lines = source_text.splitlines()
+    idx = 0
+    while idx < len(lines):
+        line = lines[idx]
+        if not _TS_IMPORT_START_RE.match(line):
+            idx += 1
+            continue
+        start = idx
+        buf = line
+        # Seiten-Effekt-Import ist einzeilig: import "./x.css"
+        if re.match(r"^\s*import\s*['\"]", buf):
+            yield start + 1, buf
+            idx += 1
+            continue
+        while not _TS_FROM_RE.search(buf) and idx + 1 < len(lines) and idx - start < 20:
+            idx += 1
+            buf += "\n" + lines[idx]
+        yield start + 1, buf
+        idx += 1
+
+
+def _names_from_ts_import(statement: str) -> list:
+    """Lokale Namen einer TS/JS-Import-Deklaration (R42-P3-01).
+
+    Die alte Fassung las nur den ersten Namen (``import { a, b }`` → ``a``) und
+    suchte die Zeile per ``find("import {name}")`` — bei Mehrfachimporten
+    landete ``line: 0``. Hier werden Default-, benannte, umbenannte und
+    Namespace-Importe getrennt gelesen.
+    """
+    body = re.sub(r"^\s*import\s+", "", statement)
+    body = re.split(r"\bfrom\b", body)[0].strip()
+    if not body or body.startswith(("'", '"')):
+        return []  # Seiten-Effekt-Import hat keinen Namen
+
+    names: list = []
+
+    brace = re.search(r"\{([^}]*)\}", body, re.S)
+    if brace:
+        for part in brace.group(1).split(","):
+            part = part.strip()
+            if part.startswith("type "):
+                part = part[5:].strip()
+            if not part:
+                continue
+            local = part.split(" as ")[-1].strip()
+            if re.fullmatch(r"[A-Za-z_$][\w$]*", local):
+                names.append(local)
+
+    rest = re.sub(r"\{[^}]*\}", "", body, flags=re.S).replace(",", " ")
+    for part in rest.split():
+        part = part.strip()
+        if part.startswith("*"):
+            continue
+        if part == "as":
+            continue  # "Default as X" / "* as ns" — "as" ist kein lokaler Name
+        if re.fullmatch(r"[A-Za-z_$][\w$]*", part):
+            names.append(part)
+    # "import * as ns from ..." — der Namespace-Name steht hinter "as"
+    ns = re.search(r"\*\s+as\s+([A-Za-z_$][\w$]*)", body)
+    if ns:
+        names.append(ns.group(1))
+    return names
+
+
+def _supplement_ts_imports(source_text: str, imported_names: dict) -> None:
+    """Ergaenzt Import-Namen, die die tree-sitter-Query nicht liefert."""
+    for line_no, statement in _iter_ts_import_statements(source_text):
+        for name in _names_from_ts_import(statement):
+            if name in ("from", "type"):
+                continue
             imported_names.setdefault(name, [])
             if not any(n["name"] == name for n in imported_names[name]):
-                imported_names[name].append({"line": line_num, "statement": f"import {name}", "name": name})
+                imported_names[name].append({
+                    "line": line_no,
+                    "statement": statement.strip(),
+                    "name": name,
+                })
 
 
 _SKIP_IMPORT_NAMES = frozenset(
@@ -374,7 +464,8 @@ def _find_identifier_occurrences(name: str, source_text: str, skip_ranges=()) ->
     """Find non-import occurrences of an identifier in source text.
 
     Uses word-boundary matching to avoid false positives on substrings.
-    ``skip_ranges`` sind die Byte-Bereiche der Import-Statements (R41-P1-06):
+    ``skip_ranges`` sind die Zeichen-Bereiche der Import-Statements (R41-P1-06,
+    Byte→Zeichen seit R42-P3-02):
     ohne sie zaehlt ``import { foo } from './foo'`` den Namen zweimal (Name und
     Modulpfad) und gilt als benutzt.
 
@@ -395,7 +486,7 @@ def _find_identifier_occurrences(name: str, source_text: str, skip_ranges=()) ->
 
 
 def _find_unused_imports_scan(
-    path: str, depth: int = 5, max_files: int = 0
+    path: str, depth: int = 5, max_files: int = 0, timeout: float = 0
 ) -> tuple:
     """Unused imports plus Scan-Status.
 
@@ -406,8 +497,8 @@ def _find_unused_imports_scan(
     """
     root = _Path_scan(path)
     if root is None or root.is_file():
-        return (_find_unused_imports_in_file(str(root)) if root is not None else [], False, 1)
-    return _scan_unused_imports(root, depth, max_files)
+        return (_find_unused_imports_in_file(str(root)) if root is not None else [], False, 1, False)
+    return _scan_unused_imports(root, depth, max_files, timeout)
 
 
 def _Path_scan(path: str):
@@ -417,15 +508,28 @@ def _Path_scan(path: str):
     return root if root.exists() else None
 
 
-def _find_unused_imports(path: str, depth: int = 5, max_files: int = 0) -> list:
+def _find_unused_imports(path: str, depth: int = 5, max_files: int = 0,
+                         timeout: float = 0) -> list:
     """Find unused imports across a project directory or single file.
 
     Rueckwaertskompatibler Wrapper (nur Treffer, ohne Deckel-Info).
     """
-    return _find_unused_imports_scan(path, depth=depth, max_files=max_files)[0]
+    return _find_unused_imports_scan(
+        path, depth=depth, max_files=max_files, timeout=timeout
+    )[0]
 
 
-def _scan_unused_imports(root, depth: int = 5, max_files: int = 0) -> tuple:
+def _scan_extensions() -> tuple:
+    """Endungen, fuer die es eine Import-Query gibt (R42-P3-03)."""
+    from .base import _EXT_TO_LANG
+
+    return tuple(sorted(
+        ext for ext, lang_key in _EXT_TO_LANG.items() if lang_key in _IMPORT_QUERIES
+    ))
+
+
+def _scan_unused_imports(root, depth: int = 5, max_files: int = 0,
+                         timeout: float = 0) -> tuple:
     """Find unused imports across a project directory or single file.
 
     Args:
@@ -444,21 +548,34 @@ def _scan_unused_imports(root, depth: int = 5, max_files: int = 0) -> tuple:
     path = root
     root = _Path(path).expanduser().resolve() if isinstance(path, str) else path
     if not root.exists():
-        return ([], False, 0)
+        return ([], False, 0, False)
 
     if root.is_file():
-        return (_find_unused_imports_in_file(str(root)), False, 1)
+        return (_find_unused_imports_in_file(str(root)), False, 1, False)
 
     if not root.is_dir():
-        return ([], False, 0)
+        return ([], False, 0, False)
 
+    import time as _time
+
+    # R42-P3-04: ``timeout`` erreichte nur den Funktions-Zweig. Ein Aufruf mit
+    # timeout=1 auf 500 Dateien lief voll durch, meldete status ok und
+    # "keine ungenutzten Importe" fuer die Haelfte — ohne Hinweis auf den Abbruch.
+    deadline = _time.monotonic() + timeout if timeout else 0.0
+    timed_out = False
     results = []
     files_scanned = 0
     limit_reached = False
-    for ext in (".py", ".ts", ".tsx", ".js", ".jsx"):
+    # R42-P3-03: die Liste war hart (.py/.ts/.tsx/.js/.jsx) — .go/.rs/.java
+    # wurden nie gelesen, obwohl es Import-Queries dafuer gibt ("0 ungenutzte
+    # Importe" fuer ein Go-Projekt, ohne Hinweis). Jetzt aus der Quelle.
+    for ext in _scan_extensions():
         for f in iter_source_files(root, f"*{ext}"):
             if f.is_symlink():
                 continue  # keine Doppelzaehlung ueber Symlinks (R7-19)
+            if deadline and _time.monotonic() > deadline:
+                timed_out = True
+                break
             if max_files > 0 and files_scanned >= max_files:
                 limit_reached = True
                 break
@@ -482,9 +599,15 @@ def _scan_unused_imports(root, depth: int = 5, max_files: int = 0) -> tuple:
             except Exception as e:
                 logger.debug("_find_unused_imports: scanning file: %s", e)
                 continue
-        if limit_reached:
+        if limit_reached or timed_out:
             break
 
+    if timed_out:
+        logger.warning(
+            "_find_unused_imports: Zeitbudget %.1fs ueberschritten nach %d Dateien "
+            "(path=%s) — Ergebnis unvollstaendig",
+            timeout, files_scanned, root,
+        )
     if limit_reached:
         logger.warning(
             "_find_unused_imports: reached max_files limit of %d (path=%s)",
@@ -493,7 +616,9 @@ def _scan_unused_imports(root, depth: int = 5, max_files: int = 0) -> tuple:
         )
 
     # R36-01: Deckel und Dateizahl gehoeren in die Antwort, nicht nur ins Log.
-    return (results, limit_reached, files_scanned)
+    # R42-P3-04: der Timeout gehoert dazu — sonst ist "nichts gefunden" nicht
+    # von "nicht zu Ende gesucht" zu unterscheiden.
+    return (results, limit_reached, files_scanned, timed_out)
 
 
 # ---------------------------------------------------------------------------
@@ -658,7 +783,10 @@ def _walk_ast_for_function_ref(
             "from_clause",
         ):
             in_import = True
-        if node_type in ("identifier", "property_identifier"):
+        # R42-P3-05: ein Go-Methodenaufruf (``r.Save()``) und ein Rust-Feldzugriff
+        # sind im AST ``field_identifier``, kein ``identifier``. Ohne den Knoten
+        # blieb jede Methode ohne Treffer und galt als unbenutzt.
+        if node_type in ("identifier", "property_identifier", "field_identifier"):
             if not in_import and not in_annotation:
                 try:
                     text = source_bytes[node.start_byte : node.end_byte].decode("utf-8")
@@ -862,17 +990,18 @@ def code_unused_finder_tool(
     timed_out = False
 
     # R36-01: Deckel-Zustand des Import-Scans getrennt mitfuehren.
-    import_scan_state = {"limit_reached": False, "files_scanned": 0}
+    import_scan_state = {"limit_reached": False, "files_scanned": 0, "timed_out": False}
 
     def _run_scan():
         scan_results = []
 
         if "imports" in kinds:
-            found, import_limit, import_files = _find_unused_imports_scan(
-                path, depth=depth, max_files=max_files
+            found, import_limit, import_files, import_timed_out = _find_unused_imports_scan(
+                path, depth=depth, max_files=max_files, timeout=timeout
             )
             import_scan_state["limit_reached"] = import_limit
             import_scan_state["files_scanned"] = import_files
+            import_scan_state["timed_out"] = import_timed_out
             scan_results.extend(found)
 
         if "functions" in kinds:
@@ -885,6 +1014,8 @@ def code_unused_finder_tool(
 
     # Synchronous execution - avoids tree-sitter signal.signal() crash in sub-thread
     results = _run_scan()
+    # R42-P3-04: der Import-Scan kennt den Timeout jetzt selbst und meldet ihn.
+    timed_out = bool(import_scan_state.get("timed_out"))
 
     # Kappung an den Eintraegen ablesen: bei erreichtem max_files sind
     # 0 Referenzen nicht beweisbar (R7-05).
@@ -926,7 +1057,13 @@ def code_unused_finder_tool(
 
     warnings = []
     if timed_out:
-        warnings.append(f"Scan timed out after {timeout}s. Results may be incomplete.")
+        # R42-P3-04: ein abgebrochener Scan ist kein "sauberes Projekt".
+        result["status"] = "partial"
+        result["timed_out"] = True
+        warnings.append(
+            f"Scan timed out after {timeout}s — results are incomplete; "
+            f"'no unused imports' is NOT proven for the unscanned files."
+        )
     if max_files > 0:
         result["max_files_limit"] = max_files
     if import_scan_state["limit_reached"]:
