@@ -134,6 +134,29 @@ Zwei Struktur-Entscheidungen, die über den Einzelbefund hinausgehen:
 - `code_migration` leitet die Sprache **einmal** aus der Regel-Dateiliste ab und benutzt sie für
   Scan-Glob *und* ast-grep — vorher riet ein Kandidaten-Array die Sprache und parste Go als TypeScript.
 
+## Umsetzungsstand Welle 3 — 0.6.112 (2026-12-10)
+
+Umgesetzt und live, Commit `f2ecadb`, Tag `v0.6.112`:
+
+| Befund | Fix | Beleg |
+|---|---|---|
+| R42-P3-01 TS-Supplement | liest alle Namen einer Deklaration (Default, benannt, `x as y` → lokaler Name, `* as ns`), zieht mehrzeilige Importe zusammen und nimmt die Zeile aus der Deklaration statt aus `find("import {name}")` | `test_r42_welle3.py::test_ts_*`, Alt-Test `test_unused_and_move_paths.py` auf den neuen Vertrag umgestellt |
+| R42-P3-02 Byte/Zeichen | `_byte_span_to_char_span` rechnet die Import-Ranges beim Erzeugen in Zeichen-Offsets um; vorher lag das Fenster in Umlaut-Dateien hinter dem Import und der Importname zählte als eigene Referenz | `test_umlaut_vor_dem_import_gilt_nicht_als_benutzung` |
+| R42-P3-03 Endungsliste | `_scan_extensions()` leitet die Endungen aus `_IMPORT_QUERIES`/`_EXT_TO_LANG` ab — `.go`, `.rs`, `.java` sind dabei | `test_scan_extensions_deckt_go_rust_java`, `test_verzeichnis_scan_liest_go_rust_java` |
+| R42-P3-04 `timeout` | Import-Scan führt dieselbe Deadline wie der Funktions-Zweig, liefert `(treffer, limit_reached, files_scanned, timed_out)`; das Tool setzt `timed_out: true`, `status: partial` und warnt | `test_scanner_meldet_timeout_im_tupel`, `test_tool_meldet_partial_bei_timeout` |
+| R42-P3-05 Go-Methoden | `field_identifier` zählt im Referenzzähler mit (Go-Selektor, Rust-Feld) | `test_go_methode_mit_aufruf_ist_nicht_unbenutzt` |
+
+Gate: Werkstatt-Suite **4965 passed / 40 skipped** (482 s), Pre-Commit-Hook **15/15** (Release-Suite
+in der Laufzeit-Env 4953 passed, Coverage 91 %), Deploy `agentiker-code-intel 0.6.112`, Live-Anker
+**16/16** (`scratch/r42w3/live-anchor.md`). Repro-Baseline vor dem Fix: 13 Verletzungen
+(`scratch/r42w3/probe-before.out`).
+
+Zwei Verträge haben sich hörbar geändert (nicht still):
+- `_find_unused_imports_scan` gibt **vier** Werte zurück (Timeout-Zustand dazu) — einziger
+  Aufrufer im Repo ist das Tool selbst, der Test wurde mitgezogen.
+- Ein abgebrochener Scan meldet jetzt `status: partial` statt `ok`; „keine ungenutzten
+  Importe“ ist damit nicht mehr für ungescannte Dateien behauptet.
+
 ## Offen für R43
 
 - Aus R42 unangetastet: die drei P3-Sammelposten (A6–A11, B4–B8, Lane-C-Liste), UNC-Roundtrip,
