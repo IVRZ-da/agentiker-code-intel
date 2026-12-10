@@ -89,11 +89,11 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 <!-- README_AUTO -->
 
-[![Version](https://img.shields.io/badge/version-0.6.105-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-4998%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
+[![Version](https://img.shields.io/badge/version-0.6.106-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-5008%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
 
-**Version:** 0.6.105
+**Version:** 0.6.106
 
-**Tests:** 4998 tests
+**Tests:** 5008 tests
 
 **Tools (70):**
 
@@ -184,12 +184,22 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 ### Recent Changelog
 
-## [0.6.105] — 2026-12-09
+## [0.6.106] — 2026-12-10
 
-Bughunt-Runde 41, Welle 1: die vier P1 im Schreibpfad von `code_refactor`.
-Details in `references/bughunt-runde41.md`, Nachmessung in `-offen.md`.
+Bughunt-Runde 41, Welle 2: der `$1`-Rewrite-Vertrag und `unused_finder` fuer
+Nicht-Python-Sprachen. Details in `references/bughunt-runde41.md`.
 
 ### Schreibpfade
+
+- **R41-P1-05** `code_batch_refactor` mit numerischem Capture (`$1`) und einem
+  Codefragment-Muster (kein Regex): der ast-grep-Zweig deutete `$1` als fehlende
+  Metavariable und schrieb `bar()` statt `bar(1)` — Argument weg, `status: ok`;
+  der Text-Fallback aenderte still nichts, waehrend der Dry-Run Treffer meldete.
+  Jetzt wird der Fall vor dem Verzweigen mit einer erklaerenden Meldung
+  abgelehnt. `$1` mit einem echten Regex-Muster bleibt erlaubt (Regex-Gruppe),
+  benannte Metavariablen (`$A`) unveraendert.
+
+### Analyse
 
 
 <!-- END README_AUTO -->

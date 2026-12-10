@@ -1,5 +1,40 @@
 # Changelog
 
+## [0.6.106] — 2026-12-10
+
+Bughunt-Runde 41, Welle 2: der `$1`-Rewrite-Vertrag und `unused_finder` fuer
+Nicht-Python-Sprachen. Details in `references/bughunt-runde41.md`.
+
+### Schreibpfade
+
+- **R41-P1-05** `code_batch_refactor` mit numerischem Capture (`$1`) und einem
+  Codefragment-Muster (kein Regex): der ast-grep-Zweig deutete `$1` als fehlende
+  Metavariable und schrieb `bar()` statt `bar(1)` — Argument weg, `status: ok`;
+  der Text-Fallback aenderte still nichts, waehrend der Dry-Run Treffer meldete.
+  Jetzt wird der Fall vor dem Verzweigen mit einer erklaerenden Meldung
+  abgelehnt. `$1` mit einem echten Regex-Muster bleibt erlaubt (Regex-Gruppe),
+  benannte Metavariablen (`$A`) unveraendert.
+
+### Analyse
+
+- **R41-P1-06** `code_unused_finder` lieferte fuer ts/tsx/js/go/rust/java
+  strukturell `total_unused: 0` bei `status: ok`. Drei Ursachen:
+  (a) das TS-Supplement lief erst nach dem fruehen `return []`;
+  (b) go/rust/java-Queries capturen den Modulpfad als `@_source`, niemand las
+  ihn — jetzt wird der Name daraus abgeleitet (letztes Segment, Alias gewinnt);
+  (c) `import { foo } from './foo'` zaehlte den Namen ueber den Modulpfad
+  zweimal und galt damit als benutzt — Import-Bereiche sind jetzt von der
+  Referenzzaehlung ausgenommen (`ref_count == 0` statt `<= num_imports`).
+  Zusatzfund derselben Stelle: `_SKIP_IMPORT_NAMES` (List/Set/Dict) galt
+  sprachunabhaengig und schluckte jedes `import java.util.List`; die Liste
+  wirkt jetzt nur noch fuer Python.
+
+### Tests
+
+- `tests/test_r41_welle2.py`: 10 Tests (Absage fuer `$1`+Codefragment,
+  Regex-Fall, `$A`-Fall, ungenutzte Importe in go/ts/java/rust/python, zwei
+  Gegenproben mit genutzten Importen). Gegenprobe auf `HEAD`: 5 von 10 rot.
+
 ## [0.6.105] — 2026-12-09
 
 Bughunt-Runde 41, Welle 1: die vier P1 im Schreibpfad von `code_refactor`.

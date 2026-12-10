@@ -80,11 +80,39 @@ _IMPORT_QUERIES = {
 # ---------------------------------------------------------------------------
 
 
+def _name_from_source(raw: str, statement: str, lang_key: str) -> str:
+    """Importierten Namen aus einem Modulpfad-Capture ableiten (R41-P1-06).
+
+    Die go/rust/java-Queries liefern den Pfad (``"fmt"``, ``java.util.List``,
+    ``std::fmt``), nicht den Namen. Ohne diese Ableitung blieb
+    ``imported_names`` leer und der Aufrufer meldete fuer jede dieser Sprachen
+    ``total_unused: 0`` — ununterscheidbar von "sauber".
+    """
+    text = (statement or "").strip()
+    if text.startswith("_"):
+        # Blank-/Dot-Import (``import _ "x"``, ``import . "x"``): absichtlich ungenutzt.
+        return ""
+    if lang_key == "go":
+        alias = re.match(r'(?:[._]\s+)?([A-Za-z_]\w*)\s+"', text)
+        if alias:
+            return alias.group(1)
+        return raw.strip().strip('"').strip("'").rsplit("/", 1)[-1]
+    if lang_key in ("rust", "java"):
+        alias = re.search(r"\bas\s+([A-Za-z_]\w*)", text)
+        if alias:
+            return alias.group(1)
+        seam = "::" if "::" in raw else "."
+        parts = [p for p in raw.strip().strip(";").split(seam) if p]
+        return parts[-1] if parts else ""
+    return ""
+
+
 def _extract_import_names(
     source_bytes: bytes,
     source_text: str,
     query,
     tree,
+    lang_key: str = "",
 ) -> tuple[list, dict]:
     """Extract imported names and their ranges from a tree-sitter AST.
 
@@ -129,6 +157,28 @@ def _extract_import_names(
                 imported_names[top_name] = []
             line_num = node.start_point[0] + 1
             imported_names[top_name].append({"line": line_num, "statement": stmt_text, "name": top_name})
+
+        # R41-P1-06: go/rust/java-Queries capturen den Modulpfad als @_source;
+        # ohne Auswertung blieb imported_names leer und der Aufrufer meldete
+        # fuer jede dieser Sprachen "0 ungenutzte Imports".
+        for node in captures_dict.get("_source", []):
+            raw = source_bytes[node.start_byte : node.end_byte].decode("utf-8", errors="replace")
+            stmt_text = (
+                source_bytes[stmt_node.start_byte : stmt_node.end_byte].decode("utf-8", errors="replace")
+                if stmt_node
+                else raw
+            )
+            name = _name_from_source(raw, stmt_text, lang_key)
+            if not name:
+                continue
+            if name not in imported_names:
+                imported_names[name] = []
+            if not any(o["name"] == name for o in imported_names[name]):
+                imported_names[name].append({
+                    "line": node.start_point[0] + 1,
+                    "statement": stmt_text,
+                    "name": name,
+                })
 
     return import_ranges, imported_names
 
@@ -211,18 +261,27 @@ def _determine_unused_imports(
     imported_names: dict,
     file_path: str,
     source_text: str,
+    skip_ranges=(),
+    lang_key: str = "",
 ) -> list:
-    """Check which imported names have zero non-import references."""
+    """Check which imported names have zero non-import references.
+
+    ``skip_ranges`` = Import-Statement-Bereiche; Referenzen darin zaehlen nicht
+    (R41-P1-06). ``_SKIP_IMPORT_NAMES`` gilt nur fuer Python: die Liste enthaelt
+    ``List``/``Set``/``Dict`` — als sprachunabhaengiger Filter schluckte sie
+    jedes Java-``import java.util.List`` (gleicher Befund).
+    """
     unused = []
     for name, occurrences in imported_names.items():
         if not name or len(name) < 2:
             continue
-        if name in _SKIP_IMPORT_NAMES:
+        if lang_key in ("", "python") and name in _SKIP_IMPORT_NAMES:
             continue
 
-        ref_count = sum(1 for _ in _find_identifier_occurrences(name, source_text))
-        num_imports = len(occurrences)
-        if ref_count <= num_imports:
+        # Import-Ranges sind aus der Referenzzaehlung ausgeschlossen (R41-P1-06),
+        # deshalb heisst "nur die Import-Stellen" jetzt schlicht 0 Treffer.
+        ref_count = sum(1 for _ in _find_identifier_occurrences(name, source_text, skip_ranges))
+        if ref_count == 0:
             for occ in occurrences:
                 if _import_is_noqa_suppressed(
                     occ.get("statement", ""), source_text, occ.get("line", 0)
@@ -295,20 +354,29 @@ def _find_unused_imports_in_file(file_path: str) -> list:
         return []
     source_text, source_bytes, query, tree, lang_key = result
 
-    import_ranges, imported_names = _extract_import_names(source_bytes, source_text, query, tree)
-    if not imported_names:
-        return []
-
+    import_ranges, imported_names = _extract_import_names(
+        source_bytes, source_text, query, tree, lang_key
+    )
+    # R41-P1-06: das TS-Supplement lief NACH dem fruehen return und erreichte
+    # deshalb nie den Fall "Query capturet nichts" — ts/tsx/js meldeten immer 0.
     if lang_key in ("typescript", "tsx", "javascript", "jsx"):
         _supplement_ts_imports(source_text, imported_names)
 
-    return _determine_unused_imports(imported_names, file_path, source_text)
+    if not imported_names:
+        return []
+
+    return _determine_unused_imports(
+        imported_names, file_path, source_text, skip_ranges=import_ranges, lang_key=lang_key
+    )
 
 
-def _find_identifier_occurrences(name: str, source_text: str) -> list:
+def _find_identifier_occurrences(name: str, source_text: str, skip_ranges=()) -> list:
     """Find non-import occurrences of an identifier in source text.
 
     Uses word-boundary matching to avoid false positives on substrings.
+    ``skip_ranges`` sind die Byte-Bereiche der Import-Statements (R41-P1-06):
+    ohne sie zaehlt ``import { foo } from './foo'`` den Namen zweimal (Name und
+    Modulpfad) und gilt als benutzt.
 
     Returns:
         List of line numbers where the identifier appears.
@@ -320,6 +388,8 @@ def _find_identifier_occurrences(name: str, source_text: str) -> list:
     # Look for word-boundary-delimited occurrences
     pattern = _re.compile(r"\b" + _re.escape(name) + r"\b")
     for m in pattern.finditer(source_text):
+        if any(start <= m.start() < end for start, end in skip_ranges):
+            continue
         results.append(source_text[: m.start()].count("\n") + 1)
     return results
 

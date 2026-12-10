@@ -744,6 +744,22 @@ def code_batch_refactor_tool(
     # Fremdverzeichnis. abspath normalisiert nur ".." und ".".
     target = Path(os.path.abspath(str(target)))
 
+    # R41-P1-05: `$1` ist keine ast-grep-Metavariable. Bei einem Codefragment-
+    # Muster (kein Regex) deutet der ast-grep-Zweig `$1` als fehlende Capture
+    # und loescht den Inhalt ("foo(1)" -> "bar()"), der Text-Fallback setzt
+    # Codefragmente woertlich ein und aendert dann gar nichts. Beides ist
+    # still: der Dry-Run meldet Treffer, der Apply 0 oder verstuemmelten Text.
+    # Bei einem echten Regex-Muster bleibt `$1` erlaubt — dort ist es eine
+    # Regex-Gruppe und der Fallback uebersetzt es korrekt.
+    if rewrite and re.search(r"\$\d", rewrite) and _is_code_fragment(pattern):
+        return fmt_err(
+            "code_batch_refactor: numeric capture ($1) together with a code-fragment "
+            "pattern (no regex groups). ast-grep treats $1 as a missing metavariable and "
+            "the text fallback inserts fragments literally — either way text is lost. "
+            "Use named metavariables ($NAME, same as in the pattern) or a regex pattern "
+            "with groups."
+        )
+
     # Determine scan root
     # R39-P2-01: `path=<Datei>` schrieb bisher das ganze Elternverzeichnis um —
     # `directory` wurde auf `target.parent` verbreitert und floss danach in Scan
