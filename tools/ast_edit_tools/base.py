@@ -327,10 +327,23 @@ def _encode_fragment(text: str, encoding: str) -> bytes:
 
 
 def _indent_block(code: str, indent: int, newline: str = "\n") -> str:
-    """Setzt *code* auf *indent* Spalten und vereinheitlicht das Zeilenende."""
+    """Setzt *code* auf *indent* Spalten und vereinheitlicht das Zeilenende.
+
+    R44-02: die gemeinsame Vor-Einrueckung des uebergebenen Codes wird vorher
+    entfernt. Vorher wurde stumpf ``pad + line`` gerechnet: ein Aufrufer, der
+    den Code so uebergibt, wie er in der Datei stehen muesste (4 Spaces fuer eine
+    Methode), bekam 8 — die neue Methode landete im Rumpf der Nachbarmethode,
+    ``status: ok`` und ``compile`` fehlerfrei. Code ab Spalte 0 bleibt unveraendert.
+    """
     body = code.replace("\r\n", "\n").replace("\r", "\n")
     lines = body.split("\n")
     if indent:
+        existing = min(
+            (len(line) - len(line.lstrip(" \t")) for line in lines if line.strip()),
+            default=0,
+        )
+        if existing:
+            lines = [line[existing:] if line.strip() else line for line in lines]
         pad = " " * indent
         lines = [(pad + line if line.strip() else line) for line in lines]
     return newline.join(lines)

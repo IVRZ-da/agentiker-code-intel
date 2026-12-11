@@ -172,6 +172,15 @@ def parse_imports_in_file(file_path: str) -> list[str]:
         return []
 
     # Datei parsen
+    # R44-03: eine FIFO/Device blockiert ``open``/``read`` bis zum Schreiber —
+    # ohne Timeout haengt der ganze Turn. ``file_problem`` erkennt den Fall
+    # (``not_regular``), bevor gelesen wird.
+    from ._limits import file_problem
+
+    _fp_problem = file_problem(str(file_path))
+    if _fp_problem is not None:
+        logger.debug("ImportGraph: %s: %s", _fp_problem, file_path)
+        return []
     try:
         with open(file_path, "rb") as f:
             source_bytes = f.read()

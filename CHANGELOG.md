@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.6.119] — 2026-12-11
+
+Fixwelle 1 der Bughunt-Runde 44 — die drei P1.
+Bericht: `references/bughunt-runde44.md`, Nachstellung: `scratch/r44-code-intel/verifiziert.md`.
+
+- **`batch_refactor` Text-Fallback schrieb ohne Syntax-Gate** (R44-01). Der
+  Nachlauf aus R43 sass nur im ast-grep-Zweig; der `re.sub`-Fallback (Regex-Capture,
+  `\$`, fehlende Sprache, fehlendes ast-grep) schrieb `return ((x) + 1` in drei
+  Dateien und meldete `status: ok`. Jetzt werden die Bytes vor dem Schreiben
+  gemerkt, jede geaenderte Datei geprueft und kaputte Ergebnisse zurueckgenommen
+  (`status: partial`, `files_restored`, `parse_errors`).
+- **`insert_after`/`insert_before` rueckten Code doppelt ein** (R44-02).
+  `_indent_block` setzte die Symbol-Einrueckung vor jede Zeile, auch wenn der
+  Aufrufer den Code schon eingerueckt uebergab — `def b` landete mit 8 Spaces im
+  Rumpf von `a` (`status: ok`, `compile` fehlerfrei). Die gemeinsame
+  Vor-Einrueckung wird jetzt abgezogen; Code ab Spalte 0 bleibt unveraendert.
+- **FIFO/Device blockierte Lese-Ops unbegrenzt** (R44-03). Fuenf Stellen lasen
+  ohne Guard (`_import_graph.py`, `code_lens`, `folding_range`, `document_links`,
+  `workspace_symbols`); `_limits.file_problem()` erkannte `not_regular` bereits,
+  wurde aber nicht benutzt. Gemessen: `timeout` nach 10 s (rc=124). Alle fuenf
+  pruefen jetzt vor dem Lesen.
+
 ## [0.6.118] — 2026-12-10
 
 Fixwelle 4 der Bughunt-Runde 43 — P3-Sammelposten und die drei P2-Reste.

@@ -305,6 +305,14 @@ def _wss_ast_fallback(
             if file_lang is None or (lang and file_lang != lang):
                 continue
             try:
+                # R44-03: eine FIFO im Baum hat size 0 und passiert die Groesse
+                # oben — ``read_bytes`` wuerde ohne Timeout auf einen Schreiber
+                # warten. ``file_problem`` erkennt sie vorher.
+                from .._limits import file_problem as _file_problem
+
+                if _file_problem(str(fp)) is not None:
+                    skipped["unreadable"] += 1
+                    continue
                 if fp.stat().st_size > _WSS_MAX_FILE_BYTES:
                     skipped["too_large"] += 1
                     continue

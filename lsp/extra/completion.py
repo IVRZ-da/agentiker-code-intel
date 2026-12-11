@@ -180,6 +180,11 @@ def _ast_code_lens(target: Path, lang: str) -> list:
         if parser is None:
             return []
 
+        # R44-03: FIFO/Device blockiert ``read_bytes`` ohne Timeout.
+        from ..._limits import file_problem
+
+        if file_problem(str(target)) is not None:
+            return []
         source = target.read_bytes()
         if not source:
             return []
@@ -401,6 +406,11 @@ def _ast_folding_range(target: Path, lang: str) -> list:
         if parser is None or lang_obj is None:
             return []
 
+        # R44-03: FIFO/Device blockiert ``read_bytes`` ohne Timeout.
+        from ..._limits import file_problem
+
+        if file_problem(str(target)) is not None:
+            return []
         source = target.read_bytes()
         if not source:
             return []
@@ -528,6 +538,11 @@ def _ast_selection_range(target: Path, line: int, character: int = 0) -> list:
         if parser is None:
             return []
 
+        # R44-03: FIFO/Device blockiert ``read_bytes`` ohne Timeout.
+        from ..._limits import file_problem
+
+        if file_problem(str(target)) is not None:
+            return []
         source = target.read_bytes()
         if not source:
             return []

@@ -28,11 +28,15 @@ Alle drei im Hauptprozess nachgestellt (`../scratch/r44-code-intel/verifiziert.m
 ### R44-01 `code_batch_refactor` Text-Fallback schreibt ohne Syntax-Gate
 `tools/batch.py:1094-1127`. Das Gate aus Welle 1 sitzt **nur** im ast-grep-Zweig
 (:955-999). Der Fallback (`re.sub`) schreibt ungeprüft. Gemessen mit
-`CODE_INTEL_NO_AST_GREP=1`, `pattern=r"return (\w+)"`, `rewrite=r"return ((\1)"`:
+`pattern=r"return (\w+)"`, `rewrite=r"return ((\1)"` (der Capture im Rewrite
+erzwingt den Fallback):
 `status ok`, `files_changed 3`, danach 3/3 Dateien `return ((x) + 1`, `compile`
 SYNTAX-ERR. Gegenprobe im ast-grep-Zweig: `status partial`, `files_restored 3`, 0 kaputt.
-Das ast-grep-**CLI** ist keine deklarierte Dependency (`ast-grep-py` schon) — der
-Fallback ist der Normalfall, nicht der Sonderfall.
+Das ast-grep-**CLI** ist keine deklarierte Dependency (`ast-grep-py` schon). Auf
+diesem Host liegt `/usr/bin/ast-grep`, der Fallback wird aber schon durch eine
+fehlende Sprachangabe, ein Regex-Capture im Rewrite (`$1`) oder ein `\$`
+erzwungen — und in einer Runtime ohne die Plugin-`python_dependencies` ist er der
+einzige Pfad. Lane A/B trafen ihn ohne Zutun.
 Von Lane A (A1) und Lane B (B1) unabhängig gefunden.
 
 ### R44-02 `code_insert_after` rückt bereits eingerückten Code doppelt ein

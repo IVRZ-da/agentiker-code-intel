@@ -1090,6 +1090,12 @@ def code_batch_refactor_tool(
     changes_applied = 0
     files_actually_changed = 0
     write_errors: list[dict] = []
+    # R44-01: der Text-Fallback schrieb ohne Nachlauf-Gate. Der ast-grep-Zweig
+    # prueft seit R43-P2-11 und rollt aus dem Snapshot zurueck; hier fehlte die
+    # Pruefung komplett — ein Rewrite wie ``return ((\1)`` zerlegte drei Dateien
+    # und der Payload sagte ``status ok``. Vor dem Schreiben die Bytes merken,
+    # damit der Rueckweg ohne zweiten Scan moeglich ist.
+    written_originals: list[tuple[str, bytes]] = []
 
     if not dry_run and used_fallback and matches:
         for file_result in matches:
@@ -1105,6 +1111,10 @@ def code_batch_refactor_tool(
             filepath = Path(fpath)
             if not filepath.exists():
                 continue
+            try:
+                _old_bytes = filepath.read_bytes()
+            except OSError:
+                _old_bytes = None
             _denied = guard_write_in_root(filepath, directory)
             if _denied:
                 # R40-A1: nicht mitten in der Schleife abbrechen. Vorherige
@@ -1123,6 +1133,8 @@ def code_batch_refactor_tool(
                 )
                 if _bak:
                     backups.append(_bak)
+                if _old_bytes is not None:
+                    written_originals.append((str(filepath), _old_bytes))
                 changes_applied += file_result.get("count", 0)
                 files_actually_changed += 1
             except (OSError, UnicodeEncodeError) as e:
@@ -1133,6 +1145,65 @@ def code_batch_refactor_tool(
                 logging.getLogger("agentiker_code_intel").warning(
                     "Failed to write %s: %s", fpath, e
                 )
+
+    # R44-01: Nachlauf-Gate auch fuer den Text-Fallback. Er schreibt selbst
+    # (write_source je Datei) und prueft nicht, ob das Ergebnis noch parst.
+    # Kaputte Ergebnisse werden aus dem gemerkten Vorher-Zustand zurueckgenommen,
+    # damit ein Rewrite keinen Schaden hinterlaesst, den niemand mehr sieht.
+    if written_originals:
+        from .._write_gate import syntax_problem
+
+        fb_broken: list[dict] = []
+        for _fp, _old in written_originals:
+            try:
+                _now = Path(_fp).read_bytes()
+            except OSError:
+                continue
+            if _now == _old:
+                continue
+            _problem = syntax_problem(_now, _fp, language)
+            if not _problem:
+                continue
+            try:
+                Path(_fp).write_bytes(_old)
+                fb_broken.append({"path": _fp, "error": _problem, "restored": True})
+            except OSError as _exc:
+                fb_broken.append({
+                    "path": _fp,
+                    "error": _problem,
+                    "restored": False,
+                    "restore_error": str(_exc),
+                })
+        if fb_broken:
+            _restored = sum(1 for _b in fb_broken if _b["restored"])
+            _payload = {
+                "status": "partial",
+                "path": scan_root if single_file else directory,
+                "pattern": pattern,
+                "rewrite": rewrite,
+                "file_glob": file_glob,
+                "language": language,
+                "dry_run": False,
+                "used_ast_grep": False,
+                "files_scanned": len(files_scanned),
+                "files_changed": len(files_changed),
+                "files_restored": _restored,
+                "files_actually_changed": max(0, files_actually_changed - _restored),
+                "parse_errors": fb_broken[:50],
+                "backups_created": len(backups),
+                "error": (
+                    f"{len(fb_broken)} Datei(en) haetten nach dem Rewrite nicht mehr "
+                    "geparst — aus dem Vorher-Zustand zurueckgenommen. Der Rewrite ist "
+                    "so nicht anwendbar."
+                ),
+                "hint": (
+                    "Rewrite begrenzen (z. B. die def-Zeile mit aufnehmen) oder "
+                    "code_replace_body nutzen."
+                ),
+            }
+            if backups:
+                _payload["backup_files"] = backups[:50]
+            return fmt_ok(_payload)
 
     # For ast-grep apply (non-fallback), the tool already wrote changes.
     # R35-W1: nicht aus dem Vorab-Scan zaehlen, sondern am Dateisystem messen —

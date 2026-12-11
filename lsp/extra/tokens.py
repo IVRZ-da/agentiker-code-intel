@@ -24,6 +24,11 @@ _URL_RE = re.compile(r'https?://[^\s"\'\]\)>}]+', re.IGNORECASE)
 def _ast_fallback_document_links(target) -> list:
     """Find URLs in source file via Regex (AST-Fallback)."""
     from pathlib import Path as _Path
+    # R44-03: ``read_text`` auf einer FIFO wartet auf einen Schreiber.
+    from ..._limits import file_problem
+
+    if file_problem(str(target)) is not None:
+        return []
     try:
         lines = _Path(str(target)).read_text().splitlines()
     except Exception:
