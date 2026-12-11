@@ -662,11 +662,13 @@ def _validate_params(op: str, payload: dict, props: dict[str, Any]) -> Optional[
                 f"op '{op}' expects {key} to be {expected} — got "
                 f"{type(value).__name__} {str(value)[:40]!r}"
             )
-        # R35-06: negatives `max_results`/`limit` galt still als Kurzform fuer
-        # "alles" — anders als bei `blame` (R12-08). Eine Semantik fuer alle Ops:
-        # 0 = unbegrenzt, negativ = Fehler.
+        # R35-06/R44-13: 0 = unbegrenzt, negativ = Fehler — fuer ALLE Deckel,
+        # nicht nur max_results/limit. `duplicates max_files=-1`,
+        # `search_by_error max_findings=-1` und `graph_query top_n=-1` liefen
+        # vorher in den Handler und endeten als stille Nulllaeufe. Jedes
+        # kuenftige `max_*`-Feld ist damit automatisch abgedeckt.
         if (
-            key in ("max_results", "limit")
+            (key in ("max_results", "limit", "top_n") or key.startswith("max_"))
             and isinstance(value, int)
             and not isinstance(value, bool)
             and value < 0

@@ -189,6 +189,21 @@ def code_git_blame_tool(
     limit_requested = limit
     limit = min(limit, 200)
 
+    # R44-14: `line` hinter dem Dateiende lieferte ein Fenster ueber das Ende
+    # hinaus (line=173 in 172 Zeilen -> context_end 197), ohne es zu erwaehnen.
+    # `blame` fuehrt `line` optional und laeuft nicht durch den Schema-Guard;
+    # hier wird geklemmt — sichtbar, nicht still.
+    line_wanted = line
+    file_lines = None
+    if line > 0:
+        try:
+            with open(target, "rb") as _fh:
+                file_lines = sum(1 for _ in _fh)
+        except OSError:
+            file_lines = None
+        if file_lines and line > file_lines:
+            line = file_lines
+
     window_start = window_end = None
     try:
         if line > 0:
@@ -249,7 +264,7 @@ def code_git_blame_tool(
     payload: Dict[str, Any] = {
         "path": str(target),
         "git_root": git_root,
-        "line_requested": line,
+        "line_requested": line_wanted,
         "limit": limit,
         "limit_requested": limit_requested,
         "blamed_lines": len(result),
@@ -261,9 +276,17 @@ def code_git_blame_tool(
         payload["limit_capped"] = True
         payload["limit_max"] = limit
 
+    if line_wanted != line:
+        payload["line_used"] = line
+        payload["file_lines"] = file_lines
+        payload["note"] = (
+            f"line {line_wanted} is outside the file ({file_lines} lines) — "
+            "clamped to the last line; pass the 1-based line you mean"
+        )
+
     # When showing a specific line, include the requested line indicator
     if line > 0:
-        payload["line_requested"] = line
+        payload["line_requested"] = line_wanted
         # R35-05: das gemeldete Fenster ist genau das abgefragte (vorher stand
         # hier eine zweite, abweichende Rechnung).
         payload["context_start"] = window_start

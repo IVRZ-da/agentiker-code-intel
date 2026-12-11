@@ -89,11 +89,11 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 <!-- README_AUTO -->
 
-[![Version](https://img.shields.io/badge/version-0.6.120-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-5265%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
+[![Version](https://img.shields.io/badge/version-0.6.121-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-5283%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
 
-**Version:** 0.6.120
+**Version:** 0.6.121
 
-**Tests:** 5265 tests
+**Tests:** 5283 tests
 
 **Tools (70):**
 
@@ -184,10 +184,24 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 ### Recent Changelog
 
-## [0.6.120] — 2026-12-11
+## [0.6.121] — 2026-12-11
 
-Fixwelle 2 der Bughunt-Runde 44 — vier P2.
+Fixwelle 3 der Bughunt-Runde 44 — zwei P2, ein Befund halb widerlegt.
 Bericht: `references/bughunt-runde44.md`.
+
+- **Negativ-Guard deckte nur zwei Deckel** (R44-13). `max_files=-1`,
+  `max_findings=-1` und `top_n=-1` liefen in den Handler und endeten als stille
+  Nulllaeufe mit `status ok`. Die Regel gilt jetzt fuer jedes Deckelfeld
+  (`max_*`, `limit`, `top_n`): 0 = unbegrenzt, negativ = Fehler.
+- **`git_blame` klemmte Zeilen hinter dem Dateiende nicht** (R44-14).
+  `line=173` in einer 172-Zeilen-Datei kam mit `context_end 197` zurueck. Jetzt
+  wird auf die letzte Zeile geklemmt und `line_used`/`file_lines`/`note` sagen
+  es; `line_requested` bleibt die angefragte Zeile.
+- **`batch_refactor` zeigte im Text-Fallback das Template** (R44-06). `new` ist
+  jetzt das berechnete Ergebnis; nur wenn sich nichts rechnen laesst
+  (`$A` ohne Regex-Gruppe) bleibt `new_is_template` gesetzt. Die zweite Haelfte
+  des Befunds („latin-1 → status ok, leere Liste") ist widerlegt: `read_source`
+  erkennt latin-1, der ast-grep-Zweig meldet solche Dateien als `skipped_files`.
 
 
 <!-- END README_AUTO -->

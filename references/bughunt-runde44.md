@@ -130,6 +130,7 @@ gehört zu jedem Gate-Test ein Fall mit `CODE_INTEL_NO_AST_GREP=1`.
 |---|---|---|
 | 1 | 0.6.119 | R44-01 (Fallback-Gate), R44-02 (insert-Einrückung), R44-03 (FIFO-Guard, 5 Stellen) |
 | 2 | 0.6.120 | R44-10 (Gate-Ausgangszustand), R44-09 (`\$`-Escape), R44-07 (rename-Gegenprobe), R44-08 (LSP-Timeout) |
+| 3 | 0.6.121 | R44-13 (Deckelfelder), R44-14 (blame-Clamp), R44-06 (Fallback-Vorschau; zweite Haelfte widerlegt) |
 
 Offen: R44-04 (Dry-Run-Gate für `safe_delete`/`refactor`/`migration` — eigener Umbau),
 R44-05 (verschachtelte Treffer), R44-06 (latin-1 stille Null), R44-11 (Integrationstests

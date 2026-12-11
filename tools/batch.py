@@ -1078,14 +1078,28 @@ def code_batch_refactor_tool(
             new_hint = m.get("new", "")
             from_template = False
             if not new_hint and rewrite:
+                if used_fallback:
+                    # R44-06: im Text-Fallback stand hier das Rewrite-Template
+                    # statt des Ergebnisses ("return (\\1 or 0)"), obwohl das
+                    # Muster ein Regex und die getroffene Zeile bekannt ist.
+                    try:
+                        _tpl = rewrite or ""
+                        if "$" in _tpl:
+                            _tpl = _rewrite_to_python_template(_tpl)
+                        _preview = re.sub(pattern, _tpl, old, count=1)
+                        if _preview != old:
+                            new_hint = _preview
+                    except (re.error, IndexError, ValueError):
+                        new_hint = ""
                 # R37-11: hier stand das Rewrite-TEMPLATE als "new" in der
                 # Antwort ("$A = $B + 1" statt "q = 1 + 1"). Das Feld wird
                 # jetzt als Template markiert, statt das Ergebnis zu
                 # behaupten.
                 # R43-W4-P3-02: das galt nur im Apply-Zweig. Der Dry-Run zeigte
                 # deshalb "new: ''" — eine Loeschung, die nie stattfindet.
-                new_hint = rewrite
-                from_template = True
+                if not new_hint:
+                    new_hint = rewrite
+                    from_template = True
             entry = {
                 "file": fpath,
                 "line": line,
