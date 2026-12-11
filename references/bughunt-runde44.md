@@ -124,6 +124,18 @@ belegt — die Tests fahren aber nur den ast-grep-Zweig. Das ist derselbe Fehler
 eine Fake-Bridge: grün, ohne den geänderten Pfad zu berühren. Für Welle 1 in R45
 gehört zu jedem Gate-Test ein Fall mit `CODE_INTEL_NO_AST_GREP=1`.
 
+## Umsetzungsstand
+
+| Welle | Version | Behoben |
+|---|---|---|
+| 1 | 0.6.119 | R44-01 (Fallback-Gate), R44-02 (insert-Einrückung), R44-03 (FIFO-Guard, 5 Stellen) |
+| 2 | 0.6.120 | R44-10 (Gate-Ausgangszustand), R44-09 (`\$`-Escape), R44-07 (rename-Gegenprobe), R44-08 (LSP-Timeout) |
+
+Offen: R44-04 (Dry-Run-Gate für `safe_delete`/`refactor`/`migration` — eigener Umbau),
+R44-05 (verschachtelte Treffer), R44-06 (latin-1 stille Null), R44-11 (Integrationstests
+auf die Schreibpfade), R44-12/13/14 (LSP stille Null, Deckelfelder, blame-Clamp) und die
+vier P3-Sammelposten.
+
 ## Offen
 
 - Lane C lief in ihr Iterationslimit (200 Calls) und meldet sich als truncated; der

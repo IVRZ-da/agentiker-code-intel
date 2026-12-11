@@ -389,8 +389,19 @@ def _rewrite_to_python_template(rewrite: str) -> Optional[str]:
     out: List[str] = []
     pos = 0
     for m in _ASTGREP_VAR_RE.finditer(rewrite):
-        out.append(rewrite[pos:m.start()])
+        chunk = rewrite[pos:m.start()]
         tok = m.group(0)
+        # R44-09: ``\$NAME`` ist ein woertliches Dollar, kein Capture. Der
+        # Backslash faellt weg, sonst macht re.sub daraus "\" + "\g<NAME>"
+        # und der Worker stirbt mit IndexError: unknown group name.
+        escaped = chunk.endswith("\\")
+        if escaped:
+            chunk = chunk[:-1]
+        out.append(chunk)
+        if escaped:
+            out.append("$" + tok[1:])
+            pos = m.end()
+            continue
         if tok == "$$":
             out.append("$")
         elif tok.startswith("${"):
@@ -969,6 +980,14 @@ def code_batch_refactor_tool(
                     _problem = syntax_problem(_now_bytes, _fp, language)
                     if not _problem:
                         continue
+                    # R44-10: war die Datei vorher schon kaputt, ist der Rewrite
+                    # nicht schuld — nicht zurueckrollen, aber ehrlich melden.
+                    if syntax_problem(_old_bytes, _fp, language) is not None:
+                        _broken.append({
+                            "path": _fp, "error": _problem,
+                            "restored": False, "pre_existing": True,
+                        })
+                        continue
                     try:
                         Path(_fp).write_bytes(_old_bytes)
                         _broken.append({"path": _fp, "error": _problem, "restored": True})
@@ -978,6 +997,20 @@ def code_batch_refactor_tool(
                             "restore_error": str(_exc),
                         })
                 if _broken:
+                    _restored_n = sum(1 for _b in _broken if _b["restored"])
+                    _pre_n = sum(1 for _b in _broken if _b.get("pre_existing"))
+                    _err = (
+                        f"{len(_broken)} Datei(en) haetten nach dem Rewrite nicht mehr "
+                        "geparst."
+                    )
+                    if _restored_n:
+                        _err += f" {_restored_n} wurden aus dem Snapshot zurueckgenommen."
+                    if _pre_n:
+                        _err += (
+                            f" {_pre_n} waren schon vor dem Rewrite nicht parsebar "
+                            "(pre_existing, nicht zurueckgenommen)."
+                        )
+                    _err += " Der Rewrite ist so nicht anwendbar."
                     return fmt_ok({
                         "status": "partial",
                         "path": directory,
@@ -985,13 +1018,10 @@ def code_batch_refactor_tool(
                         "rewrite": rewrite,
                         "dry_run": False,
                         "used_ast_grep": True,
-                        "files_restored": sum(1 for _b in _broken if _b["restored"]),
+                        "files_restored": _restored_n,
+                        "files_pre_existing": _pre_n,
                         "parse_errors": _broken[:50],
-                        "error": (
-                            f"{len(_broken)} Datei(en) haetten nach dem Rewrite nicht mehr "
-                            "geparst — aus dem Snapshot zurueckgenommen. Der Rewrite ist so "
-                            "nicht anwendbar."
-                        ),
+                        "error": _err,
                         "hint": (
                             "Rewrite begrenzen (z. B. die def-Zeile mit aufnehmen) oder "
                             "code_replace_body nutzen."
@@ -1164,6 +1194,13 @@ def code_batch_refactor_tool(
             _problem = syntax_problem(_now, _fp, language)
             if not _problem:
                 continue
+            # R44-10: pre-existing Fehler nicht dem Rewrite anlasten.
+            if syntax_problem(_old, _fp, language) is not None:
+                fb_broken.append({
+                    "path": _fp, "error": _problem,
+                    "restored": False, "pre_existing": True,
+                })
+                continue
             try:
                 Path(_fp).write_bytes(_old)
                 fb_broken.append({"path": _fp, "error": _problem, "restored": True})
@@ -1176,6 +1213,19 @@ def code_batch_refactor_tool(
                 })
         if fb_broken:
             _restored = sum(1 for _b in fb_broken if _b["restored"])
+            _pre_n = sum(1 for _b in fb_broken if _b.get("pre_existing"))
+            _err = (
+                f"{len(fb_broken)} Datei(en) haetten nach dem Rewrite nicht mehr "
+                "geparst."
+            )
+            if _restored:
+                _err += f" {_restored} wurden aus dem Vorher-Zustand zurueckgenommen."
+            if _pre_n:
+                _err += (
+                    f" {_pre_n} waren schon vor dem Rewrite nicht parsebar "
+                    "(pre_existing, nicht zurueckgenommen)."
+                )
+            _err += " Der Rewrite ist so nicht anwendbar."
             _payload = {
                 "status": "partial",
                 "path": scan_root if single_file else directory,
@@ -1188,14 +1238,11 @@ def code_batch_refactor_tool(
                 "files_scanned": len(files_scanned),
                 "files_changed": len(files_changed),
                 "files_restored": _restored,
+                "files_pre_existing": _pre_n,
                 "files_actually_changed": max(0, files_actually_changed - _restored),
                 "parse_errors": fb_broken[:50],
                 "backups_created": len(backups),
-                "error": (
-                    f"{len(fb_broken)} Datei(en) haetten nach dem Rewrite nicht mehr "
-                    "geparst — aus dem Vorher-Zustand zurueckgenommen. Der Rewrite ist "
-                    "so nicht anwendbar."
-                ),
+                "error": _err,
                 "hint": (
                     "Rewrite begrenzen (z. B. die def-Zeile mit aufnehmen) oder "
                     "code_replace_body nutzen."

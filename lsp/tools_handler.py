@@ -717,11 +717,17 @@ def _rename_missing_files(
 
 
 def _module_only_reference(context: str, name: str) -> bool:
-    """True, wenn *context* den Namen nur als Modul in einem Import nennt (R43-P2-A7).
+    """True, wenn *context* den Namen nur als Modul nennt (R43-P2-A7, R44-07).
 
     ``from alpha import Service`` referenziert das Modul ``alpha``, nicht das
-    Symbol ``alpha``. Die alte Pruefung war ein Substring-Treffer und liess
-    ``rename`` mit einer falschen ``missing_files``-Liste abbrechen.
+    Symbol ``alpha``. R43 deckte nur die unqualifizierte Form ab; qualifizierte
+    Pfade (``from pkg.alpha import X``, ``import pkg.alpha as a``), Alias-Zeilen
+    und Attributzugriffe (``pkg.alpha.f()``) sowie String-Literale (``LABEL =
+    "alpha"``) zaehlten als Referenzen und liessen ``rename`` mit falschen
+    ``missing_files`` abbrechen. (R44-B2)
+
+    Echte Referenzen bleiben: ``from alpha import alpha``, ``import x`` in einer
+    Zeile mit dem Namen, ``x = alpha``, ``alpha.foo()`` auf einer Variablen.
     """
     import re as _re
 
@@ -729,11 +735,25 @@ def _module_only_reference(context: str, name: str) -> bool:
     if not ctx or not name:
         return False
     esc = _re.escape(name)
-    m = _re.match(rf"^from\s+{esc}\s+import\s+(.*)$", ctx)
+
+    # String-Literale sind keine Referenzen.
+    bare = _re.sub(r'"[^"]*"|\'[^\']*\'', "", ctx)
+    if not _re.search(rf"\b{esc}\b", bare):
+        return True
+
+    # Jede ``import``-Zeile nennt Module/Aliasnamen, nie ein Importziel.
+    if _re.match(r"^\s*import\b", ctx):
+        return True
+
+    # ``from <pfad> import ...``: nur ein Importziel ist eine Referenz.
+    m = _re.match(r"^\s*from\s+(\S+)\s+import\s+(.+)$", ctx)
     if m:
-        # ``from alpha import alpha`` ist eine echte Referenz.
-        return not _re.search(rf"\b{esc}\b", m.group(1))
-    return bool(_re.match(rf"^import\s+{esc}(\s*$|\s*[,;])", ctx))
+        return not _re.search(rf"\b{esc}\b", m.group(2))
+
+    # ``pkg.NAME.f()`` — qualifizierter Modulpfad, kein Symbolzugriff.
+    if _re.search(rf"\b\w+\.{esc}\.", bare):
+        return True
+    return False
 
 
 def code_rename_tool(

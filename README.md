@@ -89,11 +89,11 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 <!-- README_AUTO -->
 
-[![Version](https://img.shields.io/badge/version-0.6.119-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-5222%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
+[![Version](https://img.shields.io/badge/version-0.6.120-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-5265%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
 
-**Version:** 0.6.119
+**Version:** 0.6.120
 
-**Tests:** 5222 tests
+**Tests:** 5265 tests
 
 **Tools (70):**
 
@@ -184,10 +184,10 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 ### Recent Changelog
 
-## [0.6.119] — 2026-12-11
+## [0.6.120] — 2026-12-11
 
-Fixwelle 1 der Bughunt-Runde 44 — die drei P1.
-Bericht: `references/bughunt-runde44.md`, Nachstellung: `scratch/r44-code-intel/verifiziert.md`.
+Fixwelle 2 der Bughunt-Runde 44 — vier P2.
+Bericht: `references/bughunt-runde44.md`.
 
 
 <!-- END README_AUTO -->

@@ -97,6 +97,26 @@ def code_completion_tool(
 
     result = bridge.completion(str(target), lsp_line, max(0, lsp_char))
     if not result:
+        # R44-08: ein Timeout sieht hier genauso aus wie "nichts vorzuschlagen".
+        # Die Bridge merkt sich den Fehlschlag (last_failure) — ohne ihn liest
+        # der Agent nach 15 s "an dieser Stelle gibt es nichts", statt zu
+        # erfahren, dass der Server nicht geantwortet hat.
+        _note = None
+        try:
+            _note = bridge.last_failure(max_age=10.0)
+        except Exception:  # noqa: BLE001 — Diagnose darf den Call nicht kippen
+            _note = None
+        if _note:
+            return fmt_ok({
+                "path": str(target),
+                "line": line,
+                "character": character,
+                "total": 0,
+                "completions": [],
+                "lsp_error": _note,
+                "note": "LSP server did not answer — no completion data",
+                "hint": "retry once before trusting this; the request timed out",
+            })
         # R43-P3: ein leeres Ergebnis ist kein Fehler. Der Server hat geantwortet
         # und nichts vorzuschlagen — "" als error liest ein Agent als kaputtes Tool.
         return fmt_ok({
@@ -464,17 +484,39 @@ def code_folding_range_tool(
 
     result = bridge.folding_range(str(target))
     if not result:
+        # R44-08: Timeout und "keine Falzbereiche" sahen gleich aus.
+        _note = None
+        try:
+            _note = bridge.last_failure(max_age=10.0)
+        except Exception:  # noqa: BLE001
+            _note = None
         ast_items = _ast_folding_range(target, lang)
         if ast_items:
-            return fmt_ok(
-                {
-                    "path": str(target),
-                    "language": lang,
-                    "total": len(ast_items),
-                    "ranges": ast_items,
-                    "source": "ast-fallback",
-                }
-            )
+            _payload = {
+                "path": str(target),
+                "language": lang,
+                "total": len(ast_items),
+                "ranges": ast_items,
+                "source": "ast-fallback",
+            }
+            if _note:
+                _payload["method"] = "ast-fallback"
+                _payload["lsp_error"] = _note
+                _payload["hint"] = (
+                    "LSP request failed — the ranges come from the AST fallback "
+                    "and may be incomplete; retry before trusting them"
+                )
+            return fmt_ok(_payload)
+        if _note:
+            return fmt_ok({
+                "path": str(target),
+                "language": lang,
+                "total": 0,
+                "ranges": [],
+                "lsp_error": _note,
+                "note": "LSP server did not answer — no folding data",
+                "hint": "retry once before trusting this; the request timed out",
+            })
         # R43-P2 (C6): der Server hat geantwortet und keine Bereiche geliefert
         # (z. B. leere Datei). Fruehere Meldung behauptete, es fehle ein Server.
         return fmt_ok({

@@ -36,26 +36,11 @@ def _first_error_node(node):
     return None
 
 
-def syntax_problem(
-    content: bytes, path: str, language: Optional[str] = None
-) -> Optional[str]:
-    """Parse-Fehler im Ergebnis, ``None`` wenn sauber.
-
-    Args:
-        content: die Bytes, die geschrieben werden sollen.
-        path: Zielpfad — bestimmt die Sprache, wenn ``language`` fehlt.
-        language: explizite Sprachangabe des Aufrufers (optional).
-
-    Returns:
-        Fehlertext (einzeilig, ohne Zeilenumbruch) oder ``None``.
-    """
+def _problem_for(content: bytes, path: str, lang_key: str) -> Optional[str]:
+    """Parse-/Compile-Fehler fuer eine bereits bestimmte Sprache."""
     import warnings
 
-    from .code_tools import _get_language, _get_parser, detect_language
-
-    lang_key = detect_language(path, language)
-    if not lang_key:
-        return None
+    from .code_tools import _get_language, _get_parser
 
     if lang_key == "python":
         try:
@@ -84,6 +69,37 @@ def syntax_problem(
     node = _first_error_node(tree.root_node)
     line = (node.start_point[0] + 1) if node is not None else 1
     return f"parse error near line {line}"
+
+
+def syntax_problem(
+    content: bytes,
+    path: str,
+    language: Optional[str] = None,
+    original: Optional[bytes] = None,
+) -> Optional[str]:
+    """Parse-Fehler im Ergebnis, ``None`` wenn sauber.
+
+    Args:
+        content: die Bytes, die geschrieben werden sollen.
+        path: Zielpfad — bestimmt die Sprache, wenn ``language`` fehlt.
+        language: explizite Sprachangabe des Aufrufers (optional).
+        original: Bytes vor dem Edit. Ist das Original schon fehlerhaft, wird
+            nichts blockiert (R44-10) — sonst ist der Reparaturpfad genau dort
+            zu, wo der Agent ihn braucht.
+
+    Returns:
+        Fehlertext (einzeilig, ohne Zeilenumbruch) oder ``None``.
+    """
+    from .code_tools import detect_language
+
+    lang_key = detect_language(path, language)
+    if not lang_key:
+        return None
+
+    if original is not None and _problem_for(original, path, lang_key) is not None:
+        return None
+
+    return _problem_for(content, path, lang_key)
 
 
 def encode_for_gate(text: str, encoding: str) -> Optional[bytes]:

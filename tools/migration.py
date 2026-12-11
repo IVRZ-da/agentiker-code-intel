@@ -452,8 +452,14 @@ def code_migration_tool(
                 from .._write_gate import encode_for_gate, syntax_problem
 
                 _gate_bytes = encode_for_gate(new_source, source_encoding)
+                # R44-10: war die Datei vorher schon nicht parsebar, darf das
+                # Gate die Reparatur nicht sperren.
+                try:
+                    _original_bytes = fpath.read_bytes()
+                except OSError:
+                    _original_bytes = None
                 _problem = (
-                    syntax_problem(_gate_bytes, str(fpath), file_ag)
+                    syntax_problem(_gate_bytes, str(fpath), file_ag, original=_original_bytes)
                     if _gate_bytes is not None else None
                 )
                 if _problem:

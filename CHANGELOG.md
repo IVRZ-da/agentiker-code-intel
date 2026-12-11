@@ -1,5 +1,33 @@
 # Changelog
 
+## [0.6.120] — 2026-12-11
+
+Fixwelle 2 der Bughunt-Runde 44 — vier P2.
+Bericht: `references/bughunt-runde44.md`.
+
+- **Das Syntax-Gate gab schon kaputten Dateien die Schuld** (R44-10, R44-B5).
+  Eine Datei, die vor dem Edit nicht parste, wurde mit „The rewrite would have
+  produced broken code" blockiert — der Reparaturpfad war genau dort zu.
+  `syntax_problem(..., original=...)` ueberspringt das Gate fuer solche Dateien;
+  `code_batch_refactor` meldet sie als `files_pre_existing` und rollt sie nicht
+  zurueck. `refactor`, `migration` und beide Batch-Zweige nutzen die Regel.
+- **`\$` wurde nicht umgesetzt** (R44-09, R44-B4). `code_refactor` schrieb den
+  Backslash mit (`log("\$HOME")`), `code_batch_refactor` starb im Worker mit
+  `IndexError: unknown group name`. `_ast_grep_rewrite` schuetzt den Escape jetzt
+  vor der Interpolation, `_rewrite_to_python_template` erkennt `\$NAME` als
+  woertliches Dollar.
+- **rename-Gegenprobe zaehlte Modulnamen und Strings als Referenzen** (R44-07,
+  R44-B2). `import pkg.alpha as a`, `from pkg.alpha import X`, `pkg.alpha.f()`
+  und `LABEL = "alpha"` ergaben vier falsche `missing_files` und brachen den
+  Rename ab. Die Pruefung unterscheidet Importziel, Modulpfad und String.
+- **LSP-Timeout sah aus wie „nichts vorzuschlagen"** (R44-08, R44-B3).
+  `completion`/`folding_range` melden jetzt `lsp_error` + `hint` aus
+  `bridge.last_failure()`; beim folding-Fallback steht der Fehlschlag neben
+  `source: ast-fallback`.
+
+22 neue Tests (`test_r44_w4..w7`). R44-04 (Dry-Run-Gate fuer
+safe_delete/refactor/migration) bleibt offen — eigener Umbau, eigene Welle.
+
 ## [0.6.119] — 2026-12-11
 
 Fixwelle 1 der Bughunt-Runde 44 — die drei P1.

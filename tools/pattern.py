@@ -61,7 +61,9 @@ def _ast_grep_rewrite(src: str, rewrite_template: str, variables: dict) -> str:
     ast-grep-py's commit_edits doesn't interpolate $VAR in replacement text,
     so we do it manually.
     """
-    result = rewrite_template
+    # R44-09: ``\$`` ist ein woertliches Dollar. Ohne Schutz landete der
+    # Backslash in der Datei ("log(\"\\$HOME\")"), weil ihn niemand entfernte.
+    result = _protect_escaped_dollars(rewrite_template)
     # Sort by key length descending to avoid partial replacements
     for var_name in sorted(variables, key=len, reverse=True):
         # $NAME and $$NAME are both used by ast-grep
@@ -217,7 +219,16 @@ def _apply_refactor_changes(changes, matches, source_lines, target, dry_run, *, 
         from .._write_gate import encode_for_gate, syntax_problem
 
         _gate_bytes = encode_for_gate(candidate, encoding)
-        _problem = syntax_problem(_gate_bytes, str(target)) if _gate_bytes is not None else None
+        # R44-10: die Datei steht noch im Vorher-Zustand (write_source kommt
+        # erst danach) — war sie vorher schon kaputt, blockiert das Gate nicht.
+        try:
+            _original_bytes = target.read_bytes()
+        except OSError:
+            _original_bytes = None
+        _problem = (
+            syntax_problem(_gate_bytes, str(target), original=_original_bytes)
+            if _gate_bytes is not None else None
+        )
         if _problem:
             return {
                 "error": (
