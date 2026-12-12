@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.6.124] — 2026-12-12
+
+Fixwelle 2 der Bughunt-Runde 45 — `code_refactor` verlor Folgezeilen.
+Bericht: `references/bughunt-runde45.md`.
+
+- **Verschachtelte mehrzeilige Treffer loeschten Code** (R45-A-01, P1). Bei
+  `foo(foo(1))` mit einem mehrzeiligen inneren Treffer wurde der innere zuerst
+  angewandt; danach zeigte der `er`-Index des aeusseren hinter das Dateiende, und
+  `lines_out[sr:er + 1]` schluckte die Folgezeilen — die Datei war danach kuerzer,
+  der Aufruf meldete `status ok` und `applied: true`. Es gilt jetzt nur die
+  aeusserste, nicht ueberlappende Treffermenge (`_select_outermost`, bei gleichem
+  Start gewinnt der laengere Treffer).
+- **Die Zaehler sagten nicht die Wahrheit.** `match_count` und `changes` nennen
+  jetzt die tatsaechlich angewandten Aenderungen; `matches_found` bleibt die Zahl
+  der Treffer, `nested_skipped` erscheint nur, wenn Treffer uebersprungen wurden
+  (vorher: „2/2" gemeldet, eine Aenderung geschrieben).
+- Der Dry-Run traegt dieselben Zaehler und schreibt weiterhin nichts.
+
+7 neue Tests (`test_r45_w2.py`): Datenverlust-Fall, Zaehler, flacher Fall,
+Dry-Run und die Auswahl-Logik als Einzeltests.
+
 ## [0.6.123] — 2026-12-12
 
 Fixwelle 1 der Bughunt-Runde 45 — unlesbare Dateien und FIFO in den Lesepfaden.

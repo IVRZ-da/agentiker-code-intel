@@ -185,6 +185,35 @@ def _build_refactor_changes(matches, source_lines, pattern, rewrite, context_lin
     return changes
 
 
+def _select_outermost(matches) -> tuple:
+    """Indizes der aeussersten, nicht ueberlappenden Treffer (R45-A-01).
+
+    ``_apply_refactor_changes`` setzt die Treffer rueckwaerts in ein Zeilen-Array.
+    Ueberlappen sich zwei Treffer (``foo(foo(1))``), zeigte der ``er``-Index des
+    aeusseren nach der inneren Ersetzung hinter das Dateiende; ``lines_out[sr:er+1]``
+    schluckte dann Folgezeilen und meldete trotzdem ``status ok`` (Datenverlust).
+
+    Rueckgabe ``(keep, skipped)``: ``keep`` sind die aufsteigenden Indizes der
+    anzuwendenden Treffer, bei gleichem Start gewinnt der laengere.
+    """
+    spans = []
+    for match in matches:
+        rng = match.range()
+        spans.append((rng.start.line, rng.start.column, rng.end.line, rng.end.column))
+    order = sorted(
+        range(len(spans)),
+        key=lambda i: (spans[i][0], spans[i][1], -spans[i][2], -spans[i][3]),
+    )
+    keep = []
+    last_end = (-1, -1)
+    for i in order:
+        if (spans[i][0], spans[i][1]) < last_end:
+            continue
+        keep.append(i)
+        last_end = (spans[i][2], spans[i][3])
+    return keep, len(spans) - len(keep)
+
+
 def _apply_refactor_changes(changes, matches, source_lines, target, dry_run, *, encoding="utf-8"):
     """Apply refactor changes. Returns bool or error dict.
 
@@ -193,16 +222,20 @@ def _apply_refactor_changes(changes, matches, source_lines, target, dry_run, *, 
     """
     if not changes:
         return False
+    # R45-A-01: nur aeusserste, nicht ueberlappende Treffer anwenden — und genau
+    # diese Zahl nach aussen melden (vorher: 2 gemeldet, 1 angewandt).
+    _keep, _nested = _select_outermost(matches)
     denied = guard_write(target)
     if denied:
-        return {"error": denied, "match_count": len(changes)}
+        return {"error": denied, "match_count": len(_keep)}
     try:
         lines_out = source_lines[:]
         # R41-A8: ein mehrzeiliger Rewrite brachte LF in eine CRLF-Datei und
         # erzeugte gemischte Zeilenenden. In ``split("\n")`` traegt jede Zeile
         # der Datei ihr ``\r`` selbst — nur das Replacement muss mitziehen.
         _nl = "\r\n" if any(line.endswith("\r") for line in source_lines[:5]) else "\n"
-        for change, match in zip(reversed(changes), reversed(matches)):
+        for _i in reversed(_keep):
+            change, match = changes[_i], matches[_i]
             rng = match.range()
             sr, sc = rng.start.line, rng.start.column
             er, ec = rng.end.line, rng.end.column
@@ -235,7 +268,7 @@ def _apply_refactor_changes(changes, matches, source_lines, target, dry_run, *, 
                     f"Refused, result would not parse ({_problem}). The rewrite would have "
                     f"produced broken code in {target} — nothing was written."
                 ),
-                "match_count": len(changes),
+                "match_count": len(_keep),
                 "would_write": False,
             }
         if dry_run:
@@ -244,7 +277,7 @@ def _apply_refactor_changes(changes, matches, source_lines, target, dry_run, *, 
             # zurueck und wurde erst beim Apply abgelehnt. Jetzt wird derselbe
             # Kandidat gebaut und geprueft; `preview` zeigt, was geschrieben
             # wuerde.
-            out = {"would_write": True, "match_count": len(changes)}
+            out = {"would_write": True, "match_count": len(_keep)}
             if len(candidate) <= 20000:
                 out["preview"] = candidate
             else:
@@ -263,6 +296,7 @@ __all__ = [
     "_rewrite_placeholder_problem",
     "_build_refactor_changes",
     "_apply_refactor_changes",
+    "_select_outermost",
     "_AST_GREP_LANG_MAP",
     "_AST_GREP_VAR_RE",
 ]

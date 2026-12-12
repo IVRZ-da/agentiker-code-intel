@@ -18,6 +18,7 @@ from .pattern import (
     _apply_refactor_changes,
     _build_refactor_changes,
     _rewrite_placeholder_problem,
+    _select_outermost,
 )
 
 logger = _setup_code_intel_logger(__name__)
@@ -70,6 +71,14 @@ def _code_refactor_single_file(
         }
 
     changes = _build_refactor_changes(matches, source_lines, pattern, rewrite, context_lines)
+    # R45-A-01: verschachtelte Treffer ueberlappen sich; angewandt wird nur die
+    # aeusserste Menge. Die Antwort nennt die wirksamen Aenderungen und macht den
+    # Rest als `nested_skipped` sichtbar (vorher: 2 gemeldet, 1 angewandt, ohne Hinweis).
+    _keep, _nested_skipped = _select_outermost(matches)
+    _applied_changes = [changes[i] for i in _keep]
+    _counts = {"match_count": len(_applied_changes), "matches_found": len(changes)}
+    if _nested_skipped:
+        _counts["nested_skipped"] = _nested_skipped
     applied = _apply_refactor_changes(
         changes, matches, source_lines, target, dry_run, encoding=source_encoding
     )
@@ -84,9 +93,9 @@ def _code_refactor_single_file(
                 "pattern": pattern,
                 "rewrite": rewrite,
                 "dry_run": dry_run,
-                "match_count": len(changes),
+                **_counts,
                 "applied": False,
-                "changes": changes,
+                "changes": _applied_changes,
             }
             base.update(applied)
             return base
@@ -102,9 +111,9 @@ def _code_refactor_single_file(
         "pattern": pattern,
         "rewrite": rewrite,
         "dry_run": dry_run,
-        "match_count": len(changes),
+        **_counts,
         "applied": applied,
-        "changes": changes,
+        "changes": _applied_changes,
     }
 
 
