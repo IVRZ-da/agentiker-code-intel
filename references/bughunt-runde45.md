@@ -141,6 +141,33 @@ Gate-Verschärfung gehört ab jetzt ein Fall mit `CODE_INTEL_NO_AST_GREP=1` **un
 5. A-03: `file_glob`-Default auf Quellcode-Endungen statt „jede Datei".
 6. A-12: CLI-Schreibpfad in die Suite aufnehmen.
 
+## Umsetzungsstand der Fixwellen (2026-12-12)
+
+| Welle | Version | Commit | Behoben |
+|---|---|---|---|
+| 1 | 0.6.123 | `526b9dd` | R45-B-01 (impact-FIFO), R45-C-02 (capsule/symbols PermissionError), `file_problem` prüft Leserechte |
+| 2 | 0.6.124 | `bad84de` | R45-A-01 (Datenverlust bei verschachtelten Treffern), ehrliche Zähler (`matches_found`, `nested_skipped`) |
+| 3+4+5 | 0.6.126 | `4ee692a` | R45-C-01/C-04 (Deckel 0 = unbegrenzt, 17 Slice-Stellen), R45-B-02 (`gate_skipped` + `status: partial`), R45-A-03 (Fallback nur Quellcode), R45-B-04 (blame-Fenster), R45-C-10 (ns-Pfad: leerer `path`) |
+
+Alle fünf P1 der Runde sind behoben; jede Welle mit eigener Gegenprobe im
+Worktree (`_select_outermost`, `file_problem`-Rechte, `_fallback_extensions`,
+`gate_skipped`) und grüner Suite. Teststand: 5179 passed / 40 skipped / 0 failed
+in 195 s (Baseline der Runde: 5152). Pre-Commit: 16/16 Checks, Coverage 91 %,
+Sammelminimum 5208 von 5095.
+
+Hinweis zur Historie: Welle 3, 4 und 5 landeten in **einem** Commit
+(`4ee692a`, Version 0.6.126). Zwei gleichzeitig gestartete Pre-Commit-Läufe
+blockierten sich am Index; W3 (0.6.125) und W4 (0.6.126) wurden dadurch nie
+einzeln committet. Die CHANGELOG-Einträge 0.6.125 und 0.6.126 beschreiben
+trotzdem genau die enthaltenen Änderungen.
+
+**Noch offen aus R45** (19 P2/P3, Session `60bb7321-4ee`): A-02 (`files_scanned`),
+A-04 (Gate-Sprache je Datei), A-05 (Dry-Run ohne CLI), A-06 (CRLF-Anker),
+B-03 (`$A + $B`), B-05 (LSP-Fehlerfilter), B-06 (LSP-Fehlerursachen), B-07
+(batch-Dry-Run), B-08 (Zähler nach Restore), B-09/B-10 (Einrückung/name_path),
+C-03 (Legacy-Deckel), C-05 (`would_write`-Typen), C-06, C-07 (line-Obergrenze),
+C-08 (`depth=0`), C-09 (overview-Zähler) und C-10 im Legacy-Pfad.
+
 ## Store-Triage (nachgezogen)
 
 - R44-Session `8d2d67f1-028` (18 Findings, alle `open`): **12 auf `fixed`** (R44-01, -02, -03,
