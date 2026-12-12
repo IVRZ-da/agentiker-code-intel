@@ -978,6 +978,17 @@ def _make_handler(group: str, ops: list[str], catalog: dict[str, dict[str, Any]]
                     hint=op_meta.help_text(op),
                 )
 
+        # R45-C-07: die Obergrenze fehlte bei code_graph op=callers/impact —
+        # `line=1e9` lieferte "ok" mit leerer Liste, obwohl die Datei viel
+        # kuerzer ist. Dieselbe Pruefung, die `_guards.line_guard` fuer die
+        # Legacy-Tools macht; hier fuer die Dispatcher-Ops.
+        if payload.get("line") is not None:
+            from ._guards import _line_range_problem
+
+            _range_problem = _line_range_problem(op, payload, {})
+            if _range_problem:
+                return _range_problem
+
         # R10-2: gemeldet wird, was der Handler TATSAECHLICH nicht liest.
         # Vorher wurde gegen die Properties des eigenen Op-Schemas geprueft —
         # ein Feld, das die Op deklariert und dann ignoriert, konnte so nie

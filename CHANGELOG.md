@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.6.128] — 2026-12-12
+
+Fixwelle R46, Welle 9 — zwei Payload-Verträge aus Runde 45.
+
+- **`line`-Obergrenze fehlte bei `code_graph op=callers` und `impact`**
+  (R45-C-07): `line=1000000000` lieferte `status: ok` mit leerer Liste, während
+  die Nachbar-Ops „line … is outside … (1..55)" antworten. Die Grenzprüfung aus
+  `_guards.line_guard` läuft jetzt auch für die Dispatcher-Ops — für jeden Op,
+  der `line` übergeben bekommt.
+- **`code_overview` auf einem Verzeichnis log über Fehler hinweg** (R45-C-09):
+  bei acht Dateien mit einer Fehlerantwort stand `count: 7` und `status: ok`,
+  ohne Hinweis. Jetzt: `count` = Anzahl der Einträge, dazu `ok_count`,
+  `failed_count`, `errors` und `status: partial`.
+
+3 neue Tests (`test_r46_w5.py`).
+
 ## [0.6.127] — 2026-12-12
 
 Fixwelle R46 auf die offenen R45-Befunde (Welle 6a, 7 und 8 von 45).

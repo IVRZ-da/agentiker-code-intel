@@ -313,13 +313,29 @@ def code_overview_tool(
                     files.append(json.loads(item))
                 except (TypeError, ValueError):
                     files.append({"path": None, "error": item})
-            return fmt_json({
-                "status": "ok",
+            # R45-C-09: `count` zaehlte nur die Dateien mit status=ok — bei 8
+            # Dateien und einer Fehlerantwort stand oben `count: 7`, `status: ok`
+            # und kein Hinweis auf den inneren Fehler.
+            _failed = [f for f in files if f.get("status") != "ok"]
+            payload = {
+                "status": "partial" if _failed else "ok",
                 "path": str(target),
-                "count": sum(1 for f in files if f.get("status") == "ok"),
+                "count": len(files),
+                "ok_count": len(files) - len(_failed),
+                "failed_count": len(_failed),
                 "skipped_by_limit": skipped_by_limit,
                 "files": files,
-            })
+            }
+            if _failed:
+                payload["errors"] = [
+                    {"path": f.get("path"), "error": f.get("error")}
+                    for f in _failed[:20]
+                ]
+                payload["hint"] = (
+                    "Einzelne Dateien konnten nicht gelesen/geparst werden — "
+                    "`errors` nennt sie."
+                )
+            return fmt_json(payload)
 
         if skipped_by_limit:
             results.append(
