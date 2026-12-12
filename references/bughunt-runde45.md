@@ -149,6 +149,7 @@ Gate-Verschärfung gehört ab jetzt ein Fall mit `CODE_INTEL_NO_AST_GREP=1` **un
 | 2 | 0.6.124 | `bad84de` | R45-A-01 (Datenverlust bei verschachtelten Treffern), ehrliche Zähler (`matches_found`, `nested_skipped`) |
 | 3+4+5 | 0.6.126 | `4ee692a` | R45-C-01/C-04 (Deckel 0 = unbegrenzt, 17 Slice-Stellen), R45-B-02 (`gate_skipped` + `status: partial`), R45-A-03 (Fallback nur Quellcode), R45-B-04 (blame-Fenster), R45-C-10 (ns-Pfad: leerer `path`) |
 | 6a/7/8 | 0.6.127 | `2a3cba5` | R45-A-02 (`files_scanned` zählt Kandidaten), R45-A-04 (Gate-Sprache je Datei), R45-B-03 (durch `_select_outermost` behoben, neu abgesichert), R45-B-08 (Zähler nach Restore), R45-B-09 (Tab-Einrückung via `_indent_prefix_at`), R45-B-10 (`name_path` in Schreibrichtung), R45-C-08 (`depth < 1` = Fehler) |
+| 9 | 0.6.128 | `d3ffacd` | R45-C-07 (`line`-Obergrenze für alle Dispatcher-Ops), R45-C-09 (`overview` zählt alle Dateien, `status: partial` + `errors`) |
 
 Alle fünf P1 der Runde sind behoben; jede Welle mit eigener Gegenprobe im
 Worktree (`_select_outermost`, `file_problem`-Rechte, `_fallback_extensions`,
@@ -171,12 +172,11 @@ abgebrochen, nicht von einem Index-Lock:
 Im Sammel-Commit waren beide grün (16/16 Checks, 480 s). Die CHANGELOG-Einträge
 0.6.125 und 0.6.126 beschreiben genau die enthaltenen Änderungen.
 
-**Noch offen aus R45** (11 P2/P3, Session `60bb7321-4ee`): A-05 (Dry-Run ohne CLI),
-A-06 (CRLF-Anker), B-05 (LSP-Fehlerfilter), B-06 (LSP-Fehlerursachen), B-07
-(batch-Dry-Run ohne Preview), C-03 (Legacy-Deckel), C-05 (`would_write`-Typen),
-C-06 (unlesbar/binär), C-07 (line-Obergrenze bei callers/impact), C-09
-(overview-Zähler) und C-10 im Legacy-Pfad. Dazu die drei P3-Sammelposten
-(A-07..12, B-11..18, C-11..17).
+**Noch offen aus R45** (9 P2 + 3 P3-Sammelposten, Session `60bb7321-4ee`):
+A-05 (Dry-Run ohne CLI), A-06 (CRLF-Anker), B-05 (LSP-Fehlerfilter),
+B-06 (LSP-Fehlerursachen), B-07 (batch-Dry-Run ohne Preview), C-03
+(Legacy-Deckel), C-05 (`would_write`-Typen), C-06 (unlesbar/binär) und C-10
+im Legacy-Pfad. Dazu die drei P3-Sammelposten (A-07..12, B-11..18, C-11..17).
 
 ## Store-Triage (nachgezogen)
 
