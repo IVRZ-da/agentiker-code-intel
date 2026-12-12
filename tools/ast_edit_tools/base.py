@@ -155,11 +155,16 @@ def _find_symbol_in_ast(
                 _depth += 1
 
             # Check if parents match the filter
-            expected = list(parent_filter)  # e.g., ["ClassName"]
+            expected = list(parent_filter)  # e.g., ["Outer", "Inner"]
+            # R45-B-10: `_matched_parents` ist von aussen nach innen aufgebaut
+            # ([0] = aeusserster, [-1] = naechster Elternknoten). Der Vergleich
+            # las `[-1]` gegen das erste erwartete Segment — "Outer/Inner/m"
+            # scheiterte an "Outer", und "Outer/Inner/m" traf faelschlich
+            # "Inner/Outer/m" (Schreibfehler am falschen Symbol).
             match = True
             for i, exp in enumerate(expected):
                 if i < len(_matched_parents):
-                    if _matched_parents[-(i + 1)] != exp:
+                    if _matched_parents[i] != exp:
                         match = False
                         break
                 else:
@@ -326,7 +331,26 @@ def _encode_fragment(text: str, encoding: str) -> bytes:
     return text.encode(encoding)
 
 
-def _indent_block(code: str, indent: int, newline: str = "\n") -> str:
+def _indent_prefix_at(source: bytes, offset: int) -> str:
+    """Einrueckung der Zeile, in der *offset* liegt (R45-B-09).
+
+    Tab-indentierte Dateien bekamen ``pad = " " * indent`` — gemischt mit Tabs
+    parste das Ergebnis nicht (3 von 34 Faellen der Insert-Matrix).
+    """
+    line_start = source.rfind(b"\n", 0, offset) + 1
+    prefix = source[line_start:offset]
+    try:
+        text = prefix.decode("utf-8")
+    except UnicodeDecodeError:
+        return ""
+    if text.strip():
+        return ""
+    return text
+
+
+def _indent_block(
+    code: str, indent: int, newline: str = "\n", pad_override: str = ""
+) -> str:
     """Setzt *code* auf *indent* Spalten und vereinheitlicht das Zeilenende.
 
     R44-02: die gemeinsame Vor-Einrueckung des uebergebenen Codes wird vorher
@@ -344,7 +368,13 @@ def _indent_block(code: str, indent: int, newline: str = "\n") -> str:
         )
         if existing:
             lines = [line[existing:] if line.strip() else line for line in lines]
-        pad = " " * indent
+        # R45-B-09: die Einrueckung des Ankers ist die Wahrheit, wenn sie genau
+        # `indent` Zeichen lang ist — sonst bleibt es bei Leerzeichen.
+        pad = (
+            pad_override
+            if pad_override and len(pad_override) == indent
+            else " " * indent
+        )
         lines = [(pad + line if line.strip() else line) for line in lines]
     return newline.join(lines)
 

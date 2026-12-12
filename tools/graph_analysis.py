@@ -56,6 +56,13 @@ def code_hot_paths_tool(
         JSON with ranked hot paths.
 
     """
+    # R45-C-08: depth=0 liess den Scan still auf die Wurzel schrumpfen —
+    # total_edges fiel auf einen Bruchteil, ohne Hinweis.
+    if depth < 1:
+        return fmt_err(
+            f"depth must be >= 1 (got {depth}) — 0 scans only the root directory "
+            "and silently drops almost every edge."
+        )
 
     root = Path(path).expanduser().resolve()
     if not root.exists() or not root.is_dir():

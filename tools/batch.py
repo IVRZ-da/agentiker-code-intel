@@ -719,7 +719,9 @@ def _fallback_extensions(file_glob: Optional[str]) -> set:
 # ---------------------------------------------------------------------------
 
 
-def _probe_candidate_files(directory: str, file_glob: str) -> tuple[set, List[Dict[str, str]]]:
+def _probe_candidate_files(
+    directory: str, file_glob: str, read_check: bool = True
+) -> tuple[set, List[Dict[str, str]]]:
     """Kandidatendateien zaehlen und nicht-dekodierbare einzeln benennen.
 
     ``ast-grep`` liest UTF-8. Eine Datei in anderer Kodierung erscheint in
@@ -743,6 +745,11 @@ def _probe_candidate_files(directory: str, file_glob: str) -> tuple[set, List[Di
             continue
         if is_too_large(filepath):
             skipped.append({"file": str(filepath), "reason": "file too large"})
+            continue
+        if not read_check:
+            # R45-A-02: der Text-Fallback dekodiert selbst (auch latin-1) —
+            # fuer seine Zaehlung zaehlt nur die Kandidatenmenge, nicht UTF-8.
+            readable.add(str(filepath))
             continue
         try:
             filepath.read_text(encoding="utf-8")
@@ -987,6 +994,7 @@ def code_batch_refactor_tool(
                 # zerlegte acht Dateien und der Report nannte keinen Grund.
                 # Kaputte Ergebnisse werden aus dem Snapshot zurueckgenommen.
                 from .._write_gate import syntax_problem
+                from ..code_tools import detect_language as _detect_lang
 
                 _broken: List[Dict[str, Any]] = []
                 for _fp, _old_bytes in pre_bytes.items():
@@ -996,12 +1004,16 @@ def code_batch_refactor_tool(
                         continue
                     if _now_bytes == _old_bytes:
                         continue
-                    _problem = syntax_problem(_now_bytes, _fp, language)
+                    # R45-A-04: bei gemischtsprachigen Baeumen pruefte das Gate
+                    # alle Dateien mit der einen `language`-Angabe — falsch gruen
+                    # oder falsch rot. Sprache je Datei aus dem Pfad.
+                    _lang_i = _detect_lang(_fp) or language
+                    _problem = syntax_problem(_now_bytes, _fp, _lang_i)
                     if not _problem:
                         continue
                     # R44-10: war die Datei vorher schon kaputt, ist der Rewrite
                     # nicht schuld — nicht zurueckrollen, aber ehrlich melden.
-                    if syntax_problem(_old_bytes, _fp, language) is not None:
+                    if syntax_problem(_old_bytes, _fp, _lang_i) is not None:
                         _broken.append({
                             "path": _fp, "error": _problem,
                             "restored": False, "pre_existing": True,
@@ -1148,6 +1160,15 @@ def code_batch_refactor_tool(
         else:
             readable, skipped_files = _probe_candidate_files(directory, file_glob)
             files_scanned = readable
+    elif used_fallback and not single_file:
+        # R45-A-02: der Text-Fallback meldet nur Dateien *mit Treffern* — vorher
+        # war `files_scanned` deshalb die Trefferzahl (ein Lauf ohne Treffer
+        # behauptete "0 gescannt"). Dieselbe Kandidatenprobe wie oben, ohne
+        # UTF-8-Zwang: der Fallback dekodiert selbst auch latin-1.
+        readable, skipped_files = _probe_candidate_files(
+            directory, file_glob, read_check=False
+        )
+        files_scanned = readable
 
     # --- Apply changes (non-dry-run, fallback path) ---
     changes_applied = 0
@@ -1215,6 +1236,7 @@ def code_batch_refactor_tool(
     # damit ein Rewrite keinen Schaden hinterlaesst, den niemand mehr sieht.
     if written_originals:
         from .._write_gate import syntax_problem
+        from ..code_tools import detect_language as _detect_lang
 
         fb_broken: list[dict] = []
         for _fp, _old in written_originals:
@@ -1224,11 +1246,13 @@ def code_batch_refactor_tool(
                 continue
             if _now == _old:
                 continue
-            _problem = syntax_problem(_now, _fp, language)
+            # R45-A-04: Sprache je Datei, nicht die eine Lauf-Angabe.
+            _lang_i = _detect_lang(_fp) or language
+            _problem = syntax_problem(_now, _fp, _lang_i)
             if not _problem:
                 continue
             # R44-10: pre-existing Fehler nicht dem Rewrite anlasten.
-            if syntax_problem(_old, _fp, language) is not None:
+            if syntax_problem(_old, _fp, _lang_i) is not None:
                 fb_broken.append({
                     "path": _fp, "error": _problem,
                     "restored": False, "pre_existing": True,
@@ -1247,6 +1271,14 @@ def code_batch_refactor_tool(
         if fb_broken:
             _restored = sum(1 for _b in fb_broken if _b["restored"])
             _pre_n = sum(1 for _b in fb_broken if _b.get("pre_existing"))
+            # R45-B-08: die Zaehler widersprachen sich (files_changed 3,
+            # files_actually_changed 0). Dateien, die zurueckgenommen wurden,
+            # zaehlen weder als geaendert noch mit ihren Treffern.
+            _restored_paths = {_b["path"] for _b in fb_broken if _b["restored"]}
+            _files_changed_out = len(set(files_changed) - _restored_paths)
+            _changes_out = sum(
+                1 for _c in changes if str(_c.get("file", "")) not in _restored_paths
+            )
             _err = (
                 f"{len(fb_broken)} Datei(en) haetten nach dem Rewrite nicht mehr "
                 "geparst."
@@ -1269,7 +1301,8 @@ def code_batch_refactor_tool(
                 "dry_run": False,
                 "used_ast_grep": False,
                 "files_scanned": len(files_scanned),
-                "files_changed": len(files_changed),
+                "files_changed": _files_changed_out,
+                "changes_applied": _changes_out,
                 "files_restored": _restored,
                 "files_pre_existing": _pre_n,
                 "files_actually_changed": max(0, files_actually_changed - _restored),

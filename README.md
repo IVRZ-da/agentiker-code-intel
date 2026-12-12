@@ -89,11 +89,11 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 <!-- README_AUTO -->
 
-[![Version](https://img.shields.io/badge/version-0.6.126-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-5324%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
+[![Version](https://img.shields.io/badge/version-0.6.127-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-5335%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
 
-**Version:** 0.6.126
+**Version:** 0.6.127
 
-**Tests:** 5324 tests
+**Tests:** 5335 tests
 
 **Tools (70):**
 
@@ -184,24 +184,9 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 ### Recent Changelog
 
-## [0.6.126] — 2026-12-12
+## [0.6.127] — 2026-12-12
 
-Fixwelle 4 der Bughunt-Runde 45 — Gate-Vorbehalt sichtbar, Fallback trifft nur Quellcode.
-Bericht: `references/bughunt-runde45.md`.
-
-- **Ein Rewrite in einer kaputten Datei war eine Freifahrt** (R45-B-02, P1).
-  Das Gate prueft bewusst nicht, wenn das Original schon nicht parst — sonst ist
-  der Reparaturpfad zu. Der Preis war Unsichtbarkeit: in einer Datei mit einem
-  Fehler in Zeile 4 zerstoerte ein Refactor zwei gueltige Funktionen und meldete
-  `status ok` ohne jeden Hinweis. Der Payload traegt jetzt `gate_skipped` mit
-  Grund und `status: partial`; geschrieben wird weiterhin.
-- **Der Text-Fallback ohne `file_glob` schrieb in jede Datei des Baums**
-  (R45-A-03, P2). Gemessen wurden `NOTES.md` und `.git/config` real umgeschrieben,
-  waehrend der ast-grep-Zweig nur Quellcode anfasst. Ohne expliziten Filter gilt
-  jetzt die Menge der unterstuetzten Quelldateien (`_fallback_extensions`), an
-  allen drei Fallback-Pfaden inklusive der Kandidatenzaehlung.
-
-5 neue Tests (`test_r45_w4.py`) — vier davon fallen ohne den Fix.
+Fixwelle R46 auf die offenen R45-Befunde (Welle 6a, 7 und 8 von 45).
 
 
 <!-- END README_AUTO -->

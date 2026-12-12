@@ -1,5 +1,38 @@
 # Changelog
 
+## [0.6.127] — 2026-12-12
+
+Fixwelle R46 auf die offenen R45-Befunde (Welle 6a, 7 und 8 von 45).
+
+- **`files_scanned` log im Text-Fallback** (R45-A-02): gezählt wurden nur Dateien
+  *mit Treffern* — ein Lauf ohne Treffer behauptete „0 gescannt". Jetzt zählt
+  dieselbe Kandidatenprobe wie im ast-grep-Zweig (`_probe_candidate_files(...,
+  read_check=False)`, damit latin-1-Dateien nicht als „not utf-8" wegfallen).
+- **Batch-Rollback-Zähler widersprachen sich** (R45-B-08): nach einem Rollback
+  standen `files_changed: 3`, `files_actually_changed: 0` und `changes_applied: 3`
+  nebeneinander. Zurückgenommene Dateien zählen weder als geändert noch mit
+  ihren Treffern; `changes_applied` steht jetzt auch im Broken-Payload.
+- **Nachlauf-Gate prüfte alle Dateien in einer Sprache** (R45-A-04): bei
+  gemischtsprachigen Bäumen urteilte `language=python` auch über `.js`-Dateien.
+  Die Sprache kommt jetzt je Datei aus dem Pfad (`detect_language(path) or language`).
+- **`$A + $B` auf `a + b + c`** (R45-B-03): mit `_select_outermost` aus Welle 2
+  gilt nur noch der äußerste, nicht überlappende Treffer — der Rewrite läuft
+  (`match_count 1`, `nested_skipped 1`) statt „result would not parse". Neu
+  abgesichert, kein weiterer Codeeingriff.
+- **Insert in tab-indentierten Dateien** (R45-B-09): `_indent_block` setzte immer
+  `" " * indent`; in Tab-Dateien entstand gemischte Einrückung („unindent does
+  not match any outer indentation level", 3 von 34 Matrixfällen). Die Einrückung
+  des Ankers wird jetzt übernommen (`_indent_prefix_at`).
+- **`name_path` mit zwei Elternstufen** (R45-B-10): der Elternvergleich lief
+  rückwärts — `Outer/Inner/m` wurde nicht gefunden, und in umgekehrter
+  Verschachtelung traf dieselbe Anfrage `Inner/Outer/m` (Schreib-Op am falschen
+  Symbol, `status ok`). Vergleich jetzt in Schreibrichtung.
+- **`hot_paths depth=0`** (R45-C-08): der Scan schrumpfte still auf die Wurzel
+  (`total_edges` auf einen Bruchteil, `status ok`). `depth < 1` ist jetzt ein Fehler.
+
+13 neue Tests (`test_r46_w1.py`, `test_r46_w3.py`, `test_r46_w4.py`); die
+B-09/B-10-Tests sind im Worktree gegen den Stand davor rot (4 failed / 1 passed).
+
 ## [0.6.126] — 2026-12-12
 
 Fixwelle 4 der Bughunt-Runde 45 — Gate-Vorbehalt sichtbar, Fallback trifft nur Quellcode.

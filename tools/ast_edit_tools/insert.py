@@ -13,6 +13,7 @@ from .base import (
     _expand_symbol_span,
     _find_symbol_in_ast,
     _indent_block,
+    _indent_prefix_at,
     _parse_check,
     _write_bytes,
 )
@@ -78,7 +79,11 @@ def code_insert_before_tool(
     nl = _detect_newline(source_bytes)
     # R32-A1/A3: Dekoratoren gehoeren zum Symbol, Methoden brauchen Einrueckung.
     insert_at, indent = _expand_symbol_span(source_bytes, symbol_info["start_byte"])
-    block = _indent_block(code, indent, nl)
+    # R45-B-09: die Tab-/Space-Einrueckung des Ankers uebernehmen, sonst
+    # entsteht in tab-indentierten Dateien gemischte Einrueckung (SyntaxError).
+    block = _indent_block(
+        code, indent, nl, _indent_prefix_at(source_bytes, symbol_info["start_byte"])
+    )
     if newline:
         block += nl
     try:
@@ -204,7 +209,11 @@ def code_insert_after_tool(
     nl = _detect_newline(source_bytes)
     _span_start, indent = _expand_symbol_span(source_bytes, symbol_info["start_byte"])
     insert_at = symbol_info["end_byte"]
-    block = _indent_block(code, indent, nl)
+    # R45-B-09: Einrueckung der Symbolzeile (nicht der Einfuegeposition) —
+    # insert_at liegt am Zeilenende, dort ist kein Prefix zu holen.
+    block = _indent_block(
+        code, indent, nl, _indent_prefix_at(source_bytes, symbol_info["start_byte"])
+    )
     # R41-A12: das Symbol endet vor seinem Zeilenumbruch. Der Block bekommt
     # genau eine Leerzeile davor; der abschliessende Umbruch haengt davon ab,
     # ob danach noch Inhalt folgt. Vorher sammelten sich am Dateiende bzw. vor
