@@ -156,10 +156,19 @@ in 195 s (Baseline der Runde: 5152). Pre-Commit: 16/16 Checks, Coverage 91 %,
 Sammelminimum 5208 von 5095.
 
 Hinweis zur Historie: Welle 3, 4 und 5 landeten in **einem** Commit
-(`4ee692a`, Version 0.6.126). Zwei gleichzeitig gestartete Pre-Commit-Läufe
-blockierten sich am Index; W3 (0.6.125) und W4 (0.6.126) wurden dadurch nie
-einzeln committet. Die CHANGELOG-Einträge 0.6.125 und 0.6.126 beschreiben
-trotzdem genau die enthaltenen Änderungen.
+(`4ee692a`, Version 0.6.126). Beide Einzelversuche wurden vom **Coverage-Gate**
+abgebrochen, nicht von einem Index-Lock:
+
+- W3 (`0.6.125`) scheiterte an `test_r41_welle2::test_numeric_capture_mit_regex_muster_funktioniert`:
+  der neue Quellcode-Filter im Fallback traf die bewusst übergebene `.txt`-Datei.
+  Behoben durch die Einzeldatei-Ausnahme in `_fallback_apply` (`valid_extensions = set()`
+  wenn `root.is_file()`).
+- W4 (`0.6.126`) scheiterte an `test_r45_w5::test_empty_path_is_rejected` — meinem
+  eigenen, damals noch falschen Test (er erwartete den Text „kein Ziel" beim
+  required-Check). Korrigiert, danach grün.
+
+Im Sammel-Commit waren beide grün (16/16 Checks, 480 s). Die CHANGELOG-Einträge
+0.6.125 und 0.6.126 beschreiben genau die enthaltenen Änderungen.
 
 **Noch offen aus R45** (19 P2/P3, Session `60bb7321-4ee`): A-02 (`files_scanned`),
 A-04 (Gate-Sprache je Datei), A-05 (Dry-Run ohne CLI), A-06 (CRLF-Anker),
