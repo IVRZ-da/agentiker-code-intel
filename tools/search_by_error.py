@@ -252,8 +252,12 @@ def code_search_by_error_tool(
                 custom_sites.append({"file": str(f), "line": line})
 
         # Early-exit: stop scanning after reaching max_findings
+        # R44-13: `max_findings=0` heisst "unbegrenzt" (so sagt es der Guard in
+        # namespaces und so steht es im Fehlertext). Ohne die Wahrheitspruefung
+        # brach die Schleife nach der ersten Datei ab (`0 >= 0`) und lieferte
+        # `status ok`, `files_scanned 1`, `total 0` — ein stiller Nulllauf.
         total_findings = len(raise_sites) + len(catch_sites) + len(custom_sites)
-        if total_findings >= max_findings:
+        if max_findings and total_findings >= max_findings:
             break
 
     total_findings = len(raise_sites) + len(catch_sites) + len(custom_sites)

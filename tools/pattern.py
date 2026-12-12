@@ -191,7 +191,7 @@ def _apply_refactor_changes(changes, matches, source_lines, target, dry_run, *, 
     ``encoding`` kommt aus :func:`._offsets.read_source`; vorher schrieb dieser
     Pfad immer UTF-8 und machte aus einer latin-1-Datei still U+FFFD (R10-1).
     """
-    if dry_run or not changes:
+    if not changes:
         return False
     denied = guard_write(target)
     if denied:
@@ -236,7 +236,21 @@ def _apply_refactor_changes(changes, matches, source_lines, target, dry_run, *, 
                     f"produced broken code in {target} — nothing was written."
                 ),
                 "match_count": len(changes),
+                "would_write": False,
             }
+        if dry_run:
+            # R44-04: der Dry-Run war keine Vorschau des Apply — das Gate lief
+            # nur beim Schreiben. Ein Rewrite, der Code bricht, kam als "ok"
+            # zurueck und wurde erst beim Apply abgelehnt. Jetzt wird derselbe
+            # Kandidat gebaut und geprueft; `preview` zeigt, was geschrieben
+            # wuerde.
+            out = {"would_write": True, "match_count": len(changes)}
+            if len(candidate) <= 20000:
+                out["preview"] = candidate
+            else:
+                out["preview_truncated"] = True
+                out["preview_bytes"] = len(candidate.encode("utf-8", "replace"))
+            return out
         write_source(target, candidate, encoding)
         return True
     except Exception as e:

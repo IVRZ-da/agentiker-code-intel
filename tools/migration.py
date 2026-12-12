@@ -438,6 +438,29 @@ def code_migration_tool(
             if new_source == source:
                 continue
 
+            if dry_run:
+                # R44-04: Guard und Gate liefen nur beim Schreiben — der Dry-Run
+                # meldete einen Regel-Lauf als ok, den der Apply abgelehnt
+                # haette. Hier wird derselbe Kandidat geprueft, nur ohne Write.
+                _denied_dry = guard_write(fpath) or guard_write_in_root(fpath, target)
+                _problem_dry = None
+                if not _denied_dry:
+                    from .._write_gate import encode_for_gate as _efg, syntax_problem as _sp
+
+                    _gb = _efg(new_source, source_encoding)
+                    try:
+                        _ob = fpath.read_bytes()
+                    except OSError:
+                        _ob = None
+                    _problem_dry = _sp(_gb, str(fpath), file_ag, original=_ob) if _gb is not None else None
+                if _denied_dry or _problem_dry:
+                    # Hinweis, kein Fehler: im Dry-Run wurde nichts geschrieben,
+                    # der Lauf bleibt "ok" — aber der Apply wuerde hier scheitern.
+                    rule_errors.append(
+                        f"  {fpath}: dry-run würde schreiben scheitern — "
+                        + (_denied_dry or f"result would not parse ({_problem_dry})")
+                    )
+                continue
             if not dry_run:
                 # Root-Grenze zusaetzlich zur Host-Policy (R7-01).
                 _denied = guard_write(fpath) or guard_write_in_root(fpath, target)

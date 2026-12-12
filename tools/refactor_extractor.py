@@ -74,6 +74,22 @@ def _code_refactor_single_file(
         changes, matches, source_lines, target, dry_run, encoding=source_encoding
     )
     if isinstance(applied, dict):
+        # R44-04: im Dry-Run liefert _apply_refactor_changes jetzt eine
+        # Vorschau (`would_write`/`preview`) statt False. Die Antwort behaelt
+        # die gewohnte Struktur (changes/match_count) — nur ohne Write.
+        if "would_write" in applied:
+            base = {
+                "path": str(target),
+                "language": lang_key,
+                "pattern": pattern,
+                "rewrite": rewrite,
+                "dry_run": dry_run,
+                "match_count": len(changes),
+                "applied": False,
+                "changes": changes,
+            }
+            base.update(applied)
+            return base
         # R41-P1-03: die Fehlerdicts aus _apply_refactor_changes (Guard,
         # Exception) tragen kein "path"; die Verzeichnis-Summary griff mit
         # r["path"] zu und warf KeyError, nachdem schon geschrieben war.

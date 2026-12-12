@@ -140,6 +140,11 @@ def code_safe_delete_tool(
             "external_references": len(ext_refs),
             "reference_scope": str(ref_root),
             "references_found": len(ext_refs) > 0,
+            # R44-04: der Dry-Run sagte nicht, dass das Ergebnis ungeprueft ist.
+            # Das Gate laeuft erst beim Apply; `would_write` macht die Vorschau
+            # eindeutig, `gate` sagt, was noch fehlt.
+            "would_write": True,
+            "gate": "not evaluated in dry_run — apply runs the syntax gate",
             "message": f"Would delete {symbol_info['kind']} '{leaf_name}' "
                        f"(lines {symbol_info['start_line']}-{symbol_info['end_line']})."
                        f" Set dry_run=False to apply.",

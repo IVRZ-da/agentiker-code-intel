@@ -1,5 +1,33 @@
 # Changelog
 
+## [0.6.122] — 2026-12-11
+
+Fixwelle 4 der Bughunt-Runde 44 — Dry-Run, Deckel-Semantik, Schreibpfad-Tests.
+Bericht: `references/bughunt-runde44.md`.
+
+- **Der Dry-Run war keine Vorschau des Apply** (R44-04). `code_refactor` meldete
+  im Dry-Run `status ok` fuer ein Rewrite, das der Apply mit „Refused, result
+  would not parse" abgelehnt haette — das Gate lief nur beim Schreiben. Jetzt
+  baut der Dry-Run denselben Kandidaten, prueft ihn und liefert `would_write`
+  plus `preview`; Ablehnungen erscheinen als `error` mit `would_write: false`.
+  `code_migration` prueft Guard und Gate ebenfalls im Dry-Run (Hinweis in
+  `errors`, ohne den Lauf rot zu faerben, weil nichts geschrieben wurde).
+  `safe_delete` nennt in der Vorschau `would_write` und dass sein Gate erst
+  beim Apply laeuft.
+- **`max_findings=0` hiess „unbegrenzt", brach aber nach der ersten Datei ab**
+  (R44-13, zweite Haelfte). `search_by_error` verglich `0 >= 0` und lieferte
+  `status ok`, `files_scanned 1`, `total 0` — ein stiller Nulllauf. Die
+  Abbruchbedingung prueft jetzt den Deckel auf Wahrheit; `max_files=0` und
+  `max_findings=0` verhalten sich gleich.
+- **Integrationstests auf die Schreibpfade** (R44-11). Eine Datei faehrt Gate,
+  `refactor`-Apply, Ablehnung und den Batch-Fallback-Rollback ueber echte
+  Dateien — kein Mock auf das Gate. Regel: kein Schreibpfad hinterlaesst
+  unparsebaren Code, und der Aufrufer erfaehrt es.
+
+23 neue Tests (`test_r44_w11..w13`). R44-05 und die vier P3-Sammelposten bleiben
+offen; R44-12 (LSP stille Null bei unlesbarer Datei) ist teilweise durch R44-08
+abgedeckt.
+
 ## [0.6.121] — 2026-12-11
 
 Fixwelle 3 der Bughunt-Runde 44 — zwei P2, ein Befund halb widerlegt.
