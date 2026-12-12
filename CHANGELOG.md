@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.6.123] — 2026-12-12
+
+Fixwelle 1 der Bughunt-Runde 45 — unlesbare Dateien und FIFO in den Lesepfaden.
+Bericht: `references/bughunt-runde45.md`.
+
+- **`file_problem` prueft jetzt die Leserechte** (R45-C-02). `chmod 000` bestand
+  die `stat`-Pruefung; erst der Leser scheiterte — als unbehandelter
+  `PermissionError` mitten im Handler. Der Helfer liefert jetzt `unreadable`,
+  damit alle Aufrufer (capsule, symbols, explain, impact) dieselbe Antwort geben.
+- **`code_impact` blockierte unbegrenzt an einer FIFO im Suchbaum** (R45-B-01).
+  `_impact_ast_fallback` las jede per glob gefundene `*.py` ohne Guard — die
+  sechste Lesestelle derselben Klasse nach R44-03. Der Guard sitzt jetzt vor dem
+  `read_text`.
+- **`code_capsule`/`code_symbols` antworten statt zu werfen** (R45-C-02). Beide
+  pruefen die Datei vor dem Lesen und melden `Cannot read <pfad>: unreadable`;
+  der Doc-Pfad der Capsule faengt den Fall zusaetzlich ab.
+
+6 neue Tests (`test_r45_w1.py`), darunter eine FIFO-Probe im Kindprozess
+(`timeout 25`), damit eine blockierende FIFO die Suite nicht einfriert.
+
 ## [0.6.122] — 2026-12-11
 
 Fixwelle 4 der Bughunt-Runde 44 — Dry-Run, Deckel-Semantik, Schreibpfad-Tests.

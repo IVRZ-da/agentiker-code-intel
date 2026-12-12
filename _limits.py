@@ -30,6 +30,7 @@ ausgewiesen, damit ein Agent „gekuerzt" von „leer" unterscheiden kann.
 """
 
 import json
+import os
 import stat
 from pathlib import Path
 from typing import Optional
@@ -75,6 +76,11 @@ def file_problem(path, limit: int = MAX_FILE_BYTES) -> Optional[str]:
         return "not_regular"
     if info.st_size > limit:
         return "too_large"
+    # R45-C-02: ``chmod 000`` besteht die stat-Pruefung; erst ``read_text``
+    # scheitert — und zwar als unbehandelter PermissionError direkt im Handler.
+    # Die Rechteprobe hier deckt alle Aufrufer (capsule, symbols, explain, impact).
+    if not os.access(path, os.R_OK):
+        return "unreadable"
     return None
 
 

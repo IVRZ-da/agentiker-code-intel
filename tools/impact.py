@@ -113,6 +113,7 @@ def _impact_ast_fallback(target: Path, name: str, line: int) -> tuple:
     # Schwesterverzeichnis (tests/) fehlte und die Zahl sah vollstaendig aus.
     # Jetzt ab der Projektwurzel (naechstes Verzeichnis mit .git/package.json/
     # pyproject.toml), hoechstens eine Ebene ueber ``target.parent``.
+    from .._limits import file_problem as _file_problem
     from .base import _find_project_root
 
     try:
@@ -131,6 +132,11 @@ def _impact_ast_fallback(target: Path, name: str, line: int) -> tuple:
             if any(p in str(f) for p in ("node_modules", ".venv", "__pycache__", ".git")):
                 continue
             scanned += 1
+            # R45-B-01: ohne diesen Guard blockierte eine FIFO im Suchbaum den
+            # ganzen Op (read_text oeffnet und wartet); sechste Lesestelle
+            # derselben Klasse nach R44-03.
+            if _file_problem(f) is not None:
+                continue
             try:
                 text = f.read_text(encoding="utf-8")
             except (OSError, UnicodeDecodeError):

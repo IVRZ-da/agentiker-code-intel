@@ -22,9 +22,12 @@ def test_r32_w3_c1_fifo_is_rejected_before_read(tmp_path):
 
     assert is_too_large(fifo) is True
 
+    # R45-C-02: eine nicht-regulaere Datei wird jetzt als Fehler gemeldet, statt
+    # als leere Symbol-Liste zurueckzukommen — der Grund ist damit sichtbar.
     out = json.loads(code_symbols_tool(str(fifo)))
-    assert out["symbols"] == []
-    assert out["total_lines"] == 0
+    assert out["status"] == "error"
+    assert "Cannot read" in out.get("error", "")
+    assert "not_regular" in out.get("error", "")
 
     fifo.unlink()
 

@@ -160,6 +160,10 @@ def _capsule_get_references(
 
 def _capsule_extract_doc(target: Path, matched: Optional[dict], line: int) -> str:
     """Extrahiere Docstring/Kommentar oberhalb des Symbols."""
+    from .._limits import file_problem as _file_problem
+
+    if _file_problem(target) is not None:  # R45-C-02: kein Traceback im Doc-Pfad
+        return ""
     try:
         file_lines = target.read_text("utf-8", errors="replace").split("\n")
         if matched:
@@ -238,6 +242,13 @@ def code_capsule_tool(
     target = Path(path).expanduser().resolve()
     if not target.exists():
         return fmt_err(path_error(path))
+
+    # R45-C-02: unlesbare Datei lieferte einen PermissionError statt einer Antwort.
+    from .._limits import file_problem as _file_problem
+
+    _read_problem = _file_problem(target)
+    if _read_problem:
+        return fmt_err(f"Cannot read {path}: {_read_problem}")
 
     if line in (None, "", 0):
         if not symbol:

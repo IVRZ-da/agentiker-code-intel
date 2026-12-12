@@ -232,6 +232,14 @@ def code_symbols_tool(
     if target.is_dir():
         return _symbols_scan_directory(target, language, pattern, kind, max_results, _raw=_raw)
 
+    # R45-C-02: chmod 000 bestand die Groessenpruefung (die statet nur) und
+    # scheiterte erst in read_bytes als unbehandelter PermissionError.
+    from .._limits import file_problem as _file_problem
+
+    _read_problem = _file_problem(target)
+    if _read_problem:
+        return fmt_err(f"Cannot read {path}: {_read_problem}")
+
     # Single file
     lang_key = detect_language(str(target), language)
     if lang_key is None:

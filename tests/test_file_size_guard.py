@@ -34,10 +34,12 @@ def test_symbols_skip_oversized_files(big_file, monkeypatch):
 
 
 def test_complexity_skips_oversized_files(big_file, monkeypatch):
-    # complexity importiert den Deckel lokal pro Aufruf -> im Quellmodul patchen
+    # complexity importiert den Deckel lokal pro Aufruf -> im Quellmodul patchen.
+    # R45-C-02: der Op fragt jetzt ``file_problem`` (damit „too_large" nicht als
+    # “unreadable" gemeldet wird), also sitzt der Patch dort.
     import code_intel._limits as limits
 
-    monkeypatch.setattr(limits, "is_too_large", lambda p: True)
+    monkeypatch.setattr(limits, "file_problem", lambda p, limit=None: "too_large")
     data = json.loads(complexity_mod.code_complexity_tool(str(big_file)))
     assert data["status"] == "error"
     assert "exceeds" in data["error"]

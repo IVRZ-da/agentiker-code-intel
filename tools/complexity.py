@@ -383,12 +383,18 @@ def code_complexity_tool(
 
     # Grosse Datei nicht in den Speicher ziehen (R8-13). Der Nachbarpfad in
     # tools/symbols_extractor.py prueft das laengst; hier fehlte der Deckel.
-    from .._limits import MAX_FILE_BYTES, is_too_large
-    if not directory and is_too_large(target):
+    # R45-C-02: ``is_too_large`` faltet nicht-regulaer, unlesbar und zu gross in
+    # ein Bool — die Meldung behauptete fuer jede Ursache „exceeds N bytes".
+    from .._limits import MAX_FILE_BYTES, file_problem
+
+    _file_issue = None if directory else file_problem(target)
+    if _file_issue == "too_large":
         return fmt_err(
             f"{path}: file exceeds {MAX_FILE_BYTES} bytes — skipped. "
             "Raise _limits.MAX_FILE_BYTES if this is intended."
         )
+    if _file_issue:
+        return fmt_err(f"Cannot read {path}: {_file_issue}")
 
     # ── Directory mode: scan all source files ──────────────────────
     if directory:
