@@ -177,7 +177,7 @@ def code_review_assistant_tool(
     total_issues = 0
     total_warnings = 0
 
-    for fpath in changed_files[:max_files]:
+    for fpath in changed_files[:max_files or None]:
         full_path = repo / fpath
         diff_text = _git_diff_for_file(repo, base, head, fpath)
 

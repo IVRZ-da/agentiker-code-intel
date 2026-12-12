@@ -243,7 +243,7 @@ def code_graph_query_tool(path: str, query: str,
         cycles = graph.find_cycles()
         return fmt_ok({
             "cycles_found": len(cycles),
-            "cycles": cycles[:top_n],
+            "cycles": cycles[:top_n or None],
         })
 
     elif query == "health":
@@ -290,7 +290,7 @@ def code_graph_query_tool(path: str, query: str,
             return fmt_ok({
                 "file": target_path,
                 "symbol": symbol if symbol not in target_path else None,
-                "callers": importers[:top_n],
+                "callers": importers[:top_n or None],
                 "caller_count": len(importers),
                 "granularity": "file",
                 "edge_kind": "import",
@@ -301,7 +301,7 @@ def code_graph_query_tool(path: str, query: str,
             return fmt_ok({
                 "file": target_path,
                 "symbol": symbol if symbol not in target_path else None,
-                "callees": imports[:top_n],
+                "callees": imports[:top_n or None],
                 "callee_count": len(imports),
                 "granularity": "file",
                 "edge_kind": "import",

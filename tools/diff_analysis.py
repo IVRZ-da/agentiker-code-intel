@@ -121,7 +121,7 @@ def code_diff_analysis_tool(
     total_removed = 0
     total_modified = 0
 
-    for fpath in changed_files[:max_files]:
+    for fpath in changed_files[:max_files or None]:
         full_path = repo / fpath
         if not full_path.exists():
             total_removed += 1
@@ -172,7 +172,7 @@ def code_diff_analysis_tool(
             "total_lines_changed": sum(r.get("lines_added", 0) + r.get("lines_removed", 0) for r in results),
         },
         "diff_stat": diff_stat[:2000],
-        "files": results[:max_files],
+        "files": results[:max_files or None],
     }
 
     return fmt_ok(report)

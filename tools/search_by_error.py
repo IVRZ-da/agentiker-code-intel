@@ -176,7 +176,7 @@ def code_search_by_error_tool(
         return fmt_err("No source files found")
 
     # Truncate file list to max_files
-    files_to_search = files_to_search[:max_files]
+    files_to_search = files_to_search[:max_files or None]
 
     # Search each file
     raise_sites: list = []

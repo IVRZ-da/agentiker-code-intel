@@ -62,7 +62,10 @@ def test_r44_w4_refactor_works_in_broken_file(tmp_path):
         path=str(p), pattern="return $A", rewrite="return $A + 2",
         language="python", dry_run=False,
     ))
-    assert data.get("status") == "ok", data
+    # R45-B-02: der Reparaturpfad bleibt offen (Apply lief), aber der Vorbehalt
+    # steht jetzt im Payload — vorher war die Antwort ein glattes `ok`.
+    assert data.get("status") in ("ok", "partial"), data
+    assert "gate_skipped" in data, data
     # Der Apply lief durch (vorher: "Refused, result would not parse").
     assert " + 2" in p.read_text(encoding="utf-8")
 

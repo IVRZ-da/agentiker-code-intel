@@ -102,6 +102,35 @@ def syntax_problem(
     return _problem_for(content, path, lang_key)
 
 
+def gate_skipped_reason(
+    original: Optional[bytes],
+    path: str,
+    language: Optional[str] = None,
+) -> Optional[str]:
+    """Grund, warum das Gate nichts geprueft hat — sonst ``None`` (R45-B-02).
+
+    ``syntax_problem`` gibt bei unparsbarem Original bewusst ``None`` zurueck,
+    damit der Reparaturpfad offen bleibt. Der Preis war, dass ein Rewrite in einer
+    kaputten Datei **jede** Verschlechterung durchbrachte, ohne dass die Antwort
+    es erwaehnte. Diese Funktion liefert den Vorbehalt als Text, den die
+    Aufrufer in ihren Payload legen.
+    """
+    if original is None:
+        return None
+    from .code_tools import detect_language
+
+    lang_key = detect_language(path, language)
+    if not lang_key:
+        return None
+    problem = _problem_for(original, path, lang_key)
+    if problem is None:
+        return None
+    return (
+        f"original did not parse ({problem}) — the result was written without a "
+        "syntax comparison"
+    )
+
+
 def encode_for_gate(text: str, encoding: str) -> Optional[bytes]:
     """Kodiert den Kandidaten fuer die Pruefung — ``None``, wenn das Zeichen fehlt."""
     try:
@@ -110,4 +139,4 @@ def encode_for_gate(text: str, encoding: str) -> Optional[bytes]:
         return None
 
 
-__all__ = ["syntax_problem", "encode_for_gate"]
+__all__ = ["syntax_problem", "gate_skipped_reason", "encode_for_gate"]

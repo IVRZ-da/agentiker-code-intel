@@ -89,11 +89,11 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 <!-- README_AUTO -->
 
-[![Version](https://img.shields.io/badge/version-0.6.124-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-5310%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
+[![Version](https://img.shields.io/badge/version-0.6.126-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-5324%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
 
-**Version:** 0.6.124
+**Version:** 0.6.126
 
-**Tests:** 5310 tests
+**Tests:** 5324 tests
 
 **Tools (70):**
 
@@ -184,26 +184,25 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 ### Recent Changelog
 
-## [0.6.124] — 2026-12-12
+## [0.6.126] — 2026-12-12
 
-Fixwelle 2 der Bughunt-Runde 45 — `code_refactor` verlor Folgezeilen.
+Fixwelle 4 der Bughunt-Runde 45 — Gate-Vorbehalt sichtbar, Fallback trifft nur Quellcode.
 Bericht: `references/bughunt-runde45.md`.
 
-- **Verschachtelte mehrzeilige Treffer loeschten Code** (R45-A-01, P1). Bei
-  `foo(foo(1))` mit einem mehrzeiligen inneren Treffer wurde der innere zuerst
-  angewandt; danach zeigte der `er`-Index des aeusseren hinter das Dateiende, und
-  `lines_out[sr:er + 1]` schluckte die Folgezeilen — die Datei war danach kuerzer,
-  der Aufruf meldete `status ok` und `applied: true`. Es gilt jetzt nur die
-  aeusserste, nicht ueberlappende Treffermenge (`_select_outermost`, bei gleichem
-  Start gewinnt der laengere Treffer).
-- **Die Zaehler sagten nicht die Wahrheit.** `match_count` und `changes` nennen
-  jetzt die tatsaechlich angewandten Aenderungen; `matches_found` bleibt die Zahl
-  der Treffer, `nested_skipped` erscheint nur, wenn Treffer uebersprungen wurden
-  (vorher: „2/2" gemeldet, eine Aenderung geschrieben).
-- Der Dry-Run traegt dieselben Zaehler und schreibt weiterhin nichts.
+- **Ein Rewrite in einer kaputten Datei war eine Freifahrt** (R45-B-02, P1).
+  Das Gate prueft bewusst nicht, wenn das Original schon nicht parst — sonst ist
+  der Reparaturpfad zu. Der Preis war Unsichtbarkeit: in einer Datei mit einem
+  Fehler in Zeile 4 zerstoerte ein Refactor zwei gueltige Funktionen und meldete
+  `status ok` ohne jeden Hinweis. Der Payload traegt jetzt `gate_skipped` mit
+  Grund und `status: partial`; geschrieben wird weiterhin.
+- **Der Text-Fallback ohne `file_glob` schrieb in jede Datei des Baums**
+  (R45-A-03, P2). Gemessen wurden `NOTES.md` und `.git/config` real umgeschrieben,
+  waehrend der ast-grep-Zweig nur Quellcode anfasst. Ohne expliziten Filter gilt
+  jetzt die Menge der unterstuetzten Quelldateien (`_fallback_extensions`), an
+  allen drei Fallback-Pfaden inklusive der Kandidatenzaehlung.
 
-7 neue Tests (`test_r45_w2.py`): Datenverlust-Fall, Zaehler, flacher Fall,
-Dry-Run und die Auswahl-Logik als Einzeltests.
+5 neue Tests (`test_r45_w4.py`) — vier davon fallen ohne den Fix.
+
 
 <!-- END README_AUTO -->
 

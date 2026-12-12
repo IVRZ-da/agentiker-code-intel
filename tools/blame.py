@@ -212,6 +212,11 @@ def code_git_blame_tool(
             # so, dass `line` mittig liegt und genau `limit` Zeilen drin sind.
             start = max(1, line - limit // 2)
             end = start + limit - 1
+            # R45-B-04: das Fenster lief ueber das Dateiende hinaus (context_end
+            # groesser als file_lines), git blame antwortete dann geklemmt.
+            if file_lines:
+                end = min(end, file_lines)
+                start = max(1, min(start, end - limit + 1))
             window_start, window_end = start, end
             blame_result = _run_git(
                 ["blame", "--porcelain", "-L", f"{start},{end}", "--", str(target)],
@@ -242,7 +247,7 @@ def code_git_blame_tool(
 
     # Paginate when returning entire file
     if line == 0 and len(parsed) > limit:
-        parsed = parsed[:limit]
+        parsed = parsed[:limit or None]
 
     # Build clean result entries
     result: List[Dict[str, Any]] = []

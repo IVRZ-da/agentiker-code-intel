@@ -951,6 +951,15 @@ def _make_handler(group: str, ops: list[str], catalog: dict[str, dict[str, Any]]
         if problem:
             return _error(f"{group}: {problem}", hint=op_meta.help_text(op))
 
+        # R45-C-10: ``path=""`` wurde von ``Path("").resolve()`` still zum
+        # Arbeitsverzeichnis — gemessen 47 bis 147 Dateien und bis 186 KB Payload
+        # fuer einen Aufruf, der nichts genannt hat.
+        if "path" in payload and isinstance(payload["path"], str) and not payload["path"].strip():
+            return _error(
+                f"{group}: op '{op}': path='' ist kein Ziel.",
+                hint="Nenne ein Verzeichnis oder eine Datei (path=.).",
+            )
+
         # R35-L14: steht `line` in der Pflichtliste der Op, ist es 1-basiert.
         # Sieben LSP-Ops (implementations, type_definition, linked_editing,
         # prepare_rename, completion, selection_range, signatures) hatten den

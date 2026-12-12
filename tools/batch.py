@@ -314,7 +314,8 @@ def _fallback_scan(
 
     # Convert a glob like **/*.ts to a simple suffix check
     # We'll just match by file extension from the glob pattern
-    valid_extensions = _glob_to_extensions(file_glob)
+    # R45-A-03: nur im Verzeichnis-Modus gilt der Quellcode-Default.
+    valid_extensions = set() if root.is_file() else _fallback_extensions(file_glob)
 
     for filepath in candidates:
         if not filepath.is_file():
@@ -559,7 +560,9 @@ def _fallback_apply(
     else:
         return results
 
-    valid_extensions = _glob_to_extensions(file_glob)
+    # R45-A-03: der Quellcode-Default gilt nur fuer Verzeichnisse; eine bewusst
+    # uebergebene Einzeldatei (.txt in den Regex-Tests) bleibt zulaessig.
+    valid_extensions = set() if root.is_file() else _fallback_extensions(file_glob)
 
     # ast-grep-Muster sind kein Python-Regex (R8-02). Vorher wurde "$ARG" als
     # Endanker kompiliert (matcht nie) und "old_fn()" als leere Gruppe (matcht
@@ -695,6 +698,22 @@ def _glob_to_extensions(file_glob: str) -> set:
     return exts
 
 
+def _fallback_extensions(file_glob: Optional[str]) -> set:
+    """Extension-Filter des Text-Fallbacks (R45-A-03).
+
+    Ohne ``file_glob`` war der Filter leer und der Fallback schrieb in **jede**
+    Datei des Baums — gemessen wurden ``NOTES.md`` und ``.git/config``. Der
+    ast-grep-Zweig fasst nur Quellcode an; der Fallback zieht jetzt nach und
+    nimmt die Menge der unterstuetzten Quelldateien als Default.
+    """
+    exts = _glob_to_extensions(file_glob) if file_glob else set()
+    if exts:
+        return exts
+    from .base import _EXT_TO_LANG as _SOURCE_EXTS
+
+    return {str(ext).lower() for ext in _SOURCE_EXTS}
+
+
 # ---------------------------------------------------------------------------
 # code_batch_refactor_tool
 # ---------------------------------------------------------------------------
@@ -714,7 +733,7 @@ def _probe_candidate_files(directory: str, file_glob: str) -> tuple[set, List[Di
     root = Path(directory)
     if not root.is_dir():
         return set(), []
-    valid_extensions = _glob_to_extensions(file_glob)
+    valid_extensions = _fallback_extensions(file_glob)
     readable: set = set()
     skipped: List[Dict[str, str]] = []
     for filepath in sorted(root.rglob("*")):

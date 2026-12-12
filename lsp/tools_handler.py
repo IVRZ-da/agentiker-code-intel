@@ -354,7 +354,7 @@ def _wss_ast_fallback(
     total_found = len(symbols)
     if total_found > max_results:
         truncated = True
-    symbols = symbols[:max_results]
+    symbols = symbols[:max_results or None]
     for sym in symbols:
         sym.pop("_score", None)
 
@@ -400,7 +400,7 @@ def _wss_format_symbol_results(raw: list, kind: Optional[str], max_results: int)
         })
 
     truncated = len(symbols) > max_results
-    symbols = symbols[:max_results]
+    symbols = symbols[:max_results or None]
     return symbols, truncated
 
 

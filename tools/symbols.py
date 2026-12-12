@@ -299,7 +299,7 @@ def _symbols_extract_single(
         )
         _set_cache(cache_key, symbols)
     if max_results is not None and max_results > 0 and len(symbols) > max_results:
-        symbols = symbols[:max_results]
+        symbols = symbols[:max_results or None]
     return symbols, total_lines
 
 

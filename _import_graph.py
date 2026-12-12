@@ -806,7 +806,7 @@ class ImportGraph:
             })
 
         scores.sort(key=lambda x: x["caller_count"], reverse=True)
-        return scores[:top_n]
+        return scores[:top_n or None]
 
     # ------------------------------------------------------------------
     # Analyse: Blast Radius

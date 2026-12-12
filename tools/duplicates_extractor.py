@@ -196,7 +196,7 @@ def _collect_function_definitions(root: Path, max_files: int, timeout: int, min_
     # arbeiten (Bughunt R7, stiller Ausfall).
     files_available = len(source_files)
     if max_files > 0:
-        source_files = source_files[:max_files]
+        source_files = source_files[:max_files or None]
 
     functions = []
     collect_timed_out = False
@@ -382,7 +382,7 @@ def _format_duplicate_results(all_groups: list, top_n: int, total_functions: int
     """Format duplicate groups into final JSON."""
     all_groups.sort(key=lambda g: len(g), reverse=True)
     grouped_results = []
-    for group in all_groups[:top_n]:
+    for group in all_groups[:top_n or None]:
         entries = []
         for fn in group:
             entries.append({

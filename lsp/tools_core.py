@@ -470,7 +470,7 @@ def code_references_tool(
                         "of": total_refs,
                         "hint": "Raise max_results to see the rest.",
                     }
-                    refs = refs[:max_results]
+                    refs = refs[:max_results or None]
                 # Group by file
                 by_file: Dict[str, List[dict]] = {}
                 for r in refs:

@@ -1,5 +1,55 @@
 # Changelog
 
+## [0.6.126] — 2026-12-12
+
+Fixwelle 4 der Bughunt-Runde 45 — Gate-Vorbehalt sichtbar, Fallback trifft nur Quellcode.
+Bericht: `references/bughunt-runde45.md`.
+
+- **Ein Rewrite in einer kaputten Datei war eine Freifahrt** (R45-B-02, P1).
+  Das Gate prueft bewusst nicht, wenn das Original schon nicht parst — sonst ist
+  der Reparaturpfad zu. Der Preis war Unsichtbarkeit: in einer Datei mit einem
+  Fehler in Zeile 4 zerstoerte ein Refactor zwei gueltige Funktionen und meldete
+  `status ok` ohne jeden Hinweis. Der Payload traegt jetzt `gate_skipped` mit
+  Grund und `status: partial`; geschrieben wird weiterhin.
+- **Der Text-Fallback ohne `file_glob` schrieb in jede Datei des Baums**
+  (R45-A-03, P2). Gemessen wurden `NOTES.md` und `.git/config` real umgeschrieben,
+  waehrend der ast-grep-Zweig nur Quellcode anfasst. Ohne expliziten Filter gilt
+  jetzt die Menge der unterstuetzten Quelldateien (`_fallback_extensions`), an
+  allen drei Fallback-Pfaden inklusive der Kandidatenzaehlung.
+
+5 neue Tests (`test_r45_w4.py`) — vier davon fallen ohne den Fix.
+
+Dazu zwei kleine Befunde derselben Welle:
+
+- **blame-Fenster lief ueber das Dateiende** (R45-B-04): `line` wurde geklemmt,
+  `context_end` nicht — `git blame -L 194,203` auf einer 172-Zeilen-Datei.
+  Das Fenster endet jetzt an der letzten Zeile und rueckt entsprechend nach.
+- **`path=""` war ein CWD-Scan** (R45-C-10): der Namespace-Pfad weist einen
+  leeren oder nur aus Leerzeichen bestehenden Pfad jetzt ab, statt still das
+  Arbeitsverzeichnis zu durchsuchen. Der Legacy-Pfad (Einzeltools wie
+  `code_security_scan`) reicht `path=""` weiterhin durch — offen fuer Runde 46.
+
+## [0.6.125] — 2026-12-12
+
+Fixwelle 3 der Bughunt-Runde 45 — „0 means unlimited" gilt jetzt wirklich.
+Bericht: `references/bughunt-runde45.md`.
+
+- **Deckel `0` war eine stille Leerliste** (R45-C-01, P1). Der Schema-Guard lehnt
+  negative Werte ab und schreibt in denselben Satz „0 means unlimited"; die
+  Handler slicten aber `[:top_n]` und lieferten damit eine leere Liste, waehrend
+  der Zaehler im Payload weiter Treffer nannte (`hot_paths top_n=0`: Liste leer,
+  `total_edges 464`, **ohne** `truncated` — bei `top_n=1` war beides da).
+  Alle 17 Slice-Stellen in 12 Modulen sind jetzt `[:feld or None]`: 0 bedeutet
+  unbegrenzt und die Kuerzung erscheint wie jede andere im `truncated`-Block.
+- Betroffen waren `graph_query` (callers/callees/cycles), `hot_paths`,
+  `duplicates` (top_n **und** max_files), `max_results` in symbols/LSP,
+  `max_files` in diff_analysis/review_assistant/impact/search_by_error und
+  `git_blame limit`.
+- `max_files=0` bedeutet damit ueberall dasselbe: alles scannen.
+
+6 neue Tests (`test_r45_w3.py`), die 0 gegen den Default vergleichen — drei davon
+fallen ohne den Fix (graph_query, hot_paths, duplicates).
+
 ## [0.6.124] — 2026-12-12
 
 Fixwelle 2 der Bughunt-Runde 45 — `code_refactor` verlor Folgezeilen.

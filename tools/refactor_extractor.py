@@ -76,9 +76,21 @@ def _code_refactor_single_file(
     # Rest als `nested_skipped` sichtbar (vorher: 2 gemeldet, 1 angewandt, ohne Hinweis).
     _keep, _nested_skipped = _select_outermost(matches)
     _applied_changes = [changes[i] for i in _keep]
-    _counts = {"match_count": len(_applied_changes), "matches_found": len(changes)}
+    _counts: dict = {"match_count": len(_applied_changes), "matches_found": len(changes)}
     if _nested_skipped:
         _counts["nested_skipped"] = _nested_skipped
+    # R45-B-02: in einer Datei, die schon vor dem Edit nicht parste, prueft das
+    # Gate bewusst nicht (Reparaturpfad). Der Vorbehalt gehoert in die Antwort,
+    # sonst ist eine Verschlechterung unsichtbar.
+    from .._write_gate import encode_for_gate as _encode_gate, gate_skipped_reason
+
+    _gate_skip = gate_skipped_reason(
+        _encode_gate(source, source_encoding), str(target), lang_key
+    )
+    if _gate_skip:
+        _counts["gate_skipped"] = _gate_skip
+        # Der Vorbehalt ist kein voller Erfolg: status bleibt sichtbar.
+        _counts.setdefault("status", "partial")
     applied = _apply_refactor_changes(
         changes, matches, source_lines, target, dry_run, encoding=source_encoding
     )

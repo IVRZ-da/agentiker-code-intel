@@ -567,7 +567,7 @@ def _symbols_extract_single(
         _set_cache(cache_key, symbols)
     total_found = len(symbols)
     if max_results is not None and max_results > 0 and len(symbols) > max_results:
-        symbols = symbols[:max_results]
+        symbols = symbols[:max_results or None]
     if stats is not None:
         stats["total"] = total_found
         stats["returned"] = len(symbols)

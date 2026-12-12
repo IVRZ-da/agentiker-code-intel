@@ -690,7 +690,7 @@ def _git_diff_changed_files(
     if not changed_files:
         return "", [], 0, fmt_ok({"message": "No source files changed", "changes": []})
 
-    changed_list = sorted(changed_files)[:max_files]
+    changed_list = sorted(changed_files)[:max_files or None]
     total_changed = len(changed_files)
     return diff_output, changed_list, total_changed, None
 
