@@ -960,6 +960,15 @@ def _make_handler(group: str, ops: list[str], catalog: dict[str, dict[str, Any]]
                 hint="Nenne ein Verzeichnis oder eine Datei (path=.).",
             )
 
+        # R46 (C-06/C-10): derselbe Pfad-Check wie in der Legacy-Fassade, hier
+        # fuer die Dispatcher-Ops. Vorher lief `code_graph op=callers` auf einer
+        # chmod-000-Datei in den Handler und antwortete "ok" mit leerer Liste.
+        from ._legacy_facade import path_problem as _path_problem
+
+        _path_err = _path_problem(f"{group}: op '{op}'", payload.get("path"))
+        if _path_err is not None:
+            return _path_err
+
         # R35-L14: steht `line` in der Pflichtliste der Op, ist es 1-basiert.
         # Sieben LSP-Ops (implementations, type_definition, linked_editing,
         # prepare_rename, completion, selection_range, signatures) hatten den

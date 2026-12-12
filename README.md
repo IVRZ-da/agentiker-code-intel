@@ -89,11 +89,11 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 <!-- README_AUTO -->
 
-[![Version](https://img.shields.io/badge/version-0.6.128-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-5338%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
+[![Version](https://img.shields.io/badge/version-0.6.129-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-5351%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
 
-**Version:** 0.6.128
+**Version:** 0.6.129
 
-**Tests:** 5338 tests
+**Tests:** 5351 tests
 
 **Tools (70):**
 
@@ -184,21 +184,13 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 ### Recent Changelog
 
-## [0.6.128] — 2026-12-12
+## [0.6.129] — 2026-12-12
 
-Fixwelle R46, Welle 9 — zwei Payload-Verträge aus Runde 45.
+Fixwelle R46, Gruppe A — zentrale Fassade für die Legacy-Tools (`_legacy_facade.py`).
+Drei R45-Befunde hatten dieselbe Wurzel: jedes Legacy-Tool holt `path` selbst aus
+`args` und baut seinen Payload selbst. Statt 42 Handler einzeln anzufassen, hängt
+die Fassade an der Registrierung (`_register_ast_tools`) und im Dispatcher (`_run`).
 
-- **`line`-Obergrenze fehlte bei `code_graph op=callers` und `impact`**
-  (R45-C-07): `line=1000000000` lieferte `status: ok` mit leerer Liste, während
-  die Nachbar-Ops „line … is outside … (1..55)" antworten. Die Grenzprüfung aus
-  `_guards.line_guard` läuft jetzt auch für die Dispatcher-Ops — für jeden Op,
-  der `line` übergeben bekommt.
-- **`code_overview` auf einem Verzeichnis log über Fehler hinweg** (R45-C-09):
-  bei acht Dateien mit einer Fehlerantwort stand `count: 7` und `status: ok`,
-  ohne Hinweis. Jetzt: `count` = Anzahl der Einträge, dazu `ok_count`,
-  `failed_count`, `errors` und `status: partial`.
-
-3 neue Tests (`test_r46_w5.py`).
 
 <!-- END README_AUTO -->
 

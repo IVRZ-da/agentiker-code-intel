@@ -1,5 +1,33 @@
 # Changelog
 
+## [0.6.129] — 2026-12-12
+
+Fixwelle R46, Gruppe A — zentrale Fassade für die Legacy-Tools (`_legacy_facade.py`).
+Drei R45-Befunde hatten dieselbe Wurzel: jedes Legacy-Tool holt `path` selbst aus
+`args` und baut seinen Payload selbst. Statt 42 Handler einzeln anzufassen, hängt
+die Fassade an der Registrierung (`_register_ast_tools`) und im Dispatcher (`_run`).
+
+- **Unlesbare Datei und FIFO galten als „nichts gefunden"** (R45-C-06):
+  `code_graph op=callers` auf einer `chmod 000`-Datei antwortete
+  `status: ok` + `callers: []` + „Could not identify call sites via LSP/AST",
+  die Logzeile nannte dagegen `failed to read …`. Jetzt: `status: error` mit
+  „cannot read … This is NOT an empty/unanalysable file"; FIFO/Socket/Device
+  bekommen „not a regular file".
+- **`would_write` war str, None oder bool** (R45-C-05): normalisiert zu `bool`.
+  Der Dateiinhalt wandert nach `would_write_content` (4000 Zeichen, mit
+  `would_write_content_truncated`); `None` wird `True` plus `would_write_note`
+  — `False` wäre gelogen, geschrieben würde ja.
+- **`path=""` im Legacy-Pfad** (R45-C-10): der Einzelaufruf
+  (`code_security(path="")`) wurde still zum Arbeitsverzeichnis und scannte bis
+  zu 147 Dateien. Jetzt Fehler „path='' ist kein Ziel".
+
+Bewusst offen: R45-C-03 (Deckel-Guard in 42 Legacy-Tools). `max_count=0` heißt
+dort „keine Ergebnisse", nicht „unbegrenzt" — das umzudeuten wäre eine
+Verhaltensänderung an 42 Tools und braucht Messungen je Tool.
+
+13 neue Tests (`test_r47_facade.py`). Gegenprobe im Worktree (HEAD `eb60b57`):
+`callers` auf `chmod 000` liefert dort `status: ok` mit leerer Liste.
+
 ## [0.6.128] — 2026-12-12
 
 Fixwelle R46, Welle 9 — zwei Payload-Verträge aus Runde 45.

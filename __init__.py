@@ -375,6 +375,7 @@ def _register_ast_tools(ctx) -> None:
         (CODE_REVIEW_ASSISTANT_SCHEMA, _handle_code_review_assistant),
     ]
     from ._guards import line_guard
+    from ._legacy_facade import legacy_facade
 
     for schema, handler in _AST_TOOL_REGISTRATIONS:
         try:
@@ -382,7 +383,10 @@ def _register_ast_tools(ctx) -> None:
                 name=schema.get("name", ""),
                 toolset="agentiker_code_intel",
                 schema=schema,
-                handler=line_guard(schema, handler),
+                # R46: zentrale Pfad-/Payload-Fassade fuer alle Legacy-Tools
+                # (C-05 would_write, C-06 unlesbar, C-10 leerer Pfad) — nach
+                # line_guard, damit dessen Meldungen zuerst kommen.
+                handler=legacy_facade(schema, line_guard(schema, handler)),
                 description=schema.get("description", ""),
                 check_fn=_check_code_intel_reqs,
                 emoji="🔍",

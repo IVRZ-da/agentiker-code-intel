@@ -1,0 +1,135 @@
+"""_legacy_facade.py — gemeinsame Vor- und Nachbehandlung fuer die Legacy-Tools.
+
+Drei Befunde aus Runde 45 haben dieselbe Wurzel: jedes Legacy-Tool ruft seine
+Implementierung direkt mit ``args.get("path", "")`` auf und baut seinen Payload
+selbst. Statt 42 Handler einzeln anzufassen, haengt diese Fassade an der
+Registrierung (``__init__._register_ast_tools``) und im Dispatcher
+(``namespaces._run``):
+
+* R45-C-10 — ``path=""`` wurde zu ``Path("").resolve()`` (= Arbeitsverzeichnis);
+  ein Aufruf ohne Ziel scannte bis zu 147 Dateien.
+* R45-C-06 — unlesbare Datei (``chmod 000``), FIFO oder Socket liefen in den
+  Handler und kamen als ``status: ok`` mit falschem Grund zurueck ("no document
+  symbols returned", "could not identify call sites").
+* R45-C-05 — ``would_write`` war je Op ``str``, ``None`` oder ``bool``.
+
+Bewusst **nicht** hier: der Deckel-Guard (R45-C-03). ``max_count=0`` heisst in
+den Legacy-Tools "keine Ergebnisse", nicht "unbegrenzt"; das umzudeuten waere
+eine Verhaltensaenderung an 42 Tools und braucht eigene Messungen je Tool.
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any, Callable, Optional
+
+_WOULD_WRITE_CONTENT = 4000
+
+_EMPTY_PATH_HINT = "Nenne eine Datei oder ein Verzeichnis (path=.)."
+
+
+def _error(message: str, hint: Optional[str] = None) -> str:
+    payload: dict = {"status": "error", "error": message}
+    if hint:
+        payload["hint"] = hint
+    return json.dumps(payload, ensure_ascii=False)
+
+
+def path_problem(name: str, raw: Any) -> Optional[str]:
+    """Fehlertext, wenn *raw* als Ziel unbrauchbar ist — sonst ``None``.
+
+    Nur *regulaere Dateien* werden geprueft: ein Verzeichnis ist ein legitimes
+    Ziel vieler Ops, und ein Pfad, den der Handler selbst aufloest (relativ,
+    Tilde), bleibt ihm ueberlassen.
+    """
+    if raw is None or not isinstance(raw, str):
+        return None
+    if not raw.strip():
+        return _error(f"{name}: path='' ist kein Ziel.", hint=_EMPTY_PATH_HINT)
+    target = Path(raw).expanduser()
+    try:
+        if not target.exists() or target.is_dir():
+            return None
+    except OSError:
+        return None
+    from ._limits import file_problem
+
+    problem = file_problem(str(target))
+    if problem == "not_regular":
+        return _error(
+            f"{name}: {raw} is not a regular file (FIFO, socket or device). "
+            "Nothing was read — this is NOT an empty file."
+        )
+    if problem == "unreadable":
+        return _error(
+            f"{name}: cannot read {raw} — unreadable or permission denied. "
+            "This is NOT an empty/unanalysable file."
+        )
+    return None
+
+
+def _arg_path(args: Any, kw: dict) -> Any:
+    if isinstance(args, dict) and "path" in args:
+        return args["path"]
+    return kw.get("path")
+
+
+def normalise_payload(text: Any) -> Any:
+    """Vereinheitlicht ``would_write`` in einer JSON-Antwort (R45-C-05).
+
+    ``str`` (der komplette Dateiinhalt) wird zu ``True`` plus
+    ``would_write_content``; ``None`` (Vorschau nicht berechnet) wird zu ``True``
+    mit ``would_write_note`` — ``False`` waere gelogen, denn geschrieben wuerde.
+    """
+    if not isinstance(text, str) or not text.lstrip().startswith("{"):
+        return text
+    try:
+        payload = json.loads(text)
+    except ValueError:
+        return text
+    if not isinstance(payload, dict) or "would_write" not in payload:
+        return text
+    value = payload["would_write"]
+    changed = False
+    if isinstance(value, str):
+        payload["would_write"] = True
+        payload["would_write_content"] = value[:_WOULD_WRITE_CONTENT]
+        if len(value) > _WOULD_WRITE_CONTENT:
+            payload["would_write_content_truncated"] = True
+            payload["would_write_note"] = (
+                f"content truncated to {_WOULD_WRITE_CONTENT} chars"
+            )
+        changed = True
+    elif value is None:
+        payload["would_write"] = True
+        payload["would_write_note"] = "content not included in the dry-run payload"
+        changed = True
+    if not changed:
+        return text
+    return json.dumps(payload, ensure_ascii=False)
+
+
+def legacy_facade(schema: dict, handler: Callable) -> Callable:
+    """Ummantelt *handler* mit der Pfadpruefung und der Payload-Normalisierung."""
+    name = str((schema or {}).get("name") or "code_tool")
+    if getattr(handler, "_legacy_facade", False):
+        return handler
+
+    def _wrapped(args: Any = None, **kw: Any) -> Any:
+        problem = path_problem(name, _arg_path(args, kw))
+        if problem is not None:
+            return problem
+        if args is None:
+            out = handler(**kw)
+        else:
+            out = handler(args, **kw)
+        return normalise_payload(out)
+
+    _wrapped.__name__ = getattr(handler, "__name__", "legacy_wrapped")
+    _wrapped.__doc__ = getattr(handler, "__doc__", None)
+    _wrapped._legacy_facade = True  # type: ignore[attr-defined]
+    return _wrapped
+
+
+__all__ = ["path_problem", "normalise_payload", "legacy_facade"]
