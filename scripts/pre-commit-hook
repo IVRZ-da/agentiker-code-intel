@@ -885,7 +885,10 @@ def check_coverage(staged_files: list[str]) -> bool:
     # scheitern und das Gate meldet 73 % statt 91 % — reproduzierbar, bei jedem
     # Commit. Runde 5 hatte denselben Fehler in ``run_tests`` gefixt (siehe
     # Docstring von ``run_cmd``), ``check_coverage`` blieb dabei aussen vor.
-    r = run_cmd(args, timeout=300, env=cov_env)
+    # R50: die Suite ist auf 5265 Tests gewachsen (191 s kalt, gemessen 495 s
+    # unter Last). 300 s waren damit reproduzierbar zu knapp und das Gate
+    # blockierte Commits, ohne je einen Prozentwert zu nennen.
+    r = run_cmd(args, timeout=600, env=cov_env)
     if r.returncode == 124:
         print("⏱️  Timeout — Gate nicht messbar, Commit blockiert")
         return False

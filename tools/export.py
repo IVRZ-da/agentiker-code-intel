@@ -59,6 +59,10 @@ def code_export_tool(
     # Get symbols directly from internal functions — code_symbols_tool
     # returns rich-formatted output that breaks json.loads.
     symbols = []
+    # R50-01 (R49-13-Rest): nicht-regulaere Eintraege im Baum (FIFO/Socket/
+    # Device) sammeln — der Scan lief je Endung, ein FIFO hat keine und war
+    # damit nie Kandidat. Die Antwort sah vollstaendig aus.
+    _skipped: list = []
     try:
         target_path = Path(path).expanduser().resolve()
         from ..tools.base import _EXT_TO_LANG, detect_language
@@ -82,45 +86,54 @@ def code_export_tool(
             from ..tools.symbols import _symbols_extract_single
 
             seen_files = set()
-            for ext in _EXT_TO_LANG:
-                for file_path in iter_source_files(target_path, f"*{ext}"):
-                    if not file_path.is_file() or file_path in seen_files:
-                        continue
-                    seen_files.add(file_path)
-                    file_lang = detect_language(str(file_path))
-                    if not file_lang:
-                        continue
-                    try:
-                        raw_syms, _ = _symbols_extract_single(
-                            file_path,
-                            file_lang,
-                            pattern=None,
-                            kind=None if kind == "all" else kind,
-                            include_body=False,
-                        )
-                        for s in raw_syms:
-                            s["file"] = str(file_path)
-                        symbols.extend(raw_syms)
-                    except Exception as exc:  # noqa: BLE001
-                        # Nicht verschlucken: ohne Zaehler ist "0 Symbole"
-                        # nicht von "alle Dateien kaputt" zu unterscheiden
-                        # (R9C-09).
-                        file_errors.append((str(file_path), str(exc)))
-                        logger.debug("export: %s failed: %s", file_path, exc)
-                        continue
+            # R50-01: eine Traversierung mit Endungsfilter statt einer je
+            # Endung. Nur so werden die uebersprungenen nicht-regulaeren
+            # Eintraege ueberhaupt gesehen.
+            for file_path in iter_source_files(target_path, "*", skipped=_skipped):
+                if file_path in seen_files:
+                    continue
+                if file_path.suffix.lower() not in _EXT_TO_LANG:
+                    continue
+                seen_files.add(file_path)
+                file_lang = detect_language(str(file_path))
+                if not file_lang:
+                    continue
+                try:
+                    raw_syms, _ = _symbols_extract_single(
+                        file_path,
+                        file_lang,
+                        pattern=None,
+                        kind=None if kind == "all" else kind,
+                        include_body=False,
+                    )
+                    for s in raw_syms:
+                        s["file"] = str(file_path)
+                    symbols.extend(raw_syms)
+                except Exception as exc:  # noqa: BLE001
+                    # Nicht verschlucken: ohne Zaehler ist "0 Symbole"
+                    # nicht von "alle Dateien kaputt" zu unterscheiden
+                    # (R9C-09).
+                    file_errors.append((str(file_path), str(exc)))
+                    logger.debug("export: %s failed: %s", file_path, exc)
+                    continue
     except Exception as exc:  # noqa: BLE001
         logger.warning("export: symbol collection failed: %s", exc)
         symbols = []
         file_errors.append((str(target), str(exc)))
 
+    _skip_note = (
+        f" ({len(_skipped)} nicht-regulaere Datei(en) wie FIFO/Socket uebersprungen — "
+        "das Ergebnis ist NICHT vollstaendig)"
+        if _skipped else ""
+    )
     if not symbols:
         if file_errors:
             first_path, first_err = file_errors[0]
             return fmt_err(
                 f"No symbols found — {len(file_errors)} file(s) failed, "
-                f"first: {first_path}: {first_err}"
+                f"first: {first_path}: {first_err}{_skip_note}"
             )
-        return fmt_err("No symbols found")
+        return fmt_err(f"No symbols found{_skip_note}")
 
     # Group by file
     by_file = {}
@@ -177,6 +190,12 @@ def code_export_tool(
         "total_files": len(by_file),
         "symbols_by_file": by_file,
     }
+    if _skipped:
+        # R50-01: uebersprungene nicht-regulaere Dateien nennen.
+        result["files_skipped"] = len(_skipped)
+        result["skipped"] = {"unreadable": len(_skipped)}
+        result["status"] = "partial"
+        result["warning"] = _skip_note.strip()
     if file_errors:
         # Ein Teilausfall darf nicht wie ein vollstaendiger Export aussehen
         # (R9C-09).

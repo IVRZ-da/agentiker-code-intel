@@ -89,11 +89,11 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 <!-- README_AUTO -->
 
-[![Version](https://img.shields.io/badge/version-0.6.133-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-5407%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
+[![Version](https://img.shields.io/badge/version-0.6.134-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-5410%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
 
-**Version:** 0.6.133
+**Version:** 0.6.134
 
-**Tests:** 5407 tests
+**Tests:** 5410 tests
 
 **Tools (70):**
 
@@ -184,10 +184,16 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 ### Recent Changelog
 
-## [0.6.133] — 2026-12-12
+## [0.6.134] — 2026-12-12
 
-P3-Triage, Welle A+B — neun der zwölf offenen R49-Befunde:
+Letzter Rest aus Runde 50:
 
+- **`export` meldete übersprungene FIFO nicht** (R50-01/R49-13-Rest): der Scan
+  lief je Endung (`for ext in _EXT_TO_LANG: rglob(f"*{ext}")`) — ein FIFO hat
+  keine Endung und war damit nie Kandidat, die Antwort sah vollständig aus.
+  Jetzt eine Traversierung über `*` mit Endungsfilter; nicht-reguläre Einträge
+  werden gesammelt, `files_skipped`/`skipped` und `status: partial` gehen in
+  die Antwort (JSON, Summary-Kontext und Fehlertext). 3 neue Tests.
 
 <!-- END README_AUTO -->
 

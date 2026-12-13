@@ -19,12 +19,17 @@ Basis `0.6.132` (Commit `5b1377a`), Release `0.6.133`.
 | R49-13 | B-18 | `iter_source_files(skipped=…)`; `unused`, `duplicates`, `search_by_error` melden `files_skipped` + `partial` | `test_r50_skipped` |
 | R49-06 | A-12 | Testlücke: `_ast_grep_apply` wird jetzt gefahren (Apply + Dry-Run) | `test_r50_astgrep_cli` |
 
-## Offen (1)
+## Nachtrag 0.6.134
 
-**`export` (Teil von R49-13).** Der Export-Scan läuft extension-basiert
-(`for ext in _EXT_TO_LANG`); ein FIFO hat keine Endung und wird deshalb nie
-Kandidat. Der Befund ist dort strukturell anders — eine Meldung „FIFO
-übersprungen" wäre für diese Op gelogen. Eigene Semantik, eigene Runde.
+**`export` (Teil von R49-13) ist jetzt ebenfalls behoben** (neu: R50-01). Der
+Scan lief je Endung (`for ext in _EXT_TO_LANG: rglob(f"*{ext}")`) — ein FIFO
+hat keine Endung und war nie Kandidat. Jetzt eine Traversierung über `*` mit
+Endungsfilter; `files_skipped`/`skipped` und `status: partial` gehen in die
+JSON-Antwort, den Fehlertext und den Summary-Kontext.
+Test: `tests/test_r51_export_skipped.py` (3).
+
+Damit ist R49-13 vollständig: alle vier genannten Sammel-Ops melden
+übersprungene nicht-reguläre Dateien.
 
 ## Zahlen
 
