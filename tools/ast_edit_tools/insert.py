@@ -112,7 +112,9 @@ def code_insert_before_tool(
             "indent": indent,
             "encoding": encoding,
             "insertion": block,
-            "raw_code": code if code != block else None,
+            # R49-C-17: `raw_code: null` stand in jeder Antwort, auch wenn der
+            # Aufrufer keinen Code uebergeben hatte.
+            **({"raw_code": code} if code != block else {}),
             "preview_context": preview,
             "message": "Dry-run mode. Set dry_run=False to apply.",
         })
@@ -256,7 +258,9 @@ def code_insert_after_tool(
             "indent": indent,
             "encoding": encoding,
             "insertion": text_block,
-            "raw_code": code if code != block else None,
+            # R49-C-17: `raw_code: null` stand in jeder Antwort, auch wenn der
+            # Aufrufer keinen Code uebergeben hatte.
+            **({"raw_code": code} if code != block else {}),
             "preview_context": preview,
             "message": "Dry-run mode. Set dry_run=False to apply.",
         })

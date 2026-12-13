@@ -1059,7 +1059,15 @@ def code_batch_refactor_tool(
                             f" {_pre_n} waren schon vor dem Rewrite nicht parsebar "
                             "(pre_existing, nicht zurueckgenommen)."
                         )
-                    _err += " Der Rewrite ist so nicht anwendbar."
+                    # R49-A-08: "so nicht anwendbar" stand auch dann da, wenn
+                    # Dateien mit vorbestehendem Fehler die Aenderung behielten.
+                    if len(_broken) > _restored_n:
+                        _err += (
+                            f" {len(_broken) - _restored_n} Datei(en) behielten die "
+                            "Aenderung (pre_existing); der Rewrite ist teilweise anwendbar."
+                        )
+                    else:
+                        _err += " Der Rewrite ist so nicht anwendbar."
                     return fmt_ok({
                         "status": "partial",
                         "path": directory,
@@ -1308,7 +1316,16 @@ def code_batch_refactor_tool(
                     f" {_pre_n} waren schon vor dem Rewrite nicht parsebar "
                     "(pre_existing, nicht zurueckgenommen)."
                 )
-            _err += " Der Rewrite ist so nicht anwendbar."
+            _kept = max(0, files_actually_changed - _restored)
+            # R49-A-08: die Meldung sprach von "nicht anwendbar", obwohl
+            # Dateien die Aenderung behalten hatten.
+            if _kept:
+                _err += (
+                    f" {_kept} Datei(en) behielten die Aenderung; der Rewrite ist "
+                    "teilweise anwendbar."
+                )
+            else:
+                _err += " Der Rewrite ist so nicht anwendbar."
             _payload = {
                 "status": "partial",
                 "path": scan_root if single_file else directory,
@@ -1325,6 +1342,10 @@ def code_batch_refactor_tool(
                 "files_pre_existing": _pre_n,
                 "files_actually_changed": max(0, files_actually_changed - _restored),
                 "parse_errors": fb_broken[:50],
+                # R49-A-07: der Early-Return baute sein eigenes Dict und liess
+                # write_errors weg — eine dort abgewiesene Datei verschwand still.
+                "write_errors": write_errors[:50],
+                "write_error_count": len(write_errors),
                 "backups_created": len(backups),
                 "error": _err,
                 "hint": (

@@ -201,7 +201,10 @@ def _code_refactor_directory(
         if "error" in r:
             errors.append({"path": r.get("path") or str(target), "error": r["error"]})
         else:
-            mc = r.get("match_count", 0)
+            # R49-A-09: der Zaehler je Datei stand fest auf 0, auch wenn
+            # `changes` Treffer listete — die Summe oben war richtig, die
+            # Einzelzeile widersprach ihr.
+            mc = r.get("match_count") or len(r.get("changes") or [])
             total_matches += mc
             if mc > 0:
                 files_changed += 1

@@ -163,6 +163,10 @@ def code_git_blame_tool(
         return fmt_err(f"limit must be >= 0 (0 = no line cap), got {limit}")
     # R43-W4-C8: das Schema beschreibt 0 als "unlimited", der Handler lieferte
     # dafuer 0 Zeilen. Jetzt gilt die Zusage; der harte Deckel bleibt 200.
+    # R49-C-13: `limit_requested` traegt den gesendeten Wert (0 = kein
+    # Zeilendeckel). Vorher stand die Zuweisung hinter dem Default und die
+    # Antwort echote "limit_requested: 200", obwohl 0 gesendet wurde.
+    limit_requested = limit
     if limit == 0:
         limit = 200
 
@@ -186,7 +190,6 @@ def code_git_blame_tool(
         return fmt_err(f"Failed to check git tracking: {e}")
 
     # Cap limit to maximum allowed
-    limit_requested = limit
     limit = min(limit, 200)
 
     # R44-14: `line` hinter dem Dateiende lieferte ein Fenster ueber das Ende

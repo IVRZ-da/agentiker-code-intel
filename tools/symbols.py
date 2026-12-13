@@ -170,15 +170,24 @@ def _format_symbols_output(
     total_lines: int,
     lang_key: str,
     _raw: bool = False,
+    pattern: Optional[str] = None,
 ) -> str:
     """Format extracted symbols into a compact, token-efficient string."""
     if not symbols:
+        # R49-C-16: mit `pattern` ist "File may be empty or language not
+        # supported" schlicht falsch — die Datei wurde geparst, der Filter traf
+        # nur nichts.
         return fmt_result({
             "path": file_path,
             "language": lang_key,
             "total_lines": total_lines,
             "symbols": [],
-            "message": "No symbols found. File may be empty or language not supported.",
+            "message": (
+                f"No symbol matched pattern {pattern!r}. The file was parsed — "
+                "drop the pattern to list every symbol."
+                if pattern else
+                "No symbols found. File may be empty or language not supported."
+            ),
         }, raw=_raw)
 
     lines = []
@@ -261,7 +270,7 @@ def code_symbols_tool(
         )
 
     symbols, total_lines = _symbols_extract_single(target, lang_key, pattern, kind, include_body, max_results)
-    return _format_symbols_output(str(target), symbols, total_lines, lang_key, _raw=_raw)
+    return _format_symbols_output(str(target), symbols, total_lines, lang_key, _raw=_raw, pattern=pattern)
 
 
 def _symbols_extract_single(

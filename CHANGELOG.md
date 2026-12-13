@@ -1,5 +1,35 @@
 # Changelog
 
+## [0.6.132] — 2026-12-12
+
+P3-Triage aus Runde 45 — die Befunde, die zentral und ohne Vertragsrisiko zu
+beheben waren:
+
+- **13 Legacy-Ops lieferten kein `status`** (R45-C-11): `{"symbols": []}` ohne
+  Status ist für einen Agenten nicht von „kaputt" zu unterscheiden. Die
+  `_legacy_facade` ergänzt `status: "ok"`, wenn weder `status` noch `error`
+  vorhanden ist.
+- **`git_blame limit=0` echote `limit_requested: 200`** (R45-C-13): der Wert
+  wurde nach dem Default (0 → 200) zugewiesen. Jetzt trägt das Feld den
+  gesendeten Wert; `limit` selbst bleibt der wirksame Deckel.
+- **`symbols` mit `pattern` erklärte den Filter falsch** (R45-C-16): „File may
+  be empty or language not supported" obwohl die Datei geparst wurde. Jetzt
+  nennt die Meldung das Muster und den Ausweg (Pattern weglassen).
+- **`raw_code: null` in jeder insert-Antwort** (R45-C-17): das Feld fehlt nun,
+  wenn kein Code übergeben wurde.
+- **`refactor` zählte je Datei 0 Treffer** (R45-A-09): `match_count` pro Datei
+  stand fest auf 0, während `changes` Treffer listete — die Summe war richtig,
+  die Einzelzeile widersprach ihr.
+- **`write_errors` fehlten im Early-Return** (R45-A-07): der Parse-Fehler-Zweig
+  baute sein eigenes Payload und ließ abgewiesene Writes weg.
+- **„Der Rewrite ist so nicht anwendbar" trotz geschriebener Dateien**
+  (R45-A-08): beide Rollback-Zweige (ast-grep-Snapshot und Text-Fallback)
+  unterscheiden jetzt „nichts anwendbar" von „teilweise angewandt".
+
+9 neue Tests (`test_r49_p3.py`). Nicht in dieser Welle (als Einzelbefunde im
+Store geführt): A-10, A-11, A-12, B-11, B-12, B-14, B-15, B-17, B-18, C-12,
+C-14, C-15.
+
 ## [0.6.131] — 2026-12-12
 
 Fixwelle R48 — die vier letzten P2 aus Runde 45.

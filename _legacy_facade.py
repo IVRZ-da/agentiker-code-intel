@@ -119,10 +119,18 @@ def normalise_payload(text: Any) -> Any:
         payload = json.loads(text)
     except ValueError:
         return text
-    if not isinstance(payload, dict) or "would_write" not in payload:
+    if not isinstance(payload, dict):
         return text
-    value = payload["would_write"]
     changed = False
+    # R49-C-11: 13 Legacy-Ops lieferten gar kein `status`-Feld — der Agent
+    # konnte "ok" nicht von "kaputt" unterscheiden. Fehlt `status` und ist
+    # auch kein `error` da, ist die Antwort ein Erfolg.
+    if "status" not in payload and "error" not in payload:
+        payload["status"] = "ok"
+        changed = True
+    if "would_write" not in payload:
+        return json.dumps(payload, ensure_ascii=False) if changed else text
+    value = payload["would_write"]
     if isinstance(value, str):
         payload["would_write"] = True
         payload["would_write_content"] = value[:_WOULD_WRITE_CONTENT]
