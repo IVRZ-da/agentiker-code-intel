@@ -35,7 +35,10 @@ def _with_lsp_note(payload: str, bridge: Any) -> str:
     if bridge is None:
         return payload
     try:
-        note = bridge.last_failure(max_age=10.0)
+        # R49-B-17: `definition` meldete bei einem 15-s-Timeout gar keinen
+        # Fehlschlag. Ein Timeout-Fenster von 10 s lag zu knapp daneben —
+        # 30 s deckt den 15-s-Timeout samt Nachlauf ab.
+        note = bridge.last_failure(max_age=30.0)
     except Exception:  # noqa: BLE001 — Diagnose darf nie den Tool-Call kippen
         return payload
     if not note:

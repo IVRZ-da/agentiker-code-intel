@@ -1,5 +1,48 @@
 # Changelog
 
+## [0.6.133] — 2026-12-12
+
+P3-Triage, Welle A+B — neun der zwölf offenen R49-Befunde:
+
+- **String-Inhalt wurde beim Einfügen mit-eingerückt** (R49-07/R45-B-11):
+  `insert_after` schob auch Zeilen *innerhalb* eines Triple-Quoted-Strings auf
+  die Anker-Spalte — der eingefügte Code war nicht der übergebene. Zeilen in
+  String-Literalen behalten jetzt ihre Spalten.
+- **Tab-Vorindent blieb als Tab im Rumpf** (R49-08/R45-B-12): in einer
+  Space-Datei entstand `4 Spaces + Tab` (Spalte 12). Tabs zählen jetzt als
+  8 Spalten, und Rest-Tabs werden in die Ziel-Einrückung übersetzt.
+- **`CODE_INTEL_NO_AST_GREP` wurde von `refactor`/`migration` still ignoriert**
+  (R49-04/R45-A-10): beide haben keinen Text-Fallback — sie brechen jetzt mit
+  einer klaren Meldung ab, statt den Schalter zu übergehen.
+- **`migration` ohne ast-grep-py meldete `partial`** (R49-05/R45-A-11):
+  „teilweise gelungen" für einen Lauf, der nichts getan hat. Jetzt `status:
+  error` mit `error`/`hint`.
+- **`fmt=bogus` wurde still auf `json` gemappt** (R49-17/R45-C-14): die
+  Legacy-Fassade prüft den Wert und antwortet mit `status: error` samt Liste.
+- **`cap_output` fehlte im Legacy-Pfad** (R49-15/R45-C-12): 42 Tools lieferten
+  bis 186 KB, die Dispatcher-Ops deckeln auf 8 KB. Die Fassade wendet
+  `cap_output` jetzt ebenfalls an (schrumpft JSON, setzt `truncated`).
+- **f-String-Ausdrücke galten als Modul-Referenz** (R49-10/R45-B-14):
+  `msg = f"{alpha()}"` fiel aus `missing_files` eines Renames. Der Ausdruck
+  wird vor dem String-Strip als Code behandelt.
+- **`new_is_template` bei literalem Rewrite** (R49-11/R45-B-15): ein Rewrite
+  ohne Metavariable *ist* das Ergebnis — das Flag wird nur noch bei `$…` gesetzt.
+- **Snapshot-Zweig ohne Zähler** (R49-18/R45-C-15): der ast-grep-Rollback-Pfad
+  meldet jetzt `files_changed` neben `files_restored`.
+- **`definition` verschwieg einen 15-s-Timeout** (R49-12/R45-B-17, Teilfix):
+  das Fehlschlag-Fenster in `_with_lsp_note` war 10 s — zu knapp für einen
+  15-s-Timeout. Jetzt 30 s.
+- **Sammel-Scans meldeten übersprungene FIFO nicht** (R49-13/R45-B-18):
+  `iter_source_files` sammelt die nicht-regulären Einträge jetzt auf;
+  `code_unused_finder`, `code_duplicates` und `code_search_by_error` liefern
+  `files_skipped`/`skipped` und `status: partial`.
+
+Offen bleibt nur der `export`-Teil von R49-13 (dort läuft der Scan
+extension-basiert, ein FIFO hat keine Endung — eigene Semantik).
+**R49-06** (Testlücke) ist mit `test_r50_astgrep_cli.py` geschlossen: der
+CLI-Schreibpfad `_ast_grep_apply` wird jetzt zweimal gefahren (Apply und
+Dry-Run), mit `used_ast_grep: true` als Anker.
+
 ## [0.6.132] — 2026-12-12
 
 P3-Triage aus Runde 45 — die Befunde, die zentral und ohne Vertragsrisiko zu

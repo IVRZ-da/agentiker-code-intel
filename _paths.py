@@ -85,17 +85,26 @@ def is_generated_file(path, root=None) -> bool:
     return False
 
 
-def iter_source_files(root, pattern: str = "*") -> list[Path]:
+def iter_source_files(root, pattern: str = "*", skipped: list | None = None) -> list[Path]:
     """Quelldateien unter *root*, Build-Ausgabe ausgenommen.
 
     Ersatz für ``target.rglob(f"*{ext}")`` in allen Tools — dieselbe Semantik
     wie ``ImportGraph.scan``.
+
+    R49-13: mit *skipped* sammelt der Aufrufer die übersprungenen
+    nicht-regulären Einträge (FIFO, Socket, Device). Vorher verschwanden sie
+    still — vier Sammel-Ops lieferten byte-identische Payloads mit und ohne
+    FIFO im Baum (Vorbild: ``workspace_symbols`` mit ``files_skipped``).
     """
     root_path = Path(root)
     resolved_root = root_path.resolve()
     out: list[Path] = []
     for f in sorted(root_path.rglob(pattern)):
-        if not f.is_file() or is_generated_file(f, root_path):
+        if not f.is_file():
+            if skipped is not None and not f.is_dir():
+                skipped.append(str(f))
+            continue
+        if is_generated_file(f, root_path):
             continue
         # R24-04: Ein Symlink aus dem Repo heraus (auf /etc/passwd oder ein
         # Nachbar-Repo) war sonst "Quellcode". Links innerhalb des Scans

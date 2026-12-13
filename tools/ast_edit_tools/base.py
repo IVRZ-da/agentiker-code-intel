@@ -348,6 +348,55 @@ def _indent_prefix_at(source: bytes, offset: int) -> str:
     return text
 
 
+_STRING_QUOTES = ('"""', "'''")
+
+
+def _string_line_mask(lines: List[str]) -> List[bool]:
+    """True fuer Zeilen, die im Inneren eines Triple-Quoted-Strings liegen (R45-B-11).
+
+    ``_indent_block`` reindentete auch String-Inhalt: ein Doc-String mit
+    ``TEXT AT COLUMN 0`` landete als ``    TEXT AT COLUMN 0`` in der Datei — der
+    eingefuegte Code war nicht der uebergebene, ``compile`` blieb gruen.
+    """
+    mask: List[bool] = []
+    inside: Optional[str] = None
+    for line in lines:
+        mask.append(inside is not None)
+        i = 0
+        while i < len(line):
+            if inside is not None:
+                j = line.find(inside, i)
+                if j < 0:
+                    break
+                inside = None
+                i = j + 3
+            else:
+                hits = [(line.find(q, i), q) for q in _STRING_QUOTES]
+                hits = [(j, q) for j, q in hits if j >= 0]
+                if not hits:
+                    break
+                j, q = min(hits)
+                inside = q
+                i = j + 3
+    return mask
+
+
+def _visual_width(line: str) -> int:
+    """Spalten der Vor-Einrueckung, Tab = 8 (R45-B-12)."""
+    body = line.lstrip(" \t")
+    return len(line[: len(line) - len(body)].expandtabs(8))
+
+
+def _strip_columns(line: str, columns: int) -> str:
+    """Entfernt *columns* Spalten Vor-Einrueckung; Tabs zaehlen als 8 Spalten."""
+    i = 0
+    col = 0
+    while i < len(line) and col < columns and line[i] in " \t":
+        col += 1 if line[i] == " " else 8 - (col % 8)
+        i += 1
+    return line[i:]
+
+
 def _indent_block(
     code: str, indent: int, newline: str = "\n", pad_override: str = ""
 ) -> str:
@@ -358,16 +407,30 @@ def _indent_block(
     den Code so uebergibt, wie er in der Datei stehen muesste (4 Spaces fuer eine
     Methode), bekam 8 — die neue Methode landete im Rumpf der Nachbarmethode,
     ``status: ok`` und ``compile`` fehlerfrei. Code ab Spalte 0 bleibt unveraendert.
+
+    R45-B-11: Zeilen innerhalb von Triple-Quoted-Strings behalten ihre Spalten.
+    R45-B-12: Tabs zaehlen als 8 Spalten, und in einer Space-Datei werden
+    Rest-Tabs in Spaces uebersetzt (vorher ``4 Spaces + Tab`` = Spalte 12).
     """
     body = code.replace("\r\n", "\n").replace("\r", "\n")
     lines = body.split("\n")
     if indent:
+        mask = _string_line_mask(lines)
         existing = min(
-            (len(line) - len(line.lstrip(" \t")) for line in lines if line.strip()),
+            (
+                _visual_width(line)
+                for idx, line in enumerate(lines)
+                if line.strip() and not mask[idx]
+            ),
             default=0,
         )
         if existing:
-            lines = [line[existing:] if line.strip() else line for line in lines]
+            lines = [
+                line
+                if not line.strip() or mask[idx]
+                else _strip_columns(line, existing)
+                for idx, line in enumerate(lines)
+            ]
         # R45-B-09: die Einrueckung des Ankers ist die Wahrheit, wenn sie genau
         # `indent` Zeichen lang ist — sonst bleibt es bei Leerzeichen.
         pad = (
@@ -375,7 +438,20 @@ def _indent_block(
             if pad_override and len(pad_override) == indent
             else " " * indent
         )
-        lines = [(pad + line if line.strip() else line) for line in lines]
+        if pad and "\t" not in pad:
+            # R45-B-12: Rest-Tabs relativ zur neuen Basis in Spaces uebersetzen.
+            tab_to_spaces = lambda m: m.group().expandtabs(4)  # noqa: E731
+            lines = [
+                line
+                if not line.strip() or mask[idx]
+                else pad + re.sub(r"^[ \t]+", tab_to_spaces, line)
+                for idx, line in enumerate(lines)
+            ]
+        else:
+            lines = [
+                line if not line.strip() or mask[idx] else pad + line
+                for idx, line in enumerate(lines)
+            ]
     return newline.join(lines)
 
 

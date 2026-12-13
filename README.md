@@ -89,11 +89,11 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 <!-- README_AUTO -->
 
-[![Version](https://img.shields.io/badge/version-0.6.132-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-5381%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
+[![Version](https://img.shields.io/badge/version-0.6.133-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-5407%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
 
-**Version:** 0.6.132
+**Version:** 0.6.133
 
-**Tests:** 5381 tests
+**Tests:** 5407 tests
 
 **Tools (70):**
 
@@ -184,10 +184,9 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 ### Recent Changelog
 
-## [0.6.132] — 2026-12-12
+## [0.6.133] — 2026-12-12
 
-P3-Triage aus Runde 45 — die Befunde, die zentral und ohne Vertragsrisiko zu
-beheben waren:
+P3-Triage, Welle A+B — neun der zwölf offenen R49-Befunde:
 
 
 <!-- END README_AUTO -->

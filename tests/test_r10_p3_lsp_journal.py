@@ -33,7 +33,9 @@ class FakeBridge:
 def test_old_failure_is_not_attached():
     from code_intel.lsp.tools_core import _with_lsp_note
 
-    bridge = FakeBridge({"kind": "timeout", "message": "30s ago", "age": 30.0})
+    # R49-B-17: das Fenster ist 30 s (deckt einen 15-s-Timeout samt Nachlauf).
+    # Der Vertrag "alter Fehlschlag zaehlt nicht" bleibt — 45 s ist klar drueber.
+    bridge = FakeBridge({"kind": "timeout", "message": "45s ago", "age": 45.0})
     payload = json.dumps({"status": "ok", "references": [], "reference_count": 0})
 
     out = _with_lsp_note(payload, bridge)

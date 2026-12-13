@@ -1076,6 +1076,10 @@ def code_batch_refactor_tool(
                         "dry_run": False,
                         "used_ast_grep": True,
                         "files_restored": _restored_n,
+                        # R49-C-15: der Snapshot-Zweig meldete gar keinen Zaehler
+                        # — der Aufrufer sah nicht, wie viele Dateien den Rewrite
+                        # behalten haben (pre_existing, nicht zurueckgenommen).
+                        "files_changed": max(0, len(_broken) - _restored_n),
                         "files_pre_existing": _pre_n,
                         "parse_errors": _broken[:50],
                         "error": _err,
@@ -1156,7 +1160,10 @@ def code_batch_refactor_tool(
                 # deshalb "new: ''" — eine Loeschung, die nie stattfindet.
                 if not new_hint:
                     new_hint = rewrite
-                    from_template = True
+                    # R49-B-15: ein literales Rewrite ohne Metavariable *ist*
+                    # das Ergebnis — "new_is_template" war dort eine Falschaussage
+                    # und der Agent verwarf den einzigen Beleg.
+                    from_template = "$" in str(rewrite)
             entry = {
                 "file": fpath,
                 "line": line,

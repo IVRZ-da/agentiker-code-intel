@@ -1,6 +1,7 @@
 """Extracted from code_tools.py — refactor_extractor."""
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from typing import Optional
 
@@ -35,6 +36,18 @@ def _code_refactor_single_file(
     ag_lang = _AST_GREP_LANG_MAP.get(lang_key)
     if ag_lang is None:
         return {"path": str(target), "language": lang_key, "error": f"ast-grep does not support {lang_key}"}
+
+    if os.environ.get("CODE_INTEL_NO_AST_GREP"):
+        # R49-A-10: der Schalter galt bisher nur fuer code_batch_refactor und
+        # wurde hier still ignoriert — obwohl es keinen Text-Fallback gibt.
+        return {
+            "path": str(target),
+            "language": lang_key,
+            "error": (
+                "CODE_INTEL_NO_AST_GREP is set, but code_refactor has no text "
+                "fallback — only code_batch_refactor does. Unset it to use ast-grep."
+            ),
+        }
 
     try:
         import ast_grep_py as sg

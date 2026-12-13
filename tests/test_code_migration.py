@@ -588,8 +588,11 @@ class TestCodeMigrationToolRules:
                 rules=[{"pattern": "foo", "rewrite": "bar"}],
             ))
 
-        _assert_partial(result)
+        # R49-A-11: war `partial` — "teilweise gelungen" für einen Lauf, der
+        # nichts getan hat. Fehlende Pflicht-Abhaengigkeit ist ein Fehler.
+        assert result["status"] == "error", result
         assert result["errors"] == 1
+        assert "not installed" in json.dumps(result)
 
 
 # ---------------------------------------------------------------------------

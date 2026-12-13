@@ -737,7 +737,17 @@ def _module_only_reference(context: str, name: str) -> bool:
     esc = _re.escape(name)
 
     # String-Literale sind keine Referenzen.
-    bare = _re.sub(r'"[^"]*"|\'[^\']*\'', "", ctx)
+    # R49-B-14: in einem f-String ist der Ausdruck Code — ``f"{alpha()}"`` ist
+    # eine echte Referenz, wurde aber mit dem String-Strip komplett verworfen.
+    def _fstring_exprs(text: str) -> str:
+        return _re.sub(
+            r"f([\"'])(.*?)\1",
+            lambda m: " ".join(_re.findall(r"\{([^{}]+)\}", m.group(2))),
+            text,
+            flags=_re.S,
+        )
+
+    bare = _re.sub(r'"[^"]*"|\'[^\']*\'', "", _fstring_exprs(ctx))
     if not _re.search(rf"\b{esc}\b", bare):
         return True
 

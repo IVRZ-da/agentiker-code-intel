@@ -24,6 +24,8 @@ import json
 from pathlib import Path
 from typing import Any, Callable, Optional
 
+from ._limits import cap_output
+
 _WOULD_WRITE_CONTENT = 4000
 
 _EMPTY_PATH_HINT = "Nenne eine Datei oder ein Verzeichnis (path=.)."
@@ -106,6 +108,44 @@ def _arg_path(args: Any, kw: dict) -> Any:
     return kw.get("path")
 
 
+_ALLOWED_FMT = frozenset(
+    {
+        "json", "data", "machine", "raw", "structured",
+        "panel", "rich", "text", "human", "pretty",
+        "true", "false", "1", "0", "yes", "no", "on", "off",
+    }
+)
+
+
+def unsupported_fmt(args: Any = None, kw: Any = None) -> Optional[str]:
+    """R49-C-14: ``fmt=bogus`` wurde im Legacy-Pfad still auf ``json`` gemappt.
+
+    ``_fmt.normalize_mode`` faellt bei unbekannten Werten ohne Fehler auf
+    ``json`` zurueck — der Aufrufer bekam also eine Antwort in einem Format,
+    das er nie angefordert hat. Im Namespace-Pfad deckt das Schema-Enum den
+    Fall ab, hier fehlte er.
+    """
+    source = args if isinstance(args, dict) else kw
+    if not isinstance(source, dict):
+        return None
+    value = source.get("fmt")
+    if value is None or value == "":
+        return None
+    if str(value).strip().lower() in _ALLOWED_FMT:
+        return None
+    return json.dumps(
+        {
+            "status": "error",
+            "error": (
+                f"unsupported fmt={value!r}; expected one of "
+                "json, panel (aliases: data/machine/raw/structured, "
+                "rich/text/human/pretty, true/false)"
+            ),
+        },
+        ensure_ascii=False,
+    )
+
+
 def normalise_payload(text: Any) -> Any:
     """Vereinheitlicht ``would_write`` in einer JSON-Antwort (R45-C-05).
 
@@ -159,6 +199,9 @@ def legacy_facade(schema: dict, handler: Callable) -> Callable:
         problem = path_problem(name, _arg_path(args, kw))
         if problem is not None:
             return problem
+        fmt_problem = unsupported_fmt(args, kw)
+        if fmt_problem is not None:
+            return fmt_problem
         if args is not None:
             args = expand_limits(args)
         elif kw:
@@ -167,7 +210,10 @@ def legacy_facade(schema: dict, handler: Callable) -> Callable:
             out = handler(**kw)
         else:
             out = handler(args, **kw)
-        return normalise_payload(out)
+        # R49-C-12: der Namespace-Pfad deckelt jede Antwort auf 8 KB, der
+        # Legacy-Pfad lieferte bis 186 KB am Stueck. `cap_output` schrumpft
+        # JSON-Strukturen (statt sie zu ersetzen) und setzt `truncated`.
+        return cap_output(normalise_payload(out))
 
     _wrapped.__name__ = getattr(handler, "__name__", "legacy_wrapped")
     _wrapped.__doc__ = getattr(handler, "__doc__", None)
@@ -175,4 +221,4 @@ def legacy_facade(schema: dict, handler: Callable) -> Callable:
     return _wrapped
 
 
-__all__ = ["path_problem", "normalise_payload", "legacy_facade"]
+__all__ = ["path_problem", "normalise_payload", "legacy_facade", "unsupported_fmt"]

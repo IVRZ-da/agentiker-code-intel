@@ -161,11 +161,12 @@ def code_search_by_error_tool(
 
     # Collect files to search
     files_to_search = []
+    _skipped: list = []  # R49-13
     if search_path.is_file():
         files_to_search.append(search_path)
     else:
         for ext in [".py", ".ts", ".tsx", ".js", ".jsx", ".go", ".rs"]:
-            for f in iter_source_files(search_path, f"*{ext}"):
+            for f in iter_source_files(search_path, f"*{ext}", skipped=_skipped):
                 rel = f.relative_to(search_path)
                 parts = rel.parts
                 if any(p in _ERROR_EXCLUDE_DIRS for p in parts):
@@ -276,6 +277,15 @@ def code_search_by_error_tool(
         "files_scanned": files_scanned,
         "timed_out": time.time() - start_time > timeout,
     }
+    if _skipped:
+        # R49-13: ein FIFO im Baum verschwand still — die Antwort sah vollstaendig aus.
+        result["files_skipped"] = len(_skipped)
+        result["skipped"] = {"unreadable": len(_skipped)}
+        result["status"] = "partial"
+        result["warning"] = (
+            f"{len(_skipped)} nicht-regulaere Datei(en) uebersprungen (FIFO/Socket/"
+            "Device) — das Ergebnis ist NICHT vollstaendig."
+        )
 
     return fmt_json(result)
 

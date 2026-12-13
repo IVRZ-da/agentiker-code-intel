@@ -6,6 +6,7 @@ Supports dry-run and per-rule status reporting.
 """
 from __future__ import annotations
 
+import os
 import re
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -329,6 +330,15 @@ def code_migration_tool(
         # Determine ast-grep language (je Datei im Loop; R43-W4-P2-02)
         _ = _AST_GREP_LANG_MAP.get(language) if language else None
 
+        if os.environ.get("CODE_INTEL_NO_AST_GREP"):
+            # R49-A-10: der Schalter wurde hier still ignoriert; migration hat
+            # keinen Text-Fallback, also wird der Lauf ehrlich abgebrochen.
+            errors.append(
+                "CODE_INTEL_NO_AST_GREP is set, but code_migration has no text "
+                "fallback — only code_batch_refactor does."
+            )
+            continue
+
         try:
             import ast_grep_py as sg
         except ImportError:
@@ -548,6 +558,16 @@ def code_migration_tool(
     # Inkonsistenz der Familie R9B-04: "status: ok" neben "errors: 3".
     if errors or total_file_errors or total_rule_errors or skipped_files:
         report["status"] = "partial"
+    # R49-A-11: eine fehlende Pflicht-Abhaengigkeit ist kein "teilweise
+    # gelungen" — der Lauf hat nichts getan. `partial` las sich wie ein Erfolg.
+    if any("ast-grep-py not installed" in str(e) or "CODE_INTEL_NO_AST_GREP" in str(e) for e in errors):
+        if not results:
+            report["status"] = "error"
+            report["error"] = "; ".join(str(e) for e in errors)
+            report["hint"] = (
+                "Nothing was migrated. Install ast-grep-py (or unset "
+                "CODE_INTEL_NO_AST_GREP) and run again."
+            )
 
     return fmt_ok(report)
 

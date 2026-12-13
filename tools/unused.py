@@ -486,7 +486,8 @@ def _find_identifier_occurrences(name: str, source_text: str, skip_ranges=()) ->
 
 
 def _find_unused_imports_scan(
-    path: str, depth: int = 5, max_files: int = 0, timeout: float = 0
+    path: str, depth: int = 5, max_files: int = 0, timeout: float = 0,
+    skipped: list | None = None,
 ) -> tuple:
     """Unused imports plus Scan-Status.
 
@@ -498,7 +499,7 @@ def _find_unused_imports_scan(
     root = _Path_scan(path)
     if root is None or root.is_file():
         return (_find_unused_imports_in_file(str(root)) if root is not None else [], False, 1, False)
-    return _scan_unused_imports(root, depth, max_files, timeout)
+    return _scan_unused_imports(root, depth, max_files, timeout, skipped=skipped)
 
 
 def _Path_scan(path: str):
@@ -529,7 +530,7 @@ def _scan_extensions() -> tuple:
 
 
 def _scan_unused_imports(root, depth: int = 5, max_files: int = 0,
-                         timeout: float = 0) -> tuple:
+                         timeout: float = 0, skipped: list | None = None) -> tuple:
     """Find unused imports across a project directory or single file.
 
     Args:
@@ -570,7 +571,9 @@ def _scan_unused_imports(root, depth: int = 5, max_files: int = 0,
     # wurden nie gelesen, obwohl es Import-Queries dafuer gibt ("0 ungenutzte
     # Importe" fuer ein Go-Projekt, ohne Hinweis). Jetzt aus der Quelle.
     for ext in _scan_extensions():
-        for f in iter_source_files(root, f"*{ext}"):
+        # R49-13: FIFO/Socket/Device werden uebersprungen — jetzt gezaehlt,
+        # statt still zu verschwinden.
+        for f in iter_source_files(root, f"*{ext}", skipped=skipped):
             if f.is_symlink():
                 continue  # keine Doppelzaehlung ueber Symlinks (R7-19)
             if deadline and _time.monotonic() > deadline:
@@ -1069,12 +1072,16 @@ def code_unused_finder_tool(
         scan_results = []
 
         if "imports" in kinds:
+            _skipped_imports: list = []
             found, import_limit, import_files, import_timed_out = _find_unused_imports_scan(
-                path, depth=depth, max_files=max_files, timeout=timeout
+                path, depth=depth, max_files=max_files, timeout=timeout,
+                skipped=_skipped_imports,
             )
             import_scan_state["limit_reached"] = import_limit
             import_scan_state["files_scanned"] = import_files
             import_scan_state["timed_out"] = import_timed_out
+            import_scan_state["files_skipped"] = len(_skipped_imports)
+            import_scan_state["skipped"] = _skipped_imports[:10]
             scan_results.extend(found)
 
         if "functions" in kinds:
@@ -1147,6 +1154,12 @@ def code_unused_finder_tool(
         },
         "files": grouped,
     }
+    # R49-13: uebersprungene nicht-regulaere Dateien gehoeren in die Antwort.
+    if import_scan_state.get("files_skipped"):
+        result["files_skipped"] = import_scan_state["files_skipped"]
+        result["skipped"] = {"unreadable": import_scan_state["files_skipped"]}
+        result["skipped_files"] = import_scan_state.get("skipped") or []
+        result["status"] = "partial"
 
     warnings = []
     if timed_out:

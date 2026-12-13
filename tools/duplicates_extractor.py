@@ -170,16 +170,20 @@ def _collect_function_definitions(root: Path, max_files: int, timeout: int, min_
 
     Returns (functions, start_time, total_files) mit timeout-Handling.
     Falls < 2 Funktionen: gibt (None, start_time, None) für Early-Exit.
+
+    R49-13: das letzte Element sind die uebersprungenen nicht-regulaeren
+    Eintraege (FIFO/Socket/Device) — sie verschwanden vorher still.
     """
     import time
     start_time = time.time()
 
     source_files = []
+    _skipped_dups: list = []  # R49-13
     if root.is_file():
         source_files = [root]
     elif root.is_dir():
         for ext in (".py", ".ts", ".tsx", ".js", ".jsx", ".go", ".rs", ".java"):
-            for f in iter_source_files(root, f"*{ext}"):
+            for f in iter_source_files(root, f"*{ext}", skipped=_skipped_dups):
                 # Symlinkte Dateien sind keine eigenstaendigen Quellen: sonst
                 # meldet das Tool dieselbe Funktion als Duplikat ihrer selbst
                 # und zaehlt sie doppelt (R7-19).
@@ -282,7 +286,7 @@ def _collect_function_definitions(root: Path, max_files: int, timeout: int, min_
         except Exception:
             logger.debug("duplicates_extractor: continue failed")
             continue
-    return functions, start_time, source_files, files_available, collect_timed_out
+    return functions, start_time, source_files, files_available, collect_timed_out, _skipped_dups
 
 
 # ── Helper: normalization ─────────────────────────────────────────
@@ -378,7 +382,8 @@ def _detect_duplicate_groups(normalized: list, similarity_threshold: float,
 def _format_duplicate_results(all_groups: list, top_n: int, total_functions: int,
                               path: str, timed_out: bool = False,
                               files_available: Optional[int] = None,
-                              files_scanned: Optional[int] = None) -> str:
+                              files_scanned: Optional[int] = None,
+    files_skipped: int = 0) -> str:
     """Format duplicate groups into final JSON."""
     all_groups.sort(key=lambda g: len(g), reverse=True)
     grouped_results = []
@@ -423,6 +428,11 @@ def _format_duplicate_results(all_groups: list, top_n: int, total_functions: int
                 "of": files_available,
                 "hint": "raise max_files= to scan the whole tree",
             }
+    if files_skipped:
+        # R49-13: uebersprungene nicht-regulaere Dateien nennen.
+        payload["files_skipped"] = files_skipped
+        payload["skipped"] = {"unreadable": files_skipped}
+        payload["status"] = "partial"
     return fmt_report(payload)
 
 
@@ -445,7 +455,7 @@ def code_duplicates_tool(
         return fmt_json({"error": f"Path not found: {path}", "duplicates": [], "total": 0})
 
     # Step 1: Collect all function definitions via AST
-    functions, start_time, source_files, files_available, collect_timed_out = _collect_function_definitions(
+    functions, start_time, source_files, files_available, collect_timed_out, _skipped_dups = _collect_function_definitions(
         root, max_files, timeout, min_lines
     )
 
@@ -471,6 +481,11 @@ def code_duplicates_tool(
                 "the scan hit its timeout before it could collect enough "
                 "functions — increase timeout= or narrow path="
             )
+        if _skipped_dups:
+            # R49-13: ein FIFO im Baum verschwand still.
+            payload["files_skipped"] = len(_skipped_dups)
+            payload["skipped"] = {"unreadable": len(_skipped_dups)}
+            payload["status"] = "partial"
         return fmt_report(payload)
 
     # Step 2: Detect duplicate groups — Restzeit des EINEN Budgets (R10-19:
@@ -486,6 +501,7 @@ def code_duplicates_tool(
         timed_out=_timed_out or collect_timed_out,
         files_available=files_available,
         files_scanned=len(source_files),
+        files_skipped=len(_skipped_dups),
     )
 
 
