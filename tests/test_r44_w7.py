@@ -39,7 +39,8 @@ class _Bridge:
     def folding_range(self, *args, **kwargs):
         return self.result
 
-    def last_failure(self, max_age=None):
+    def last_failure(self, max_age=None, method=None, include_unsupported=False):
+        # R47: die echte Bridge filtert seit R46-B-05 auf die Methode.
         return self.failure
 
 

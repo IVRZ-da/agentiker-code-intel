@@ -49,7 +49,18 @@ def path_problem(name: str, raw: Any) -> Optional[str]:
         return _error(f"{name}: path='' ist kein Ziel.", hint=_EMPTY_PATH_HINT)
     target = Path(raw).expanduser()
     try:
-        if not target.exists() or target.is_dir():
+        exists = target.exists()
+        if not exists:
+            return None
+        if target.is_symlink():
+            # R46-B-06: ein Symlink auf ein Verzeichnis kam als
+            # "Unsupported language"/"Could not auto-detect language" zurueck —
+            # die Tools haben den Link als Datei behandelt.
+            if target.is_dir():
+                return _error(
+                    f"{name}: {raw} is a symlink to a directory, not a file."
+                )
+        if target.is_dir():
             return None
     except OSError:
         return None

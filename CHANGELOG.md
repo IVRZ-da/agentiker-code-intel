@@ -1,5 +1,32 @@
 # Changelog
 
+## [0.6.130] — 2026-12-12
+
+Fixwelle R47 — LSP-Gruppe (R45-B-05, R45-B-06).
+
+- **`last_failure()` meldete fremde Fehlschläge** (R45-B-05):
+  `lsp/bridge/server.py` gab den jüngsten Fehlschlag zurück, egal zu welcher
+  Methode. pylsp beantwortet dem Heartbeat `textDocument/documentLink` mit
+  `-32601`, und `completion`/`folding_range` lasen das als eigenen Timeout
+  („retry once; the request timed out"), obwohl der Server geantwortet hatte.
+  Jetzt: `_note_failure(..., method=)` schreibt die Methode mit,
+  `last_failure(max_age, method=None, include_unsupported=False)` filtert
+  darauf, und ohne Methodenangabe zählen `unsupported_method`-Einträge nicht.
+  Der Hinweis richtet sich nach `kind`: „retry … timed out" nur bei
+  `timeout`/`died`, sonst „the language server reported <kind>".
+- **Unlesbar, FIFO und Symlink-auf-Verzeichnis bei den LSP-Tools**
+  (R45-B-06): `code_document_symbols` auf einer `chmod 000`-Datei antwortete
+  `status: ok` mit „No document symbols returned (LSP server may not support
+  …)"; `code_definition` auf einem Symlink zum Verzeichnis antwortete
+  „Unsupported language"; nur im Log stand `open_document: failed to read`.
+  Die `_legacy_facade` hängt jetzt auch an `lsp/handlers._register_lsp_tool`
+  (27 Tools). Ein echtes Verzeichnis bleibt erlaubt
+  (`code_workspace_symbols` nutzt es als Anchor).
+
+10 neue Tests (`test_r47_lsp.py`), 1 Test-Fixture an die neue Signatur
+angegossen (`test_r44_w7.py`). Ist/Soll mit laufendem pylsp:
+`references/bughunt-runde47-lsp.md`.
+
 ## [0.6.129] — 2026-12-12
 
 Fixwelle R46, Gruppe A — zentrale Fassade für die Legacy-Tools (`_legacy_facade.py`).

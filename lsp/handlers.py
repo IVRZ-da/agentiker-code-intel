@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from .._guards import line_guard
+from .._legacy_facade import legacy_facade
 from .bridge import logger
 from .tools import (
     CODE_ACTION_SCHEMA,
@@ -80,7 +81,10 @@ def _register_lsp_tool(ctx, schema, handler):
             name=schema["name"],
             toolset="agentiker_code_intel",
             schema=schema,
-            handler=handler,
+            # R46-B-06: derselbe Pfad-Check wie bei den AST-Tools — unlesbare
+            # Datei, FIFO und Symlink-auf-Verzeichnis kommen sonst als
+            # "No document symbols returned"/"No LSP bridge available" an.
+            handler=legacy_facade(schema, handler),
             description=schema["description"],
         )
     except Exception as e:

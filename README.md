@@ -89,11 +89,11 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 <!-- README_AUTO -->
 
-[![Version](https://img.shields.io/badge/version-0.6.129-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-5351%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
+[![Version](https://img.shields.io/badge/version-0.6.130-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-5361%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
 
-**Version:** 0.6.129
+**Version:** 0.6.130
 
-**Tests:** 5351 tests
+**Tests:** 5361 tests
 
 **Tools (70):**
 
@@ -184,12 +184,9 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 ### Recent Changelog
 
-## [0.6.129] — 2026-12-12
+## [0.6.130] — 2026-12-12
 
-Fixwelle R46, Gruppe A — zentrale Fassade für die Legacy-Tools (`_legacy_facade.py`).
-Drei R45-Befunde hatten dieselbe Wurzel: jedes Legacy-Tool holt `path` selbst aus
-`args` und baut seinen Payload selbst. Statt 42 Handler einzeln anzufassen, hängt
-die Fassade an der Registrierung (`_register_ast_tools`) und im Dispatcher (`_run`).
+Fixwelle R47 — LSP-Gruppe (R45-B-05, R45-B-06).
 
 
 <!-- END README_AUTO -->

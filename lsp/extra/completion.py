@@ -103,20 +103,32 @@ def code_completion_tool(
         # erfahren, dass der Server nicht geantwortet hat.
         _note = None
         try:
-            _note = bridge.last_failure(max_age=10.0)
+            _note = bridge.last_failure(max_age=10.0, method="textDocument/completion")
         except Exception:  # noqa: BLE001 — Diagnose darf den Call nicht kippen
             _note = None
         if _note:
-            return fmt_ok({
+            # R46-B-05: "retry, the request timed out" ist falsch, wenn der
+            # Server geantwortet hat (rpc_error/unsupported_method).
+            _kind = _note.get("kind")
+            _payload = {
                 "path": str(target),
                 "line": line,
                 "character": character,
                 "total": 0,
                 "completions": [],
                 "lsp_error": _note,
-                "note": "LSP server did not answer — no completion data",
-                "hint": "retry once before trusting this; the request timed out",
-            })
+                "note": (
+                    f"LSP server did not answer ({_kind}) — no completion data"
+                    if _kind in ("timeout", "died")
+                    else f"LSP request failed ({_kind}) — no completion data"
+                ),
+            }
+            _payload["hint"] = (
+                "retry once before trusting this; the request timed out"
+                if _kind in ("timeout", "died")
+                else f"the language server reported {_kind}; asking again will not change it"
+            )
+            return fmt_ok(_payload)
         # R43-P3: ein leeres Ergebnis ist kein Fehler. Der Server hat geantwortet
         # und nichts vorzuschlagen — "" als error liest ein Agent als kaputtes Tool.
         return fmt_ok({
@@ -487,7 +499,7 @@ def code_folding_range_tool(
         # R44-08: Timeout und "keine Falzbereiche" sahen gleich aus.
         _note = None
         try:
-            _note = bridge.last_failure(max_age=10.0)
+            _note = bridge.last_failure(max_age=10.0, method="textDocument/foldingRange")
         except Exception:  # noqa: BLE001
             _note = None
         ast_items = _ast_folding_range(target, lang)
@@ -508,14 +520,23 @@ def code_folding_range_tool(
                 )
             return fmt_ok(_payload)
         if _note:
+            _kind = _note.get("kind")
             return fmt_ok({
                 "path": str(target),
                 "language": lang,
                 "total": 0,
                 "ranges": [],
                 "lsp_error": _note,
-                "note": "LSP server did not answer — no folding data",
-                "hint": "retry once before trusting this; the request timed out",
+                "note": (
+                    f"LSP server did not answer ({_kind}) — no folding data"
+                    if _kind in ("timeout", "died")
+                    else f"LSP request failed ({_kind}) — no folding data"
+                ),
+                "hint": (
+                    "retry once before trusting this; the request timed out"
+                    if _kind in ("timeout", "died")
+                    else f"the language server reported {_kind}; asking again will not change it"
+                ),
             })
         # R43-P2 (C6): der Server hat geantwortet und keine Bereiche geliefert
         # (z. B. leere Datei). Fruehere Meldung behauptete, es fehle ein Server.

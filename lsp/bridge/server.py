@@ -1091,28 +1091,51 @@ class LSPBridge:
 
     # -- JSON-RPC -----------------------------------------------------------
 
-    def _note_failure(self, kind: str, message: str) -> None:
-        """Letzten Request-Fehlschlag merken (Timeout, Prozess-Tod, RPC-Fehler)."""
+    def _note_failure(self, kind: str, message: str, method: Optional[str] = None) -> None:
+        """Letzten Request-Fehlschlag merken (Timeout, Prozess-Tod, RPC-Fehler).
+
+        R46-B-05: ``method`` wird mitgeschrieben — ohne sie war nicht
+        unterscheidbar, ob der eigene Aufruf scheiterte oder ein fremder
+        Heartbeat (``textDocument/documentLink`` liefert bei pylsp -32601).
+        """
         try:
             self._failures.append(
-                {"kind": kind, "message": message, "at": time.monotonic()}
+                {
+                    "kind": kind,
+                    "message": message,
+                    "method": method,
+                    "at": time.monotonic(),
+                }
             )
         except Exception as exc:  # noqa: BLE001
             logger.debug("LSP failure journal write failed: %s", exc)
 
-    def last_failure(self, max_age: float = 0.0) -> Optional[dict]:
-        """Juengster Fehlschlag als ``{kind, message, age}`` — sonst ``None``.
+    def last_failure(self, max_age: float = 0.0, method: Optional[str] = None,
+                     include_unsupported: bool = False) -> Optional[dict]:
+        """Juengster Fehlschlag als ``{kind, message, method, age}`` — sonst ``None``.
 
         ``max_age`` in Sekunden: aeltere Eintraege zaehlen nicht, damit ein
         Timeout von vor zehn Minuten nicht das naechste, erfolgreiche
         Leer-Ergebnis als Fehler ausgibt.
+
+        R46-B-05: ``method`` filtert auf genau diese Methode. Ohne Angabe
+        zaehlen ``unsupported_method``-Eintraege nicht mit — sie stammen meist
+        vom Heartbeat, und ein fremder -32601 wurde bisher als Timeout des
+        eigenen Aufrufs gemeldet ("retry, the request timed out"), obwohl der
+        Server geantwortet hatte. Wer den -32601 selbst sehen will
+        (``document_links``), setzt ``include_unsupported=True``.
         """
         try:
-            if not self._failures:
-                return None
-            newest = self._failures[-1]
+            entries = list(self._failures)
         except Exception:  # noqa: BLE001
             return None
+        if method:
+            entries = [e for e in entries if e.get("method") == method]
+        elif not include_unsupported:
+            entries = [e for e in entries if e.get("kind") != "unsupported_method"]
+        if not entries:
+            return None
+        newest = entries[-1]
         age = time.monotonic() - float(newest.get("at", 0.0))
         limit = max_age if max_age > 0 else self._FAILURE_TTL
         if age > limit:
@@ -1120,6 +1143,7 @@ class LSPBridge:
         return {
             "kind": newest.get("kind", "unknown"),
             "message": newest.get("message", ""),
+            "method": newest.get("method"),
             "age_seconds": round(age, 1),
         }
 
@@ -1175,11 +1199,13 @@ class LSPBridge:
                         self._note_failure(
                             "unsupported_method",
                             f"{method}: JSON-RPC -32601 (method not found)",
+                            method=method,
                         )
                     else:
                         self._note_failure(
                             "rpc_error",
                             f"{method}: JSON-RPC {err_code} {err.get('message', '')}".strip(),
+                            method=method,
                         )
                     if strict:
                         raise LspRpcError(
@@ -1232,10 +1258,12 @@ class LSPBridge:
                     self._note_failure(
                         "died",
                         f"{method}: LSP process exited (rc={proc.returncode})",
+                        method=method,
                     )
                 else:
                     self._note_failure(
-                        "timeout", f"{method}: no response within {timeout:.1f}s"
+                        "timeout", f"{method}: no response within {timeout:.1f}s",
+                        method=method,
                     )
                 return None
         except LspRequestError:
