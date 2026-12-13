@@ -199,7 +199,14 @@ def test_r43_w4_escape_batch_forces_text_fallback(tmp_path):
             language="python", dry_run=True,
         )
     )
-    assert out["status"] == "ok", out
+    # R48-B-07: seit der Dry-Run das Rewrite-Ergebnis durch das Syntax-Gate
+    # schickt, meldet dieser Lauf den Syntaxfehler (`return $1` ist kein
+    # Python). Frueher stand hier ``status == "ok"`` — genau die Luecke, die
+    # B-07 beschreibt: der Dry-Run versprach einen Lauf, den apply ablehnt.
+    assert out["status"] in ("ok", "partial"), out
+    if out["status"] == "partial":
+        assert out.get("would_write") is False, out
+        assert out.get("parse_errors"), out
     # ast-grep versteht den Dollar-Escape nicht — der Text-Fallback uebernimmt.
     assert out.get("used_ast_grep") is False, out
     assert "$" in out["changes"][0]["new"]

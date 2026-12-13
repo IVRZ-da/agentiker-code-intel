@@ -488,16 +488,18 @@ def _run_fallback_subprocess(
     if not worker.exists():
         return None, "Fallback-Worker fehlt — es wurde nichts geaendert."
 
-    if mode == "apply":
-        var = _astgrep_var_in_pattern(pattern)
-        if var:
-            return None, (
-                f"Das Muster {pattern!r} nutzt die ast-grep-Metavariable {var!r}. "
-                "Der Text-Fallback (ast-grep-py nicht installiert) kann ast-grep-Muster "
-                "nicht auswerten und wuerde Code beschaedigen — es wurde nichts "
-                "geaendert. Installiere ast-grep-py (hermes pm repair) oder nutze ein "
-                "reines Regex-Muster."
-            )
+    # R48-A-05: der Guard stand nur im apply-Zweig — der Dry-Run lief in
+    # `_fallback_scan`, wo ein nicht auswertbares Muster still `[]` ergab und
+    # der Aufruf "0 Treffer / ok" meldete, während apply hart abgelehnt wurde.
+    var = _astgrep_var_in_pattern(pattern)
+    if var:
+        return None, (
+            f"Das Muster {pattern!r} nutzt die ast-grep-Metavariable {var!r}. "
+            "Der Text-Fallback (ast-grep-py nicht installiert) kann ast-grep-Muster "
+            "nicht auswerten und wuerde Code beschaedigen — es wurde nichts "
+            "geaendert. Installiere ast-grep-py (hermes pm repair) oder nutze ein "
+            "reines Regex-Muster."
+        )
 
     import tempfile
 
@@ -629,8 +631,18 @@ def _fallback_apply(
             logger.debug("_code_batch_refactor: reading file: %s", e)
             continue
 
+        # R48-A-06: `$`/`^` (MULTILINE) treffen nur vor "\n", nicht vor "\r\n".
+        # In einer reinen CRLF-Datei fand derselbe Aufruf deshalb 0 Treffer und
+        # meldete "ok". Gegen die LF-Form matchen, das Zeilenende beim
+        # Schreiben wiederherstellen; gemischte Dateien nicht umschreiben,
+        # aber den Grund nennen.
+        crlf_count = text.count("\r\n")
+        lf_only = text.count("\n") - crlf_count
+        mixed_endings = bool(crlf_count and lf_only)
+        normalised = text.replace("\r\n", "\n") if (crlf_count and not mixed_endings) else text
+
         try:
-            new_text, count = compiled.subn(template, text)
+            new_text, count = compiled.subn(template, normalised)
         except re.error as e:
             logger.warning(
                 "_fallback_apply: rewrite %r passt nicht zum Pattern %r (%s) — "
@@ -640,10 +652,21 @@ def _fallback_apply(
         if count == 0:
             continue
 
+        entry: Dict[str, Any] = {"path": str(filepath), "encoding": text_encoding}
+        if crlf_count and not mixed_endings:
+            new_text = new_text.replace("\n", "\r\n")
+            entry["line_endings"] = "crlf"
+        elif mixed_endings:
+            entry["line_endings"] = "mixed"
+            entry["warning"] = (
+                "file mixes CRLF and LF line ends; `$`/`^` anchors only match "
+                "LF — normalise the file if every line should match"
+            )
+
         # Collect individual changes for the report
         file_matches: List[Dict[str, Any]] = []
-        for m in compiled.finditer(text):
-            line_num = text[: m.start()].count("\n") + 1
+        for m in compiled.finditer(normalised):
+            line_num = normalised[: m.start()].count("\n") + 1
             old_val = m.group(0)
             new_val = compiled.sub(template, old_val)
             file_matches.append({
@@ -652,13 +675,8 @@ def _fallback_apply(
                 "new": new_val,
             })
 
-        results.append({
-            "path": str(filepath),
-            "matches": file_matches,
-            "count": count,
-            "new_text": new_text,
-            "encoding": text_encoding,
-        })
+        entry.update({"matches": file_matches, "count": count, "new_text": new_text})
+        results.append(entry)
 
     return results
 
@@ -1345,6 +1363,56 @@ def code_batch_refactor_tool(
 
     # Ein Lauf, der Kandidaten uebersprungen hat, ist kein voller Erfolg.
     # ``fmt_ok`` laesst ein mitgebrachtes ``status`` gewinnen.
+    # R48-B-07: der Dry-Run meldete "3 Dateien geaendert", waehrend derselbe
+    # Rewrite beim Apply mit "would not parse" zurueckgerollt wurde. Preview
+    # heisst: denselben Kandidaten bauen (ohne zu schreiben) und durch das
+    # Syntax-Gate schicken.
+    if dry_run and rewrite and used_fallback:
+        from .._write_gate import encode_for_gate, syntax_problem
+        from ..code_tools import detect_language as _detect_lang
+
+        _previews: List[Dict[str, Any]] = []
+        try:
+            _previews = _fallback_apply(directory, pattern, rewrite, file_glob)
+        except Exception as _exc:  # noqa: BLE001 — Preview darf den Lauf nicht kippen
+            logging.getLogger("agentiker_code_intel").debug(
+                "dry-run preview failed: %s", _exc
+            )
+        _ok_files: List[Dict[str, Any]] = []
+        _broken: List[Dict[str, Any]] = []
+        for _p in _previews:
+            _fp = _p.get("path")
+            _new = _p.get("new_text")
+            if not _fp or not isinstance(_new, str):
+                continue
+            _lang_i = _detect_lang(str(_fp)) or language
+            _gate = encode_for_gate(_new, _p.get("encoding") or "utf-8")
+            # R44-10 wie im Apply: eine Datei, die schon vor dem Rewrite nicht
+            # parste (Test-Fixture mit `return` auf Modulebene), nicht dem
+            # Rewrite anlasten.
+            try:
+                _orig_bytes = Path(str(_fp)).read_bytes()
+            except OSError:
+                _orig_bytes = None
+            _problem = (
+                syntax_problem(_gate, str(_fp), _lang_i, original=_orig_bytes)
+                if _gate is not None else None
+            )
+            if _problem:
+                _broken.append({"path": str(_fp), "error": _problem, "would_write": False})
+            else:
+                _ok_files.append({"path": str(_fp), "count": _p.get("count", 0)})
+        result["preview"] = _ok_files[:50]
+        result["would_write"] = bool(_ok_files) and not _broken
+        result["preview_scope"] = "fallback (text rewrite, nothing written)"
+        if _broken:
+            result["status"] = "partial"
+            result["parse_errors"] = _broken[:50]
+            result["error"] = (
+                f"{len(_broken)} Datei(en) wuerden nach dem Rewrite nicht mehr parsen — "
+                "dry_run=false wuerde sie zuruecknehmen. Es wurde nichts geschrieben."
+            )
+
     if skipped_files:
         result["status"] = "partial"
         result["skipped_files"] = skipped_files[:50]

@@ -89,11 +89,11 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 <!-- README_AUTO -->
 
-[![Version](https://img.shields.io/badge/version-0.6.130-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-5361%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
+[![Version](https://img.shields.io/badge/version-0.6.131-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-5372%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
 
-**Version:** 0.6.130
+**Version:** 0.6.131
 
-**Tests:** 5361 tests
+**Tests:** 5372 tests
 
 **Tools (70):**
 
@@ -184,9 +184,9 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 ### Recent Changelog
 
-## [0.6.130] — 2026-12-12
+## [0.6.131] — 2026-12-12
 
-Fixwelle R47 — LSP-Gruppe (R45-B-05, R45-B-06).
+Fixwelle R48 — die vier letzten P2 aus Runde 45.
 
 
 <!-- END README_AUTO -->

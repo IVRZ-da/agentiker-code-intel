@@ -28,6 +28,26 @@ _WOULD_WRITE_CONTENT = 4000
 
 _EMPTY_PATH_HINT = "Nenne eine Datei oder ein Verzeichnis (path=.)."
 
+#: R48-C-03: Deckel-Argumente der Legacy-Tools. ``0`` heisst in den
+#: Dispatcher-Ops "unbegrenzt" (Schema-Vertrag) und wird hier auf einen Wert
+#: abgebildet, den die alten Slices verstehen. Ohne das lieferten 42 Tools bei
+#: ``max_count=0`` "0 Ergebnisse" und behaupteten damit, es gäbe nichts.
+_LIMIT_ARGS = ("max_count", "max_files")
+_UNLIMITED = 1_000_000
+
+
+def expand_limits(payload: Any) -> Any:
+    """Bildet ``max_count=0`` / ``max_files=0`` auf "unbegrenzt" ab."""
+    if not isinstance(payload, dict):
+        return payload
+    if not any(payload.get(k) == 0 for k in _LIMIT_ARGS):
+        return payload
+    out = dict(payload)
+    for key in _LIMIT_ARGS:
+        if out.get(key) == 0:
+            out[key] = _UNLIMITED
+    return out
+
 
 def _error(message: str, hint: Optional[str] = None) -> str:
     payload: dict = {"status": "error", "error": message}
@@ -131,6 +151,10 @@ def legacy_facade(schema: dict, handler: Callable) -> Callable:
         problem = path_problem(name, _arg_path(args, kw))
         if problem is not None:
             return problem
+        if args is not None:
+            args = expand_limits(args)
+        elif kw:
+            kw = expand_limits(kw)
         if args is None:
             out = handler(**kw)
         else:

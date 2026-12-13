@@ -1,5 +1,36 @@
 # Changelog
 
+## [0.6.131] — 2026-12-12
+
+Fixwelle R48 — die vier letzten P2 aus Runde 45.
+
+- **CRLF-Datei + `$`-Anker fand nichts** (R45-A-06): `$` matcht in Python
+  (MULTILINE) nur vor `\n`, nicht vor `\r\n`. Derselbe Aufruf meldete in einer
+  CRLF-Datei `status: ok` mit 0 Änderungen. Der Text-Fallback matcht jetzt
+  gegen die LF-Form und stellt beim Schreiben `\r\n` wieder her
+  (`line_endings: "crlf"`); bei gemischten Zeilenenden wird nicht umgeschrieben,
+  aber der Grund steht im Ergebnis.
+- **Dry-Run und Apply widersprachen sich ohne ast-grep-CLI** (R45-A-05): der
+  Metavariablen-Guard hing am `apply`-Zweig, der Dry-Run lief in
+  `_fallback_scan` und meldete „0 Treffer / ok". Der Guard sitzt jetzt vor der
+  Modus-Verzweigung und gilt für beide.
+- **`batch_refactor`-Dry-Run war kein Preview** (R45-B-07): er versprach
+  „3 Dateien geändert", während derselbe Rewrite beim Apply mit „would not
+  parse" zurückgerollt wurde. Der Dry-Run baut jetzt denselben Kandidaten
+  (`_fallback_apply`, ohne zu schreiben), schickt ihn durch das Syntax-Gate und
+  liefert `preview`, `would_write` und `parse_errors`; pre-existing Fehler
+  werden wie im Apply nicht dem Rewrite angelastet.
+- **`max_count=0` in den Legacy-Tools** (R45-C-03): 42 Tools schnitten ihre
+  Liste auf 0 und meldeten „nichts gefunden". `_legacy_facade.expand_limits`
+  bildet `max_count=0` / `max_files=0` auf „unbegrenzt" ab (vor dem Handler,
+  ohne das Aufrufer-Dict zu mutieren). `limit`/`max_results` bleiben bewusst
+  unangetastet — dort ist 0 eine sinnvolle Anfrage.
+
+11 neue Tests (`test_r48_batch.py`, `test_r48_c03.py`), zwei Tests hielten das
+alte Verhalten fest und wurden an die ehrlichere Antwort angepasst
+(`test_r43_welle4`, `test_r44_w10`). Details zur Deckel-Entscheidung:
+`references/bughunt-runde48-c03.md`.
+
 ## [0.6.130] — 2026-12-12
 
 Fixwelle R47 — LSP-Gruppe (R45-B-05, R45-B-06).
