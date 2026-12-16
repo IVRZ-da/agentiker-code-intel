@@ -1,5 +1,68 @@
 # Changelog
 
+## [0.6.135] — 2026-12-16
+
+Bughunt Runde 52 — alle 27 Befunde (5×P1, 11×P2, 11×P3) behoben.
+
+**Einrückung / Schreibpfade (P1)**
+- **`_string_line_mask` war ein Handscanner** (R52-01/02): Python-Kommentare
+  mit `"""` öffneten einen String-Zustand, Escapes/`rf`-Prefixe und
+  JS/TS-Template-Literale (Backticks) wurden nicht erkannt — eingefügte
+  Methoden landeten still auf Spalte 0 oder Literal-Inhalt wurde verändert.
+  Jetzt sprachbewusst: Python über `tokenize` (inkl. f-Strings), JS/TS/Go/
+  Rust/Java über einen Zustandsscanner mit Kommentar- und Literalregeln der
+  Sprache; `_indent_block` bekommt `language`.
+- **Mehrzeilige Dekoratoren und BOM-Zeile 1** (R52-03/04): `_expand_symbol_span`
+  verfolgt jetzt eine Klammer-Bilanz, damit `@dec(\n "x",\n)` zur Symbolspanne
+  gehört (und fremde Klammergruppen sie nicht erweitern); BOM wird vor dem
+  Zeilen-Strip behandelt.
+- **`replace_body` verdoppelte voreingerückte `new_body`** (R52-05): die
+  Einrückung der ersten Zeile steckt im Datei-Prefix — `_normalize_preindented`
+  dedentiert Definitionsblöcke, sonst verschachtelte die Methode im Vorgänger.
+- **`_strip_columns` verlor Tabs bei Teil-Schnitt** (R52-15), **`_indent_block`
+  rechnete Rest-Tabs mit 4 statt 8 Spalten** (R52-16).
+
+**Fassade / cap_output / Verträge (P2)**
+- **`unsupported_fmt` lehnte `export fmt=markdown|summary` ab** (R52-06) —
+  Regression aus R50; erlaubte `fmt`-Werte kommen jetzt auch aus dem
+  Tool-Schema, kw-fmt neben args-dict wird geprüft.
+- **Doppelter `cap_output`** (R52-07/24): Fassade und Namespace kappten beide,
+  `truncated`-Zahlen waren falsch (900→50, „dropped 19 of 69"). Eine
+  Kappungsstelle (`_skip_cap`), `_annotate` merged vorhandene Metadaten,
+  Zähler (`match_count`, `files_changed`, `total_duplicate_groups`, `size`)
+  werden nach Kappung abgeglichen.
+- **`cap_output` Stufe 3** (R52-21): Stub erhält `status/error/hint/path/...`.
+- **`kinds` als String** umging die Array-Validierung (R52-13), **ungültiges
+  `format=`** wurde im Namespace-Pfad still ignoriert (R52-22, jetzt Fehler wie
+  Legacy).
+
+**Sammel-Scans / Skipped (P2/P3)**
+- **`iter_source_files` sammelte `skipped` vor den Filtern** (R52-08): FIFO in
+  `node_modules`/`.git` oder `pipe.txt` lösten falsches `partial` aus;
+  `predicate` filtert Kandidaten und Übersprungenes gleich.
+- **Endungsloser FIFO unentdeckt** (R52-09): `duplicates`, `search_by_error`,
+  `unused`, `symbols` laufen wie `export` über eine Traversierung `*` mit
+  Suffixfilter.
+- **Unlesbare Dateien still verschluckt** (R52-12): `file_errors` +
+  `status partial` in allen fünf Scans.
+- **`search_by_error`**: `max_files` kappt nicht mehr still (R52-14),
+  unbekannte `language` ist ein Fehler (R52-27), `timeout=0/-1` validiert (R52-23).
+- **`unused_finder`**: `skipped` auch im `functions`-Zweig (R52-19);
+  **`skipped`-Label** `not_regular` statt `unreadable` für FIFOs (R52-25).
+
+**batch / migration / refactor / LSP**
+- **f-String-Referenzen** (R52-10): Regex durch Scanner ersetzt (Format-Specs,
+  verschachtelte Braces, Prefixe `rf/F`, Escapes, Mehrzeiler).
+- **Batch-Snapshot-Zähler** (R52-11) über `_files_changed_since`, Meldung trennt
+  `pre_existing`/`restore_error`; **Einzeldatei-Dry-Run** previewt nicht mehr
+  das Elternverzeichnis (R52-18); **`new_is_template`** nur bei echten
+  Metavariablen (R52-20).
+- **`refactor`** bei `CODE_INTEL_NO_AST_GREP` im Verzeichnis jetzt `error`
+  (R52-17), **`migration`** meldet falschen `rules`-Typ klar (R52-26).
+
+Neue Tests: `tests/test_r52_a..d.py` (89), fünf Alt-Tests auf die neue
+Semantik umgestellt. Suite 5354 passed / 40 skipped.
+
 ## [0.6.134] — 2026-12-12
 
 Letzter Rest aus Runde 50:

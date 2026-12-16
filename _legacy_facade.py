@@ -117,33 +117,66 @@ _ALLOWED_FMT = frozenset(
 )
 
 
-def unsupported_fmt(args: Any = None, kw: Any = None) -> Optional[str]:
+def _schema_fmt_enum(schema: Any) -> set[str]:
+    """Enum-Werte des eigenen ``fmt``-Parameters aus dem Tool-Schema.
+
+    R52-06: ``code_export`` deklariert ``fmt: json|markdown|summary`` — die
+    Fassade prueft aber jeden ``fmt`` gegen die Ausgabe-Modus-Aliase und lehnte
+    die tool-eigenen Werte ab. Das Schema-Enum ist deshalb Teil der erlaubten
+    Werte.
+    """
+    if not isinstance(schema, dict):
+        return set()
+    params = schema.get("parameters")
+    props = params.get("properties") if isinstance(params, dict) else None
+    spec = props.get("fmt") if isinstance(props, dict) else None
+    enum = spec.get("enum") if isinstance(spec, dict) else None
+    if not isinstance(enum, (list, tuple)):
+        return set()
+    return {str(value).strip().lower() for value in enum if value is not None}
+
+
+def unsupported_fmt(
+    args: Any = None, kw: Any = None, schema: Any = None
+) -> Optional[str]:
     """R49-C-14: ``fmt=bogus`` wurde im Legacy-Pfad still auf ``json`` gemappt.
 
     ``_fmt.normalize_mode`` faellt bei unbekannten Werten ohne Fehler auf
     ``json`` zurueck — der Aufrufer bekam also eine Antwort in einem Format,
     das er nie angefordert hat. Im Namespace-Pfad deckt das Schema-Enum den
     Fall ab, hier fehlte er.
+
+    R52-06: erlaubt sind zusaetzlich die Enum-Werte des Tool-Schemas (z. B.
+    ``code_export: markdown|summary``). ``fmt`` neben dem args-Dict (kwargs)
+    wird genauso geprueft wie das Dict-Feld.
     """
-    source = args if isinstance(args, dict) else kw
-    if not isinstance(source, dict):
-        return None
-    value = source.get("fmt")
-    if value is None or value == "":
-        return None
-    if str(value).strip().lower() in _ALLOWED_FMT:
-        return None
-    return json.dumps(
-        {
-            "status": "error",
-            "error": (
-                f"unsupported fmt={value!r}; expected one of "
-                "json, panel (aliases: data/machine/raw/structured, "
-                "rich/text/human/pretty, true/false)"
-            ),
-        },
-        ensure_ascii=False,
-    )
+    values: list[Any] = []
+    if isinstance(args, dict) and "fmt" in args:
+        values.append(args.get("fmt"))
+    if isinstance(kw, dict) and "fmt" in kw:
+        values.append(kw.get("fmt"))
+    if not values:
+        source = args if isinstance(args, dict) else kw
+        if isinstance(source, dict) and "fmt" in source:
+            values.append(source.get("fmt"))
+    allowed = _ALLOWED_FMT | _schema_fmt_enum(schema)
+    for value in values:
+        if value is None or value == "":
+            continue
+        if str(value).strip().lower() in allowed:
+            continue
+        return json.dumps(
+            {
+                "status": "error",
+                "error": (
+                    f"unsupported fmt={value!r}; expected one of "
+                    "json, panel (aliases: data/machine/raw/structured, "
+                    "rich/text/human/pretty, true/false)"
+                ),
+            },
+            ensure_ascii=False,
+        )
+    return None
 
 
 def normalise_payload(text: Any) -> Any:
@@ -196,10 +229,15 @@ def legacy_facade(schema: dict, handler: Callable) -> Callable:
         return handler
 
     def _wrapped(args: Any = None, **kw: Any) -> Any:
+        # R52-07: der Namespace-Dispatcher kappt selbst (mit op-eigenem
+        # max_items/max_tokens). Eine zweite Kappung hier wuerde `truncated`
+        # auf die Zwischenlaenge stutzen. `_skip_cap` wird deshalb vor dem
+        # Handler entfernt und dieser Pfad gibt die Antwort ungekappt weiter.
+        skip_cap = bool(kw.pop("_skip_cap", False))
         problem = path_problem(name, _arg_path(args, kw))
         if problem is not None:
             return problem
-        fmt_problem = unsupported_fmt(args, kw)
+        fmt_problem = unsupported_fmt(args, kw, schema)
         if fmt_problem is not None:
             return fmt_problem
         if args is not None:
@@ -210,10 +248,17 @@ def legacy_facade(schema: dict, handler: Callable) -> Callable:
             out = handler(**kw)
         else:
             out = handler(args, **kw)
+        # R52-07: Handler liefern vereinzelt ein Dict statt JSON-Text — vor
+        # der Kappung serialisieren, sonst ist es nicht schrumpfbar.
+        if isinstance(out, dict):
+            out = json.dumps(out, ensure_ascii=False)
         # R49-C-12: der Namespace-Pfad deckelt jede Antwort auf 8 KB, der
         # Legacy-Pfad lieferte bis 186 KB am Stueck. `cap_output` schrumpft
         # JSON-Strukturen (statt sie zu ersetzen) und setzt `truncated`.
-        return cap_output(normalise_payload(out))
+        out = normalise_payload(out)
+        if skip_cap:
+            return out
+        return cap_output(out)
 
     _wrapped.__name__ = getattr(handler, "__name__", "legacy_wrapped")
     _wrapped.__doc__ = getattr(handler, "__doc__", None)

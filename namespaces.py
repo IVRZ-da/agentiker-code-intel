@@ -414,6 +414,75 @@ def _reconcile_count(out: str) -> str:
         data["symbol_count_before_truncation"] = symbol_count
         data["symbol_count"] = len(symbols)
         changed = True
+    # R52-24: refactor zaehlte match_count/files_changed vor der Kappung.
+    # `match_count 600` neben 20 gelieferten changes und `files_changed 30`
+    # neben 5 results waren falsche Zusagen.
+    results = data.get("results")
+    if isinstance(results, list):
+        refactor_results = any(
+            isinstance(r, dict) and "changes" in r for r in results
+        )
+        if refactor_results:
+            match_count = data.get("match_count")
+            if isinstance(match_count, int) and not isinstance(match_count, bool):
+                delivered_changes = sum(
+                    len(r.get("changes") or [])
+                    for r in results
+                    if isinstance(r, dict)
+                )
+                if delivered_changes != match_count:
+                    data["match_count_before_truncation"] = match_count
+                    data["match_count"] = delivered_changes
+                    changed = True
+            files_changed = data.get("files_changed")
+            if isinstance(files_changed, int) and not isinstance(files_changed, bool):
+                delivered_files = sum(
+                    1
+                    for r in results
+                    if isinstance(r, dict)
+                    and ((r.get("changes") or []) or r.get("match_count"))
+                )
+                if delivered_files != files_changed:
+                    data["files_changed_before_truncation"] = files_changed
+                    data["files_changed"] = delivered_files
+                    changed = True
+    elif isinstance(data.get("changes"), list):
+        match_count = data.get("match_count")
+        changes = data["changes"]
+        if (
+            isinstance(match_count, int)
+            and not isinstance(match_count, bool)
+            and match_count != len(changes)
+        ):
+            data["match_count_before_truncation"] = match_count
+            data["match_count"] = len(changes)
+            changed = True
+    # R52-24: duplicates — Gruppenanzahl und Gruppengroesse nach dem Deckel.
+    duplicates = data.get("duplicates")
+    if isinstance(duplicates, list):
+        total_groups = data.get("total_duplicate_groups")
+        if (
+            isinstance(total_groups, int)
+            and not isinstance(total_groups, bool)
+            and total_groups != len(duplicates)
+        ):
+            data["total_duplicate_groups_before_truncation"] = total_groups
+            data["total_duplicate_groups"] = len(duplicates)
+            changed = True
+        for group in duplicates:
+            if not isinstance(group, dict):
+                continue
+            functions = group.get("functions")
+            size = group.get("size")
+            if (
+                isinstance(functions, list)
+                and isinstance(size, int)
+                and not isinstance(size, bool)
+                and size != len(functions)
+            ):
+                group["size_before_truncation"] = size
+                group["size"] = len(functions)
+                changed = True
     if changed:
         return json.dumps(data, ensure_ascii=False)
     return out
@@ -649,6 +718,13 @@ def _validate_params(op: str, payload: dict, props: dict[str, Any]) -> Optional[
                 f"{type(value).__name__} {str(value)[:40]!r}"
             )
         expected = spec.get("type")
+        # R52-13: `kinds="banana"` (String statt Array) umging die Enum-Pruefung
+        # unter `items` und endete als stille Null (`files_scanned 0`).
+        if expected == "array" and not isinstance(value, (list, tuple)):
+            return (
+                f"op '{op}' expects {key} to be an array — got "
+                f"{type(value).__name__} {str(value)[:40]!r}"
+            )
         if expected == "string" and key not in _LENIENT_STRING_FIELDS and not isinstance(value, str):
             # R33-A9: `query=123` lief bis in den Handler und endete als
             # AttributeError ('int' object has no attribute 'lower').
@@ -716,6 +792,34 @@ def _make_handler(group: str, ops: list[str], catalog: dict[str, dict[str, Any]]
         params = ((catalog.get(f"code_{op_name}") or {}).get("schema") or {}).get("parameters") or {}
         return "format" in (params.get("properties") or {})
 
+    def _format_problem(op_name: str, value: Any) -> Optional[str]:
+        """R52-22: ein gesetztes ``format`` muss Ausgabemodus oder Op-Enum sein.
+
+        Vorher blieb ``format="bogus"`` als unbekanntes Feld im Payload und
+        wurde nur unter ``ignored_fields`` gemeldet — Legacy wirft dafuer einen
+        Fehler. Leer/None gilt als nicht gesetzt (Default-Ausgabemodus).
+        """
+        if value is None or not str(value).strip():
+            return None
+        if str(value).strip().lower() in _OUTPUT_MODES:
+            return None
+        if _op_owns_format(op_name):
+            params = ((catalog.get(f"code_{op_name}") or {}).get("schema") or {}).get("parameters") or {}
+            spec = (params.get("properties") or {}).get("format") or {}
+            enum = {str(a) for a in (spec.get("enum") or [])}
+            if str(value) in enum:
+                return None
+            valid = ", ".join(sorted(enum))
+            if valid:
+                return (
+                    f"op '{op_name}': unsupported format={value!r}; expected "
+                    f"one of {valid} (or the panel output mode)."
+                )
+        return (
+            f"op '{op_name}': unsupported format={value!r}; expected an output "
+            "mode (json, panel and aliases) or a format this op declares."
+        )
+
     def _handler(args: dict | None = None, **kwargs: Any) -> str:
         payload = dict(args or {})
         payload.update(kwargs)
@@ -726,21 +830,25 @@ def _make_handler(group: str, ops: list[str], catalog: dict[str, dict[str, Any]]
         # ``format`` nicht gepoppt und der Ausgabemodus bleibt beim Default.
         raw_flag = payload.pop("_raw", None)
         op_name = str(payload.get("op", "") or "").strip()
+        candidate = payload.get("format")
+        fmt_problem = _format_problem(op_name, candidate)
+        if fmt_problem is not None:
+            return _error(f"{group}: {fmt_problem}")
         mode_flag = None
         if op_name in ("", "help") or not _op_owns_format(op_name):
             # R10-13: nur bekannte Ausgabemodi werden geschluckt. Ein Wert wie
             # format="tree" (Parameter von call_hierarchy) gehoert der Op, nicht
             # dem Ausgabemodus — vorher wurde er still zu JSON und der Agent
             # bekam etwas anderes, als er verlangt hatte.
-            candidate = payload.get("format")
-            if candidate is None or str(candidate).strip().lower() in _OUTPUT_MODES:
+            if candidate is None or not str(candidate).strip() or str(candidate).strip().lower() in _OUTPUT_MODES:
                 mode_flag = payload.pop("format", None)
         else:
             # R17-18: Das Op deklariert ``format`` selbst (dependency_graph:
             # mermaid|tree). ``panel`` ist trotzdem ein Ausgabemodus; vorher
             # lehnte die Enum-Pruefung ihn ab, obwohl der Handler ihn kann.
-            candidate = payload.get("format")
-            if candidate is not None and str(candidate).strip().lower() == "panel":
+            if candidate is None or not str(candidate).strip():
+                payload.pop("format", None)
+            elif str(candidate).strip().lower() == "panel":
                 mode_flag = payload.pop("format")
         token = set_output_mode(mode_flag if mode_flag not in (None, "") else raw_flag)
         try:
@@ -1005,7 +1113,14 @@ def _make_handler(group: str, ops: list[str], catalog: dict[str, dict[str, Any]]
         clean = {k: v for k, v in payload.items() if v is not None and k != "op"}
         try:
             tracked = _ReadTrackingDict(clean)
-            result = tool["handler"](tracked)
+            # R52-07: Legacy-Handler sind bereits in der Fassade gekappt. Hier
+            # wird mit op-eigenem max_items/max_tokens nochmal gekappt — die
+            # Fassadenzwischenlaenge wuerde `truncated.of/dropped` verfaelschen.
+            handler = tool["handler"]
+            if getattr(handler, "_legacy_facade", False):
+                result = handler(tracked, _skip_cap=True)
+            else:
+                result = handler(tracked)
             # R35-01: Pflichtfelder der Op nie als "ungelesen" melden. Bricht der
             # Handler frueh ab (callers/callees/call_hierarchy ohne line *und*
             # symbol), hat er `path` noch nicht angefasst — der Hinweis "this op

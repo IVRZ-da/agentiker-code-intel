@@ -74,11 +74,14 @@ class TestExplainCharacter:
 
 class TestGraphFormat:
     def test_unknown_format_value_is_reported(self, dispatch, tmp_path):
+        # R52-22: unbekanntes format ist jetzt ein Fehler (vorher R10-13
+        # ignored_fields), konsistent mit der Legacy-Fassade.
         (tmp_path / "a.py").write_text("def f():\n    return 1\n")
         out = json.loads(dispatch["code_graph"]({
             "op": "metrics", "path": str(tmp_path), "format": "tree",
         }))
-        assert out.get("ignored_fields") == ["format"], out.get("ignored_fields")
+        assert out.get("status") == "error", out
+        assert "tree" in out.get("error", "")
 
     def test_known_format_value_is_the_output_mode(self, dispatch, tmp_path):
         (tmp_path / "a.py").write_text("def f():\n    return 1\n")

@@ -237,6 +237,24 @@ def _code_refactor_directory(
     if errors:
         payload["status"] = "partial"
         payload["error_details"] = errors[:5]
+        # R52-17: fehlende Abhaengigkeit oder gesetzter Schalter ist kein
+        # "teilweise gelungen" — wie Einzeldatei/migration ist das ein error.
+        _dep_msgs = [
+            str(e.get("error", ""))
+            for e in errors
+            if "ast-grep-py not installed" in str(e.get("error", ""))
+            or "CODE_INTEL_NO_AST_GREP" in str(e.get("error", ""))
+        ]
+        if _dep_msgs and len(_dep_msgs) == len(errors) == len(file_results):
+            payload["status"] = "error"
+            _unique_msgs = list(dict.fromkeys(_dep_msgs))
+            payload["error"] = (
+                _unique_msgs[0] if len(_unique_msgs) == 1 else "; ".join(_unique_msgs)
+            )
+            payload["hint"] = (
+                "Nothing was migrated. Install ast-grep-py (or unset "
+                "CODE_INTEL_NO_AST_GREP) and run again."
+            )
     return fmt_ok(payload)
 
 

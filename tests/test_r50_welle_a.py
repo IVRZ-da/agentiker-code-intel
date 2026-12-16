@@ -43,7 +43,8 @@ def test_indent_block_converts_tab_indent_for_space_file():
     out = _indent_block("\tdef added(self):\n\t\treturn 1", 4, pad_override="    ")
     assert "\t" not in out, out
     assert out.split("\n")[0] == "    def added(self):"
-    assert out.split("\n")[1] == "        return 1"
+    # R52-16: Tab = 8 wie in _visual_width — relative Einrueckung 8 bleibt.
+    assert out.split("\n")[1] == "            return 1"
 
 
 def test_indent_block_keeps_tabs_for_tab_file():

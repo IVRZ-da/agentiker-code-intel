@@ -6,6 +6,7 @@ Searches for error handling sites (raise/throw, catch/except, custom error class
 from __future__ import annotations
 
 from .._fmt import fmt_err, fmt_json
+from .._limits import file_problem
 from .._logging import setup_logger as _setup_code_intel_logger
 from .._paths import iter_source_files
 
@@ -117,6 +118,13 @@ _ERROR_EXCLUDE_DIRS = {"node_modules", ".venv", "__pycache__", ".git", ".next", 
 
 _ERROR_SUPPORTED_LANGS = set(_ERROR_QUERIES.keys())
 
+# R52-27: Kurzformen, die ein Aufrufer plausibel schickt.
+_ERROR_LANG_ALIASES = {
+    "py": "python", "python3": "python",
+    "ts": "typescript",
+    "rs": "rust",
+}
+
 
 def code_search_by_error_tool(
     path: str,
@@ -151,6 +159,23 @@ def code_search_by_error_tool(
     # Lazy imports from parent module
     from ..code_tools import _get_language, _get_parser, detect_language
 
+    # R52-23: negatives Zeitbudget ist ein Aufruferfehler.
+    if isinstance(timeout, (int, float)) and not isinstance(timeout, bool) and timeout < 0:
+        return fmt_err(
+            f"timeout must be >= 0 (got {timeout}); 0 disables the time budget."
+        )
+    # R52-27: unbekannte Sprache lieferte still status ok mit files_scanned 0.
+    if language:
+        _requested_lang = str(language).strip().lower()
+        _requested_lang = _ERROR_LANG_ALIASES.get(_requested_lang, _requested_lang)
+        if _requested_lang not in _ERROR_SUPPORTED_LANGS:
+            return fmt_err(
+                f"Unsupported language '{language}'. Supported: "
+                "python (aliases: py, python3), typescript (aliases: ts), "
+                "tsx, go, rust"
+            )
+        language = _requested_lang
+
     search_path = _Path(path).expanduser().resolve()
     if not search_path.exists():
         return fmt_err(f"Path not found: {path}")
@@ -162,32 +187,46 @@ def code_search_by_error_tool(
     # Collect files to search
     files_to_search = []
     _skipped: list = []  # R49-13
+    _file_errors: list = []  # R52-12
     if search_path.is_file():
         files_to_search.append(search_path)
     else:
-        for ext in [".py", ".ts", ".tsx", ".js", ".jsx", ".go", ".rs"]:
-            for f in iter_source_files(search_path, f"*{ext}", skipped=_skipped):
-                rel = f.relative_to(search_path)
-                parts = rel.parts
-                if any(p in _ERROR_EXCLUDE_DIRS for p in parts):
-                    continue
-                files_to_search.append(f)
+        _exts = {".py", ".ts", ".tsx", ".js", ".jsx", ".go", ".rs"}
+
+        def _wanted(p):
+            # R52-09: endungsloser FIFO zaehlt, ``pipe.txt`` nicht.
+            if p.suffix.lower() not in _exts and not (
+                p.suffix == "" and not p.is_file()
+            ):
+                return False
+            try:
+                parts = p.relative_to(search_path).parts
+            except ValueError:
+                return False
+            return not any(part in _ERROR_EXCLUDE_DIRS for part in parts)
+
+        for f in iter_source_files(search_path, "*", skipped=_skipped, predicate=_wanted):
+            files_to_search.append(f)
 
     if not files_to_search:
         return fmt_err("No source files found")
 
-    # Truncate file list to max_files
-    files_to_search = files_to_search[:max_files or None]
+    # R52-14: Kappung der Dateiliste markieren statt still zu kuerzen.
+    files_available = len(files_to_search)
+    if max_files > 0 and len(files_to_search) > max_files:
+        files_to_search = files_to_search[:max_files]
 
     # Search each file
     raise_sites: list = []
     catch_sites: list = []
     custom_sites: list = []
     files_scanned = 0
+    timed_out = False
 
     for f in files_to_search:
         # Check timeout
         if time.time() - start_time > timeout:
+            timed_out = True
             break
 
         lang_key = language or detect_language(str(f))
@@ -209,11 +248,19 @@ def code_search_by_error_tool(
             logger.debug("code_search_by_error: creating Query: %s", e)
             continue
 
+        # R52-12: chmod 000 / uebergrosse Dateien nicht still als "leer" lesen.
+        _problem = file_problem(f)
+        if _problem:
+            _file_errors.append((str(f), _problem))
+            logger.warning("code_search_by_error: %s uebersprungen (%s)", f, _problem)
+            continue
+
         try:
             with open(str(f), "rb") as sf:
                 source_bytes = sf.read()
         except OSError as e:
             logger.debug("code_search_by_error: reading file: %s", e)
+            _file_errors.append((str(f), f"unreadable: {e}"))
             continue
 
         tree = parser.parse(source_bytes)
@@ -275,17 +322,55 @@ def code_search_by_error_tool(
         },
         "total": total_findings,
         "files_scanned": files_scanned,
-        "timed_out": time.time() - start_time > timeout,
+        "timed_out": timed_out,
     }
+    _warnings = []
+    _partial = False
     if _skipped:
         # R49-13: ein FIFO im Baum verschwand still — die Antwort sah vollstaendig aus.
+        # R52-25: FIFOs heissen not_regular, nicht unreadable.
         result["files_skipped"] = len(_skipped)
-        result["skipped"] = {"unreadable": len(_skipped)}
-        result["status"] = "partial"
-        result["warning"] = (
+        result["skipped"] = {"not_regular": len(_skipped)}
+        _partial = True
+        _warnings.append(
             f"{len(_skipped)} nicht-regulaere Datei(en) uebersprungen (FIFO/Socket/"
             "Device) — das Ergebnis ist NICHT vollstaendig."
         )
+    if _file_errors:
+        # R52-12: unlesbare regulaere Dateien zaehlen und melden.
+        result["file_errors"] = len(_file_errors)
+        result["file_error_details"] = [f"{p}: {e}" for p, e in _file_errors[:5]]
+        _partial = True
+        _warnings.append(
+            f"{len(_file_errors)} Datei(en) nicht lesbar uebersprungen — "
+            "das Ergebnis ist NICHT vollstaendig."
+        )
+    if files_available > len(files_to_search):
+        # R52-14: stille Kappung machte aus 1 von 3 Dateien ein "status ok".
+        result["files_available"] = files_available
+        result["max_files_reached"] = True
+        result["truncated"] = {
+            "dropped": files_available - len(files_to_search),
+            "of": files_available,
+            "hint": "raise max_files= to scan the whole tree",
+        }
+        _partial = True
+        _warnings.append(
+            f"max_files={max_files} gekappt: nur {len(files_to_search)} von "
+            f"{files_available} Dateien geprueft — das Ergebnis ist NICHT vollstaendig."
+        )
+    if timed_out:
+        # R52-23: Timeout-Lauf (auch timeout=0) ist kein belastbares "nichts gefunden".
+        _partial = True
+        _warnings.append(
+            f"Zeitbudget ({timeout}s) ueberschritten nach {files_scanned} Datei(en) — "
+            "das Ergebnis ist NICHT vollstaendig."
+        )
+    if _partial:
+        result["status"] = "partial"
+        result["partial"] = True
+    if _warnings:
+        result["warning"] = " ".join(_warnings)
 
     return fmt_json(result)
 

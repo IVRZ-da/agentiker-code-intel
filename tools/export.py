@@ -13,6 +13,7 @@ from pathlib import Path
 
 from .._fmt import fmt_err, fmt_json, fmt_ok, fmt_report
 from .._import_graph import ImportGraph
+from .._limits import file_problem
 from .._logging import setup_logger as _setup_code_intel_logger
 from .._paths import iter_source_files
 
@@ -70,6 +71,9 @@ def code_export_tool(
         if target_path.is_file():
             lang_key = detect_language(str(target_path))
             if lang_key:
+                _problem = file_problem(target_path)
+                if _problem:
+                    return fmt_err(f"Cannot read {path}: {_problem}")
                 from ..tools.symbols import _symbols_extract_single
 
                 raw_syms, _ = _symbols_extract_single(
@@ -89,14 +93,32 @@ def code_export_tool(
             # R50-01: eine Traversierung mit Endungsfilter statt einer je
             # Endung. Nur so werden die uebersprungenen nicht-regulaeren
             # Eintraege ueberhaupt gesehen.
-            for file_path in iter_source_files(target_path, "*", skipped=_skipped):
+            _exts = {e.lower() for e in _EXT_TO_LANG}
+
+            def _wanted(p):
+                # R52-08/09: Endungsloser FIFO zaehlt, ``pipe.txt`` nicht;
+                # regulaere Dateien ohne Quell-Endung bleiben aussen vor.
+                if p.suffix.lower() in _exts:
+                    return True
+                return p.suffix == "" and not p.is_file()
+
+            for file_path in iter_source_files(
+                target_path, "*", skipped=_skipped, predicate=_wanted
+            ):
                 if file_path in seen_files:
                     continue
-                if file_path.suffix.lower() not in _EXT_TO_LANG:
+                if file_path.suffix.lower() not in _exts:
                     continue
                 seen_files.add(file_path)
                 file_lang = detect_language(str(file_path))
                 if not file_lang:
+                    continue
+                # R52-12: unlesbare regulaere Dateien still zu verschlucken
+                # machte aus einem halben Export ein "vollstaendiges" Ergebnis.
+                _problem = file_problem(file_path)
+                if _problem:
+                    file_errors.append((str(file_path), _problem))
+                    logger.warning("export: %s uebersprungen (%s)", file_path, _problem)
                     continue
                 try:
                     raw_syms, _ = _symbols_extract_single(
@@ -192,16 +214,25 @@ def code_export_tool(
     }
     if _skipped:
         # R50-01: uebersprungene nicht-regulaere Dateien nennen.
+        # R52-25: FIFO/Socket sind nicht "unreadable", sondern not_regular.
         result["files_skipped"] = len(_skipped)
-        result["skipped"] = {"unreadable": len(_skipped)}
+        result["skipped"] = {"not_regular": len(_skipped)}
         result["status"] = "partial"
         result["warning"] = _skip_note.strip()
     if file_errors:
         # Ein Teilausfall darf nicht wie ein vollstaendiger Export aussehen
-        # (R9C-09).
+        # (R9C-09). R52-12: unlesbare regulaere Dateien zaehlen und melden.
         result["file_errors"] = len(file_errors)
         result["file_error_details"] = [f"{p}: {e}" for p, e in file_errors[:5]]
         result["status"] = "partial"
+        _err_note = (
+            f"{len(file_errors)} Datei(en) nicht lesbar uebersprungen — "
+            "das Ergebnis ist NICHT vollstaendig."
+        )
+        result["warning"] = (
+            f"{result['warning']} {_err_note}".strip()
+            if result.get("warning") else _err_note
+        )
     if force_json:
         return fmt_json(result)
     return fmt_report(result, title="📦 Export")

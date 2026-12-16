@@ -246,10 +246,24 @@ def code_migration_tool(
             resolved_rules = _load_rules_from_yaml(rules_file)
         except (FileNotFoundError, ValueError) as e:
             return fmt_err(str(e))
-    elif rules:
-        resolved_rules = rules
-    else:
+    elif rules is None:
         return fmt_err("Either 'rules' or 'rules_file' is required")
+    elif not isinstance(rules, list):
+        # R52-26: falscher Typ war bisher "Either rules or rules_file is required"
+        # (None-Fallback im Handler) bzw. TypeError beim Iterieren.
+        return fmt_err(
+            f"'rules' must be a JSON array or list of rule objects "
+            f"(got {type(rules).__name__})"
+        )
+    elif not rules:
+        return fmt_err("Either 'rules' or 'rules_file' is required")
+    else:
+        resolved_rules = rules
+    for _index, _rule in enumerate(resolved_rules):
+        if not isinstance(_rule, dict):
+            return fmt_err(
+                f"Rule {_index + 1} must be an object (got {type(_rule).__name__})"
+            )
 
     target = Path(path).expanduser().resolve()
     if not target.exists():
@@ -581,17 +595,31 @@ def _handle_code_migration(args: dict, **kw: Any) -> str:
 
     from ..code_tools import code_migration_tool as _real
     rules = args.get("rules", "")
-    if isinstance(rules, str) and rules.strip():
-        try:
-            parsed = _json.loads(rules)
-            if isinstance(parsed, list):
-                args["rules"] = parsed
-            else:
-                return fmt_err("'rules' must be a JSON array of rule objects")
-        except _json.JSONDecodeError as e:
-            return fmt_err(f"Invalid JSON in 'rules': {e}")
-    elif "rules" in args and not isinstance(args["rules"], list):
+    if isinstance(rules, str):
+        if rules.strip():
+            try:
+                parsed = _json.loads(rules)
+                if isinstance(parsed, list):
+                    args["rules"] = parsed
+                else:
+                    return fmt_err(
+                        "'rules' must be a JSON array or list of rule objects"
+                    )
+            except _json.JSONDecodeError as e:
+                return fmt_err(f"Invalid JSON in 'rules': {e}")
+        else:
+            args["rules"] = None
+    elif isinstance(rules, list):
+        args["rules"] = rules
+    elif rules is None:
         args["rules"] = None
+    else:
+        # R52-26: falscher Typ wurde still zu None und endete als
+        # "Either rules or rules_file is required" (Pflichtfeld fehlt).
+        return fmt_err(
+            f"'rules' must be a JSON array or list of rule objects "
+            f"(got {type(rules).__name__})"
+        )
     return _real(
         path=args.get("path", "."),
         rules=args.get("rules") if isinstance(args.get("rules"), list) else None,

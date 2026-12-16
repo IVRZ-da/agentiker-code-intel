@@ -85,7 +85,8 @@ def is_generated_file(path, root=None) -> bool:
     return False
 
 
-def iter_source_files(root, pattern: str = "*", skipped: list | None = None) -> list[Path]:
+def iter_source_files(root, pattern: str = "*", skipped: list | None = None,
+                      predicate=None) -> list[Path]:
     """Quelldateien unter *root*, Build-Ausgabe ausgenommen.
 
     Ersatz für ``target.rglob(f"*{ext}")`` in allen Tools — dieselbe Semantik
@@ -95,25 +96,36 @@ def iter_source_files(root, pattern: str = "*", skipped: list | None = None) -> 
     nicht-regulären Einträge (FIFO, Socket, Device). Vorher verschwanden sie
     still — vier Sammel-Ops lieferten byte-identische Payloads mit und ohne
     FIFO im Baum (Vorbild: ``workspace_symbols`` mit ``files_skipped``).
+
+    R52-08: *skipped* wird erst NACH Generated-/Exclude-/Symlink-/Extension-
+    filter gesammelt. Vorher erzeugte ein FIFO in ``node_modules``/``.git``,
+    eine ``pipe.txt`` oder ein kaputter Symlink ein falsches ``partial``.
+    *predicate* (Path -> bool) filtert Kandidaten und übersprungene Eintraege
+    nach denselben Kriterien; Aufrufer uebergeben ihre Endungs-/Tiefenfilter.
     """
     root_path = Path(root)
     resolved_root = root_path.resolve()
     out: list[Path] = []
     for f in sorted(root_path.rglob(pattern)):
-        if not f.is_file():
-            if skipped is not None and not f.is_dir():
-                skipped.append(str(f))
-            continue
-        if is_generated_file(f, root_path):
-            continue
-        # R24-04: Ein Symlink aus dem Repo heraus (auf /etc/passwd oder ein
-        # Nachbar-Repo) war sonst "Quellcode". Links innerhalb des Scans
-        # bleiben erlaubt.
+        # R52-08: kaputte Symlinks und Links aus dem Baum heraus sind weder
+        # Kandidat noch "uebersprungene nicht-regulaere Datei".
         if f.is_symlink():
+            if not f.exists():
+                continue
             try:
                 f.resolve().relative_to(resolved_root)
             except (ValueError, OSError):
                 continue
+        if is_generated_file(f, root_path):
+            continue
+        if not f.is_file():
+            if skipped is not None and not f.is_dir():
+                if predicate is not None and not predicate(f):
+                    continue
+                skipped.append(str(f))
+            continue
+        if predicate is not None and not predicate(f):
+            continue
         out.append(f)
     return out
 

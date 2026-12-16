@@ -59,7 +59,7 @@ def test_unused_reports_skipped(fifo_tree: Path):
 
     data = _json(code_unused_finder_tool(path=str(fifo_tree)))
     assert data.get("files_skipped") == 1, data
-    assert data.get("skipped") == {"unreadable": 1}, data
+    assert data.get("skipped") == {"not_regular": 1}, data
 
 
 def test_duplicates_reports_skipped(fifo_tree: Path):

@@ -100,12 +100,15 @@ def test_default_call_has_no_control_fields(search_spec):
 
 
 def test_unknown_format_value_does_not_break_dispatch(search_spec):
-    """R10-13: ein unbekannter Wert bleibt Parameter der Op (und wird gemeldet),
-    statt still als Ausgabemodus zu gelten."""
+    """R52-22: ein unbekanntes format wird abgelehnt, statt still ignoriert zu
+    werden (Legacy-Fassade und Namespace-Pfad gleich). Vorher galt R10-13: der
+    Wert blieb Parameter der Op."""
     spec, seen = search_spec
     out = spec["handler"]({"op": "symbols", "path": "z.py", "format": "yaml"})
-    assert seen == {"path": "z.py", "format": "yaml"}
-    assert json.loads(out)["status"] == "ok"
+    assert seen == {}
+    data = json.loads(out)
+    assert data["status"] == "error"
+    assert "yaml" in data["error"]
 
 
 def test_help_still_works_with_format(search_spec):

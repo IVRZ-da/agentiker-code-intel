@@ -275,6 +275,18 @@ def _detect_newline(source: bytes) -> str:
     return "\r\n" if crlf and crlf >= lf else "\n"
 
 
+_OPEN_BRACKETS = frozenset(b"([{")
+_CLOSE_BRACKETS = frozenset(b")]}")
+
+
+def _bracket_counts(line: bytes) -> tuple:
+    """Klammer-Bilanz einer Zeile fuer die Dekorator-Spanne (R52-03)."""
+    return (
+        sum(1 for b in line if b in _OPEN_BRACKETS),
+        sum(1 for b in line if b in _CLOSE_BRACKETS),
+    )
+
+
 def _expand_symbol_span(source: bytes, start_byte: int) -> tuple:
     """Zieht *start_byte* ueber Dekorator- und Kommentarzeilen zurueck.
 
@@ -286,35 +298,77 @@ def _expand_symbol_span(source: bytes, start_byte: int) -> tuple:
     R41-A6: in einer BOM-Datei zaehlten die drei BOM-Bytes als Einrueckung, wenn
     das Symbol in Zeile 1 beginnt (``indent == 3``).
 
+    R52-03/04: mehrzeilige Dekoratoren (``@dec(\\n    "x",\\n)``) und ein
+    Dekorator/Kommentar auf Zeile 1 einer BOM-Datei gehoeren zur Spanne. Die
+    rueckwaertslaufende Zeilenpruefung verfolgt dafuer eine Klammer-Bilanz und
+    verwirft die Probe, wenn sie nicht auf einer ``@``-Zeile landet.
+
     Returns:
         ``(start_byte, indent)`` — ``indent`` ist die Spalte der
         Definitionszeile, also die Einrueckung, die ein Einschub braucht.
     """
     line_start = source.rfind(b"\n", 0, start_byte) + 1
+    has_bom = line_start == 0 and source.startswith(codecs.BOM_UTF8)
     indent = start_byte - line_start
-    if line_start == 0 and source.startswith(b"\xef\xbb\xbf"):
+    if has_bom:
         indent = max(0, indent - 3)
     # R43-P2 (A6): ``pos`` begann in einer BOM-Datei bei 0 — der Einschub lag
     # damit VOR dem BOM. ``insert_before`` verweigerte anschliessend mit
     # "invalid non-printable character U+FEFF", ``move``/``safe_delete`` haetten
     # das BOM geloescht. Die Spanne beginnt hinter dem BOM.
-    pos = 3 if (line_start == 0 and source.startswith(b"\xef\xbb\xbf")) else line_start
+    pos = 3 if has_bom else line_start
+    good_pos = pos
+    need = 0  # Klammern, die aus tieferen Zeilen noch einen Oeffner suchen
     while pos > 0:
         prev_start = source.rfind(b"\n", 0, pos - 1) + 1
         raw_line = source[prev_start:pos]
-        line = raw_line.strip()
-        if line.startswith(b"@") or line.startswith(b"#"):
+        line = raw_line
+        at_bom = prev_start == 0 and raw_line.startswith(codecs.BOM_UTF8)
+        if at_bom:
+            line = raw_line[3:]
+        stripped = line.strip()
+        next_pos = 3 if at_bom else prev_start
+        is_decorator = stripped.startswith(b"@")
+        is_comment = stripped.startswith(b"#")
+        if is_comment:
             # Die Coding-Cookie (PEP 263) ist kein Kommentar des Symbols —
             # ein Einschub darueber oder eine Loeschung mit ihr macht die
             # Datei unlesbar. R35-W8: dasselbe gilt fuer die Shebang-Zeile
             # („#!/usr/bin/env python3") — sie ist kein Doc-Kommentar des
             # ersten Symbols, sondern Interpreter-Vertrag.
-            if _CODING_COOKIE_RE.match(raw_line) or raw_line.startswith(b"#!"):
+            if need == 0 and (_CODING_COOKIE_RE.match(line) or stripped.startswith(b"#!")):
                 break
+            pos = next_pos
+            if need == 0:
+                good_pos = pos
+            continue
+        opens, closes = _bracket_counts(stripped)
+        if is_decorator:
+            new_need = need - opens + closes
+            if new_need <= 0:
+                need = 0
+                good_pos = next_pos
+            else:
+                need = new_need
+            pos = next_pos
+            continue
+        if need > 0:
+            new_need = need - opens + closes
+            if new_need <= 0:
+                # Gruppe ist ausgeglichen, aber die Oeffner-Zeile war kein
+                # Dekorator -> die Probe war eine fremde Klammergruppe.
+                break
+            need = new_need
+            pos = prev_start
+            continue
+        if closes > opens:
+            # Koennte eine Fortsetzungszeile eines mehrzeiligen Dekorators
+            # sein — vorlaeufig mitgehen, good_pos bleibt stehen.
+            need = closes - opens
             pos = prev_start
             continue
         break
-    return pos, indent
+    return good_pos, indent
 
 
 def _encode_fragment(text: str, encoding: str) -> bytes:
@@ -350,35 +404,187 @@ def _indent_prefix_at(source: bytes, offset: int) -> str:
 
 _STRING_QUOTES = ('"""', "'''")
 
+# Sprachspezifische Kommentar- und Literalregeln fuer _string_line_mask
+# (R52-01/R52-02). Tupel: (open, close, multiline, backslash_escapes).
+_JS_LITERALS = (
+    ('"', '"', False, True),
+    ("'", "'", False, True),
+    ("`", "`", True, True),
+)
+_LANG_LEX: dict = {
+    "default": (("#",), None, (
+        ('"""', '"""', True, True),
+        ("'''", "'''", True, True),
+        ('"', '"', False, True),
+        ("'", "'", False, True),
+        ("`", "`", True, False),
+    )),
+    "python": (("#",), None, (
+        ('"""', '"""', True, True),
+        ("'''", "'''", True, True),
+        ('"', '"', False, True),
+        ("'", "'", False, True),
+    )),
+    "javascript": (("//",), ("/*", "*/"), _JS_LITERALS),
+    "typescript": (("//",), ("/*", "*/"), _JS_LITERALS),
+    "go": (("//",), ("/*", "*/"), (
+        ('"', '"', False, True),
+        ("'", "'", False, True),
+        ("`", "`", True, False),
+    )),
+    "rust": (("//",), ("/*", "*/"), (
+        ('"', '"', True, True),
+        ("'", "'", False, True),
+    )),
+    "java": (("//",), ("/*", "*/"), (
+        ('"""', '"""', True, True),
+        ('"', '"', False, True),
+        ("'", "'", False, True),
+    )),
+}
+_LANG_ALIASES = {
+    "py": "python", "python3": "python",
+    "js": "javascript", "jsx": "javascript",
+    "ts": "typescript", "tsx": "typescript",
+}
 
-def _string_line_mask(lines: List[str]) -> List[bool]:
-    """True fuer Zeilen, die im Inneren eines Triple-Quoted-Strings liegen (R45-B-11).
+
+def _literal_spec_for(language: str) -> tuple:
+    lang = (language or "").strip().lower()
+    lang = _LANG_ALIASES.get(lang, lang)
+    return _LANG_LEX.get(lang, _LANG_LEX["default"])
+
+
+def _python_string_line_mask(lines: List[str]) -> List[bool]:
+    """Python-Maske ueber ``tokenize`` — Kommentare, Escapes und f-Strings
+    werden dabei korrekt behandelt (R52-01)."""
+    import io
+    import textwrap
+    import tokenize
+
+    mask = [False] * len(lines)
+    src = textwrap.dedent("\n".join(lines))
+    fstring_depth = 0
+    fstring_start = None
+    try:
+        for tok in tokenize.generate_tokens(io.StringIO(src).readline):
+            name = tokenize.tok_name.get(tok.type, "")
+            if name == "STRING":
+                for idx in range(tok.start[0], tok.end[0]):
+                    if 0 <= idx < len(mask):
+                        mask[idx] = True
+            elif name == "FSTRING_START":
+                if fstring_depth == 0:
+                    fstring_start = tok.start[0]
+                fstring_depth += 1
+            elif name == "FSTRING_END":
+                fstring_depth = max(0, fstring_depth - 1)
+                if fstring_depth == 0 and fstring_start is not None:
+                    for idx in range(fstring_start, tok.end[0]):
+                        if 0 <= idx < len(mask):
+                            mask[idx] = True
+                    fstring_start = None
+    except (tokenize.TokenError, IndentationError, SyntaxError):
+        # Unvollstaendiges Fragment: lexikalischer Fallback (Kommentare und
+        # Escapes bleiben auch dort beruecksichtigt).
+        return _lexical_string_line_mask(lines, _LANG_LEX["python"])
+    return mask
+
+
+def _lexical_string_line_mask(lines: List[str], spec: tuple) -> List[bool]:
+    """Zustandsscanner fuer mehrzeilige Literale (R52-01/R52-02).
+
+    ``spec`` ist ``(line_comments, block_comment, literals)`` aus
+    :data:`_LANG_LEX`. Zeilen im Inneren eines mehrzeiligen Literals (inkl.
+    Schlusszeile) werden ``True``. Einzeilige Literale und Kommentare togglen
+    keinen Mehrzeilen-Zustand.
+    """
+    line_comments, block_comment, literals = spec
+    mask = [False] * len(lines)
+    open_lit = None  # (close_delim, multiline, escapes)
+    in_block = False
+    for idx, line in enumerate(lines):
+        if open_lit is not None and open_lit[1]:
+            mask[idx] = True
+        i = 0
+        n = len(line)
+        while i < n:
+            if in_block:
+                j = line.find(block_comment[1], i)
+                if j < 0:
+                    break
+                in_block = False
+                i = j + len(block_comment[1])
+                continue
+            if open_lit is not None:
+                close, multiline, escapes = open_lit
+                j = i
+                closed = False
+                while j < n:
+                    ch = line[j]
+                    if escapes and ch == "\\":
+                        j += 2
+                        continue
+                    if line.startswith(close, j):
+                        j += len(close)
+                        closed = True
+                        break
+                    j += 1
+                if closed:
+                    open_lit = None
+                    i = j
+                    continue
+                if not multiline:
+                    open_lit = None
+                break
+            cands = []
+            for lc in line_comments:
+                k = line.find(lc, i)
+                if k >= 0:
+                    cands.append((k, -len(lc), "comment", lc))
+            if block_comment:
+                k = line.find(block_comment[0], i)
+                if k >= 0:
+                    cands.append((k, -len(block_comment[0]), "block", block_comment))
+            for od, cd, ml, esc in literals:
+                k = line.find(od, i)
+                if k >= 0:
+                    cands.append((k, -len(od), "literal", (od, cd, ml, esc)))
+            if not cands:
+                break
+            cands.sort(key=lambda c: (c[0], c[1]))
+            pos, _prio, kind, data = cands[0]
+            if kind == "comment":
+                break
+            if kind == "block":
+                in_block = True
+                i = pos + len(data[0])
+                continue
+            od, cd, ml, esc = data
+            open_lit = (cd, ml, esc)
+            i = pos + len(od)
+    return mask
+
+
+def _string_line_mask(lines: List[str], language: str = "") -> List[bool]:
+    """True fuer Zeilen, die im Inneren eines mehrzeiligen Literals liegen.
 
     ``_indent_block`` reindentete auch String-Inhalt: ein Doc-String mit
     ``TEXT AT COLUMN 0`` landete als ``    TEXT AT COLUMN 0`` in der Datei — der
     eingefuegte Code war nicht der uebergebene, ``compile`` blieb gruen.
+
+    R52-01/R52-02: sprachbewusst. Fuer Python entscheidet ``tokenize`` (damit
+    sind Kommentare mit ``\"\"\"``, Escapes, Prefixe und f-Strings korrekt);
+    fuer JS/TS/Go/Rust/Java laeuft ein Zustandsscanner mit den Kommentar- und
+    Literalregeln der Sprache.
     """
-    mask: List[bool] = []
-    inside: Optional[str] = None
-    for line in lines:
-        mask.append(inside is not None)
-        i = 0
-        while i < len(line):
-            if inside is not None:
-                j = line.find(inside, i)
-                if j < 0:
-                    break
-                inside = None
-                i = j + 3
-            else:
-                hits = [(line.find(q, i), q) for q in _STRING_QUOTES]
-                hits = [(j, q) for j, q in hits if j >= 0]
-                if not hits:
-                    break
-                j, q = min(hits)
-                inside = q
-                i = j + 3
-    return mask
+    if not lines:
+        return []
+    lang = (language or "").strip().lower()
+    lang = _LANG_ALIASES.get(lang, lang)
+    if lang == "python":
+        return _python_string_line_mask(lines)
+    return _lexical_string_line_mask(lines, _literal_spec_for(lang))
 
 
 def _visual_width(line: str) -> int:
@@ -388,17 +594,26 @@ def _visual_width(line: str) -> int:
 
 
 def _strip_columns(line: str, columns: int) -> str:
-    """Entfernt *columns* Spalten Vor-Einrueckung; Tabs zaehlen als 8 Spalten."""
+    """Entfernt *columns* Spalten Vor-Einrueckung; Tabs zaehlen als 8 Spalten.
+
+    R52-15: endet der Schnitt mitten in einem Tab, bleiben die Restspalten als
+    Leerzeichen stehen (sonst verlor die Zeile bis zu 7 Spalten).
+    """
     i = 0
     col = 0
     while i < len(line) and col < columns and line[i] in " \t":
-        col += 1 if line[i] == " " else 8 - (col % 8)
+        ch = line[i]
+        width = 1 if ch == " " else 8 - (col % 8)
+        if ch == "\t" and col + width > columns:
+            return " " * (col + width - columns) + line[i + 1:]
+        col += width
         i += 1
     return line[i:]
 
 
 def _indent_block(
-    code: str, indent: int, newline: str = "\n", pad_override: str = ""
+    code: str, indent: int, newline: str = "\n", pad_override: str = "",
+    language: str = "",
 ) -> str:
     """Setzt *code* auf *indent* Spalten und vereinheitlicht das Zeilenende.
 
@@ -408,14 +623,16 @@ def _indent_block(
     Methode), bekam 8 — die neue Methode landete im Rumpf der Nachbarmethode,
     ``status: ok`` und ``compile`` fehlerfrei. Code ab Spalte 0 bleibt unveraendert.
 
-    R45-B-11: Zeilen innerhalb von Triple-Quoted-Strings behalten ihre Spalten.
+    R45-B-11: Zeilen innerhalb mehrzeiliger Literale behalten ihre Spalten.
     R45-B-12: Tabs zaehlen als 8 Spalten, und in einer Space-Datei werden
     Rest-Tabs in Spaces uebersetzt (vorher ``4 Spaces + Tab`` = Spalte 12).
+    R52-01/02/16: Literal-Erkennung ist sprachbewusst (``language``), und die
+    Tab-Umrechnung rechnet wie ``_visual_width`` mit Tab = 8.
     """
     body = code.replace("\r\n", "\n").replace("\r", "\n")
     lines = body.split("\n")
     if indent:
-        mask = _string_line_mask(lines)
+        mask = _string_line_mask(lines, language)
         existing = min(
             (
                 _visual_width(line)
@@ -439,8 +656,9 @@ def _indent_block(
             else " " * indent
         )
         if pad and "\t" not in pad:
-            # R45-B-12: Rest-Tabs relativ zur neuen Basis in Spaces uebersetzen.
-            tab_to_spaces = lambda m: m.group().expandtabs(4)  # noqa: E731
+            # R45-B-12/R52-16: Rest-Tabs relativ zur neuen Basis in Spaces
+            # uebersetzen — mit demselben Tab=8 wie _visual_width.
+            tab_to_spaces = lambda m: m.group().expandtabs(8)  # noqa: E731
             lines = [
                 line
                 if not line.strip() or mask[idx]

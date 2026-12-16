@@ -77,12 +77,15 @@ def code_insert_before_tool(
 
     encoding = detect_encoding(source_bytes)
     nl = _detect_newline(source_bytes)
+    from ...code_tools import detect_language
+
     # R32-A1/A3: Dekoratoren gehoeren zum Symbol, Methoden brauchen Einrueckung.
     insert_at, indent = _expand_symbol_span(source_bytes, symbol_info["start_byte"])
     # R45-B-09: die Tab-/Space-Einrueckung des Ankers uebernehmen, sonst
     # entsteht in tab-indentierten Dateien gemischte Einrueckung (SyntaxError).
     block = _indent_block(
-        code, indent, nl, _indent_prefix_at(source_bytes, symbol_info["start_byte"])
+        code, indent, nl, _indent_prefix_at(source_bytes, symbol_info["start_byte"]),
+        language or detect_language(str(target)) or "",
     )
     if newline:
         block += nl
@@ -209,12 +212,15 @@ def code_insert_after_tool(
 
     encoding = detect_encoding(source_bytes)
     nl = _detect_newline(source_bytes)
+    from ...code_tools import detect_language
+
     _span_start, indent = _expand_symbol_span(source_bytes, symbol_info["start_byte"])
     insert_at = symbol_info["end_byte"]
     # R45-B-09: Einrueckung der Symbolzeile (nicht der Einfuegeposition) —
     # insert_at liegt am Zeilenende, dort ist kein Prefix zu holen.
     block = _indent_block(
-        code, indent, nl, _indent_prefix_at(source_bytes, symbol_info["start_byte"])
+        code, indent, nl, _indent_prefix_at(source_bytes, symbol_info["start_byte"]),
+        language or detect_language(str(target)) or "",
     )
     # R41-A12: das Symbol endet vor seinem Zeilenumbruch. Der Block bekommt
     # genau eine Leerzeile davor; der abschliessende Umbruch haengt davon ab,

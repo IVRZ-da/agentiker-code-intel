@@ -2,6 +2,7 @@
 # ruff: noqa: E402, F401, F405
 from __future__ import annotations
 
+import re as _re
 from pathlib import Path
 from typing import Any, List, Optional
 from urllib.parse import unquote
@@ -716,6 +717,192 @@ def _rename_missing_files(
     return [f"{fp} ({n} refs)" for fp, n in sorted(missing.items())]
 
 
+# R52-10: f-Strings sind kein Regex-Flickwerk. Der Scanner kennt Prefixe
+# (rf/fr/RF, case-insensitiv), Escapes, geschachtelte Braces, Format-Specs mit
+# geschachtelten Ersatzfeldern und mehrzeilige Triple-Strings.
+_STR_START_RE = _re.compile(
+    r"""(?<![A-Za-z0-9_])([rRbBuUfF]{0,2})('''|\"\"\"|'|\")"""
+)
+_VALID_STR_PREFIXES = frozenset(("", "r", "u", "b", "f", "br", "rb", "fr", "rf"))
+
+
+def _scan_plain_string(text: str, pos: int, quote: str) -> int:
+    """Endposition (hinter dem schliessenden Quote) eines normalen Strings."""
+    n = len(text)
+    qlen = len(quote)
+    i = pos
+    while i < n:
+        if text.startswith(quote, i):
+            return i + qlen
+        ch = text[i]
+        if ch == "\\":
+            i += 2
+            continue
+        if qlen == 1 and ch == "\n":
+            return i
+        i += 1
+    return n
+
+
+def _scan_fexpr_tail(text: str, buf: list, extra: list, pos: int):
+    """Rest eines f-String-Felds: Format-Spec (inkl. Ersatzfelder) bis ``}``."""
+    n = len(text)
+    while pos < n:
+        ch = text[pos]
+        if ch == "}":
+            return "".join(buf), pos + 1, extra
+        if ch == ":":
+            pos += 1
+            while pos < n:
+                ch2 = text[pos]
+                if ch2 == "{" and not (pos + 1 < n and text[pos + 1] == "{"):
+                    inner, pos, inner_extra = _scan_fexpr(text, pos + 1)
+                    if inner.strip():
+                        extra.append(inner)
+                    extra.extend(inner_extra)
+                    continue
+                if ch2 == "\\":
+                    pos += 2
+                    continue
+                if ch2 == "}":
+                    return "".join(buf), pos + 1, extra
+                pos += 1
+            return "".join(buf), pos, extra
+        if ch == "{":
+            inner, pos, inner_extra = _scan_fexpr(text, pos + 1)
+            if inner.strip():
+                extra.append(inner)
+            extra.extend(inner_extra)
+            continue
+        pos += 1
+    return "".join(buf), pos, extra
+
+
+def _scan_fexpr(text: str, pos: int):
+    """Liest einen f-String-Ausdruck ab *pos* bis ``}``.
+
+    Rueckgabe: (Ausdrucksquelltext ohne Konversion/Format-Spec, Folgeposition,
+    zusaetzliche Ausdruecke aus geschachtelten Format-Spec-Feldern).
+    """
+    n = len(text)
+    buf: list = []
+    extra: list = []
+    depth = 0
+    while pos < n:
+        m = _STR_START_RE.match(text, pos)
+        if m and m.group(1).lower() in _VALID_STR_PREFIXES:
+            prefix = m.group(1).lower()
+            quote = m.group(2)
+            if "f" in prefix:
+                end, _inner = _scan_fstring_body(text, m.end(), quote)
+                buf.append(text[pos:end])
+            else:
+                end = _scan_plain_string(text, m.end(), quote)
+                buf.append(" ")
+            pos = end
+            continue
+        ch = text[pos]
+        # In Ausdruecken vorkommende escaped Quotes (\") sind String-Literal,
+        # kein Code — wie die normalen Quotes oben entfernen.
+        if ch == "\\" and pos + 1 < n and text[pos + 1] in "'\"":
+            q = text[pos + 1]
+            idx = text.find(q, pos + 2)
+            pos = idx + 1 if idx != -1 else n
+            buf.append(" ")
+            continue
+        if ch == "{":
+            depth += 1
+            buf.append(ch)
+            pos += 1
+            continue
+        if ch == "}":
+            if depth == 0:
+                return "".join(buf), pos + 1, extra
+            depth -= 1
+            buf.append(ch)
+            pos += 1
+            continue
+        if depth == 0 and ch == "!" and pos + 1 < n and text[pos + 1] in "sra":
+            nxt = pos + 2
+            if nxt >= n or text[nxt] in ":}":
+                return _scan_fexpr_tail(text, buf, extra, nxt)
+        if depth == 0 and ch == ":":
+            return _scan_fexpr_tail(text, buf, extra, pos + 1)
+        buf.append(ch)
+        pos += 1
+    return "".join(buf), pos, extra
+
+
+def _scan_fstring_body(text: str, pos: int, quote: str):
+    """Liest den Rumpf eines f-Strings; sammelt Ausdruecke, ueberspringt Text."""
+    n = len(text)
+    qlen = len(quote)
+    exprs = []
+    i = pos
+    while i < n:
+        if text.startswith(quote, i):
+            return i + qlen, exprs
+        ch = text[i]
+        if ch == "\\":
+            i += 2
+            continue
+        if qlen == 1 and ch == "\n":
+            return i, exprs
+        if ch == "{":
+            if i + 1 < n and text[i + 1] == "{":
+                i += 2
+                continue
+            expr, i, extra = _scan_fexpr(text, i + 1)
+            if expr.strip():
+                exprs.append(expr)
+            exprs.extend(extra)
+            continue
+        if ch == "}" and i + 1 < n and text[i + 1] == "}":
+            i += 2
+            continue
+        i += 1
+    return n, exprs
+
+
+def _strip_strings_keep_fexprs(text: str) -> str:
+    """Entfernt String-Literale, behaelt aber Code aus f-String-Ausdruecken."""
+    out = []
+    n = len(text)
+    i = 0
+    while i < n:
+        ch = text[i]
+        if ch == "#":
+            nl = text.find("\n", i)
+            if nl == -1:
+                break
+            out.append(" ")
+            i = nl
+            continue
+        m = _STR_START_RE.match(text, i)
+        if m and m.group(1).lower() in _VALID_STR_PREFIXES:
+            prefix = m.group(1).lower()
+            quote = m.group(2)
+            if "f" in prefix:
+                end, exprs = _scan_fstring_body(text, m.end(), quote)
+                for expr in exprs:
+                    out.append(" ")
+                    out.append(_strip_strings_keep_fexprs(expr))
+            else:
+                end = _scan_plain_string(text, m.end(), quote)
+            out.append(" ")
+            i = end
+            continue
+        if ch == "\\" and i + 1 < n and text[i + 1] in "'\"":
+            q = text[i + 1]
+            idx = text.find(q, i + 2)
+            i = idx + 1 if idx != -1 else n
+            out.append(" ")
+            continue
+        out.append(ch)
+        i += 1
+    return "".join(out)
+
+
 def _module_only_reference(context: str, name: str) -> bool:
     """True, wenn *context* den Namen nur als Modul nennt (R43-P2-A7, R44-07).
 
@@ -726,28 +913,21 @@ def _module_only_reference(context: str, name: str) -> bool:
     "alpha"``) zaehlten als Referenzen und liessen ``rename`` mit falschen
     ``missing_files`` abbrechen. (R44-B2)
 
+    R52-10: f-String-Ausdruecke werden mit einem Scanner extrahiert statt mit
+    einer Regex (Format-Spec, geschachtelte Braces, Prefixe wie rf/F/RF,
+    escaped/nested Quotes, Mehrzeiler); String-Literale entfernt der Scanner
+    escape-fest.
+
     Echte Referenzen bleiben: ``from alpha import alpha``, ``import x`` in einer
     Zeile mit dem Namen, ``x = alpha``, ``alpha.foo()`` auf einer Variablen.
     """
-    import re as _re
-
     ctx = (context or "").strip()
     if not ctx or not name:
         return False
     esc = _re.escape(name)
 
-    # String-Literale sind keine Referenzen.
-    # R49-B-14: in einem f-String ist der Ausdruck Code — ``f"{alpha()}"`` ist
-    # eine echte Referenz, wurde aber mit dem String-Strip komplett verworfen.
-    def _fstring_exprs(text: str) -> str:
-        return _re.sub(
-            r"f([\"'])(.*?)\1",
-            lambda m: " ".join(_re.findall(r"\{([^{}]+)\}", m.group(2))),
-            text,
-            flags=_re.S,
-        )
-
-    bare = _re.sub(r'"[^"]*"|\'[^\']*\'', "", _fstring_exprs(ctx))
+    # String-Literale sind keine Referenzen; Code in f-String-Ausdruecken schon.
+    bare = _strip_strings_keep_fexprs(ctx)
     if not _re.search(rf"\b{esc}\b", bare):
         return True
 

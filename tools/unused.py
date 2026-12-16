@@ -13,7 +13,7 @@ import re
 from pathlib import Path
 
 from .._fmt import fmt_err, fmt_report
-from .._limits import is_too_large
+from .._limits import file_problem, is_too_large
 from .._logging import setup_logger as _setup_code_intel_logger
 
 logger = _setup_code_intel_logger(__name__)
@@ -487,7 +487,7 @@ def _find_identifier_occurrences(name: str, source_text: str, skip_ranges=()) ->
 
 def _find_unused_imports_scan(
     path: str, depth: int = 5, max_files: int = 0, timeout: float = 0,
-    skipped: list | None = None,
+    skipped: list | None = None, unreadable: list | None = None,
 ) -> tuple:
     """Unused imports plus Scan-Status.
 
@@ -495,11 +495,14 @@ def _find_unused_imports_scan(
     ``logger.warning`` — der Aufrufer konnte "sauber" nicht von "40 von 334
     Dateien gesehen" unterscheiden. Rueckgabe: ``(treffer, limit_reached,
     files_scanned)``.
+    R52-12: *unreadable* sammelt unlesbare regulaere Dateien (chmod 000/zu gross).
     """
     root = _Path_scan(path)
     if root is None or root.is_file():
         return (_find_unused_imports_in_file(str(root)) if root is not None else [], False, 1, False)
-    return _scan_unused_imports(root, depth, max_files, timeout, skipped=skipped)
+    return _scan_unused_imports(
+        root, depth, max_files, timeout, skipped=skipped, unreadable=unreadable
+    )
 
 
 def _Path_scan(path: str):
@@ -530,7 +533,8 @@ def _scan_extensions() -> tuple:
 
 
 def _scan_unused_imports(root, depth: int = 5, max_files: int = 0,
-                         timeout: float = 0, skipped: list | None = None) -> tuple:
+                         timeout: float = 0, skipped: list | None = None,
+                         unreadable: list | None = None) -> tuple:
     """Find unused imports across a project directory or single file.
 
     Args:
@@ -567,43 +571,59 @@ def _scan_unused_imports(root, depth: int = 5, max_files: int = 0,
     results = []
     files_scanned = 0
     limit_reached = False
+    _unreadable = unreadable if unreadable is not None else []
     # R42-P3-03: die Liste war hart (.py/.ts/.tsx/.js/.jsx) — .go/.rs/.java
     # wurden nie gelesen, obwohl es Import-Queries dafuer gibt ("0 ungenutzte
     # Importe" fuer ein Go-Projekt, ohne Hinweis). Jetzt aus der Quelle.
-    for ext in _scan_extensions():
-        # R49-13: FIFO/Socket/Device werden uebersprungen — jetzt gezaehlt,
-        # statt still zu verschwinden.
-        for f in iter_source_files(root, f"*{ext}", skipped=skipped):
-            if f.is_symlink():
-                continue  # keine Doppelzaehlung ueber Symlinks (R7-19)
-            if deadline and _time.monotonic() > deadline:
-                timed_out = True
-                break
-            if max_files > 0 and files_scanned >= max_files:
-                limit_reached = True
-                break
-            # Skip common excluded dirs
-            rel = f.relative_to(root)
-            parts = rel.parts
-            # R10-10: depth war deklariert und nie gelesen. 0 = unbegrenzt;
-            # sonst gilt depth als Anzahl der Verzeichnisebenen unterhalb root.
-            if depth > 0 and len(parts) > depth + 1:
-                continue
-            if any(
-                p in ("node_modules", ".git", "__pycache__", "venv", ".venv", "dist", "build", ".next") for p in parts
-            ):
-                continue
-            try:
-                file_results = _find_unused_imports_in_file(str(f))
-                results.extend(file_results)
-                files_scanned += 1
-                if files_scanned % 50 == 0:
-                    logger.debug("_find_unused_imports: scanned %d files so far (path=%s)", files_scanned, path)
-            except Exception as e:
-                logger.debug("_find_unused_imports: scanning file: %s", e)
-                continue
-        if limit_reached or timed_out:
+    _exts = set(_scan_extensions())
+    _excluded_dirs = (
+        "node_modules", ".git", "__pycache__", "venv", ".venv", "dist", "build", ".next"
+    )
+
+    def _wanted(p):
+        # R52-09: endungsloser FIFO zaehlt, ``pipe.txt`` nicht; regulaere
+        # Dateien ohne Quell-Endung bleiben aussen vor.
+        if p.suffix.lower() not in _exts and not (
+            p.suffix == "" and not p.is_file()
+        ):
+            return False
+        try:
+            parts = p.relative_to(root).parts
+        except ValueError:
+            return False
+        if depth > 0 and len(parts) > depth + 1:
+            return False
+        return not any(part in _excluded_dirs for part in parts)
+
+    # R52-09: eine Traversierung mit Endungsfilter statt einer je Endung.
+    # R49-13: FIFO/Socket/Device werden uebersprungen — jetzt gezaehlt.
+    for f in iter_source_files(root, "*", skipped=skipped, predicate=_wanted):
+        if f.is_symlink():
+            continue  # keine Doppelzaehlung ueber Symlinks (R7-19)
+        if deadline and _time.monotonic() > deadline:
+            timed_out = True
             break
+        if max_files > 0 and files_scanned >= max_files:
+            limit_reached = True
+            break
+        try:
+            # R52-12: chmod 000 / uebergrosse Dateien nicht still als "leer" lesen.
+            _problem = file_problem(str(f))
+            if _problem:
+                _unreadable.append((str(f), _problem))
+                logger.warning("_find_unused_imports: %s uebersprungen (%s)", f, _problem)
+                continue
+            file_results = _find_unused_imports_in_file(str(f))
+            results.extend(file_results)
+            files_scanned += 1
+            if files_scanned % 50 == 0:
+                logger.debug("_find_unused_imports: scanned %d files so far (path=%s)", files_scanned, path)
+        except OSError as e:
+            _unreadable.append((str(f), f"unreadable: {e}"))
+            continue
+        except Exception as e:
+            logger.debug("_find_unused_imports: scanning file: %s", e)
+            continue
 
     if timed_out:
         logger.warning(
@@ -648,12 +668,17 @@ def _extract_functions_from_file(
     max_files: int,
     path: str,
     depth: int = 5,
+    skipped: list | None = None,
+    unreadable: list | None = None,
 ) -> tuple[dict, dict, bool]:
     """Scan source files for function definitions via tree-sitter.
 
     ``depth`` gilt seit R42-P3-C15 wie im Import-Zweig: 0 = unbegrenzt, sonst
     die Zahl der Verzeichnisebenen unterhalb der Wurzel. Vorher war der Wert im
     Schema versprochen und hier nie gelesen.
+
+    R52-19: *skipped* sammelt uebersprungene nicht-regulaere Dateien auch im
+    functions-Zweig; R52-12 *unreadable* unlesbare regulaere Dateien.
 
     Returns:
         (file_functions, all_texts, limit_reached)
@@ -665,26 +690,38 @@ def _extract_functions_from_file(
     root = _Path(fpath).expanduser().resolve()
     if not root.exists():
         return {}, {}, False
+    _unreadable = unreadable if unreadable is not None else []
 
     source_files = []
     if root.is_file():
         source_files = [root]
     elif root.is_dir():
-        for ext in (".py", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".mts",
-                    ".cts", ".pyi", ".go", ".rs", ".java"):
-            for f in iter_source_files(root, f"*{ext}"):
-                rel = f.relative_to(root)
-                parts = rel.parts
-                # R42-P3-C15: dieselbe Semantik wie im Import-Scan (dort
-                # ``len(parts) > depth + 1``), 0 = unbegrenzt.
-                if depth > 0 and len(parts) > depth + 1:
-                    continue
-                if any(
-                    p in ("node_modules", ".git", "__pycache__", "venv", ".venv", "dist", "build", ".next", "target")
-                    for p in parts
-                ):
-                    continue
-                source_files.append(f)
+        _exts = {".py", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".mts",
+                 ".cts", ".pyi", ".go", ".rs", ".java"}
+        _excluded_dirs = (
+            "node_modules", ".git", "__pycache__", "venv", ".venv", "dist",
+            "build", ".next", "target",
+        )
+
+        def _wanted(p):
+            # R52-09: endungsloser FIFO zaehlt, ``pipe.txt`` nicht.
+            if p.suffix.lower() not in _exts and not (
+                p.suffix == "" and not p.is_file()
+            ):
+                return False
+            try:
+                parts = p.relative_to(root).parts
+            except ValueError:
+                return False
+            # R42-P3-C15: dieselbe Semantik wie im Import-Scan (dort
+            # ``len(parts) > depth + 1``), 0 = unbegrenzt.
+            if depth > 0 and len(parts) > depth + 1:
+                return False
+            return not any(p in _excluded_dirs for p in parts)
+
+        # R52-09: eine Traversierung mit Endungsfilter statt einer je Endung.
+        for f in iter_source_files(root, "*", skipped=skipped, predicate=_wanted):
+            source_files.append(f)
 
     file_functions = {}
     files_scanned = 0
@@ -704,11 +741,11 @@ def _extract_functions_from_file(
             if parser is None or lang_obj is None:
                 continue
 
-            if is_too_large(fpath_str):
-                logger.debug(
-                    "_extract_functions_from_file: %s ueberschreitet MAX_FILE_BYTES",
-                    fpath_str,
-                )
+            # R52-12: unlesbare regulaere Dateien zaehlen statt still zu ueberspringen.
+            _problem = file_problem(fpath_str)
+            if _problem:
+                _unreadable.append((fpath_str, _problem))
+                logger.warning("_extract_functions_from_file: %s uebersprungen (%s)", fpath_str, _problem)
                 continue
             with open(fpath_str, "rb") as fh:
                 source_bytes = fh.read()
@@ -751,6 +788,8 @@ def _extract_functions_from_file(
             if files_scanned % 50 == 0:
                 logger.debug("_extract_functions: scanned %d files so far (path=%s)", files_scanned, fpath)
         except Exception as e:
+            if isinstance(e, OSError):
+                _unreadable.append((str(f), f"unreadable: {e}"))
             logger.debug("_extract_functions: scanning file: %s", e)
             continue
 
@@ -957,7 +996,8 @@ def _check_functions_for_unused(file_functions: dict, all_texts: dict,
 
 
 def _find_unused_functions(path: str, depth: int = 5, max_files: int = 0,
-                           timeout: float = 0) -> tuple:
+                           timeout: float = 0, skipped: list | None = None,
+                           unreadable: list | None = None) -> tuple:
     """Find unused functions across a project.
 
     Rueckgabe: ``(unused, files_scanned)`` — die Zahl gehoert in den Report
@@ -976,6 +1016,8 @@ def _find_unused_functions(path: str, depth: int = 5, max_files: int = 0,
         max_files,
         path,
         depth=depth,
+        skipped=skipped,
+        unreadable=unreadable,
     )
     files_read = len(all_texts)
 
@@ -1052,6 +1094,10 @@ def code_unused_finder_tool(
             "file cannot show whether a function is called anywhere; an empty "
             "result here would not mean 'clean'"
         )
+    if target.is_file():
+        _single_problem = file_problem(target)
+        if _single_problem:
+            return fmt_err(f"code_unused_finder: cannot read {path}: {_single_problem}")
 
     results = []
     timed_out = False
@@ -1060,6 +1106,11 @@ def code_unused_finder_tool(
     import_scan_state = {"limit_reached": False, "files_scanned": 0, "timed_out": False}
     # R42-P3-C14: der Funktions-Zweig las Dateien, ohne sie zu zaehlen.
     function_scan_state = {"limit_reached": False, "files_scanned": 0}
+    # R52-12/19: Skipped- und Unlesbar-Listen beider Zweige getrennt sammeln.
+    _skipped_imports: list = []
+    _unreadable_imports: list = []
+    _skipped_functions: list = []
+    _unreadable_functions: list = []
 
     # R43-P2 (C13): ein negatives Zeitbudget wurde als "Scan timed out after -5s"
     # gemeldet. Ein Budget < 0 ist ein Aufruferfehler, kein Projektbefund.
@@ -1072,10 +1123,9 @@ def code_unused_finder_tool(
         scan_results = []
 
         if "imports" in kinds:
-            _skipped_imports: list = []
             found, import_limit, import_files, import_timed_out = _find_unused_imports_scan(
                 path, depth=depth, max_files=max_files, timeout=timeout,
-                skipped=_skipped_imports,
+                skipped=_skipped_imports, unreadable=_unreadable_imports,
             )
             import_scan_state["limit_reached"] = import_limit
             import_scan_state["files_scanned"] = import_files
@@ -1085,12 +1135,22 @@ def code_unused_finder_tool(
             scan_results.extend(found)
 
         if "functions" in kinds:
+            import inspect as _inspect
             import time as _time  # der Alias oben ist lokal zu _find_unused_imports
 
             _t0 = _time.monotonic()
-            found, functions_files = _find_unused_functions(
-                path, depth=depth, max_files=max_files, timeout=timeout
-            )
+            _fn_kw = {"depth": depth, "max_files": max_files, "timeout": timeout}
+            # R43-Test-Monkeypatch (test_r43_unused_timeout_is_reported) hat die
+            # alte Signatur ohne skipped/unreadable: nur uebergeben wenn vorhanden.
+            try:
+                _params = _inspect.signature(_find_unused_functions).parameters
+            except (TypeError, ValueError):
+                _params = {}
+            if "skipped" in _params:
+                _fn_kw["skipped"] = _skipped_functions
+            if "unreadable" in _params:
+                _fn_kw["unreadable"] = _unreadable_functions
+            found, functions_files = _find_unused_functions(path, **_fn_kw)
             _elapsed = _time.monotonic() - _t0
             function_scan_state["files_scanned"] = functions_files
             # R43-P2 (B9): der functions-Zweig prueft kein eigenes Zeitbudget —
@@ -1155,13 +1215,31 @@ def code_unused_finder_tool(
         "files": grouped,
     }
     # R49-13: uebersprungene nicht-regulaere Dateien gehoeren in die Antwort.
-    if import_scan_state.get("files_skipped"):
-        result["files_skipped"] = import_scan_state["files_skipped"]
-        result["skipped"] = {"unreadable": import_scan_state["files_skipped"]}
-        result["skipped_files"] = import_scan_state.get("skipped") or []
-        result["status"] = "partial"
-
+    # R52-19: auch der functions-Zweig meldet sie; ueber beide Zweige dedupliziert.
+    _all_skipped = sorted(set(_skipped_imports) | set(_skipped_functions))
+    _all_unreadable = list({
+        p: e for p, e in (_unreadable_imports + _unreadable_functions)
+    }.items())
     warnings = []
+    if _all_skipped:
+        # R52-25: FIFOs heissen not_regular, nicht unreadable.
+        result["files_skipped"] = len(_all_skipped)
+        result["skipped"] = {"not_regular": len(_all_skipped)}
+        result["skipped_files"] = _all_skipped[:10]
+        result["status"] = "partial"
+        warnings.append(
+            f"{len(_all_skipped)} nicht-regulaere Datei(en) uebersprungen (FIFO/Socket/"
+            "Device) — das Ergebnis ist NICHT vollstaendig."
+        )
+    if _all_unreadable:
+        # R52-12: unlesbare regulaere Dateien zaehlen und melden.
+        result["file_errors"] = len(_all_unreadable)
+        result["file_error_details"] = [f"{p}: {e}" for p, e in _all_unreadable[:5]]
+        result["status"] = "partial"
+        warnings.append(
+            f"{len(_all_unreadable)} Datei(en) nicht lesbar uebersprungen — "
+            "das Ergebnis ist NICHT vollstaendig."
+        )
     if timed_out:
         # R42-P3-04/R43-P2: ein abgebrochener Scan ist kein "sauberes Projekt".
         result["status"] = "partial"

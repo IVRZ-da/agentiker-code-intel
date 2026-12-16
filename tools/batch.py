@@ -414,6 +414,25 @@ def _rewrite_to_python_template(rewrite: str) -> Optional[str]:
     return "".join(out)
 
 
+def _rewrite_has_metavar(rewrite: str) -> bool:
+    """True, wenn *rewrite* eine echte ast-grep-Metavariable referenziert.
+
+    R52-20: ``$`` in Kommentaren/Strings (``# $``) ist literal; ``$$`` ist der
+    ast-grep-Escape fuer ein literales Dollar, kein Platzhalter. Nur ``$NAME``,
+    ``${NAME}``, ``$1`` und ``$$$NAME`` sind Templates, die das Ergebnis nicht
+    zeigen.
+    """
+    text = rewrite or ""
+    for m in _ASTGREP_VAR_RE.finditer(text):
+        tok = m.group(0)
+        if tok == "$$":
+            continue
+        if m.start() > 0 and text[m.start() - 1] == "\\":
+            continue
+        return True
+    return False
+
+
 #: Metavariablen im *Suchmuster*. Nur unescapte Dollar zaehlen: ``\$ARG`` ist
 #: ein literales Regex-Dollar und bleibt erlaubt.
 _ASTGREP_PATTERN_VAR_RE = re.compile(
@@ -1048,6 +1067,15 @@ def code_batch_refactor_tool(
                 if _broken:
                     _restored_n = sum(1 for _b in _broken if _b["restored"])
                     _pre_n = sum(1 for _b in _broken if _b.get("pre_existing"))
+                    # R52-11 (Meldung): Restore-Fehler sind weder restauriert
+                    # noch pre_existing — eigener Zaehler/Text.
+                    _restore_err_n = sum(
+                        1 for _b in _broken if _b.get("restore_error")
+                    )
+                    # R52-11: files_changed zaehlte nur kaputte Nicht-Restaurierte.
+                    # Gesunde umgeschriebene Dateien fehlten; am Dateisystem
+                    # messen wie im Fallback-Zweig (restaurierte sind byte-gleich).
+                    _changed_n = len(_files_changed_since(pre_state))
                     _err = (
                         f"{len(_broken)} Datei(en) haetten nach dem Rewrite nicht mehr "
                         "geparst."
@@ -1059,12 +1087,17 @@ def code_batch_refactor_tool(
                             f" {_pre_n} waren schon vor dem Rewrite nicht parsebar "
                             "(pre_existing, nicht zurueckgenommen)."
                         )
-                    # R49-A-08: "so nicht anwendbar" stand auch dann da, wenn
-                    # Dateien mit vorbestehendem Fehler die Aenderung behielten.
-                    if len(_broken) > _restored_n:
+                    if _restore_err_n:
                         _err += (
-                            f" {len(_broken) - _restored_n} Datei(en) behielten die "
-                            "Aenderung (pre_existing); der Rewrite ist teilweise anwendbar."
+                            f" {_restore_err_n} konnten nicht aus dem Snapshot "
+                            "zurueckgenommen werden (restore_error)."
+                        )
+                    # R49-A-08: "so nicht anwendbar" stand auch dann da, wenn
+                    # Dateien die Aenderung behielten (inkl. gesunder Dateien).
+                    if _changed_n:
+                        _err += (
+                            f" {_changed_n} Datei(en) behielten die Aenderung; der "
+                            "Rewrite ist teilweise anwendbar."
                         )
                     else:
                         _err += " Der Rewrite ist so nicht anwendbar."
@@ -1079,7 +1112,7 @@ def code_batch_refactor_tool(
                         # R49-C-15: der Snapshot-Zweig meldete gar keinen Zaehler
                         # — der Aufrufer sah nicht, wie viele Dateien den Rewrite
                         # behalten haben (pre_existing, nicht zurueckgenommen).
-                        "files_changed": max(0, len(_broken) - _restored_n),
+                        "files_changed": _changed_n,
                         "files_pre_existing": _pre_n,
                         "parse_errors": _broken[:50],
                         "error": _err,
@@ -1163,7 +1196,9 @@ def code_batch_refactor_tool(
                     # R49-B-15: ein literales Rewrite ohne Metavariable *ist*
                     # das Ergebnis — "new_is_template" war dort eine Falschaussage
                     # und der Agent verwarf den einzigen Beleg.
-                    from_template = "$" in str(rewrite)
+                    # R52-20: nur echte Metavariablen zaehlen, nicht $ in
+                    # Kommentaren/Strings oder das Escape $$.
+                    from_template = _rewrite_has_metavar(str(rewrite))
             entry = {
                 "file": fpath,
                 "line": line,
@@ -1401,7 +1436,11 @@ def code_batch_refactor_tool(
 
         _previews: List[Dict[str, Any]] = []
         try:
-            _previews = _fallback_apply(directory, pattern, rewrite, file_glob)
+            # R52-18: im Einzeldatei-Modus ist scan_root die Zieldatei; vorher
+            # wurde directory (das Elternverzeichnis) gepreviewt.
+            _previews = _fallback_apply(
+                scan_root if single_file else directory, pattern, rewrite, file_glob
+            )
         except Exception as _exc:  # noqa: BLE001 — Preview darf den Lauf nicht kippen
             logging.getLogger("agentiker_code_intel").debug(
                 "dry-run preview failed: %s", _exc

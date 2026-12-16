@@ -35,7 +35,7 @@ def test_export_reports_skipped(fifo_tree: Path):
 
     data = _json(code_export_tool(path=str(fifo_tree)))
     assert data.get("files_skipped") == 1, data
-    assert data.get("skipped") == {"unreadable": 1}, data
+    assert data.get("skipped") == {"not_regular": 1}, data
     assert data.get("status") == "partial", data
     assert data.get("total_symbols", 0) >= 2, data
 

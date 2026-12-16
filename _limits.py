@@ -59,6 +59,14 @@ _LIST_KEYS = (
     "callers", "callees", "entries", "data", "ops", "findings", "tests",
 )
 
+#: Steuerfelder, die ein Stufe-3-Stub erhalten muss (R52-21): ohne `status`,
+#: `error` oder `path` sah eine gekappte Fehler-/Statusantwort wie ein reiner
+#: Metadaten-Stub aus und der Agent verlor die Diagnose.
+_STUB_CONTROL_KEYS = (
+    "status", "error", "message", "warning", "hint", "path", "op", "format",
+    "title",
+)
+
 
 def file_problem(path, limit: int = MAX_FILE_BYTES) -> Optional[str]:
     """Grund, warum *path* nicht als Textdatei gelesen werden darf — oder ``None``.
@@ -198,11 +206,39 @@ def _annotate(data, lists, strings, hint: str):
     if not lists and not strings:
         return data
     out = dict(data) if isinstance(data, dict) else {"items": data}
+    prior = out.get("truncated") if isinstance(out, dict) else None
+    if not isinstance(prior, dict):
+        prior = None
     if lists:
         _path, kept, total = max(lists, key=lambda event: event[2])
-        out["truncated"] = {"dropped": total - kept, "of": total, "hint": hint}
-        if len(lists) > 1:
-            out["truncated"]["paths"] = sorted({p for p, _, _ in lists})[:10]
+        dropped = total - kept
+        of = total
+        paths = sorted({p for p, _, _ in lists})
+        # R52-07: eine bereits gekappte Antwort (auch Handler-eigene
+        # `truncated`-Daten) wird nicht auf ihre Zwischenlaenge zurueckgesetzt:
+        # das frueher Gekappte bleibt in `dropped`/`of` erhalten. Bei
+        # Handler-Metadaten (ohne `paths`) gilt dieselbe Bezugsgroesse, wenn
+        # die fruehere Gesamtzahl mindestens die aktuelle Liste abdeckt.
+        prior_paths = prior.get("paths") if prior is not None else None
+        prior_of = prior.get("of") if prior is not None else None
+        prior_dropped = prior.get("dropped") if prior is not None else None
+        if isinstance(prior_paths, list):
+            same_source = _path in {str(p) for p in prior_paths}
+        else:
+            same_source = isinstance(prior_of, int) and prior_of >= total
+        if (
+            same_source
+            and isinstance(prior_of, int)
+            and isinstance(prior_dropped, int)
+        ):
+            of = prior_of
+            dropped += prior_dropped
+            if isinstance(prior_paths, list):
+                paths = sorted(set(paths) | {str(p) for p in prior_paths})
+        block = {"dropped": dropped, "of": of, "hint": hint}
+        if len(paths) > 1 or (same_source and isinstance(prior_paths, list)):
+            block["paths"] = paths[:10]
+        out["truncated"] = block
     if strings:
         block = out.get("truncated")
         if not isinstance(block, dict):
@@ -292,10 +328,14 @@ def cap_output(
             return found
 
     # Stufe 3: nichts kuerzbar (reine Skalar-Dicts) — Metadaten statt Nutzlast.
-    meta = {
-        "truncated": True,
-        "bytes": raw,
-        "hint": hint,
-        "keys": sorted(data)[:20],
-    }
+    # R52-21: Steuerfelder (status/error/hint/warning/path …) bleiben erhalten;
+    # `keys` nennt nur die Datenfelder.
+    meta = {key: data[key] for key in _STUB_CONTROL_KEYS if key in data}
+    meta["truncated"] = True
+    meta["bytes"] = raw
+    if "hint" not in meta:
+        meta["hint"] = hint
+    meta["keys"] = sorted(
+        key for key in data if key not in _STUB_CONTROL_KEYS
+    )[:20]
     return _cut(_render(meta), limit, hint)

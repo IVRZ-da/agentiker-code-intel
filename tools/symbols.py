@@ -12,7 +12,7 @@ from typing import List, Optional
 from .._dep_hint import missing_message
 from .._fmt import fmt_err, fmt_result  # fmt_info unused
 from .._logging import setup_logger as _setup_code_intel_logger
-from .._limits import MAX_FILE_BYTES, is_too_large
+from .._limits import MAX_FILE_BYTES, file_problem, is_too_large
 from .base import (
     _EXT_TO_LANG,
     _SYMBOL_CACHE,
@@ -281,12 +281,20 @@ def _symbols_extract_single(
     """Extract symbols from a single file with caching."""
     # Grosse Dateien gar nicht erst lesen: dieser Pfad hatte als einziger
     # keinen Groessendeckel und zog eine 300-MB-Datei komplett in den Speicher
-    # (R8-13).
-    if is_too_large(target):
-        logger.warning(
-            "symbols: %s ueberschreitet MAX_FILE_BYTES (%d) — uebersprungen",
-            target, MAX_FILE_BYTES,
-        )
+    # (R8-13). R52-12: file_problem unterscheidet "too_large" von
+    # "unreadable"/"not_regular" — vorher hiess auch eine chmod-000-Datei
+    # "ueberschreitet MAX_FILE_BYTES".
+    _problem = file_problem(target)
+    if _problem is None and is_too_large(target):
+        _problem = "too_large"
+    if _problem:
+        if _problem == "too_large":
+            logger.warning(
+                "symbols: %s ueberschreitet MAX_FILE_BYTES (%d) — uebersprungen",
+                target, MAX_FILE_BYTES,
+            )
+        else:
+            logger.warning("symbols: %s nicht lesbar (%s) — uebersprungen", target, _problem)
         return [], 0
     _st = target.stat()
     mtime = _st.st_mtime_ns
@@ -323,74 +331,124 @@ def _symbols_scan_directory(
     all_symbols = []
     count = 0
     done = False
-    for ext in _EXT_TO_LANG:
+    _skipped: list = []  # R52-09/25
+    file_errors: list = []  # R52-12
+    exts = {ext.lower() for ext in _EXT_TO_LANG}
+
+    def _wanted(p):
+        # R52-09: Endungsloser FIFO wird als Skipped gesehen, ``pipe.txt``
+        # nicht; regulaere Dateien ohne Quell-Endung bleiben aussen vor.
+        if p.suffix.lower() in exts:
+            return True
+        return p.suffix == "" and not p.is_file()
+
+    # R52-09: eine Traversierung mit Endungsfilter statt einer je Endung —
+    # sonst blieb ein endungsloser FIFO unsichtbar.
+    for file_path in iter_source_files(target, "*", skipped=_skipped, predicate=_wanted):
         if done:
             break
-        for file_path in iter_source_files(target, f"*{ext}"):
-            if not file_path.is_file():
-                continue
-            file_lang = detect_language(str(file_path), language)
-            if file_lang is None:
-                continue
+        if not file_path.is_file():
+            continue
+        if file_path.suffix.lower() not in exts:
+            continue
+        file_lang = detect_language(str(file_path), language)
+        if file_lang is None:
+            continue
+        # R52-12: unlesbare regulaere Dateien (chmod 000, zu gross) zaehlen
+        # statt sie still als "leer" zu behandeln.
+        _problem = file_problem(file_path)
+        if _problem:
+            file_errors.append((str(file_path), _problem))
+            logger.warning("symbols: %s uebersprungen (%s)", file_path, _problem)
+            continue
+        try:
+            mtime = file_path.stat().st_mtime
+        except OSError as exc:
+            file_errors.append((str(file_path), f"unreadable: {exc}"))
+            continue
+
+        cache_key = f"{str(file_path)}|{mtime}|{file_lang}|{pattern or ''}|{kind or ''}|False"
+        if cache_key in _SYMBOL_CACHE:
+            syms = _SYMBOL_CACHE[cache_key]
             try:
-                mtime = file_path.stat().st_mtime
-            except OSError:
+                source = file_path.read_bytes()
+            except OSError as exc:
+                file_errors.append((str(file_path), f"unreadable: {exc}"))
                 continue
-
-            cache_key = f"{str(file_path)}|{mtime}|{file_lang}|{pattern or ''}|{kind or ''}|False"
-            if cache_key in _SYMBOL_CACHE:
-                syms = _SYMBOL_CACHE[cache_key]
-                try:
-                    source = file_path.read_bytes()
-                except OSError:
-                    continue
-            else:
-                try:
-                    source = file_path.read_bytes()
-                except OSError:
-                    continue
-                syms = extract_symbols(
-                    source, file_lang,
-                    pattern_filter=pattern,
-                    kind_filter=kind,
-                    include_body=False,
-                )
-                _set_cache(cache_key, syms)
-
-            if not syms:
+        else:
+            try:
+                source = file_path.read_bytes()
+            except OSError as exc:
+                file_errors.append((str(file_path), f"unreadable: {exc}"))
                 continue
+            syms = extract_symbols(
+                source, file_lang,
+                pattern_filter=pattern,
+                kind_filter=kind,
+                include_body=False,
+            )
+            _set_cache(cache_key, syms)
 
-            # Apply max_results limit per batch of symbols
-            if max_results > 0:
-                available = max_results - count
-                if available <= 0:
-                    done = True
-                    break
-                if len(syms) > available:
-                    syms = syms[:available]
+        if not syms:
+            continue
 
-            results.append({
-                "path": str(file_path),
-                "language": file_lang,
-                "total_lines": source.count(b"\n") + 1,
-                "symbol_count": len(syms),
-                "symbols": syms,
-            })
-            for s in syms:
-                s["file"] = str(file_path)
-                all_symbols.append(s)
-            count += len(syms)
-
-            if max_results > 0 and count >= max_results:
+        # Apply max_results limit per batch of symbols
+        if max_results > 0:
+            available = max_results - count
+            if available <= 0:
                 done = True
                 break
+            if len(syms) > available:
+                syms = syms[:available]
+
+        results.append({
+            "path": str(file_path),
+            "language": file_lang,
+            "total_lines": source.count(b"\n") + 1,
+            "symbol_count": len(syms),
+            "symbols": syms,
+        })
+        for s in syms:
+            s["file"] = str(file_path)
+            all_symbols.append(s)
+        count += len(syms)
+
+        if max_results > 0 and count >= max_results:
+            done = True
+            break
+
+    warnings = []
+    if _skipped:
+        warnings.append(
+            f"{len(_skipped)} nicht-regulaere Datei(en) uebersprungen "
+            "(FIFO/Socket/Device) — das Ergebnis ist NICHT vollstaendig."
+        )
+    if file_errors:
+        warnings.append(
+            f"{len(file_errors)} Datei(en) nicht lesbar uebersprungen — "
+            "das Ergebnis ist NICHT vollstaendig."
+        )
+
+    def _with_status(payload: dict) -> dict:
+        if _skipped:
+            # R52-25: FIFOs sind not_regular, nicht "unreadable".
+            payload["files_skipped"] = len(_skipped)
+            payload["skipped"] = {"not_regular": len(_skipped)}
+            payload["status"] = "partial"
+        if file_errors:
+            payload["file_errors"] = len(file_errors)
+            payload["file_error_details"] = [f"{p}: {e}" for p, e in file_errors[:5]]
+            payload["status"] = "partial"
+        if warnings:
+            payload["warning"] = " ".join(warnings)
+        return payload
 
     if not results:
-        return fmt_result({
+        return fmt_result(_with_status({
             "path": str(target),
             "message": "No symbols found in directory scan.",
             "supported_extensions": sorted(set(_EXT_TO_LANG.values())),
-        }, raw=_raw)
+        }), raw=_raw)
 
     lines = [f"Directory: {target} ({len(results)} files with symbols)"]
     for r in results:
@@ -401,13 +459,13 @@ def _symbols_scan_directory(
                 sig = sig[:97] + "..."
             lines.append(f"  L{sym['line']:>4d}  [{sym['kind']}] {sym['name']}  {sig}")
 
-    return fmt_result({
+    return fmt_result(_with_status({
         "path": str(target),
         "file_count": len(results),
         "total_symbols": len(all_symbols),
         "results": results,
         "formatted": "\n".join(lines),
-    }, raw=_raw)
+    }), raw=_raw)
 
 
 # ---------------------------------------------------------------------------

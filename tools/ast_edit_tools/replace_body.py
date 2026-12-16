@@ -12,7 +12,12 @@ from ._backup import (
     drop_backup,
     restore_from_backup,
 )
-from .base import _edit_encoding_problem, _find_symbol_in_ast
+from .base import (
+    _edit_encoding_problem,
+    _find_symbol_in_ast,
+    _strip_columns,
+    _visual_width,
+)
 
 logger = logging.getLogger("agentiker_code_intel")
 
@@ -92,6 +97,49 @@ def _literal_continuation_lines(text: str) -> set:
         # Parse-Check am Ende entscheidet ohnehin.
         return set()
     return protected
+
+
+def _normalize_preindented(new_body: str, sym_indent: str) -> str:
+    """R52-05: voreingerueckten ``new_body`` auf die Symbolspalte bringen.
+
+    ``new_body`` wird ab dem Symbol-Byte eingesetzt — die Einrueckung der
+    ersten Zeile steckt schon im Prefix der Datei. Bringt der Aufrufer den
+    Block bereits fuer die Datei eingerueckt mit, verdoppelte sich die
+    Einrueckung und die Methode landete still im Rumpf des Vorgaengers. Hier
+    wird die gemeinsame Vor-Einrueckung entfernt und nur die Folgezeilen an
+    die Symbol-Einrueckung angepasst.
+
+    Liegt die erste Zeile auf Spalte 0 (der bisherige, korrekte Aufruf), bleibt
+    der Text unveraendert.
+    """
+    if not sym_indent or not new_body.strip():
+        return new_body
+    lines = new_body.split("\n")
+    protected = _literal_continuation_lines(new_body)
+    widths = [
+        _visual_width(line)
+        for idx, line in enumerate(lines, start=1)
+        if line.strip() and idx not in protected
+    ]
+    if not widths:
+        return new_body
+    common = min(widths)
+    if common <= 0:
+        return new_body
+    out = []
+    anchor_done = False
+    for idx, line in enumerate(lines, start=1):
+        if not line.strip() or idx in protected:
+            out.append(line)
+            continue
+        stripped = _strip_columns(line, common)
+        if not anchor_done:
+            # Einrueckung der Definitionszeile steckt im Quelltext-Prefix.
+            anchor_done = True
+            out.append(stripped)
+        else:
+            out.append(sym_indent + stripped)
+    return "\n".join(out)
 
 
 def _syntax_error(content: bytes, path: str, language: Optional[str]) -> Optional[str]:
@@ -191,6 +239,12 @@ def code_replace_body_tool(
     _line_end = source_bytes.find(b"\n", _line_start)
     _line = source_bytes[_line_start: _line_end if _line_end != -1 else len(source_bytes)]
     _sym_indent = _line[: len(_line) - len(_line.lstrip())].decode("utf-8", errors="replace")
+    # R52-05: ein bereits fuer die Datei eingerueckter Block verdoppelte die
+    # Einrueckung an der Einfuegestelle (die erste Zeile bekommt ihr Prefix
+    # aus der Datei). Nur Definitionsbloecke normalisieren — ein nackter Rumpf
+    # laeuft weiter durch die Parse-Absage.
+    if _sym_indent and new_body.lstrip().startswith(("@", "def ", "async def ", "class ")):
+        new_body = _normalize_preindented(new_body, _sym_indent)
     try:
         new_body_bytes = new_body.encode(_encoding)
     except (UnicodeEncodeError, LookupError):

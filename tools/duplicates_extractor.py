@@ -6,8 +6,8 @@ import time
 from pathlib import Path
 from typing import Optional
 
-from .._fmt import fmt_json, fmt_report
-from .._limits import is_too_large
+from .._fmt import fmt_err, fmt_json, fmt_report
+from .._limits import file_problem
 from .._logging import setup_logger as _setup_code_intel_logger
 from .base import (
     _SYMBOL_QUERIES,
@@ -165,7 +165,9 @@ _ERROR_EXCLUDE_DIRS = {"node_modules", ".venv", "__pycache__", ".git", ".next", 
 # ── Helper: function collection ───────────────────────────────────
 
 
-def _collect_function_definitions(root: Path, max_files: int, timeout: int, min_lines: int):
+def _collect_function_definitions(root: Path, max_files: int, timeout: int, min_lines: int,
+                                  file_errors: list | None = None,
+                                  state: dict | None = None):
     """Sammle alle Function-Definitionen via AST.
 
     Returns (functions, start_time, total_files) mit timeout-Handling.
@@ -173,27 +175,37 @@ def _collect_function_definitions(root: Path, max_files: int, timeout: int, min_
 
     R49-13: das letzte Element sind die uebersprungenen nicht-regulaeren
     Eintraege (FIFO/Socket/Device) — sie verschwanden vorher still.
+    R52-09: eine Traversierung mit Endungsfilter statt einer je Endung.
+    R52-12: *file_errors* sammelt unlesbare regulaere Dateien; *state* traegt
+    die tatsaechlich gelesene Dateizahl (auch bei Timeout ehrlich).
     """
     import time
     start_time = time.time()
+    _file_errors = file_errors if file_errors is not None else []
+    _state = state if state is not None else {"files_scanned": 0}
 
     source_files = []
     _skipped_dups: list = []  # R49-13
     if root.is_file():
         source_files = [root]
     elif root.is_dir():
-        for ext in (".py", ".ts", ".tsx", ".js", ".jsx", ".go", ".rs", ".java"):
-            for f in iter_source_files(root, f"*{ext}", skipped=_skipped_dups):
-                # Symlinkte Dateien sind keine eigenstaendigen Quellen: sonst
-                # meldet das Tool dieselbe Funktion als Duplikat ihrer selbst
-                # und zaehlt sie doppelt (R7-19).
-                if f.is_symlink():
-                    continue
-                rel = f.relative_to(root)
-                parts = rel.parts
-                if any(p in ("node_modules", ".git", "__pycache__", "venv", ".venv", "dist", "build", ".next", "target") for p in parts):
-                    continue
-                source_files.append(f)
+        exts = {".py", ".ts", ".tsx", ".js", ".jsx", ".go", ".rs", ".java"}
+
+        def _wanted(p):
+            if p.is_symlink():
+                return False
+            if p.suffix.lower() in exts:
+                return True
+            # R52-09: endungsloser FIFO zaehlt als Skipped, .txt nicht.
+            return p.suffix == "" and not p.is_file()
+
+        for f in iter_source_files(root, "*", skipped=_skipped_dups, predicate=_wanted):
+            # Symlinkte Dateien sind keine eigenstaendigen Quellen: sonst
+            # meldet das Tool dieselbe Funktion als Duplikat ihrer selbst
+            # und zaehlt sie doppelt (R7-19).
+            if f.is_symlink():
+                continue
+            source_files.append(f)
 
     # max_files=0 bedeutet "unbegrenzt" (wie in unused.py). Vorher schnitt
     # [:0] die Liste leer — das Tool meldete dann "keine Duplikate" statt zu
@@ -219,14 +231,15 @@ def _collect_function_definitions(root: Path, max_files: int, timeout: int, min_
             lang_obj = _get_language(lang_key)
             if parser is None or lang_obj is None:
                 continue
-            if is_too_large(fpath):
-                logger.debug(
-                    "_collect_function_definitions: %s ueberschreitet MAX_FILE_BYTES",
-                    fpath,
-                )
+            # R52-12: chmod 000 / uebergrosse Dateien nicht still ueberspringen.
+            _problem = file_problem(fpath)
+            if _problem:
+                _file_errors.append((fpath, _problem))
+                logger.warning("_collect_function_definitions: %s uebersprungen (%s)", fpath, _problem)
                 continue
             with open(fpath, "rb") as fh:
                 source_bytes = fh.read()
+            _state["files_scanned"] += 1
             if not source_bytes:
                 continue
             source_text = source_bytes.decode("utf-8", errors="replace")
@@ -283,7 +296,9 @@ def _collect_function_definitions(root: Path, max_files: int, timeout: int, min_
                     "line": start_line,
                     "text": func_text,
                 })
-        except Exception:
+        except Exception as exc:
+            if isinstance(exc, OSError):
+                _file_errors.append((str(f), str(exc)))
             logger.debug("duplicates_extractor: continue failed")
             continue
     return functions, start_time, source_files, files_available, collect_timed_out, _skipped_dups
@@ -383,7 +398,8 @@ def _format_duplicate_results(all_groups: list, top_n: int, total_functions: int
                               path: str, timed_out: bool = False,
                               files_available: Optional[int] = None,
                               files_scanned: Optional[int] = None,
-    files_skipped: int = 0) -> str:
+                              files_skipped: int = 0,
+                              file_errors: list | None = None) -> str:
     """Format duplicate groups into final JSON."""
     all_groups.sort(key=lambda g: len(g), reverse=True)
     grouped_results = []
@@ -430,9 +446,28 @@ def _format_duplicate_results(all_groups: list, top_n: int, total_functions: int
             }
     if files_skipped:
         # R49-13: uebersprungene nicht-regulaere Dateien nennen.
+        # R52-25: FIFO/Socket heissen not_regular, nicht "unreadable".
         payload["files_skipped"] = files_skipped
-        payload["skipped"] = {"unreadable": files_skipped}
+        payload["skipped"] = {"not_regular": files_skipped}
         payload["status"] = "partial"
+        _skip_note = (
+            f"{files_skipped} nicht-regulaere Datei(en) uebersprungen "
+            "(FIFO/Socket/Device) — das Ergebnis ist NICHT vollstaendig."
+        )
+        payload["warning"] = (
+            f"{payload['warning']} {_skip_note}".strip()
+            if payload.get("warning") else _skip_note
+        )
+    if file_errors:
+        # R52-12: unlesbare regulaere Dateien zaehlen und melden.
+        payload["file_errors"] = len(file_errors)
+        payload["file_error_details"] = [f"{p}: {e}" for p, e in file_errors[:5]]
+        payload["status"] = "partial"
+        _note = (
+            f"{len(file_errors)} Datei(en) nicht lesbar uebersprungen — "
+            "das Ergebnis ist NICHT vollstaendig."
+        )
+        payload["warning"] = f"{payload['warning']} {_note}".strip() if payload.get("warning") else _note
     return fmt_report(payload)
 
 
@@ -450,13 +485,22 @@ def code_duplicates_tool(
     (removing names, string literals, numbers), then detects duplicates via
     exact hash matching and string similarity with difflib.
     """
+    # R52-23: negatives Zeitbudget ist ein Aufruferfehler, kein sofortiger
+    # Timeout-Lauf ("status ok" + timed_out).
+    if isinstance(timeout, (int, float)) and not isinstance(timeout, bool) and timeout < 0:
+        return fmt_err(
+            f"timeout must be >= 0 (got {timeout}); 0 disables the time budget."
+        )
     root = Path(path).expanduser().resolve()
     if not root.exists():
         return fmt_json({"error": f"Path not found: {path}", "duplicates": [], "total": 0})
 
+    _unreadable: list = []
+    _state = {"files_scanned": 0}
     # Step 1: Collect all function definitions via AST
     functions, start_time, source_files, files_available, collect_timed_out, _skipped_dups = _collect_function_definitions(
-        root, max_files, timeout, min_lines
+        root, max_files, timeout, min_lines,
+        file_errors=_unreadable, state=_state,
     )
 
     if len(functions) < 2:
@@ -466,7 +510,7 @@ def code_duplicates_tool(
             "duplicates": [],
             "total_duplicate_groups": 0,
             "timed_out": collect_timed_out,
-            "files_scanned": len(source_files),
+            "files_scanned": _state["files_scanned"],
         }
         if files_available > len(source_files):
             payload["files_available"] = files_available
@@ -477,15 +521,43 @@ def code_duplicates_tool(
                 "hint": "raise max_files= to scan the whole tree",
             }
         if collect_timed_out:
+            payload["status"] = "partial"
+            payload["partial"] = True
             payload["hint"] = (
                 "the scan hit its timeout before it could collect enough "
                 "functions — increase timeout= or narrow path="
             )
+            payload["warning"] = (
+                f"Zeitbudget ({timeout}s) vor dem Sammeln genuegender Funktionen "
+                "ueberschritten — 'keine Duplikate' ist NICHT belegt."
+            )
         if _skipped_dups:
             # R49-13: ein FIFO im Baum verschwand still.
+            # R52-25: not_regular statt unreadable.
             payload["files_skipped"] = len(_skipped_dups)
-            payload["skipped"] = {"unreadable": len(_skipped_dups)}
+            payload["skipped"] = {"not_regular": len(_skipped_dups)}
             payload["status"] = "partial"
+            _skip_note = (
+                f"{len(_skipped_dups)} nicht-regulaere Datei(en) uebersprungen "
+                "(FIFO/Socket/Device) — das Ergebnis ist NICHT vollstaendig."
+            )
+            payload["warning"] = (
+                f"{payload['warning']} {_skip_note}".strip()
+                if payload.get("warning") else _skip_note
+            )
+        if _unreadable:
+            # R52-12: unlesbare regulaere Dateien zaehlen und melden.
+            payload["file_errors"] = len(_unreadable)
+            payload["file_error_details"] = [f"{p}: {e}" for p, e in _unreadable[:5]]
+            payload["status"] = "partial"
+            _note = (
+                f"{len(_unreadable)} Datei(en) nicht lesbar uebersprungen — "
+                "das Ergebnis ist NICHT vollstaendig."
+            )
+            payload["warning"] = (
+                f"{payload['warning']} {_note}".strip()
+                if payload.get("warning") else _note
+            )
         return fmt_report(payload)
 
     # Step 2: Detect duplicate groups — Restzeit des EINEN Budgets (R10-19:
@@ -500,8 +572,9 @@ def code_duplicates_tool(
         all_groups, top_n, len(functions), path,
         timed_out=_timed_out or collect_timed_out,
         files_available=files_available,
-        files_scanned=len(source_files),
+        files_scanned=_state["files_scanned"],
         files_skipped=len(_skipped_dups),
+        file_errors=_unreadable,
     )
 
 
