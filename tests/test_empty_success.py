@@ -81,8 +81,10 @@ class TestDuplicatesReportTimeout:
         )
 
         (tmp_path / "a.py").write_text("def f():\n    return 1\n", "utf-8")
+        # R53-13: timeout=0 heisst jetzt "kein Budget" — ein sehr kleiner
+        # positiver Wert loest die Timeout-Markierung aus.
         functions, _start, _files, _files_available, timed_out, _skipped = _collect_function_definitions(
-            tmp_path, 100, 0, 3
+            tmp_path, 100, 1e-9, 3
         )
         assert functions == []
         assert timed_out is True, "Timeout der Sammelphase wurde verschluckt"

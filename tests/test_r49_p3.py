@@ -35,11 +35,14 @@ def test_facade_does_not_touch_existing_status():
     assert normalise_payload(original) == original
 
 
-def test_facade_does_not_add_status_for_errors():
+def test_facade_marks_error_payloads_as_error():
+    """R53-32: ein Payload mit `error` bekommt `status: error` (vorher fehlte er)."""
     from code_intel._legacy_facade import normalise_payload
 
     data = _json(normalise_payload(json.dumps({"error": "kaputt"})))
-    assert "status" not in data
+    assert data["status"] == "error", data
+    ok = _json(normalise_payload(json.dumps({"count": 1})))
+    assert ok["status"] == "ok", ok
 
 
 # --- C-13: limit_requested traegt den gesendeten Wert -----------------------

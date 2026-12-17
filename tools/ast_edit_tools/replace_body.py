@@ -172,7 +172,10 @@ def code_replace_body_tool(
         new_body: Replacement source code.
         language: Language override.
         dry_run: When True, return diff without writing.
-        include_decorators: When True, replace decorators too.
+        include_decorators: True (default) replaces existing decorators when
+            new_body starts with a decorator line; without '@' in new_body the
+            existing decorators stay. False keeps existing decorators and
+            rejects a new_body that starts with '@' (no duplicate decoration).
 
     Returns:
         JSON result with success/error message and optional diff.
@@ -270,11 +273,21 @@ def code_replace_body_tool(
             _parent = getattr(_node_at, "parent", None)
             if _parent is not None and _parent.type == "decorated_definition":
                 _decorator_span_start = _parent.start_byte
-    # Dekoratoren nur ersetzen, wenn der neue Text selbst welche mitbringt: der
-    # Default ist ``True``, ein Aufruf ohne '@'-Zeile darf dem Symbol nicht
-    # still sein ``@property`` nehmen.
+    # R53-26: Vertrag praezisiert. True mit '@'-Zeile im new_body ersetzt die
+    # alten Dekoratoren; ohne '@'-Zeile bleiben sie stehen (R43-Verhalten, damit
+    # @property nicht still verloren geht). False haelt die alten Dekoratoren
+    # und lehnt '@'-Zeilen im new_body ab — vorher entstand @old gefolgt von
+    # @new (Doppel-Dekoration, status ok).
+    _body_has_decorator = new_body.lstrip().startswith("@")
+    if not include_decorators and _body_has_decorator:
+        return fmt_err(
+            "include_decorators=False keeps the existing decorators; new_body "
+            "must not start with a decorator line ('@') — that would duplicate "
+            "them. Remove the decorator from new_body or set "
+            "include_decorators=True. Nothing was written."
+        )
     if include_decorators and _decorator_span_start is not None:
-        if new_body.lstrip().startswith("@"):
+        if _body_has_decorator:
             start_byte = _decorator_span_start
 
     old_text = source_bytes[start_byte:end_byte].decode(_encoding, errors="replace")

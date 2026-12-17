@@ -89,11 +89,11 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 <!-- README_AUTO -->
 
-[![Version](https://img.shields.io/badge/version-0.6.135-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-5499%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
+[![Version](https://img.shields.io/badge/version-0.6.136-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-5551%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
 
-**Version:** 0.6.135
+**Version:** 0.6.136
 
-**Tests:** 5499 tests
+**Tests:** 5551 tests
 
 **Tools (70):**
 
@@ -184,9 +184,9 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 ### Recent Changelog
 
-## [0.6.135] — 2026-12-16
+## [0.6.136] — 2026-12-17
 
-Bughunt Runde 52 — alle 27 Befunde (5×P1, 11×P2, 11×P3) behoben.
+Bughunt Runde 53 — alle 33 Befunde (8×P1, 14×P2, 11×P3) behoben.
 
 
 <!-- END README_AUTO -->

@@ -27,9 +27,26 @@ __all__ = ["code_migration_tool", "CODE_MIGRATION_SCHEMA"]
 _META_SINGLE = re.compile(r"\$\$?([A-Z_][A-Z0-9_]*)")
 #: ``$$$VAR`` — beliebig viele Knoten; von ``replace()`` nicht abgedeckt.
 _META_MULTI = re.compile(r"\$\$\$([A-Z_][A-Z0-9_]*)")
+#: Platzhalter, die ``_expand_rewrite`` nicht aufloest und die deshalb nicht
+#: in der Datei landen duerfen (R53-02): ``$1``/``${X}``.
+_LEFTOVER_META = re.compile(r"\$\{[A-Za-z_][A-Za-z0-9_]*\}|\$[0-9]+")
+#: Placeholder fuer ein escaped ``\$`` im Rewrite (R53-10).
+_DOLLAR_SENTINEL = "\x00code_intel_dollar\x00"
 
 #: Verzeichnisse, die nie migriert werden.
 _SKIP_DIRS = ("node_modules", ".git", "__pycache__", "build", "dist", ".venv", ".next")
+
+
+def _file_newline(text: str) -> str:
+    """Dominantes Zeilenende einer Datei (R53-09).
+
+    Ein mehrzeiliges Rewrite bringt ``\\n`` mit; in einer CRLF-Datei entstanden
+    sonst gemischte Zeilenenden. Wie im Refactor-Fallback (``pattern.py``)
+    wird das Rewrite auf das Dateiende umgesetzt.
+    """
+    crlf = text.count("\r\n")
+    lf_only = text.count("\n") - crlf
+    return "\r\n" if crlf > lf_only else "\n"
 
 
 def _expand_rewrite(template: str, match: Any) -> str:
@@ -48,6 +65,10 @@ def _expand_rewrite(template: str, match: Any) -> str:
     if multi:
         raise ValueError(f"$$${multi.group(1)} (multi-node) wird nicht unterstützt — bitte $VAR verwenden")
 
+    # R53-10: ``\$`` ist ein literales Dollarzeichen (z.B. ``\\$HOME`` in einer
+    # Shell-Zeile) — vor der Metavariablen-Ersetzung schuetzen.
+    protected = template.replace("\\$", _DOLLAR_SENTINEL)
+
     def _sub(m: re.Match) -> str:
         name = m.group(1)
         node = match.get_match(name)
@@ -55,7 +76,17 @@ def _expand_rewrite(template: str, match: Any) -> str:
             raise ValueError(f"Metavariable ${name} kommt im Treffer nicht vor")
         return node.text()
 
-    return _META_SINGLE.sub(_sub, template)
+    expanded = _META_SINGLE.sub(_sub, protected)
+    # R53-02: ``$1``/``${X}`` kennt ast-grep nicht — vorher landete der
+    # Platzhalter woertlich in der Datei (in JS ist ``$1`` ein gueltiger
+    # Identifier, das Syntax-Gate blieb gruen) und der Report meldete ok.
+    leftover = _LEFTOVER_META.search(expanded)
+    if leftover:
+        raise ValueError(
+            f"Platzhalter {leftover.group(0)!r} im Rewrite wird nicht unterstützt — "
+            "nur benannte Metavariablen $NAME; ein literales Dollar als \\$ schreiben"
+        )
+    return expanded.replace(_DOLLAR_SENTINEL, "$")
 
 # ---------------------------------------------------------------------------
 # Schema
@@ -368,6 +399,15 @@ def code_migration_tool(
 
         # Scan files (mehrere Globs fuer eine Sprache, z. B. .js/.jsx/.mjs)
         for fpath in sorted(rule_files):
+            # R53-27: Symlink-Check VOR der Root-Pruefung. Ein Link auf ein
+            # Ziel ausserhalb des Roots landete vorher als "ausserhalb"
+            # uebersprungen in results.errors, waehrend der Kopfbericht
+            # errors=0/rule_error_count=0/status ok meldete. Jetzt zaehlt er
+            # wie der andere Symlink-Zweig als skipped_symlinks.
+            if fpath.is_symlink():
+                skipped_symlinks.append(str(fpath))
+                continue
+
             # file_glob kann aus dem Root ausbrechen ("../../*.py"). Solche
             # Treffer werden gemeldet, aber nie geschrieben (Bughunt R7-01).
             try:
@@ -376,13 +416,7 @@ def code_migration_tool(
                 rule_errors.append(
                     f"  {fpath}: liegt ausserhalb von {target} — uebersprungen"
                 )
-                continue
-
-            # R32-A10: ein Symlink wurde vorher durch eine regulaere Datei
-            # ersetzt (und der Link damit zerstoert). Symlinks werden
-            # uebersprungen und im Report gezaehlt.
-            if fpath.is_symlink():
-                skipped_symlinks.append(str(fpath))
+                total_rule_errors += 1
                 continue
 
             # Skip excluded dirs
@@ -442,9 +476,18 @@ def code_migration_tool(
             # unveränderte `source` geschrieben — Migration war ein stiller
             # No-op, der Erfolg meldete (Bughunt-Runde 5, F2).
             edits = []
+            # R53-09: mehrzeiliges Rewrite mit LF in eine CRLF-Datei schrieb
+            # gemischte Zeilenenden. Das dominante Dateiende gilt fuer den
+            # gesamten Rewrite-Text.
+            _nl = _file_newline(source)
             for m in reversed(matches):
                 try:
-                    edits.append(m.replace(_expand_rewrite(rewrite, m)))
+                    _replacement = _expand_rewrite(rewrite, m)
+                    if _nl != "\n":
+                        _replacement = (
+                            _replacement.replace("\r\n", "\n").replace("\n", _nl)
+                        )
+                    edits.append(m.replace(_replacement))
                     file_matches += 1
                 except Exception as e:  # noqa: BLE001 — Bibliothek wirft beliebig
                     rule_errors.append(f"  {fpath}: rewrite failed: {e}")
@@ -565,6 +608,7 @@ def code_migration_tool(
         "skipped_files_count": len(skipped_files),
         "rule_error_count": total_rule_errors,
         "skipped_symlinks": skipped_symlinks[:10],
+        "skipped_symlinks_count": len(skipped_symlinks),
         "backup_files": backup_files[:10],
         "results": results,
     }

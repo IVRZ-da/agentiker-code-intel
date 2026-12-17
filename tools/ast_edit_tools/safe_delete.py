@@ -158,7 +158,11 @@ def code_safe_delete_tool(
 
     encoding = detect_encoding(source_bytes)
     nl = _detect_newline(source_bytes)
-    span_start, _indent = _expand_symbol_span(source_bytes, start_byte)
+    from ...code_tools import detect_language as _dl_span
+
+    span_start, _indent = _expand_symbol_span(
+        source_bytes, start_byte, language or _dl_span(str(target)) or ""
+    )
     new_content = _splice_out(source_bytes, span_start, end_byte, nl)
 
     parse_err = _parse_check(source_bytes, new_content, str(target), language)

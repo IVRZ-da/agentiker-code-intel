@@ -94,6 +94,10 @@ def code_definition_tool(
     if not target.exists():
         return fmt_err(f"Path not found: {path}")
 
+    if (problem := lsp_arg_problem("definition", path=str(target),
+                                   line=line, character=character)) is not None:
+        return problem
+
     lang = language or _detect_language_for_lsp(str(target))
     lsp_line = int(line) - 1  # Convert to 0-based (cast: Hermes may pass str)
 
@@ -163,6 +167,10 @@ def code_highlight_tool(
     target = Path(path).expanduser().resolve()
     if not target.exists():
         return fmt_err(f"Path not found: {path}")
+
+    if (problem := lsp_arg_problem("highlight", path=str(target),
+                                   line=line, character=character)) is not None:
+        return problem
 
     lang = language or _detect_language_for_lsp(str(target))
     lsp_line = int(line) - 1  # Convert to 0-based (cast: Hermes may pass str)
@@ -260,6 +268,10 @@ def code_inlay_hints_tool(
     if not target.exists():
         # R35-L9: hier stand die Sprach-Meldung — Pfad und Sprache waren vertauscht.
         return fmt_err(f"Path not found: {path}")
+
+    if (problem := lsp_arg_problem("inlay_hints", path=str(target),
+                                   start_line=start_line, end_line=end_line)) is not None:
+        return problem
 
     lang = _detect_language_for_lsp(str(target))
     if not lang:
@@ -431,6 +443,10 @@ def code_references_tool(
     if not target.exists():
         return fmt_err(f"Path not found: {path}")
 
+    if (problem := lsp_arg_problem("references", path=str(target),
+                                   line=line, character=character)) is not None:
+        return problem
+
     lang = language or _detect_language_for_lsp(str(target))
     lsp_line = int(line) - 1  # Convert to 0-based (cast: Hermes may pass str)
 
@@ -522,7 +538,8 @@ def code_references_tool(
     logger.debug("code_references: using AST fallback")
     return _with_lsp_note(
         _ast_fallback_references(
-            str(target), line, character, lang, include_declaration=include_declaration
+            str(target), line, character, lang,
+            include_declaration=include_declaration, max_results=max_results,
         ), lsp_bridge
     )
 
@@ -845,6 +862,7 @@ from .heuristics import (
     _read_file_safe,
     _rg_search,
     _tsjs_import_heuristic,
+    lsp_arg_problem,
     one_based_diagnostics,
     resolve_character,  # noqa: F401
 )

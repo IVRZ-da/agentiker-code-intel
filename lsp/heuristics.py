@@ -83,6 +83,79 @@ def resolve_character(file_path: str, line: int, character: Optional[int]) -> in
     return col1 if col1 is not None else 1
 
 
+def _int_or_none(value):
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def lsp_arg_problem(
+    op: str,
+    *,
+    path=None,
+    line=None,
+    character=None,
+    start_line=None,
+    end_line=None,
+) -> Optional[str]:
+    """R53-33: zentrale 1-basierte Positions-/Bereichsvalidierung fuer LSP-Ops.
+
+    Vorher liefen ``character=0``/``-1``/``10**9`` und ``start_line=-1`` bis in
+    den LSP-Request oder AST-Fallback und kamen als ``status: ok`` mit
+    irrefuehrenden Meldungen wie "Could not extract an identifier" zurueck.
+    """
+    if line is not None:
+        line_val = _int_or_none(line)
+        if line_val is None or line_val < 1:
+            return fmt_err(f"code_{op}: line must be >= 1 (got {line!r}).")
+
+    if character is not None:
+        char_val = _int_or_none(character)
+        if char_val is None or char_val < 1:
+            return fmt_err(f"code_{op}: character must be >= 1 (got {character!r}).")
+        line_val = _int_or_none(line)
+        if path and line_val is not None and line_val >= 1:
+            try:
+                lines = _cached_read_lines(str(path))
+            except OSError:
+                lines = None
+            if lines is not None and 0 <= line_val - 1 < len(lines):
+                line_text = lines[line_val - 1]
+                width = max(len(line_text), 1)
+                if char_val > width:
+                    return fmt_err(
+                        f"code_{op}: character {char_val} is outside line {line_val} "
+                        f"(1..{width}) — the line has {len(line_text)} characters."
+                    )
+
+    start_val = None
+    if start_line is not None:
+        start_val = _int_or_none(start_line)
+        if start_val is None or start_val < 1:
+            return fmt_err(
+                f"code_{op}: start_line must be >= 1 (got {start_line!r})."
+            )
+
+    if end_line is not None:
+        end_val = _int_or_none(end_line)
+        if end_val is None:
+            return fmt_err(f"code_{op}: end_line must be an integer (got {end_line!r}).")
+        if end_val != 0:
+            if end_val < 1:
+                return fmt_err(
+                    f"code_{op}: end_line must be >= 1 or 0 for the whole file "
+                    f"(got {end_line!r})."
+                )
+            ref_start = start_val if start_val is not None else _int_or_none(line)
+            if ref_start is not None and ref_start >= 1 and end_val < ref_start:
+                return fmt_err(
+                    f"code_{op}: end_line must be >= start_line {ref_start} "
+                    f"(got {end_line!r})."
+                )
+    return None
+
+
 def _auto_detect_identifier_column(file_path: str, line: int) -> Optional[int]:
     """1-based column of the first meaningful identifier on *line*.
 
@@ -346,6 +419,7 @@ def _ast_fallback_references(
     character: Optional[int],
     lang: Optional[str],
     include_declaration: bool = True,
+    max_results: int = 0,
 ) -> str:
     """Fallback: use grep-style search for references."""
 
@@ -397,21 +471,37 @@ def _ast_fallback_references(
             return same and r.get("line") == int(line)
         refs = [r for r in refs if not _is_decl(r)]
 
+    # R53-20: max_results gilt auch im Text-Fallback, mit demselben
+    # total/truncated-Vertrag wie im LSP-Zweig (0 = unbegrenzt).
+    total_refs = len(refs)
+    truncated = None
+    if max_results > 0 and total_refs > max_results:
+        truncated = {
+            "dropped": total_refs - max_results,
+            "of": total_refs,
+            "hint": "Raise max_results to see the rest.",
+        }
+        refs = refs[:max_results]
+
     by_file: Dict[str, List[dict]] = {}
     for r in refs:
         by_file.setdefault(r["file"], []).append(r)
 
-    return fmt_ok({
+    payload = {
         "path": file_path,
         "query": {"line": line, "character": character, "identifier": identifier},
         "method": "fallback_text",
         "warning": "LSP server unavailable, using text-based search. May include false positives.",
         "scan_root": root,
         "reference_count": len(refs),
+        "total_references": total_refs,
         "files_affected": len(by_file),
         "references": refs,
         "by_file": by_file,
-    })
+    }
+    if truncated:
+        payload["truncated"] = truncated
+    return fmt_ok(payload)
 
 
 # =========================================================================

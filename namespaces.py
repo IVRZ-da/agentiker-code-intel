@@ -38,7 +38,7 @@ _MAX_BATCH = 10
 #: und wird von ``ignored_fields`` gemeldet (R10-13).
 _OUTPUT_MODES = frozenset({
     "json", "data", "machine", "raw", "structured",
-    "panel", "rich", "text", "human", "pretty", "markdown", "summary",
+    "panel", "rich", "text", "human", "pretty",
     "true", "false", "1", "0", "yes", "no", "on", "off",
 })
 
@@ -400,6 +400,34 @@ def _reconcile_count(out: str) -> str:
         data["count_before_truncation"] = count
         data["count"] = len(files)
         changed = True
+    # R53-17: overview zaehlte ok_count/failed_count vor der Kappung; nach
+    # dem Cap passten sie nicht mehr zu den gelieferten `files`.
+    if isinstance(files, list) and (
+        isinstance(data.get("ok_count"), int)
+        or isinstance(data.get("failed_count"), int)
+    ):
+        delivered_ok = sum(
+            1 for f in files if isinstance(f, dict) and f.get("status") == "ok"
+        )
+        delivered_failed = len(files) - delivered_ok
+        ok_count = data.get("ok_count")
+        failed_count = data.get("failed_count")
+        if (
+            isinstance(ok_count, int)
+            and not isinstance(ok_count, bool)
+            and ok_count != delivered_ok
+        ):
+            data["ok_count_before_truncation"] = ok_count
+            data["ok_count"] = delivered_ok
+            changed = True
+        if (
+            isinstance(failed_count, int)
+            and not isinstance(failed_count, bool)
+            and failed_count != delivered_failed
+        ):
+            data["failed_count_before_truncation"] = failed_count
+            data["failed_count"] = delivered_failed
+            changed = True
     # R43-P2 (C3): dasselbe fuer ``symbol_count``. ``symbols``/``document_symbols``
     # meldeten 300 Symbole und lieferten 45 — der Agent hielt die Liste fuer
     # vollstaendig, weil der Deckel nur in ``truncated`` stand.
@@ -483,6 +511,58 @@ def _reconcile_count(out: str) -> str:
                 group["size_before_truncation"] = size
                 group["size"] = len(functions)
                 changed = True
+    # R53-16: search_by_error zaehlt `total` vor dem max_items-Deckel; die
+    # gelieferten Findings stehen in `results` (Dict aus Listen).
+    results_obj = data.get("results")
+    if isinstance(results_obj, dict) and "error_type" in data:
+        delivered_findings = sum(
+            len(v) for v in results_obj.values() if isinstance(v, list)
+        )
+        total = data.get("total")
+        if (
+            isinstance(total, int)
+            and not isinstance(total, bool)
+            and total != delivered_findings
+        ):
+            data["total_before_truncation"] = total
+            data["total"] = delivered_findings
+            changed = True
+    # R53-16: complexity setzte `returned` vor der Byte-Kappung der hotspots.
+    hotspots = data.get("hotspots")
+    returned = data.get("returned")
+    if (
+        isinstance(hotspots, list)
+        and isinstance(returned, int)
+        and not isinstance(returned, bool)
+        and returned != len(hotspots)
+    ):
+        data["returned_before_truncation"] = returned
+        data["returned"] = len(hotspots)
+        changed = True
+    # R53-16: git_blame zaehlte blamed_lines vor der Kappung von `lines`.
+    blame_lines = data.get("lines")
+    blamed = data.get("blamed_lines")
+    if (
+        isinstance(blame_lines, list)
+        and isinstance(blamed, int)
+        and not isinstance(blamed, bool)
+        and blamed != len(blame_lines)
+    ):
+        data["blamed_lines_before_truncation"] = blamed
+        data["blamed_lines"] = len(blame_lines)
+        changed = True
+    # R53-16: workspace_symbols setzte total_returned vor der Kappung von
+    # `symbols`.
+    returned_ws = data.get("total_returned")
+    if (
+        isinstance(symbols, list)
+        and isinstance(returned_ws, int)
+        and not isinstance(returned_ws, bool)
+        and returned_ws != len(symbols)
+    ):
+        data["total_returned_before_truncation"] = returned_ws
+        data["total_returned"] = len(symbols)
+        changed = True
     if changed:
         return json.dumps(data, ensure_ascii=False)
     return out
@@ -696,6 +776,19 @@ def _example_call(
     return f"{group} " + " ".join(rendered)
 
 
+def _depth_problem(op: str, payload: dict) -> Optional[str]:
+    """R53-29: ``depth<0`` war unvalidiert und wurde je Handler anders
+    interpretiert (overview wie 0, dependency_graph unbegrenzt, hot_paths
+    Fehler). Zentral ablehnen; ``depth=0`` bleibt erlaubt (top-level)."""
+    depth = payload.get("depth")
+    if isinstance(depth, int) and not isinstance(depth, bool) and depth < 0:
+        return (
+            f"op '{op}' expects depth >= 0 — got {depth}; a negative value is "
+            "not a short form for unlimited."
+        )
+    return None
+
+
 def _validate_params(op: str, payload: dict, props: dict[str, Any]) -> Optional[str]:
     """Prueft Typ und Enum-Werte gegen das Gruppen-Schema (R12-03, R12-04).
 
@@ -752,6 +845,25 @@ def _validate_params(op: str, payload: dict, props: dict[str, Any]) -> Optional[
             return (
                 f"op '{op}' expects {key} >= 0 — got {value}; 0 means unlimited, "
                 "a negative value is not a short form for it."
+            )
+        # R53-30: duplicates-Grenzen waren ungeprueft; min_lines<0 wurde still
+        # wie 0 behandelt, similarity_threshold>1 akzeptierte jeden Vergleich.
+        if (
+            key == "min_lines"
+            and isinstance(value, int)
+            and not isinstance(value, bool)
+            and value < 0
+        ):
+            return f"op '{op}' expects min_lines >= 0 — got {value}."
+        if (
+            key == "similarity_threshold"
+            and isinstance(value, (int, float))
+            and not isinstance(value, bool)
+            and not (0.0 <= value <= 1.0)
+        ):
+            return (
+                f"op '{op}' expects similarity_threshold between 0 and 1 — "
+                f"got {value}."
             )
         allowed = spec.get("enum")
         if allowed:
@@ -1059,6 +1171,10 @@ def _make_handler(group: str, ops: list[str], catalog: dict[str, dict[str, Any]]
         if problem:
             return _error(f"{group}: {problem}", hint=op_meta.help_text(op))
 
+        _depth_err = _depth_problem(op, payload)
+        if _depth_err:
+            return _error(f"{group}: {_depth_err}", hint=op_meta.help_text(op))
+
         # R45-C-10: ``path=""`` wurde von ``Path("").resolve()`` still zum
         # Arbeitsverzeichnis — gemessen 47 bis 147 Dateien und bis 186 KB Payload
         # fuer einen Aufruf, der nichts genannt hat.
@@ -1072,8 +1188,13 @@ def _make_handler(group: str, ops: list[str], catalog: dict[str, dict[str, Any]]
         # fuer die Dispatcher-Ops. Vorher lief `code_graph op=callers` auf einer
         # chmod-000-Datei in den Handler und antwortete "ok" mit leerer Liste.
         from ._legacy_facade import path_problem as _path_problem
+        from ._legacy_facade import schema_accepts_directory as _accepts_dir
 
-        _path_err = _path_problem(f"{group}: op '{op}'", payload.get("path"))
+        _path_err = _path_problem(
+            f"{group}: op '{op}'",
+            payload.get("path"),
+            allow_dir_symlink=_accepts_dir(tool.get("schema")),
+        )
         if _path_err is not None:
             return _path_err
 

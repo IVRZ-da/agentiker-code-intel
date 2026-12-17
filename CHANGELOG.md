@@ -1,5 +1,77 @@
 # Changelog
 
+## [0.6.136] — 2026-12-17
+
+Bughunt Runde 53 — alle 33 Befunde (8×P1, 14×P2, 11×P3) behoben.
+
+**P1**
+- **Dekorator-Spanne** (R53-01): `_bracket_counts` zaehlte Klammern in Strings
+  und Kommentaren — `@dec(")")` fiel aus der Spanne, der Dekorator wanderte
+  still an die eingefuegte Funktion. Jetzt ueber `_code_only_text` (sprachbewusst);
+  `insert`, `move`, `safe_delete` reichen die Sprache durch.
+- **`code_migration` schrieb unaufgeloeste Platzhalter** (R53-02): `$1`/`${X}`
+  landeten woertlich in der Datei (in JS ein gueltiger Identifier) — der Lauf
+  meldete `ok`. Jetzt Regel-Fehler vor dem Schreiben; `\$` bleibt als literales
+  Dollar erhalten (R53-10).
+- **JS/TS-Template mit Backtick in `${}`** (R53-03): Scanner schloss das
+  aeussere Template zu frueh und veraenderte Literalinhalt. Jetzt Stapel fuer
+  `${...}`-Ausdruecke mit Klammer-Tiefe.
+- **f-String-Scanner** (R53-04): `:` in `()`/`[]` (Walrus, Slice, Lambda) galt
+  als Format-Spec — Referenzen gingen verloren. `bracket`-Tiefe mitgefuehrt.
+- **`search_by_error` fuer JS/JSX** (R53-05): kein `javascript`-Query, Dateien
+  still uebersprungen (`ok`, `files_scanned 0`). Query und Aliasse ergaenzt.
+- **Legacy-Fassade umging die Validierung** (R53-06): `kind='banana'`,
+  `kinds='banana'`, `max_results=-1`, `kinds=[]` — zentrale `_validate_params`
+  wird jetzt auch von `legacy_facade` aufgerufen (R53-14/C14).
+- **Suchtext mit fuehrendem `[`/`{`** (R53-07): `_looks_like_error_payload`
+  hielt jeden solchen String fuer einen Fehler-Payload. Jetzt nur echtes
+  JSON mit `error`/`status`.
+- **`todo_finder` validiert `include_patterns`** (R53-08): kaputte Regex
+  meldete „keine TODOs", leeres Muster matchte jede Zeile (leere Liste fiel
+  still auf Defaults). `git grep` rc>1 ist jetzt Fehler; Pfad wirkt als
+  Pathspec, fehlender Pfad heisst „Path not found" (R53-21/31).
+
+**P2**
+- **CRLF**: mehrzeilige Rewrites in `migration` und `batch_refactor` (CLI)
+  mischen keine Zeilenenden mehr (R53-09).
+- **`symbols_extractor`** (R53-11): die R52-Fixes (skipped/file_errors,
+  Pattern-Meldung, total_symbols) im toten Zwilling `tools/symbols.py`
+  nachgezogen — registriert ist `symbols_extractor`.
+- **`fmt`/`format`** (R53-12): `MARKDOWN` liefert Markdown (Legacy normalisiert,
+  `format=` wird geprueft); `markdown`/`summary` sind keine Namespace-Modi mehr.
+- **`timeout=0` deaktiviert das Budget** (R53-13) in `duplicates` und
+  `search_by_error`, wie der Fehlertext es sagt.
+- **`_annotate`/`cap_output`** (R53-14/15): Handler-Truncated wird nur bei
+  gleicher Quelle gemergt (`truncated_before_cap` sonst); Stufe-3-Stub behaelt
+  `partial`/`timed_out`/`max_files_reached`/`files_skipped`/`file_errors`,
+  grosse Strings werden vorher gekuerzt (gueltiges JSON).
+- **Zaehlerabgleich** (R53-16/17/18): `_reconcile_count` deckt `total`,
+  `returned`, `blamed_lines`, `total_returned` ab; `overview` zaehlt
+  `ok_count`/`failed_count` nach dem Cap neu; Legacy-Fassade ruft
+  `_reconcile_count`/`_ensure_status` nach `cap_output` auf.
+- **`path_problem`** (R53-19): Symlink auf Verzeichnis ist fuer Directory-Scans
+  erlaubt, nur Datei-Ops lehnen ab.
+- **`references max_results`** (R53-20): wirkt jetzt auch im AST/Text-Fallback.
+- **Pre-Caps** (R53-21/22): `todo_finder` (`findings[:200]`, `grouped[:10]`)
+  und `batch_refactor` (`changes[:200]`) kuerzen nicht mehr still — der
+  zentrale Deckel zaehlt sichtbar (`changes_total`).
+
+**P3**
+- `duplicates` `max_files` meldet `partial`/`warning`, `max_files_reached`
+  nur bei echtem Schnitt (R53-23); `search_by_error` nennt skipped/file_errors
+  bei leerer Dateiliste (R53-24); `export fmt=markdown` haelt `max_items`
+  ein (R53-25); `replace_body include_decorators`-Vertrag geklaert (R53-26);
+  `migration` zaehlt Symlink ausserhalb Root als `skipped_symlinks` (R53-27);
+  `move` laesst Trailing-Leerzeilen der Zieldatei stehen (R53-28);
+  negative `depth`, `min_lines<0`, `similarity_threshold` ausserhalb `[0,1]`
+  werden abgelehnt (R53-29/30); Legacy `normalise_payload` setzt bei `error`
+  `status: error` (R53-32); `character`/`start_line`/`end_line` werden
+  zentral validiert (R53-33).
+
+Neue Tests: `tests/test_r53_{p1,a,b,c}.py`. Vier Alt-Tests auf die neue
+Semantik umgestellt (`test_git.py`-TODO-Mocks mit tmp_path, `test_r52_c.py`
+timeout=0).
+
 ## [0.6.135] — 2026-12-16
 
 Bughunt Runde 52 — alle 27 Befunde (5×P1, 11×P2, 11×P3) behoben.

@@ -140,8 +140,17 @@ def _looks_like_error_payload(text) -> bool:
     if not isinstance(text, str):
         return False
     head = text.lstrip()
-    if head.startswith("{") or head.startswith("["):
-        return True
+    # R53-07: ein Suchtext, der zufaellig mit "[q" oder "{" beginnt
+    # (query="["), ist keine Fehlermeldung — nur ein JSON-Objekt mit
+    # error/status gilt hier als Payload.
+    if head.startswith("{"):
+        try:
+            parsed = json.loads(head)
+        except (TypeError, ValueError):
+            return False
+        return isinstance(parsed, dict) and ("error" in parsed or "status" in parsed)
+    if head.startswith("["):
+        return False
     if head[:1] in ("╭", "┌", "│", "\u256d"):
         return True
     return False

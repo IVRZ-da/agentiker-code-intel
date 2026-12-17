@@ -217,7 +217,9 @@ def _collect_function_definitions(root: Path, max_files: int, timeout: int, min_
     functions = []
     collect_timed_out = False
     for f in source_files:
-        if time.time() - start_time > timeout:
+        # R53-13: timeout=0 heisst "kein Zeitbudget" (wie Schema/Meldung und
+        # unused.py sagen) — `now - start > 0` brach sonst sofort ab.
+        if timeout and time.time() - start_time > timeout:
             # Bisher brach die Sammelphase still ab: das Ergebnis sah aus wie
             # "Projekt hat keine Duplikate" (R8-21).
             collect_timed_out = True
@@ -399,7 +401,8 @@ def _format_duplicate_results(all_groups: list, top_n: int, total_functions: int
                               files_available: Optional[int] = None,
                               files_scanned: Optional[int] = None,
                               files_skipped: int = 0,
-                              file_errors: list | None = None) -> str:
+                              file_errors: list | None = None,
+                              files_scheduled: Optional[int] = None) -> str:
     """Format duplicate groups into final JSON."""
     all_groups.sort(key=lambda g: len(g), reverse=True)
     grouped_results = []
@@ -434,16 +437,30 @@ def _format_duplicate_results(all_groups: list, top_n: int, total_functions: int
         )
     # R10-19: eine gekappte Dateiliste war unsichtbar — "keine Duplikate" konnte
     # auch heissen "nur 200 von 4000 Dateien angesehen".
+    # R53-23: die Kappung ist `files_scheduled < files_available`, nicht
+    # `files_scanned < files_available` — eine unlesbare Datei kappte nichts.
     if files_available is not None and files_scanned is not None:
         payload["files_scanned"] = files_scanned
-        if files_available > files_scanned:
+        scheduled = files_scheduled if files_scheduled is not None else files_scanned
+        if files_available > scheduled:
             payload["files_available"] = files_available
             payload["max_files_reached"] = True
             payload["truncated"] = {
-                "dropped": files_available - files_scanned,
+                "dropped": files_available - scheduled,
                 "of": files_available,
                 "hint": "raise max_files= to scan the whole tree",
+                "scope": "files",
             }
+            payload["status"] = "partial"
+            payload["partial"] = True
+            _cap_note = (
+                f"max_files gekappt: nur {scheduled} von {files_available} "
+                "Dateien geprueft — das Ergebnis ist NICHT vollstaendig."
+            )
+            payload["warning"] = (
+                f"{payload['warning']} {_cap_note}".strip()
+                if payload.get("warning") else _cap_note
+            )
     if files_skipped:
         # R49-13: uebersprungene nicht-regulaere Dateien nennen.
         # R52-25: FIFO/Socket heissen not_regular, nicht "unreadable".
@@ -491,6 +508,23 @@ def code_duplicates_tool(
         return fmt_err(
             f"timeout must be >= 0 (got {timeout}); 0 disables the time budget."
         )
+    # R53-30: min_lines<0 wurde still wie 0 behandelt, similarity_threshold
+    # ausserhalb [0, 1] akzeptierte jeden Vergleich.
+    if (
+        not isinstance(min_lines, int)
+        or isinstance(min_lines, bool)
+        or min_lines < 0
+    ):
+        return fmt_err(f"min_lines must be an integer >= 0 (got {min_lines!r}).")
+    if (
+        not isinstance(similarity_threshold, (int, float))
+        or isinstance(similarity_threshold, bool)
+        or not (0.0 <= similarity_threshold <= 1.0)
+    ):
+        return fmt_err(
+            "similarity_threshold must be between 0 and 1 "
+            f"(got {similarity_threshold!r})."
+        )
     root = Path(path).expanduser().resolve()
     if not root.exists():
         return fmt_json({"error": f"Path not found: {path}", "duplicates": [], "total": 0})
@@ -519,7 +553,19 @@ def code_duplicates_tool(
                 "dropped": files_available - len(source_files),
                 "of": files_available,
                 "hint": "raise max_files= to scan the whole tree",
+                "scope": "files",
             }
+            payload["status"] = "partial"
+            payload["partial"] = True
+            _cap_note = (
+                f"max_files gekappt: nur {len(source_files)} von "
+                f"{files_available} Dateien geprueft — das Ergebnis ist "
+                "NICHT vollstaendig."
+            )
+            payload["warning"] = (
+                f"{payload['warning']} {_cap_note}".strip()
+                if payload.get("warning") else _cap_note
+            )
         if collect_timed_out:
             payload["status"] = "partial"
             payload["partial"] = True
@@ -527,9 +573,13 @@ def code_duplicates_tool(
                 "the scan hit its timeout before it could collect enough "
                 "functions — increase timeout= or narrow path="
             )
-            payload["warning"] = (
+            _timeout_note = (
                 f"Zeitbudget ({timeout}s) vor dem Sammeln genuegender Funktionen "
                 "ueberschritten — 'keine Duplikate' ist NICHT belegt."
+            )
+            payload["warning"] = (
+                f"{payload['warning']} {_timeout_note}".strip()
+                if payload.get("warning") else _timeout_note
             )
         if _skipped_dups:
             # R49-13: ein FIFO im Baum verschwand still.
@@ -561,8 +611,12 @@ def code_duplicates_tool(
         return fmt_report(payload)
 
     # Step 2: Detect duplicate groups — Restzeit des EINEN Budgets (R10-19:
-    # vorher galt timeout zweimal, gesamt also bis 2x).
-    remaining = max(1.0, timeout - (time.time() - start_time))
+    # vorher galt timeout zweimal, gesamt also bis 2x). R53-13: timeout=0
+    # bedeutet kein Zeitbudget, nicht "sofort abgelaufen".
+    if timeout:
+        remaining = max(1.0, timeout - (time.time() - start_time))
+    else:
+        remaining = 0.0
     all_groups, _timed_out = _detect_duplicate_groups(
         functions, similarity_threshold, remaining
     )
@@ -575,6 +629,7 @@ def code_duplicates_tool(
         files_scanned=_state["files_scanned"],
         files_skipped=len(_skipped_dups),
         file_errors=_unreadable,
+        files_scheduled=len(source_files),
     )
 
 

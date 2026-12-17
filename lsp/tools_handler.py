@@ -20,7 +20,7 @@ from .bridge import (
     get_lsp_manager,
     logger,
 )
-from .heuristics import resolve_character
+from .heuristics import lsp_arg_problem, resolve_character
 from .tools_core import *  # noqa: F401, F403
 from .tools_core import _auto_detect_identifier_column  # noqa: F401
 from .tools_extra import *  # noqa: F401, F403
@@ -41,7 +41,13 @@ def _require_line(args, op: str, *, allow_symbol: bool = False) -> Optional[str]
     """
     if allow_symbol:
         if args.get("symbol"):
-            return None
+            raw_line = args.get("line")
+            if raw_line == "":
+                raw_line = None
+            return lsp_arg_problem(
+                op, path=args.get("path"), line=raw_line,
+                character=args.get("character"),
+            )
         if args.get("line") in (None, ""):
             return fmt_err(f"code_{op}: pass line or symbol — {_LINE_HINT}.")
     elif args.get("symbol"):
@@ -66,7 +72,9 @@ def _require_line(args, op: str, *, allow_symbol: bool = False) -> Optional[str]
         return fmt_err(
             f"code_{op}: line is 1-based and required (got {raw!r}) — {_LINE_HINT}."
         )
-    return None
+    return lsp_arg_problem(
+        op, path=args.get("path"), line=line, character=args.get("character"),
+    )
 
 
 def _handle_code_highlight(args, **kw):
@@ -81,10 +89,19 @@ def _handle_code_highlight(args, **kw):
 
 
 def _handle_code_inlay_hints(args, **kw):
+    start_raw = args.get("start_line")
+    end_raw = args.get("end_line")
+    if (problem := lsp_arg_problem(
+        "inlay_hints", path=args.get("path"),
+        start_line=start_raw, end_line=end_raw,
+    )) is not None:
+        return problem
+    start_line = 1 if start_raw is None else int(start_raw)
+    end_line = 0 if end_raw is None else int(end_raw)
     return code_inlay_hints_tool(
         path=args.get("path", ""),
-        start_line=int(args.get("start_line", 1)),
-        end_line=int(args.get("end_line", 0)),
+        start_line=start_line,
+        end_line=end_line,
     )
 
 
@@ -788,6 +805,9 @@ def _scan_fexpr(text: str, pos: int):
     buf: list = []
     extra: list = []
     depth = 0
+    # R53-04: ``:`` in ``()``/``[]`` ist Slice bzw. Lambda, kein Format-Spec
+    # (``f'{(y := alpha)}'``, ``f'{arr[low:alpha]}'``, ``f'{(lambda: alpha)()}'``).
+    bracket = 0
     while pos < n:
         m = _STR_START_RE.match(text, pos)
         if m and m.group(1).lower() in _VALID_STR_PREFIXES:
@@ -822,11 +842,21 @@ def _scan_fexpr(text: str, pos: int):
             buf.append(ch)
             pos += 1
             continue
-        if depth == 0 and ch == "!" and pos + 1 < n and text[pos + 1] in "sra":
+        if ch in "([":
+            bracket += 1
+            buf.append(ch)
+            pos += 1
+            continue
+        if ch in ")]":
+            bracket = max(0, bracket - 1)
+            buf.append(ch)
+            pos += 1
+            continue
+        if depth == 0 and bracket == 0 and ch == "!" and pos + 1 < n and text[pos + 1] in "sra":
             nxt = pos + 2
             if nxt >= n or text[nxt] in ":}":
                 return _scan_fexpr_tail(text, buf, extra, nxt)
-        if depth == 0 and ch == ":":
+        if depth == 0 and bracket == 0 and ch == ":":
             return _scan_fexpr_tail(text, buf, extra, pos + 1)
         buf.append(ch)
         pos += 1
@@ -1135,6 +1165,14 @@ CODE_RENAME_SCHEMA = {
 
 
 def _handle_code_rename(args, **kw):
+    raw_line = args.get("line")
+    if raw_line == "":
+        raw_line = None
+    if (problem := lsp_arg_problem(
+        "rename", path=args.get("path"), line=raw_line,
+        character=args.get("character"),
+    )) is not None:
+        return problem
     return code_rename_tool(
         path=args.get("path", ""),
         line=args.get("line"),
@@ -1534,3 +1572,71 @@ def _handle_code_format(args: dict, **kw: Any) -> str:
         dry_run=args.get("dry_run", True),
         language=args.get("language"),
     )
+
+
+# R53-33: Die Extra-Tools (completion, selection_range, linked_editing,
+# prepare_rename, type_definition, implementations, signatures, action) liegen
+# in lsp/extra/* und werden hier zentral fuer Dispatcher und Legacy-Handler
+# validiert. Die Handler rufen die Tool-Funktionen ueber ihr Modul-Global auf;
+# deshalb wird genau dieses Global ummantelt (die Original-Funktion bleibt fuer
+# direkte Aufrufer unveraendert).
+def _r53_guard_lsp_tool(op: str, tool):
+    if getattr(tool, "_r53_arg_guarded", False):
+        return tool
+    import functools
+    import inspect
+
+    sig = inspect.signature(tool)
+
+    @functools.wraps(tool)
+    def _wrapped(*args, **kwargs):
+        try:
+            bound = sig.bind_partial(*args, **kwargs).arguments
+        except TypeError:
+            bound = {}
+        raw_path = bound.get("path")
+        if raw_path:
+            try:
+                if not Path(str(raw_path)).expanduser().exists():
+                    return tool(*args, **kwargs)
+            except OSError:
+                pass
+        problem = lsp_arg_problem(
+            op,
+            path=raw_path,
+            line=bound.get("line"),
+            character=bound.get("character"),
+            start_line=bound.get("start_line"),
+            end_line=bound.get("end_line"),
+        )
+        if problem is not None:
+            return problem
+        return tool(*args, **kwargs)
+
+    setattr(_wrapped, "_r53_arg_guarded", True)
+    return _wrapped
+
+
+def _r53_install_extra_guards() -> None:
+    from .extra import actions as _actions
+    from .extra import completion as _completion
+    from .extra import definition as _definition
+    from .extra import signatures as _signatures
+
+    targets = (
+        (_completion, "code_completion_tool", "completion"),
+        (_completion, "code_selection_range_tool", "selection_range"),
+        (_completion, "code_linked_editing_tool", "linked_editing"),
+        (_completion, "code_prepare_rename_tool", "prepare_rename"),
+        (_definition, "code_type_definition_tool", "type_definition"),
+        (_definition, "code_implementations_tool", "implementations"),
+        (_signatures, "code_signatures_tool", "signatures"),
+        (_actions, "code_action_tool", "action"),
+    )
+    for module, attr, op in targets:
+        tool = getattr(module, attr, None)
+        if tool is not None:
+            setattr(module, attr, _r53_guard_lsp_tool(op, tool))
+
+
+_r53_install_extra_guards()

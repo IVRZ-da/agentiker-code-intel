@@ -96,6 +96,31 @@ _ERROR_QUERIES: dict = {
     (identifier) @error_name
 ) @throw_site
 """,
+    "javascript": """
+; R53-05: .js/.jsx liefen in den Default-Zweig (kein Query) und endeten als
+; status ok mit files_scanned 0. JavaScript-Grammatik: Klassenname ist ein
+; identifier (nicht type_identifier).
+(throw_statement
+    (new_expression
+        constructor: (identifier) @error_name
+    )
+) @throw_site
+
+(catch_clause
+    parameter: (identifier) @error_name
+) @catch_site
+
+(class_declaration
+    name: (identifier) @custom_name
+    (class_heritage
+        (identifier) @error_name
+    )
+) @custom_site
+
+(throw_statement
+    (identifier) @error_name
+) @throw_site
+""",
     "go": """
 ; return fmt.Errorf("msg")
 (call_expression
@@ -122,6 +147,7 @@ _ERROR_SUPPORTED_LANGS = set(_ERROR_QUERIES.keys())
 _ERROR_LANG_ALIASES = {
     "py": "python", "python3": "python",
     "ts": "typescript",
+    "js": "javascript", "jsx": "javascript", "mjs": "javascript", "cjs": "javascript",
     "rs": "rust",
 }
 
@@ -172,7 +198,7 @@ def code_search_by_error_tool(
             return fmt_err(
                 f"Unsupported language '{language}'. Supported: "
                 "python (aliases: py, python3), typescript (aliases: ts), "
-                "tsx, go, rust"
+                "tsx, javascript (aliases: js, jsx), go, rust"
             )
         language = _requested_lang
 
@@ -209,7 +235,30 @@ def code_search_by_error_tool(
             files_to_search.append(f)
 
     if not files_to_search:
-        return fmt_err("No source files found")
+        # R53-24: bei einem Verzeichnis voller FIFOs/Devices war die Antwort
+        # nur "No source files found" — der Grund (uebersprungene Eintraege)
+        # verschwand. skipped/file_errors wie im regulaeren Pfad mitgeben.
+        msg = "No source files found"
+        if _skipped:
+            msg += (
+                f"; {len(_skipped)} nicht-regulaere Datei(en) wie FIFO/Socket "
+                "uebersprungen — das Ergebnis ist NICHT vollstaendig."
+            )
+        if _file_errors:
+            msg += (
+                f"; {len(_file_errors)} Datei(en) nicht lesbar uebersprungen — "
+                "das Ergebnis ist NICHT vollstaendig."
+            )
+        payload: dict = {"status": "error", "error": msg, "message": msg}
+        if _skipped:
+            payload["files_skipped"] = len(_skipped)
+            payload["skipped"] = {"not_regular": len(_skipped)}
+        if _file_errors:
+            payload["file_errors"] = len(_file_errors)
+            payload["file_error_details"] = [
+                f"{p}: {e}" for p, e in _file_errors[:5]
+            ]
+        return fmt_json(payload)
 
     # R52-14: Kappung der Dateiliste markieren statt still zu kuerzen.
     files_available = len(files_to_search)
@@ -224,12 +273,14 @@ def code_search_by_error_tool(
     timed_out = False
 
     for f in files_to_search:
-        # Check timeout
-        if time.time() - start_time > timeout:
+        # Check timeout — R53-13: timeout=0 heisst "kein Zeitbudget".
+        if timeout and time.time() - start_time > timeout:
             timed_out = True
             break
 
         lang_key = language or detect_language(str(f))
+        if lang_key:
+            lang_key = str(_ERROR_LANG_ALIASES.get(str(lang_key).strip().lower(), lang_key))
         if not lang_key or lang_key not in _ERROR_SUPPORTED_LANGS:
             continue
 
@@ -353,6 +404,7 @@ def code_search_by_error_tool(
             "dropped": files_available - len(files_to_search),
             "of": files_available,
             "hint": "raise max_files= to scan the whole tree",
+            "scope": "files",
         }
         _partial = True
         _warnings.append(

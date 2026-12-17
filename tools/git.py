@@ -40,7 +40,9 @@ def _run_git(cmd: List[str], cwd: str) -> subprocess.CompletedProcess:
 def _find_git_root(path: str) -> Optional[str]:
     """Find the git root directory for a path."""
     target = Path(path).expanduser().resolve()
-    if target.is_file():
+    if target.is_file() or not target.is_dir():
+        target = target.parent
+    while not target.exists() and target != target.parent:
         target = target.parent
     try:
         result = _run_git(["rev-parse", "--show-toplevel"], str(target))
@@ -133,9 +135,37 @@ def code_todo_finder_tool(
         ):
             return fmt_err(f"{_name} must be a list of strings.")
 
+    # R53-08: Muster gingen ungeprueft in ``git grep -E``; ein kaputtes Muster
+    # oder ein leeres lieferte "Keine TODOs" (rc != 0 galt als leeres Ergebnis)
+    # bzw. matchte JEDE Zeile (leeres Muster -> ``\\b()\\b``).
+    if include_patterns is not None:
+        if not include_patterns:
+            return fmt_err(
+                "include_patterns is an empty list — omit the field to use the "
+                "default TODO/FIXME/HACK/XXX/WORKAROUND patterns."
+            )
+        for _pattern in include_patterns:
+            if not isinstance(_pattern, str) or not _pattern.strip():
+                return fmt_err(
+                    "include_patterns contains an empty pattern — an empty "
+                    "pattern matches every line."
+                )
+            try:
+                re.compile(_pattern)
+            except re.error as exc:
+                return fmt_err(
+                    f"Invalid pattern in include_patterns: {_pattern!r} ({exc})"
+                )
+
     git_root = _find_git_root(path)
     if not git_root:
         return fmt_err(f"Not inside a git repository: {path}")
+
+    # R53-31: ein fehlender Pfad im Repository hiess "Not inside a git
+    # repository" (der Aufruf landete erst im leeren grep).
+    _search_target = Path(path).expanduser()
+    if not _search_target.exists():
+        return fmt_err(f"Path not found: {path}")
 
     patterns = include_patterns or _TODO_PATTERNS
     exts = include_extensions or _EXTENSIONS
@@ -148,9 +178,20 @@ def code_todo_finder_tool(
         grep_args.extend(["-e", rf"\b({alternation})\b"])
         grep_args.append("--")
 
-        # Add file extensions
-        for ext in exts:
-            grep_args.append(f"*{ext}")
+        # R53-31: der Pfad galt nur fuer den git-root — ``git grep`` lief ueber
+        # das ganze Repository. Jetzt als Pathspec (Datei direkt, Verzeichnis
+        # mit Endungsfilter darunter).
+        try:
+            _rel = _search_target.resolve().relative_to(Path(git_root).resolve())
+        except ValueError:
+            _rel = Path(".")
+        _rel_str = "" if str(_rel) == "." else _rel.as_posix()
+        if _search_target.is_file():
+            grep_args.append(_rel_str or ".")
+        else:
+            _prefix = f"{_rel_str}/" if _rel_str else ""
+            for ext in exts:
+                grep_args.append(f"{_prefix}*{ext}")
 
         result = subprocess.run(
             ["git"] + grep_args,
@@ -162,7 +203,13 @@ def code_todo_finder_tool(
     except (subprocess.TimeoutExpired, OSError) as e:
         return fmt_err(f"Search failed: {e}")
 
-    if result.returncode != 0 or not result.stdout.strip():
+    # R53-08: git grep liefert 1 fuer "kein Treffer"; alles andere (128 =
+    # kaputte Regex, 2 = anderer Fehler) ist ein Fehler und kein leeres Ergebnis.
+    if result.returncode not in (0, 1):
+        _err_text = (result.stderr or "").strip().splitlines()
+        _first = _err_text[0][:200] if _err_text else "no stderr"
+        return fmt_err(f"git grep failed (exit {result.returncode}): {_first}")
+    if result.returncode == 1 or not result.stdout.strip():
         return fmt_ok({
             "path": git_root,
             "total": 0,
@@ -197,14 +244,17 @@ def code_todo_finder_tool(
             "text": f["text"],
         })
 
+    # R53-21: die stillen Pre-Caps (findings[:200], grouped_by_file je Datei
+    # [:10]) verschwiegen 130 von 330 Treffern — der zentrale Ausgabe-Deckel
+    # kuerzt jetzt sichtbar und zaehlt dropped/of gegen die volle Liste.
     return fmt_ok({
         "path": git_root,
         "total": len(findings),
         "raw_hits": len(raw_lines),
         "filtered_out": len(raw_lines) - len(findings),
         "files": len(files),
-        "findings": findings[:200],
-        "grouped_by_file": {k: v[:10] for k, v in files.items()},
+        "findings": findings,
+        "grouped_by_file": files,
     })
 
 

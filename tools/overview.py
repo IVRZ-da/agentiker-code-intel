@@ -271,6 +271,13 @@ def code_overview_tool(
         Formatted overview string.
 
     """
+    # R53-29: depth<0 war unvalidiert; `_build_overview_tree` behandelte -1
+    # wie 0. Negativ ist ein Aufruferfehler, kein Shortcut.
+    if isinstance(depth, int) and not isinstance(depth, bool) and depth < 0:
+        return fmt_err(
+            f"depth must be >= 0 (got {depth}) — negative depth is not a "
+            "shortcut for unlimited."
+        )
     try:
         import tree_sitter  # noqa: F401
     except ImportError:

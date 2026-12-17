@@ -84,7 +84,7 @@ def mock_path_for_file():
 class TestTodoFinder:
     """Tests für code_todo_finder_tool."""
 
-    def test_happy_path(self, mock_git_root, mock_subprocess):
+    def test_happy_path(self, mock_git_root, mock_subprocess, tmp_path):
         """Normalfall: git grep findet TODO/FIXME/HACK."""
         out = (
             "src/main.py:12:TODO: implement error handling\n"
@@ -93,7 +93,7 @@ class TestTodoFinder:
         )
         mock_subprocess.return_value = _mock_completed(stdout=out)
 
-        result = git_tools.code_todo_finder_tool(path="/some/path")
+        result = git_tools.code_todo_finder_tool(path=str(tmp_path))
         data = json.loads(result)
 
         assert data["status"] == "ok"
@@ -112,22 +112,22 @@ class TestTodoFinder:
         assert "Not inside a git repository" in data["error"]
         assert "/outside" in data["error"]
 
-    def test_subprocess_timeout(self, mock_git_root, mock_subprocess):
+    def test_subprocess_timeout(self, mock_git_root, mock_subprocess, tmp_path):
         """Error: subprocess.run wirft TimeoutExpired."""
         mock_subprocess.side_effect = subprocess.TimeoutExpired(cmd=["git", "grep"], timeout=60)
 
-        result = git_tools.code_todo_finder_tool(path="/some/path")
+        result = git_tools.code_todo_finder_tool(path=str(tmp_path))
         data = json.loads(result)
 
         assert data["status"] == "error"
         assert "Search failed" in data["error"]
         assert "timed out" in data["error"].lower()
 
-    def test_no_findings(self, mock_git_root, mock_subprocess):
+    def test_no_findings(self, mock_git_root, mock_subprocess, tmp_path):
         """Randfall: keine Treffer → ok mit total=0."""
         mock_subprocess.return_value = _mock_completed(stdout="", returncode=1)
 
-        result = git_tools.code_todo_finder_tool(path="/some/path")
+        result = git_tools.code_todo_finder_tool(path=str(tmp_path))
         data = json.loads(result)
 
         assert data["status"] == "ok"

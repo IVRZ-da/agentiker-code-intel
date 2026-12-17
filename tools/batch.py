@@ -218,6 +218,40 @@ def _snapshot_bytes(paths) -> dict:
     return snap
 
 
+def _restore_uniform_line_endings(pre_bytes: dict) -> None:
+    """Stellt nach dem ast-grep-CLI-Lauf das einheitliche Zeilenende her (R53-09).
+
+    Die CLI setzt das Rewrite-Template woertlich ein: ein mehrzeiliges Rewrite
+    mit LF brachte in einer CRLF-Datei gemischte Zeilenenden. Dateien mit
+    einheitlichem Enden werden wieder auf dieses Ending gebracht; gemischte
+    Originale bleiben unangetastet.
+    """
+    for fp, old in (pre_bytes or {}).items():
+        try:
+            p = Path(fp)
+            now = p.read_bytes()
+        except OSError:
+            continue
+        if now == old:
+            continue
+        old_without_crlf = old.replace(b"\r\n", b"")
+        if (
+            b"\r\n" in old
+            and b"\n" not in old_without_crlf
+            and b"\r" not in old_without_crlf
+        ):
+            fixed = now.replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")
+        elif b"\n" in old and b"\r" not in old:
+            fixed = now.replace(b"\r\n", b"\n")
+        else:
+            continue
+        if fixed != now:
+            try:
+                p.write_bytes(fixed)
+            except OSError:
+                continue
+
+
 def _ast_grep_apply(
     sg_path: str,
     directory: str,
@@ -226,6 +260,7 @@ def _ast_grep_apply(
     file_glob: str,
     language: str,
     detail_out: Optional[list] = None,
+    pre_bytes: Optional[dict] = None,
 ) -> Optional[bool]:
     """Schreibt die Rewrites über die ast-grep-CLI.
 
@@ -239,6 +274,9 @@ def _ast_grep_apply(
     stehen im Plugin-Log". ``detail_out`` ist eine optionale Liste, die im
     Fehlerfall den stderr-Text bekommt (Rückgabe bleibt True/None, damit
     bestehende Aufrufer unverändert funktionieren).
+
+    R53-09: ``pre_bytes`` sind die Dateibytes vor dem Lauf; danach werden
+    Dateien mit einheitlichem Zeilenende wieder darauf normalisiert.
     """
     def _fail(detail: str) -> None:
         logger.warning("ast-grep rewrite failed: %s", detail)
@@ -268,6 +306,8 @@ def _ast_grep_apply(
         # 1 = keine Treffer (nichts zu schreiben), >=2 = echter Fehler.
         _stderr = (result.stderr or "").strip()
         return _fail(f"rc={result.returncode}: {_stderr[:300] or '(kein stderr)'}")
+    if pre_bytes:
+        _restore_uniform_line_endings(pre_bytes)
     return True
 
 
@@ -985,7 +1025,7 @@ def code_batch_refactor_tool(
                 _apply_error: list = []
                 applied = _ast_grep_apply(
                     sg_path, scan_root, pattern, rewrite, file_glob, language,
-                    detail_out=_apply_error,
+                    detail_out=_apply_error, pre_bytes=pre_bytes,
                 )
                 _reason = _apply_error[0] if _apply_error else "ast-grep brach ohne Meldung ab"
                 if applied is None:
@@ -1421,7 +1461,11 @@ def code_batch_refactor_tool(
         "files_scanned": len(files_scanned),
         "files_changed": len(files_changed),
         "total_matches": total_matches,
-        "changes": changes[:200],  # cap at 200 individual changes
+        # R53-22: kein stiller Pre-Cap changes[:200] mehr. cap_output kuerzt
+        # die volle Liste und rechnet truncated.dropped/of dagegen; changes_total
+        # bleibt als Zaehler auch nach der Kappung sichtbar.
+        "changes": changes,
+        "changes_total": len(changes),
     }
 
     # Ein Lauf, der Kandidaten uebersprungen hat, ist kein voller Erfolg.

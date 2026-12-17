@@ -293,31 +293,31 @@ def test_search_by_error_negative_timeout_is_error(tmp_path: Path):
     assert "timeout" in (data.get("error") or "").lower(), data
 
 
-def test_duplicates_zero_timeout_is_partial(tmp_path: Path):
+def test_duplicates_zero_timeout_disables_budget(tmp_path: Path):
+    """R53-13: timeout=0 heisst 'kein Zeitbudget' (wie der Fehlertext sagt).
+
+    R52-23 hatte den Guard nur fuer negative Werte gesetzt; 0 brach den Scan
+    sofort ab (timed_out True, files_scanned 0).
+    """
     from code_intel.tools.duplicates_extractor import code_duplicates_tool
 
     (tmp_path / "a.py").write_text(
         "def a():\n    return 1\n\n\ndef b():\n    return 2\n", encoding="utf-8"
     )
     data = _json(code_duplicates_tool(path=str(tmp_path), timeout=0))
-    assert data.get("timed_out") is True, data
-    assert data.get("status") == "partial", data
-    assert data.get("partial") is True, data
-    assert data.get("files_scanned") == 0, data
-    assert "NICHT" in (data.get("warning") or "") or "unvollstaendig" in (
-        data.get("warning") or ""
-    ), data
+    assert data.get("timed_out") is False, data
+    assert data.get("files_scanned") == 1, data
 
 
-def test_search_by_error_zero_timeout_is_partial(tmp_path: Path):
+def test_search_by_error_zero_timeout_disables_budget(tmp_path: Path):
+    """R53-13: timeout=0 liefert den vollstaendigen Scan statt sofortigem Abbruch."""
     from code_intel.tools.search_by_error import code_search_by_error_tool
 
     (tmp_path / "a.py").write_text("raise ValueError('x')\n", encoding="utf-8")
     data = _json(code_search_by_error_tool(path=str(tmp_path), error="ValueError", timeout=0))
-    assert data.get("timed_out") is True, data
-    assert data.get("status") == "partial", data
-    assert data.get("files_scanned") == 0, data
-    assert "NICHT vollstaendig" in (data.get("warning") or ""), data
+    assert data.get("timed_out") is False, data
+    assert data.get("files_scanned") == 1, data
+    assert data.get("total", 0) >= 1, data
 
 
 # ── R52-27: unbekannte language ─────────────────────────────────────────────

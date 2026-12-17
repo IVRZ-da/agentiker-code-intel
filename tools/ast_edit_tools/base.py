@@ -279,15 +279,83 @@ _OPEN_BRACKETS = frozenset(b"([{")
 _CLOSE_BRACKETS = frozenset(b")]}")
 
 
-def _bracket_counts(line: bytes) -> tuple:
-    """Klammer-Bilanz einer Zeile fuer die Dekorator-Spanne (R52-03)."""
+def _code_only_text(line: str, language: str) -> str:
+    """Entfernt Kommentar- und Literalinhalt einer Zeile (R53-01).
+
+    ``_bracket_counts`` zaehlte vorher jedes Byte aus ``([{`` / ``)]}`` — auch
+    in Strings und Kommentaren. ``@dec(")")`` oder ``@dec()  # )`` hatte damit
+    eine negative Bilanz, der Dekorator fiel aus der Symbolspanne und landete
+    beim Einschub an der neuen Funktion.
+    """
+    line_comments, block_comment, literals = _literal_spec_for(language)
+    out: List[str] = []
+    i = 0
+    n = len(line)
+    while i < n:
+        cands = []
+        for lc in line_comments:
+            k = line.find(lc, i)
+            if k >= 0:
+                cands.append((k, 0, "comment", lc))
+        if block_comment:
+            k = line.find(block_comment[0], i)
+            if k >= 0:
+                cands.append((k, 1, "block", block_comment))
+        for od, cd, _ml, esc in literals:
+            k = line.find(od, i)
+            if k >= 0:
+                cands.append((k, 2, "literal", (od, cd, esc)))
+        if not cands:
+            out.append(line[i:])
+            break
+        pos, _prio, kind, data = min(cands, key=lambda c: (c[0], c[1]))
+        out.append(line[i:pos])
+        if kind == "comment":
+            break
+        if kind == "block":
+            j = line.find(data[1], pos + len(data[0]))
+            if j < 0:
+                break
+            i = j + len(data[1])
+            continue
+        od, cd, esc = data
+        j = pos + len(od)
+        closed = False
+        while j < n:
+            if esc and line[j] == "\\":
+                j += 2
+                continue
+            if line.startswith(cd, j):
+                j += len(cd)
+                closed = True
+                break
+            j += 1
+        if not closed:
+            break  # Literal reicht in die naechste Zeile — Rest ist Inhalt
+        out.append(" ")
+        i = j
+    return "".join(out)
+
+
+def _bracket_counts(line: bytes, language: str = "") -> tuple:
+    """Klammer-Bilanz einer Zeile fuer die Dekorator-Spanne (R52-03).
+
+    R53-01: Klammern in String-Literalen und Kommentaren zaehlen nicht.
+    """
+    if language:
+        text = line.decode("utf-8", errors="replace") if isinstance(line, bytes) else str(line)
+        code = _code_only_text(text, language)
+        return (
+            sum(1 for ch in code if ch in "([{"),
+            sum(1 for ch in code if ch in ")]}"),
+        )
     return (
         sum(1 for b in line if b in _OPEN_BRACKETS),
         sum(1 for b in line if b in _CLOSE_BRACKETS),
     )
 
 
-def _expand_symbol_span(source: bytes, start_byte: int) -> tuple:
+def _expand_symbol_span(source: bytes, start_byte: int, language: str = "") -> tuple:
     """Zieht *start_byte* ueber Dekorator- und Kommentarzeilen zurueck.
 
     R32-A1/A6/A8: ``_find_symbol_in_ast`` liefert den ``function_definition``-
@@ -342,7 +410,7 @@ def _expand_symbol_span(source: bytes, start_byte: int) -> tuple:
             if need == 0:
                 good_pos = pos
             continue
-        opens, closes = _bracket_counts(stripped)
+        opens, closes = _bracket_counts(stripped, language)
         if is_decorator:
             new_need = need - opens + closes
             if new_need <= 0:
@@ -503,8 +571,16 @@ def _lexical_string_line_mask(lines: List[str], spec: tuple) -> List[bool]:
     mask = [False] * len(lines)
     open_lit = None  # (close_delim, multiline, escapes)
     in_block = False
+    # R53-03: JS/TS-Template-Literale duerfen in ``${...}`` weitere Literale
+    # und Templates enthalten. ``tmpl`` ist der Stapel offener
+    # Template-Ausdruecke mit ihrer Klammer-Tiefe; solange er nicht leer ist,
+    # wird Code statt Template-Inhalt gelesen. Vorher schloss ein Backtick
+    # INNERHALB von ``${}`` fuer den Scanner das aeussere Template, und
+    # ``_indent_block`` veraenderte den Literalinhalt still.
+    tmpl: List[int] = []
+    tmpl_lit = next((lit for lit in literals if lit[0] == "`"), None)
     for idx, line in enumerate(lines):
-        if open_lit is not None and open_lit[1]:
+        if (open_lit is not None and open_lit[1]) or tmpl:
             mask[idx] = True
         i = 0
         n = len(line)
@@ -518,6 +594,7 @@ def _lexical_string_line_mask(lines: List[str], spec: tuple) -> List[bool]:
                 continue
             if open_lit is not None:
                 close, multiline, escapes = open_lit
+                is_template = tmpl_lit is not None and close == tmpl_lit[1]
                 j = i
                 closed = False
                 while j < n:
@@ -525,6 +602,13 @@ def _lexical_string_line_mask(lines: List[str], spec: tuple) -> List[bool]:
                     if escapes and ch == "\\":
                         j += 2
                         continue
+                    if is_template and line.startswith("${", j):
+                        # Ausdruck im Template: ab hier wieder Code
+                        tmpl.append(0)
+                        open_lit = None
+                        j += 2
+                        closed = True
+                        break
                     if line.startswith(close, j):
                         j += len(close)
                         closed = True
@@ -538,6 +622,11 @@ def _lexical_string_line_mask(lines: List[str], spec: tuple) -> List[bool]:
                     open_lit = None
                 break
             cands = []
+            if tmpl and tmpl_lit is not None:
+                for brace in ("{", "}"):
+                    k = line.find(brace, i)
+                    if k >= 0:
+                        cands.append((k, -1, "brace", brace))
             for lc in line_comments:
                 k = line.find(lc, i)
                 if k >= 0:
@@ -554,6 +643,16 @@ def _lexical_string_line_mask(lines: List[str], spec: tuple) -> List[bool]:
                 break
             cands.sort(key=lambda c: (c[0], c[1]))
             pos, _prio, kind, data = cands[0]
+            if kind == "brace":
+                if data == "{":
+                    tmpl[-1] += 1
+                elif tmpl[-1] > 0:
+                    tmpl[-1] -= 1
+                else:
+                    tmpl.pop()
+                    open_lit = (tmpl_lit[1], tmpl_lit[2], tmpl_lit[3])
+                i = pos + 1
+                continue
             if kind == "comment":
                 break
             if kind == "block":

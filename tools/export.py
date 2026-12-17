@@ -53,6 +53,10 @@ def code_export_tool(
     target = Path(path).expanduser().resolve()
     if not target.exists():
         return fmt_err(f"Path not found: {path}")
+    # R53-12: die Fassade vergleicht `fmt` lower-case, der Handler verglich
+    # exakt — `fmt="MARKDOWN"` landete still im JSON-Zweig.
+    if isinstance(fmt, str):
+        fmt = fmt.strip().lower()
     file_errors: list[tuple[str, str]] = []
 
     # Get symbols directly from internal function (not via code_symbols_tool
@@ -164,33 +168,84 @@ def code_export_tool(
         by_file.setdefault(fpath, []).append(sym)
 
     if fmt == "markdown":
+        # R53-25: Markdown packt alle Symbole in EINEN String — der
+        # op-eigene max_items-Deckel (export: 50) greift auf Strings nicht.
+        # Hier dieselbe Zusage durchsetzen und die Kappung ausweisen.
+        _max_items = 50
+        try:
+            from .op_meta import caps_for
+
+            _cap = caps_for("export").get("max_items")
+            if isinstance(_cap, int) and _cap > 0:
+                _max_items = _cap
+        except Exception:  # pragma: no cover — Importzyklus
+            pass
         md_lines = [
             "# Project Symbol Index",
             f"Total: {len(symbols)} symbols across {len(by_file)} files",
             "",
         ]
+        shown = 0
+        listed_total = 0
         for fpath in sorted(by_file):
             syms = by_file[fpath]
-            funcs = [s for s in syms if s.get("kind") in ("function", "method")]
+            funcs = sorted(
+                (s for s in syms if s.get("kind") in ("function", "method")),
+                key=lambda x: x.get("line", 0),
+            )
             classes = [s for s in syms if s.get("kind") == "class"]
+            listed_total += len(funcs) + len(classes)
+            room = max(0, _max_items - shown)
+            _funcs = funcs[:room]
+            room -= len(_funcs)
+            _classes = classes[:room]
+            shown += len(_funcs) + len(_classes)
+            if not _funcs and not _classes:
+                continue
             md_lines.append(f"## {fpath}")
-            if classes:
-                md_lines.append(f"({len(classes)} classes, {len(funcs)} functions)")
-            elif funcs:
-                md_lines.append(f"({len(funcs)} functions)")
-            if funcs:
+            if _classes:
+                md_lines.append(f"({len(_classes)} classes, {len(_funcs)} functions)")
+            elif _funcs:
+                md_lines.append(f"({len(_funcs)} functions)")
+            if _funcs:
                 md_lines.append("")
                 md_lines.append("| Name | Line | Kind |")
                 md_lines.append("|------|------|------|")
-                for s in sorted(funcs, key=lambda x: x.get("line", 0)):
+                for s in _funcs:
                     md_lines.append(f"| {s.get('name', '?')} | {s.get('line', 0)} | {s.get('kind', '')} |")
-            if classes:
-                for s in classes:
+            if _classes:
+                for s in _classes:
                     children = s.get("children", [])
                     n_methods = sum(1 for c in children if c.get("kind") == "method")
                     md_lines.append(f"- **{s.get('name', '?')}** (L{s.get('line', 0)}, {n_methods} methods)")
             md_lines.append("")
-        return fmt_ok({"markdown": "\n".join(md_lines)}, title="Symbol Export (Markdown)")
+        dropped = listed_total - shown
+        if dropped > 0:
+            md_lines.insert(
+                2,
+                f"_Showing {shown} of {listed_total} listed symbols (truncated)._",
+            )
+        payload = {
+            "markdown": "\n".join(md_lines),
+            "total_symbols": len(symbols),
+            "total_files": len(by_file),
+        }
+        if dropped > 0:
+            payload["truncated"] = {
+                "dropped": dropped,
+                "of": listed_total,
+                "hint": (
+                    f"markdown lists at most {_max_items} functions/classes — "
+                    "narrow path= or use fmt=json for the full index."
+                ),
+            }
+            payload["status"] = "partial"
+            payload["partial"] = True
+            payload["warning"] = (
+                f"Nur {shown} von {listed_total} auflistbaren Symbolen im "
+                "Markdown — die Antwort ist NICHT vollstaendig."
+            )
+        return fmt_ok(payload, title="Symbol Export (Markdown)")
 
     elif fmt == "summary":
         lang_counts = {}
@@ -270,13 +325,16 @@ CODE_EXPORT_SCHEMA = {
 
 
 def _handle_code_export(args, **kw):
+    _raw_fmt = args.get("fmt", "json")
+    _fmt = _raw_fmt.strip().lower() if isinstance(_raw_fmt, str) else _raw_fmt
+    _explicit = args.get("fmt")
     return code_export_tool(
         path=args.get("path", "."),
-        fmt=args.get("fmt", "json"),
+        fmt=_fmt,
         kind=args.get("kind", "all"),
         # R28-03: nur ein EXPLIZIT gesetztes fmt=json erzwingt JSON; ohne Angabe
         # entscheidet weiter der Ausgabe-Modus (Panel fuer Menschen).
-        force_json=args.get("fmt") == "json",
+        force_json=(isinstance(_explicit, str) and _explicit.strip().lower() == "json"),
     )
 
 

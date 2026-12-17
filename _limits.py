@@ -65,6 +65,9 @@ _LIST_KEYS = (
 _STUB_CONTROL_KEYS = (
     "status", "error", "message", "warning", "hint", "path", "op", "format",
     "title",
+    # R53-15: diese Steuerfelder gingen im Stufe-3-Stub verloren.
+    "partial", "timed_out", "max_files_reached", "files_available",
+    "files_skipped", "file_errors",
 )
 
 
@@ -201,6 +204,46 @@ def _shrink(data, ratio: float, max_items=None, str_max=None):
     return node, lists, strings
 
 
+def _fit_stub(meta: dict, limit: int) -> str:
+    """Serialisiert *meta* als JSON und kuerzt notfalls Feldwerte (R53-15).
+
+    Nie das fertige JSON schneiden: ein Schnitt mitten im String machte die
+    Antwort unparsebar. Stattdessen werden die laengsten String-Felder
+    gekuerzt und das Ergebnis neu serialisiert; ``status`` bleibt bis zuletzt.
+    """
+    rendered = _render(meta)
+    for _ in range(96):
+        if _utf8_len(rendered) <= limit:
+            return rendered
+        progressed = False
+        strings = [
+            k for k, v in meta.items()
+            if isinstance(v, str) and k != "status"
+        ]
+        if strings:
+            key = max(strings, key=lambda k: len(meta[k]))
+            value = meta[key]
+            if len(value) > 5:
+                meta[key] = value[: max(4, len(value) // 2)] + "…"
+            elif len(value) > 1:
+                meta[key] = value[:1]
+            else:
+                meta.pop(key)
+            progressed = True
+        elif isinstance(meta.get("keys"), list) and meta["keys"]:
+            keys = meta["keys"]
+            rest = keys[: max(0, len(keys) // 2)]
+            if rest:
+                meta["keys"] = rest
+            else:
+                meta.pop("keys", None)
+            progressed = True
+        if not progressed:
+            break
+        rendered = _render(meta)
+    return rendered
+
+
 def _annotate(data, lists, strings, hint: str):
     """Haengt ``truncated``-Metadaten an eine bereits gekuerzte Antwort."""
     if not lists and not strings:
@@ -210,20 +253,33 @@ def _annotate(data, lists, strings, hint: str):
     if not isinstance(prior, dict):
         prior = None
     if lists:
-        _path, kept, total = max(lists, key=lambda event: event[2])
+        # R53-17: die flachste Liste ist die Hauptsammlung (overview: `files`,
+        # nicht `files[].symbols`); nur so passt `of` zu den gelieferten files.
+        _path, kept, total = min(
+            lists, key=lambda event: (str(event[0]).count("."), -event[2])
+        )
         dropped = total - kept
         of = total
         paths = sorted({p for p, _, _ in lists})
+        by_path: dict[str, dict[str, int]] = {}
+        for p, k, t in lists:
+            slot = by_path.setdefault(str(p), {"dropped": 0, "of": 0})
+            slot["dropped"] += t - k
+            slot["of"] += t
         # R52-07: eine bereits gekappte Antwort (auch Handler-eigene
         # `truncated`-Daten) wird nicht auf ihre Zwischenlaenge zurueckgesetzt:
-        # das frueher Gekappte bleibt in `dropped`/`of` erhalten. Bei
-        # Handler-Metadaten (ohne `paths`) gilt dieselbe Bezugsgroesse, wenn
-        # die fruehere Gesamtzahl mindestens die aktuelle Liste abdeckt.
+        # das frueher Gekappte bleibt in `dropped`/`of` erhalten. R53-14:
+        # Handler-Metadaten mit `scope` (z. B. gekappte Dateiliste) zaehlen
+        # NICHT zur gerade gekappten Inhaltsliste — nicht addieren, sondern
+        # unter `truncated_before_cap` erhalten.
         prior_paths = prior.get("paths") if prior is not None else None
+        prior_scope = prior.get("scope") if prior is not None else None
         prior_of = prior.get("of") if prior is not None else None
         prior_dropped = prior.get("dropped") if prior is not None else None
         if isinstance(prior_paths, list):
             same_source = _path in {str(p) for p in prior_paths}
+        elif prior_scope is not None:
+            same_source = False
         else:
             same_source = isinstance(prior_of, int) and prior_of >= total
         if (
@@ -235,9 +291,13 @@ def _annotate(data, lists, strings, hint: str):
             dropped += prior_dropped
             if isinstance(prior_paths, list):
                 paths = sorted(set(paths) | {str(p) for p in prior_paths})
+        elif prior is not None:
+            out["truncated_before_cap"] = dict(prior)
         block = {"dropped": dropped, "of": of, "hint": hint}
         if len(paths) > 1 or (same_source and isinstance(prior_paths, list)):
             block["paths"] = paths[:10]
+        if len(by_path) > 1:
+            block["by_path"] = by_path
         out["truncated"] = block
     if strings:
         block = out.get("truncated")
@@ -338,4 +398,4 @@ def cap_output(
     meta["keys"] = sorted(
         key for key in data if key not in _STUB_CONTROL_KEYS
     )[:20]
-    return _cut(_render(meta), limit, hint)
+    return _fit_stub(meta, limit)

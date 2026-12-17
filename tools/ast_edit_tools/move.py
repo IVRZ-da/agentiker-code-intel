@@ -82,7 +82,8 @@ def _read_target_bytes(target_path: Path) -> tuple:
 
 
 def _compute_new_file_contents(
-    source_bytes: bytes, symbol_info: dict, target_bytes: bytes
+    source_bytes: bytes, symbol_info: dict, target_bytes: bytes,
+    language: str = "",
 ) -> tuple:
     """Compute new source and target content after the move. Returns (new_source, new_target, name).
 
@@ -94,7 +95,7 @@ def _compute_new_file_contents(
     src_nl = _detect_newline(source_bytes)
     tgt_nl = _detect_newline(target_bytes)
 
-    span_start, _indent = _expand_symbol_span(source_bytes, symbol_info["start_byte"])
+    span_start, _indent = _expand_symbol_span(source_bytes, symbol_info["start_byte"], language or "")
     end_byte = symbol_info["end_byte"]
     symbol_code = source_bytes[span_start:end_byte].decode(src_enc, errors="replace")
     symbol_code = symbol_code.replace("\r\n", "\n")
@@ -102,9 +103,20 @@ def _compute_new_file_contents(
         symbol_code = symbol_code.replace("\n", tgt_nl)
 
     target_text = target_bytes.decode(tgt_enc, errors="replace")
-    target_body = target_text.rstrip("\r\n")
-    insertion = tgt_nl * 2 + symbol_code.rstrip("\r\n") + tgt_nl
-    new_target = (target_body + insertion).encode(tgt_enc)
+    # R53-28: ``rstrip("\r\n")`` schnitt vorhandene Leerzeilen am Dateiende
+    # still ab (unbeteiligte Bytes aenderten sich). Zieltext bleibt jetzt
+    # unveraendert; nur der Trennabstand vor dem Symbol wird sichergestellt.
+    if not target_text:
+        _sep = ""
+    elif target_text.endswith(tgt_nl * 2):
+        _sep = ""
+    elif target_text.endswith(tgt_nl):
+        _sep = tgt_nl
+    else:
+        _sep = tgt_nl * 2
+    new_target = (
+        target_text + _sep + symbol_code.rstrip("\r\n") + tgt_nl
+    ).encode(tgt_enc)
 
     new_source = _splice_out(source_bytes, span_start, end_byte, src_nl)
     leaf_name = symbol_info.get("name", symbol_info.get("_name", "")).strip().split("/")[-1]
@@ -298,7 +310,7 @@ def code_move_tool(
 
     try:
         new_source, new_target, leaf_name = _compute_new_file_contents(
-            source_bytes, symbol_info, target_bytes
+            source_bytes, symbol_info, target_bytes, lang_key or ""
         )
     except UnicodeEncodeError as exc:
         # R35-W6: seit detect_encoding den PEP-263-Cookie respektiert, kann ein
@@ -315,7 +327,7 @@ def code_move_tool(
     # Quelle. Lieber nennen als "success" ohne Hinweis.
     src_enc = detect_encoding(source_bytes)
     tgt_enc = detect_encoding(target_bytes)
-    span_start, _ = _expand_symbol_span(source_bytes, symbol_info["start_byte"])
+    span_start, _ = _expand_symbol_span(source_bytes, symbol_info["start_byte"], lang_key or "")
     moved_text = source_bytes[span_start:symbol_info["end_byte"]].decode(src_enc, errors="replace")
     missing_imports = _missing_imports(
         source_bytes.decode(src_enc, errors="replace"),

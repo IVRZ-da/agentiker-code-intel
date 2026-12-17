@@ -58,12 +58,15 @@ def _error(message: str, hint: Optional[str] = None) -> str:
     return json.dumps(payload, ensure_ascii=False)
 
 
-def path_problem(name: str, raw: Any) -> Optional[str]:
+def path_problem(
+    name: str, raw: Any, allow_dir_symlink: bool = False
+) -> Optional[str]:
     """Fehlertext, wenn *raw* als Ziel unbrauchbar ist — sonst ``None``.
 
     Nur *regulaere Dateien* werden geprueft: ein Verzeichnis ist ein legitimes
     Ziel vieler Ops, und ein Pfad, den der Handler selbst aufloest (relativ,
-    Tilde), bleibt ihm ueberlassen.
+    Tilde), bleibt ihm ueberlassen. R53-19: ein Symlink auf ein Verzeichnis
+    wird nur fuer Datei-Ops abgelehnt; Directory-Scan-Ops duerfen ihn scannen.
     """
     if raw is None or not isinstance(raw, str):
         return None
@@ -74,14 +77,16 @@ def path_problem(name: str, raw: Any) -> Optional[str]:
         exists = target.exists()
         if not exists:
             return None
-        if target.is_symlink():
+        if target.is_symlink() and target.is_dir():
             # R46-B-06: ein Symlink auf ein Verzeichnis kam als
             # "Unsupported language"/"Could not auto-detect language" zurueck —
-            # die Tools haben den Link als Datei behandelt.
-            if target.is_dir():
-                return _error(
-                    f"{name}: {raw} is a symlink to a directory, not a file."
-                )
+            # die Tools haben den Link als Datei behandelt. R53-19: fuer
+            # Directory-Scan-Ops ist das Verzeichnis ein gueltiges Ziel.
+            if allow_dir_symlink:
+                return None
+            return _error(
+                f"{name}: {raw} is a symlink to a directory, not a file."
+            )
         if target.is_dir():
             return None
     except OSError:
@@ -102,6 +107,34 @@ def path_problem(name: str, raw: Any) -> Optional[str]:
     return None
 
 
+#: Hinweise in der ``path``-Beschreibung, dass eine Op Verzeichnisse scannt.
+_DIR_PATH_HINTS = (
+    "directory", "verzeichnis", "project", "projekt", "repository",
+    "repo root", "ordner",
+)
+
+
+def schema_accepts_directory(schema: Any) -> bool:
+    """R53-19: True, wenn die Op laut Schema ein Verzeichnis als Ziel kennt.
+
+    Directory-Scan-Ops (search, overview, duplicates, export, metrics, …)
+    duerfen auch einen Symlink auf ein Verzeichnis bekommen; Datei-Ops (capsule,
+    definition, …) lehnen ihn weiter explizit ab.
+    """
+    params = (schema or {}).get("parameters") if isinstance(schema, dict) else None
+    props = params.get("properties") if isinstance(params, dict) else None
+    if not isinstance(props, dict):
+        return False
+    if any(key in props for key in ("max_files", "directory", "file_glob")):
+        return True
+    spec = props.get("path")
+    if isinstance(spec, dict):
+        desc = str(spec.get("description", "")).lower()
+        if any(hint in desc for hint in _DIR_PATH_HINTS):
+            return True
+    return False
+
+
 def _arg_path(args: Any, kw: dict) -> Any:
     if isinstance(args, dict) and "path" in args:
         return args["path"]
@@ -117,6 +150,19 @@ _ALLOWED_FMT = frozenset(
 )
 
 
+def _schema_prop_enum(schema: Any, key: str) -> set[str]:
+    """Enum-Werte des Parameters *key* aus dem Tool-Schema (lower-case)."""
+    if not isinstance(schema, dict):
+        return set()
+    params = schema.get("parameters")
+    props = params.get("properties") if isinstance(params, dict) else None
+    spec = props.get(key) if isinstance(props, dict) else None
+    enum = spec.get("enum") if isinstance(spec, dict) else None
+    if not isinstance(enum, (list, tuple)):
+        return set()
+    return {str(value).strip().lower() for value in enum if value is not None}
+
+
 def _schema_fmt_enum(schema: Any) -> set[str]:
     """Enum-Werte des eigenen ``fmt``-Parameters aus dem Tool-Schema.
 
@@ -125,15 +171,20 @@ def _schema_fmt_enum(schema: Any) -> set[str]:
     die tool-eigenen Werte ab. Das Schema-Enum ist deshalb Teil der erlaubten
     Werte.
     """
-    if not isinstance(schema, dict):
-        return set()
-    params = schema.get("parameters")
-    props = params.get("properties") if isinstance(params, dict) else None
-    spec = props.get("fmt") if isinstance(props, dict) else None
-    enum = spec.get("enum") if isinstance(spec, dict) else None
-    if not isinstance(enum, (list, tuple)):
-        return set()
-    return {str(value).strip().lower() for value in enum if value is not None}
+    return _schema_prop_enum(schema, "fmt")
+
+
+def _param_values(args: Any, kw: Any, key: str) -> list[Any]:
+    values: list[Any] = []
+    if isinstance(args, dict) and key in args:
+        values.append(args.get(key))
+    if isinstance(kw, dict) and key in kw:
+        values.append(kw.get(key))
+    if not values:
+        source = args if isinstance(args, dict) else kw
+        if isinstance(source, dict) and key in source:
+            values.append(source.get(key))
+    return values
 
 
 def unsupported_fmt(
@@ -149,33 +200,36 @@ def unsupported_fmt(
     R52-06: erlaubt sind zusaetzlich die Enum-Werte des Tool-Schemas (z. B.
     ``code_export: markdown|summary``). ``fmt`` neben dem args-Dict (kwargs)
     wird genauso geprueft wie das Dict-Feld.
+    R53-12: ``format=`` wird genauso validiert (Ausgabemodus-Alias oder ein
+    vom Op-Schema deklarierter Wert) statt still ignoriert.
     """
-    values: list[Any] = []
-    if isinstance(args, dict) and "fmt" in args:
-        values.append(args.get("fmt"))
-    if isinstance(kw, dict) and "fmt" in kw:
-        values.append(kw.get("fmt"))
-    if not values:
-        source = args if isinstance(args, dict) else kw
-        if isinstance(source, dict) and "fmt" in source:
-            values.append(source.get("fmt"))
-    allowed = _ALLOWED_FMT | _schema_fmt_enum(schema)
-    for value in values:
-        if value is None or value == "":
-            continue
-        if str(value).strip().lower() in allowed:
-            continue
-        return json.dumps(
-            {
-                "status": "error",
-                "error": (
-                    f"unsupported fmt={value!r}; expected one of "
+    checks = (
+        ("fmt", _ALLOWED_FMT | _schema_fmt_enum(schema)),
+        ("format", _ALLOWED_FMT | _schema_prop_enum(schema, "format")),
+    )
+    for key, allowed in checks:
+        for value in _param_values(args, kw, key):
+            if value is None or value == "":
+                continue
+            if str(value).strip().lower() in allowed:
+                continue
+            if key == "fmt":
+                expected = (
                     "json, panel (aliases: data/machine/raw/structured, "
                     "rich/text/human/pretty, true/false)"
-                ),
-            },
-            ensure_ascii=False,
-        )
+                )
+            else:
+                expected = (
+                    "an output mode (json, panel and aliases) or a format "
+                    "this op declares"
+                )
+            return json.dumps(
+                {
+                    "status": "error",
+                    "error": f"unsupported {key}={value!r}; expected {expected}",
+                },
+                ensure_ascii=False,
+            )
     return None
 
 
@@ -198,8 +252,12 @@ def normalise_payload(text: Any) -> Any:
     # R49-C-11: 13 Legacy-Ops lieferten gar kein `status`-Feld — der Agent
     # konnte "ok" nicht von "kaputt" unterscheiden. Fehlt `status` und ist
     # auch kein `error` da, ist die Antwort ein Erfolg.
-    if "status" not in payload and "error" not in payload:
-        payload["status"] = "ok"
+    # R53-32: Fehler-Payloads mit `error` blieben ohne status.
+    if "status" not in payload:
+        if payload.get("error"):
+            payload["status"] = "error"
+        else:
+            payload["status"] = "ok"
         changed = True
     if "would_write" not in payload:
         return json.dumps(payload, ensure_ascii=False) if changed else text
@@ -222,6 +280,35 @@ def normalise_payload(text: Any) -> Any:
     return json.dumps(payload, ensure_ascii=False)
 
 
+def _arg_problem(name: str, payload: Any, schema: Any) -> Optional[str]:
+    """R53-06: Legacy-Tools pruefen Typ und Enum gegen ihr JSON-Schema.
+
+    Der Namespace-Dispatcher validiert seit R12-03/04; die Legacy-Fassade
+    (direkte ``code_*``-Tools, ``CODE_INTEL_NAMESPACES=0``) lief ungeprueft
+    durch: ``kind='banana'`` lieferte ``status ok`` mit 0 Symbolen und der
+    Meldung "Datei ist leer", ``kinds='banana'`` und ``max_results=-1``
+    ebenso, ein falscher Typ warf ``TypeError`` aus dem Handler.
+    """
+    if not isinstance(payload, dict):
+        return None
+    params = (schema or {}).get("parameters")
+    props = params.get("properties") if isinstance(params, dict) else None
+    if not isinstance(props, dict) or not props:
+        return None
+    try:
+        from .namespaces import _validate_params
+    except Exception:  # pragma: no cover — Importzyklen
+        return None
+    check_payload = payload
+    if isinstance(payload.get("fmt"), str):
+        # R53-12: `fmt='MARKDOWN'` passierte die Fassade, weil das Schema-Enum
+        # case-sensitiv ist; der Handler verglich danach exakt und lieferte
+        # still JSON. Validierung gegen lower-case, Handler normalisiert selbst.
+        check_payload = dict(payload)
+        check_payload["fmt"] = check_payload["fmt"].strip().lower()
+    return _validate_params(name, check_payload, props)
+
+
 def legacy_facade(schema: dict, handler: Callable) -> Callable:
     """Ummantelt *handler* mit der Pfadpruefung und der Payload-Normalisierung."""
     name = str((schema or {}).get("name") or "code_tool")
@@ -234,12 +321,38 @@ def legacy_facade(schema: dict, handler: Callable) -> Callable:
         # auf die Zwischenlaenge stutzen. `_skip_cap` wird deshalb vor dem
         # Handler entfernt und dieser Pfad gibt die Antwort ungekappt weiter.
         skip_cap = bool(kw.pop("_skip_cap", False))
-        problem = path_problem(name, _arg_path(args, kw))
+        problem = path_problem(
+            name,
+            _arg_path(args, kw),
+            allow_dir_symlink=schema_accepts_directory(schema),
+        )
         if problem is not None:
             return problem
         fmt_problem = unsupported_fmt(args, kw, schema)
         if fmt_problem is not None:
             return fmt_problem
+        # R53-06/R53-29: Validierung liest aus einer Kopie — sonst zaehlt
+        # `_source.get("depth")` als Handler-Lesezugriff und `ignored_fields`
+        # meldet einen wirkungslosen Parameter (`depth`) nicht mehr (R8-40).
+        _plain = args if type(args) is dict else (
+            dict(args) if isinstance(args, dict) else (
+                kw if type(kw) is dict else (dict(kw) if isinstance(kw, dict) else None)
+            )
+        )
+        _source = _plain
+        if isinstance(_source, dict):
+            _depth = _source.get("depth")
+            if (
+                isinstance(_depth, int)
+                and not isinstance(_depth, bool)
+                and _depth < 0
+            ):
+                return _error(
+                    f"{name}: depth must be >= 0 — got {_depth}."
+                )
+        arg_problem = _arg_problem(name, _source, schema)
+        if arg_problem is not None:
+            return _error(arg_problem)
         if args is not None:
             args = expand_limits(args)
         elif kw:
@@ -258,7 +371,31 @@ def legacy_facade(schema: dict, handler: Callable) -> Callable:
         out = normalise_payload(out)
         if skip_cap:
             return out
-        return cap_output(out)
+        # R53-18: die Legacy-Fassade kappte per cap_output, ohne die Zaehler
+        # abzugleichen oder status zu setzen — veraltete Zahlen mit status ok.
+        capped = cap_output(out)
+        try:
+            from .namespaces import _ensure_status, _reconcile_count
+        except Exception:  # pragma: no cover — Importzyklen
+            return capped
+        reconciled = _reconcile_count(capped)
+        if reconciled != capped:
+            return _ensure_status(reconciled)
+        try:
+            payload = json.loads(reconciled)
+        except (TypeError, ValueError):
+            return reconciled
+        if not isinstance(payload, dict):
+            return reconciled
+        # Stufe-3-Stub (`truncated: true` als bool) behaelt den Handler-Status
+        # (R52-21); fehlender Status oder echte truncated-Metadaten werden
+        # nachgezogen (R10-15).
+        if "status" not in payload or (
+            isinstance(payload.get("truncated"), dict)
+            and payload.get("status") == "ok"
+        ):
+            return _ensure_status(reconciled)
+        return reconciled
 
     _wrapped.__name__ = getattr(handler, "__name__", "legacy_wrapped")
     _wrapped.__doc__ = getattr(handler, "__doc__", None)

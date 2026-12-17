@@ -1,4 +1,11 @@
-"""Extracted from code_tools.py — symbols_extractor."""
+"""Extracted from code_tools.py — symbols_extractor.
+
+R53-11: Registriert ist dieses Modul (``__init__.py``, ``code_tools.py``).
+Der historische Zwilling ``tools/symbols.py`` wird weiterhin von
+``tools/__init__.py``, ``overview``, ``capsule``, ``export`` und Tests
+importiert — Fixes an Extraktion/Traversierung muessen in beiden Dateien
+gespiegelt werden, sonst laufen die Pfade wieder auseinander.
+"""
 from __future__ import annotations
 
 from pathlib import Path
@@ -18,7 +25,7 @@ from .base import (
     detect_language,
 )
 from .cache import _DIR_SYMBOL_CACHE, _SYMBOL_CACHE, _set_cache, _set_dir_cache
-from .._limits import MAX_FILE_BYTES, file_problem, is_too_large
+from .._limits import MAX_FILE_BYTES, file_problem
 from .base import iter_source_files
 
 logger = _setup_code_intel_logger(__name__)
@@ -224,6 +231,7 @@ def _format_symbols_output(
     lang_key: str,
     _raw: bool = False,
     total: Optional[int] = None,
+    pattern: Optional[str] = None,
 ) -> str:
     """Format extracted symbols into a compact, token-efficient string.
 
@@ -243,6 +251,15 @@ def _format_symbols_output(
                 "hint": "Raise max_results to see the rest.",
             }
     if not symbols:
+        # R53-11 (R49-C-16): mit `pattern` ist "File may be empty or language
+        # not supported" falsch — die Datei wurde geparst, der Filter traf nur
+        # nichts. total_symbols kommt aus `total` (vor dem pattern-Filter).
+        _message = (
+            f"No symbol matched pattern {pattern!r}. The file was parsed — "
+            "drop the pattern to list every symbol."
+            if pattern else
+            "No symbols found. File may be empty or language not supported."
+        )
         # symbol_count gehoert auch in den Leerfall: sonst fehlt der Schluessel
         # mal und ist mal da, und Consumer koennen sich nicht auf ihn verlassen
         # (Bughunt Runde 11, R11-05).
@@ -253,7 +270,7 @@ def _format_symbols_output(
             "total_lines": total_lines,
             "symbol_count": 0,
             "symbols": [],
-            "message": "No symbols found. File may be empty or language not supported.",
+            "message": _message,
             **_truncation,
             **_syntax_note(file_path, lang_key, total_lines),
         }, raw=_raw)
@@ -344,7 +361,7 @@ def code_symbols_tool(
         )
     return _format_symbols_output(
         str(target), symbols, total_lines, lang_key, _raw=_raw,
-        total=_stats.get("total"),
+        total=_stats.get("total"), pattern=pattern,
     )
 
 
@@ -546,26 +563,37 @@ def _symbols_extract_single(
     # alte mtime — dann lieferte der Cache alte Symbole (R7-13).
     _st = target.stat()
     mtime = _st.st_mtime_ns
+    # R53-11: total_symbols zaehlt die Symbole VOR dem pattern-Filter. Vorher
+    # lief extract_symbols(pattern_filter=pattern) und total_found war 0, sobald
+    # der Filter nichts traf — die Datei hatte aber Symbole.
     cache_key = (f"{str(target)}|{mtime}|{_st.st_size}|{lang_key}|"
                  f"{pattern or ''}|{kind or ''}|{include_body}")
+    _all_key = (f"{str(target)}|{mtime}|{_st.st_size}|{lang_key}||"
+                f"{kind or ''}|{include_body}")
 
     # Einzelner dict-Zugriff statt "in" + "[]": dazwischen kann
     # clear_symbol_cache() aus einer anderen Session laufen (R7-10).
-    _cached_symbols = _SYMBOL_CACHE.get(cache_key)
-    if _cached_symbols is not None:
-        symbols = _cached_symbols
+    _all_symbols = _SYMBOL_CACHE.get(_all_key)
+    if _all_symbols is not None:
         total_lines = _count_lines(target.read_bytes())
     else:
         source = target.read_bytes()
         total_lines = _count_lines(source)
-        symbols = extract_symbols(
+        _all_symbols = extract_symbols(
             source, lang_key,
-            pattern_filter=pattern,
+            pattern_filter=None,
             kind_filter=kind,
             include_body=include_body,
         )
+        _set_cache(_all_key, _all_symbols)
+    total_found = len(_all_symbols)
+    if pattern:
+        _pf = pattern.lower()
+        symbols = [s for s in _all_symbols if _pf in s.get("name", "").lower()]
+    else:
+        symbols = _all_symbols
+    if cache_key != _all_key:
         _set_cache(cache_key, symbols)
-    total_found = len(symbols)
     if max_results is not None and max_results > 0 and len(symbols) > max_results:
         symbols = symbols[:max_results or None]
     if stats is not None:
@@ -624,89 +652,153 @@ def _symbols_scan_directory(
     count = 0
     done = False
     dir_files = {}  # {file_path: mtime} for directory-level caching
+    # R53-11: R52-09/12/25-Fixes aus dem Zwilling hierher geholt —
+    # eine Traversierung mit Endungsfilter, nicht-regulaere und unlesbare
+    # Dateien zaehlen statt still zu verschwinden.
+    _skipped: list = []
+    file_errors: list = []
+    total_before_filter = 0
+    exts = {ext.lower() for ext in _EXT_TO_LANG}
 
-    for ext in _EXT_TO_LANG:
+    def _wanted(p):
+        if p.suffix.lower() in exts:
+            return True
+        return p.suffix == "" and not p.is_file()
+
+    for file_path in iter_source_files(target, "*", skipped=_skipped, predicate=_wanted):
         if done:
             break
-        for file_path in iter_source_files(target, f"*{ext}"):
-            if not file_path.is_file():
-                continue
-            file_lang = detect_language(str(file_path), language)
-            if file_lang is None:
-                continue
+        if not file_path.is_file():
+            continue
+        if file_path.suffix.lower() not in exts:
+            continue
+        file_lang = detect_language(str(file_path), language)
+        if file_lang is None:
+            continue
+        _problem = file_problem(file_path)
+        if _problem:
+            file_errors.append((str(file_path), _problem))
+            logger.warning("symbols: %s uebersprungen (%s)", file_path, _problem)
+            continue
+        try:
+            _st = file_path.stat()
+            mtime = _st.st_mtime_ns
+            _st_size = _st.st_size
+        except OSError as exc:
+            file_errors.append((str(file_path), f"unreadable: {exc}"))
+            continue
+
+        # Track for dir cache
+        dir_files[str(file_path)] = mtime
+
+        cache_key = (f"{str(file_path)}|{mtime}|{_st_size}|{file_lang}||"
+                     f"{kind or ''}|False")
+        _all_syms = _SYMBOL_CACHE.get(cache_key)
+        if _all_syms is not None:
             try:
-                _st = file_path.stat()
-                mtime = _st.st_mtime_ns
-                _st_size = _st.st_size
-            except OSError:
+                source = file_path.read_bytes()
+            except OSError as exc:
+                file_errors.append((str(file_path), f"unreadable: {exc}"))
                 continue
-
-            if is_too_large(file_path):
-                logger.debug(
-                    "_symbols_scan_directory: %s ueberschreitet MAX_FILE_BYTES — "
-                    "uebersprungen", file_path,
-                )
+        else:
+            try:
+                source = file_path.read_bytes()
+            except OSError as exc:
+                file_errors.append((str(file_path), f"unreadable: {exc}"))
                 continue
+            _all_syms = extract_symbols(
+                source, file_lang,
+                pattern_filter=None,
+                kind_filter=kind,
+                include_body=False,
+            )
+            _set_cache(cache_key, _all_syms)
 
-            # Track for dir cache
-            dir_files[str(file_path)] = mtime
+        # R53-11/C19: total_symbols zaehlt vor dem pattern-Filter.
+        total_before_filter += len(_all_syms)
+        if pattern:
+            _pf = pattern.lower()
+            syms = [s for s in _all_syms if _pf in s.get("name", "").lower()]
+        else:
+            syms = _all_syms
 
-            cache_key = (f"{str(file_path)}|{mtime}|{_st_size}|{file_lang}|"
-                         f"{pattern or ''}|{kind or ''}|False")
-            _cached_syms = _SYMBOL_CACHE.get(cache_key)
-            if _cached_syms is not None:
-                syms = _cached_syms
-                try:
-                    source = file_path.read_bytes()
-                except OSError:
-                    continue
-            else:
-                try:
-                    source = file_path.read_bytes()
-                except OSError:
-                    continue
-                syms = extract_symbols(
-                    source, file_lang,
-                    pattern_filter=pattern,
-                    kind_filter=kind,
-                    include_body=False,
-                )
-                _set_cache(cache_key, syms)
+        if not syms:
+            continue
 
-            if not syms:
-                continue
-
-            # Apply max_results limit per batch of symbols
-            if max_results > 0:
-                available = max_results - count
-                if available <= 0:
-                    done = True
-                    break
-                if len(syms) > available:
-                    syms = syms[:available]
-
-            results.append({
-                "path": str(file_path),
-                "language": file_lang,
-                "total_lines": source.count(b"\n") + 1,
-                "symbol_count": len(syms),
-                "symbols": syms,
-            })
-            for s in syms:
-                s["file"] = str(file_path)
-                all_symbols.append(s)
-            count += len(syms)
-
-            if max_results > 0 and count >= max_results:
+        # Apply max_results limit per batch of symbols
+        if max_results > 0:
+            available = max_results - count
+            if available <= 0:
                 done = True
                 break
+            if len(syms) > available:
+                syms = syms[:available]
+
+        results.append({
+            "path": str(file_path),
+            "language": file_lang,
+            "total_lines": _count_lines(source),
+            "symbol_count": len(syms),
+            "symbols": syms,
+        })
+        for s in syms:
+            s["file"] = str(file_path)
+            all_symbols.append(s)
+        count += len(syms)
+
+        if max_results > 0 and count >= max_results:
+            done = True
+            break
+
+    warnings = []
+    if _skipped:
+        warnings.append(
+            f"{len(_skipped)} nicht-regulaere Datei(en) uebersprungen "
+            "(FIFO/Socket/Device) — das Ergebnis ist NICHT vollstaendig."
+        )
+    if file_errors:
+        warnings.append(
+            f"{len(file_errors)} Datei(en) nicht lesbar uebersprungen — "
+            "das Ergebnis ist NICHT vollstaendig."
+        )
+
+    def _with_status(payload: dict) -> dict:
+        if _skipped:
+            payload["files_skipped"] = len(_skipped)
+            payload["skipped"] = {"not_regular": len(_skipped)}
+            payload["status"] = "partial"
+        if file_errors:
+            payload["file_errors"] = len(file_errors)
+            payload["file_error_details"] = [
+                f"{p}: {e}" for p, e in file_errors[:5]
+            ]
+            payload["status"] = "partial"
+        if warnings:
+            payload["warning"] = " ".join(warnings)
+        return payload
 
     if not results:
-        return fmt_result({
+        if pattern:
+            message = (
+                f"No symbol matched pattern {pattern!r}. "
+                f"{total_before_filter} symbol(s) were found before the filter — "
+                "drop the pattern to list them."
+            )
+        else:
+            message = "No symbols found in directory scan."
+        result_str = fmt_result(_with_status({
             "path": str(target),
-            "message": "No symbols found in directory scan.",
+            "message": message,
             "supported_extensions": sorted(set(_EXT_TO_LANG.values())),
-        }, raw=_raw)
+            "total_symbols": total_before_filter,
+        }), raw=_raw)
+        if not _skipped and not file_errors:
+            _set_dir_cache(dir_cache_key, {
+                "files": dir_files,
+                "signature": signature,
+                "result": result_str,
+            })
+        return result_str
 
     lines = [f"Directory: {target} ({len(results)} files with symbols)"]
     for r in results:
@@ -717,20 +809,22 @@ def _symbols_scan_directory(
                 sig = sig[:97] + "..."
             lines.append(f"  L{sym['line']:>4d}  [{sym['kind']}] {sym['name']}  {sig}")
 
-    result_str = fmt_result({
+    result_str = fmt_result(_with_status({
+        "status": "ok",
         "path": str(target),
         "file_count": len(results),
-        "total_symbols": len(all_symbols),
+        "total_symbols": total_before_filter,
         "results": results,
         "formatted": "\n".join(lines),
-    }, raw=_raw)
+    }), raw=_raw)
 
     # --- Populate directory cache ---
-    _set_dir_cache(dir_cache_key, {
-        "files": dir_files,
-        "signature": signature,
-        "result": result_str,
-    })
+    if not _skipped and not file_errors:
+        _set_dir_cache(dir_cache_key, {
+            "files": dir_files,
+            "signature": signature,
+            "result": result_str,
+        })
 
     return result_str
 
