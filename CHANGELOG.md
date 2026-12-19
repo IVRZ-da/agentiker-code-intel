@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.6.138] — 2026-12-19
+
+Rattle-Wheel nicht mehr als PyPI-Pflicht deklariert.
+
+- `plugin.yaml`/`pyproject.toml`: `tree-sitter-rattle==0.1.4` entfernt. Das Paket ist nicht
+  auf PyPI veroeffentlicht; Hermes' Update/Reparatur loeste `python_dependencies` gegen die
+  Registry auf, scheiterte mit `tree-sitter-rattle was not found in the package registry`
+  und deaktivierte agentiker-code-intel automatisch (`plugins.disabled_by_update`).
+  Grammatik-Unterstuetzung bleibt aktiv, der Import ist optional (try/except); das lokal
+  gebaute Wheel (`dist/tree_sitter_rattle-0.1.4-*.whl`) muss in die aktive Runtime-venv
+  installiert werden (Doku: skills/references/adding-a-language.md).
+
 ## [0.6.137] — 2026-12-19
 
 Neue Grammatik-Sprache **rattle** (`.rt`) — Anthropic Rattle, eigene Fork-Grammatik
@@ -16,8 +28,8 @@ Neue Grammatik-Sprache **rattle** (`.rt`) — Anthropic Rattle, eigene Fork-Gram
   Rust), Search-Presets, Imports, Search-by-Error (+Alias `rt`), Complexity, Unused,
   Impact, Import-Graph, Diagramm; Kommentar-Präfixe/Grammatikdaten für AST-Edits.
 - Kein ast-grep (keine kompilierte `.so`), kein LSP (kein Server) — AST-/Tree-sitter-Pfade
-  funktionieren. `plugin.yaml`/`pyproject.toml` pinnen `tree-sitter-rattle==0.1.4` (Wheel
-  lokal gebaut, nicht auf PyPI).
+  funktionieren. Das Wheel (`tree-sitter-rattle 0.1.4`, lokal gebaut, nicht auf PyPI) wird
+  manuell in die aktive Runtime-venv installiert; der Import im Plugin ist optional (try/except).
 - Tests: `tests/test_rattle_language.py`, Fixture `tests/fixtures/rattle_sample.rt`.
 
 ## [0.6.136] — 2026-12-17

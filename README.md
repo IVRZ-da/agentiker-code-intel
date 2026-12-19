@@ -89,9 +89,9 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 <!-- README_AUTO -->
 
-[![Version](https://img.shields.io/badge/version-0.6.137-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-5556%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-10-orange.svg)]()
+[![Version](https://img.shields.io/badge/version-0.6.138-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-5556%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-10-orange.svg)]()
 
-**Version:** 0.6.137
+**Version:** 0.6.138
 
 **Tests:** 5556 tests
 
@@ -184,25 +184,17 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 ### Recent Changelog
 
-## [0.6.137] — 2026-12-19
+## [0.6.138] — 2026-12-19
 
-Neue Grammatik-Sprache **rattle** (`.rt`) — Anthropic Rattle, eigene Fork-Grammatik
-`tree-sitter-rattle` 0.1.4 (MIT, tree-sitter-rust + Rattle-Syntax: `requires`/`ensures`-Klauseln,
-`ghost`-Items/-Felder/-Use, `prove!`, `&pin`, `safe`/`asm`, `level`/`logic`, opake AnTT-Blöcke).
+Rattle-Wheel nicht mehr als PyPI-Pflicht deklariert.
 
-- Extension-Maps in allen Kopien auf `.rt` → `rattle` erweitert (`tools/language.py`,
-  `tools/base.py`, `code_tools.py`, `tools/workspace.py`, `hooks.py`, `tools/complexity.py`,
-  `tools/duplicates_extractor.py`, `tools/git.py`, `tools/impact.py`, `tools/migration.py`,
-  `tools/search_by_error.py`, `tools/symbol_tests.py`, `tools/unused.py`, `_import_graph.py`,
-  `tools/ast_edit_tools/base.py`, `lsp/bridge/pool.py`, `lsp/tools_handler.py`).
-- Beide `_init_languages()` laden `tree_sitter_rattle` gekapselt (fehlendes Paket bricht die
-  bisherigen 7 Sprachen nicht ab). Query-Dicts mit `rattle`-Keys: Symbol-Queries (Alias auf
-  Rust), Search-Presets, Imports, Search-by-Error (+Alias `rt`), Complexity, Unused,
-  Impact, Import-Graph, Diagramm; Kommentar-Präfixe/Grammatikdaten für AST-Edits.
-- Kein ast-grep (keine kompilierte `.so`), kein LSP (kein Server) — AST-/Tree-sitter-Pfade
-  funktionieren. `plugin.yaml`/`pyproject.toml` pinnen `tree-sitter-rattle==0.1.4` (Wheel
-  lokal gebaut, nicht auf PyPI).
-- Tests: `tests/test_rattle_language.py`, Fixture `tests/fixtures/rattle_sample.rt`.
+- `plugin.yaml`/`pyproject.toml`: `tree-sitter-rattle==0.1.4` entfernt. Das Paket ist nicht
+  auf PyPI veroeffentlicht; Hermes' Update/Reparatur loeste `python_dependencies` gegen die
+  Registry auf, scheiterte mit `tree-sitter-rattle was not found in the package registry`
+  und deaktivierte agentiker-code-intel automatisch (`plugins.disabled_by_update`).
+  Grammatik-Unterstuetzung bleibt aktiv, der Import ist optional (try/except); das lokal
+  gebaute Wheel (`dist/tree_sitter_rattle-0.1.4-*.whl`) muss in die aktive Runtime-venv
+  installiert werden (Doku: skills/references/adding-a-language.md).
 
 <!-- END README_AUTO -->
 
