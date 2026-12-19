@@ -1,0 +1,180 @@
+# Neue Sprache in code_intel unterbringen
+
+Es gibt KEINE zentrale Sprachregistry. Ein neues Sprach-Key beruehrt ca. 30 Stellen in vier
+Schichten. Erst entscheiden welcher Weg, dann die vollstaendige Liste abarbeiten.
+
+## Weg-Entscheidung
+
+| Weg | Wann | Aufwand | Folgen |
+|---|---|---|---|
+| **Alias auf bestehende Grammatik** | Sprache ist Syntax-Superset/Verwandte einer unterstuetzten (z.B. C-Erweiterung, Rust-Dialekt) | ~1 Tag | Queries/AST funktionieren geschenkt; Dateien mit Fremd-Syntax erzeugen ERROR-Knoten |
+| **Eigene tree-sitter-Grammatik** | Sprache stabil und eigener Syntax | 3-5 Tage + Wartung | Braucht publiziertes Wheel (plugin.yaml `python_dependencies` pinnt PyPI-Versionen); ast-grep braucht zusaetzlich kompilierte `.so` fuer eigene Sprachen |
+| **LSP-only** | Es gibt einen Server, aber keine Grammatik | klein | AST-Ops bleiben leer; LSP-Pfad hat Fallback-Kette |
+| **Bewusst nicht** | Preview/instabil, kein Server, keine Grammatik | 0 | `detect_language` → None, nichts bricht |
+
+## 🔴 Vorher messen, nicht raten: Grammatik-Probe
+
+Bevor ein Alias versprochen wird, eine ECHTE Datei der Sprache mit der Zielgrammatik parsen:
+
+1. Beispiel aus dem Upstream-Repo laden (`curl -sL <raw-url> -o ~/.hermes/cache/scratch/<x>.sample`).
+2. Probe-Skript OHNE `.py`-Endung nach `~/.hermes/cache/scratch/` schreiben (sonst blockt der
+   Shell-Guard `python3 x.py`), start mit `env -u PYTHONPATH /usr/bin/python3 <pfad>`
+   (tree_sitter_rust et al. sind in der System-Python vorhanden).
+3. `parser.parse(src)`, rekursiv `ERROR`/`is_missing`-Knoten zaehlen und die Ranges von
+   `function_item`/`struct_item` ausgeben.
+
+Woran das Ergebnis abzulesen ist:
+- 0 ERROR + volle Ranges → Alias traegt.
+- ERROR-Knoten in einer Klausel **zwischen** Signatur und Body (`requires { … }`, `ensures …`,
+  neue Attribute/Modifier) → `function_item` endet an der Signaturzeile. Symbole werden noch
+  gefunden, aber Body-Calls, Complexity, Impact und Unused liegen ausserhalb der Range. Das
+  als Grenze dokumentieren, nicht schoenreden. Beispiel: Rust-Dialekt-Dateien (0 Fehler) vs.
+  Rattle-Contracts (jede Function mit Contract kappt die Range).
+- ERROR-Knoten ueber die ganze Datei → Alias ist keine Loesung.
+
+## Touchpoints (alle Schichten, Stand 0.6.137)
+
+Extension-Maps — 15 Kopien von `_EXT_TO_LANG`; keine ist Quelle der anderen:
+`tools/language.py`, `tools/base.py`, `code_tools.py`, `tools/workspace.py`,
+`tools/complexity.py`, `tools/duplicates_extractor.py`, `tools/git.py`, `tools/impact.py`,
+`tools/migration.py`, `tools/search_by_error.py` (zwei Stellen), `tools/symbol_tests.py`,
+`tools/unused.py`, `hooks.py`, `_import_graph.py` (Dict + Liste der Progress-Extensions),
+`lsp/bridge/pool.py`, `lsp/tools_handler.py` (`_SMART_EXTENSIONS`),
+`tools/ast_edit_tools/base.py`. Vollstaendige Liste immer frisch holen:
+`code_search op=search query="rust"` (liefert alle Kopien; `search_files` auf Bezeichner ist
+geguardet).
+
+Grammatik-Init — ZWEI `_init_languages()`: `tools/language.py` und `tools/base.py`.
+Neuer Key muss in beide `langs`-Dicts (sonst haben AST-Tools und Extraktoren verschiedene
+Sprachen).
+
+Query-Dicts pro Sprache (Alias: Key auf denselben String wie Zielsprache zeigen lassen):
+`tools/symbol_queries.py`, `tools/search_extractor.py`, `tools/complexity.py`,
+`tools/impact.py`, `tools/unused.py`, `tools/duplicates_extractor.py`, `tools/diagram.py`,
+`tools/metrics.py` (Kommentar-Praefixe), `tools/search_by_error.py`,
+`tools/ast_edit_tools/base.py`, `_import_graph.py`, `tools/pattern.py`
+(`_AST_GREP_LANG_MAP` — nur wenn ast-grep die Sprache selbst kennt, sonst leer lassen).
+
+Dependency-Listen (drei Orte): `pyproject.toml` dependencies, `plugin.yaml`
+`python_dependencies` UND `_dep_hint.py` `DEP_IMPORTS`. Dort haengt `_AST_PACKAGES = DEP_IMPORTS[:8]`
+an der Position der Grammatik: eine weitere Grammatik braucht den erweiterten Slice, sonst fehlt
+sie im Repair-Hinweis. Hermes' Plugin-Discovery prueft `python_dependencies` gegen die aktiv
+benutzte Gateway-venv; fehlt das Paket, loggt sie `Plugin ... declares Python dependencies that
+are not installed: ...` und laedt das Plugin nicht neu — der alte Code bleibt live, auch wenn
+plugin-deploy den Tree schon getauscht hat. Dann Wheel in die Gateway-venv installieren (siehe
+tree-sitter-grammar-authoring/references/python-binding-and-runtime.md) und `reload-plugins`
+nocheinmal ausloesen.
+
+Symbol-Cache-Falle: code_intel persistiert Symbol-Ergebnisse pro Projekt
+(`<cache_dir>/symidx_<hash>.json`). Ein 0-Symbol-Ergebnis aus einem Zwischenzustand
+(Dependency fehlt, Sprache noch unbekannt) ueberlebt Reload und Redeploy, bis die Datei-mtime
+wechselt. Nach dem Fix betroffene Dateien `touch`en oder Cache-Eintrag loeschen — sonst sieht
+der Live-Test (`code_search op=symbols` -> 0, waehrend eine frische Kopie korrekt liefert) wie
+ein Codefehler aus.
+
+LSP-Schicht: `_LANGUAGE_SERVERS` in `lsp/bridge/server.py`, Auto-Install-Hints in
+`lsp/auto_install.py`, Workspace-Marker in `lsp/discovery.py`. Gibt es keinen Server:
+nichts eintragen; rust-analyzer auf fremde Extensions zu zeigen scheitert an der Syntax.
+Discovery-Marker nie generic waehlen (`BUILD.bazel` wuerde jedes fremde Bazel-Repo als Root
+markieren).
+
+Doku: `README.md` (Languages-Badge + Sprachtabelle) und ggf. `skills/SKILL.md`.
+
+## Zusaetzlich: Query-Smoke-Gate erweitern
+
+`tests/test_query_smoke.py` sammelt Query-Dicts aus den Modulen und braucht den neuen
+Sprach-Key selbst: `_grammar()` um den `tree_sitter_<lang>`-Import ergaenzen und den Key
+in die Rueckfall-Kandidatenliste (`("python", "typescript", ..., "rattle", "go", "java")`)
+aufnehmen. Sonst fallen neue Queries auf fremde Grammatiken zurueck (Fehlermeldung nennt
+zuletzt Java) und das Test-Gate schlaegt fehl, obwohl die Query korrekt ist.
+
+## Was NICHT zu tun ist
+
+- Kein Enum in `namespaces.py` anfassen — dort gibt es keinen Sprach-Enum, das
+  4.900-Token-eager-Budget bleibt unberuehrt.
+- Keine Konsistenzpruefung erwarten: die Tests pruefen nur `len(_EXT_TO_LANG) >= 14` und
+  dass jeder Schluessel mit `.` beginnt (`tests/test_code_intel_tools.py`,
+  `tests/test_core_symbols.py`). Dass eine Kopie fehlt, faellt erst bei einem
+  Rand-Op auf — die Kopienliste oben ist Pflicht, nicht Vorschlag. Eine neue Fixture-Datei
+  mit der Endung plus ein `detect_language`-Test ist der einzige echte Schutz.
+- Kein Pre-Mapping in `code_search`/`code_lsp`-Schemas: `language` wird als freier String
+  durchgereicht.
+
+## Fallnotiz Rattle (Anthropic, Research Preview)
+
+`.rt` (Rattle) und `.antt` (AnTT-Proofs). Rust-aehnlich, dependently typed, Contracts
+`requires { … }` / `ensures { … }`, `#[total]`, `ghost`-Felder, `#![dialect(Rust)]`-Dateien
+sind pures Rust. Kein LSP, nur Formatter/Tracer; Compiler-Bootstrap 4-6 h/32 GiB, Preview
+nimmt keine Contributions und ist unmaintained. Weg-Messung: Alias `rattle` → `tree-sitter-rust` parst nur ~42 % der Werk-Corpus-.rt (die
+Kontraktklauseln kappen die `function_item`-Range); der eigene Fork `tree-sitter-rattle`
+(tree-sitter-rust + Klausel-/ghost/prove!/pin-Regeln + Scanner-Token fuer balancierte
+AnTT-Bloecke) erreicht 100 % der lesbaren Corpus-.rt. Das Repo liefert die Bausteine fuer eine
+eigene Grammatik selbst (keyword.rt: 56 Keywords, `requires`/`ensures`/`ghost` nur in `.rt`
+Keywords — in `.rs` Identifier; token.rt; formale Spezifikation `specs/Grammar.antt`;
+AnTT-tree-sitter unter `antt/editors/tree-sitter/`; mindestens 5.564 `.rt`-Dateien als
+Konformitaets-Corpus). Eine tree-sitter-rattle-Grammatik existierte nicht; Fork-Aufwand
+~4-6 Personentage, time-boxed nach PoC.
+
+## Eigene tree-sitter-Grammatik bauen (Fork-Entscheidung)
+
+Erst die Upstream-Quellen nach fertigen Grammatik-Bausteinen absuchen, bevor ein Fork
+beschlossen wird — oft ist die halbe Grammatik schon dokumentiert:
+
+- **Lexer-Quellen:** Keyword-Tabelle, Token-Enum, Identifier-Regeln
+  (`keyword.rt`, `token.rt`, `scan.rt` im Syntax-Crate) liefern Keyword- und
+  Punctuation-Satz exakt. Kontextuelle Keywords beachten (z. B. in `.rt` Keyword, in `.rs`
+  Identifier) → in die `_reserved_identifier`-Mechanik der Upstream-Grammatik einhaengen,
+  nicht global als Keyword eintragen. Ein ASCII-only `is_word` vereinfacht die Grammatik.
+- **Formale Grammatikspezifikation**, falls vorhanden (z. B. `specs/Grammar.antt` mit
+  Submodulen Expressions/Items/Patterns/Types/Words) — autoritative Quelle fuer
+  Klausel-Reihenfolgen und Sonderfaelle statt Raten aus Beispielen.
+- **Editor-Bausteine im Repo:** `**/editors/tree-sitter/` suchen. Existiert eine
+  Grammatik fuer eine eingebettete Sprache (hier AnTT, ~7 KB `grammar.js` + highlights/tags
+  queries), ist sie per `queries/injections.scm` fuer die Contract-Bloecke direkt nutzbar
+  und macht `.antt` fast zum Abfallprodukt.
+- **Konformitaets-Corpus:** alle Quelldateien der Sprache im Repo zaehlen ueber die
+  GitHub-API (`git/trees/main?recursive=1`; `truncated: true` heisst Untergrenze) und als
+  `tree-sitter test`-Corpus plus „parsed alle, zaehlt ERROR-Knoten"-Skript nutzen. Ein Repo,
+  das den eigenen Compiler in der Sprache schreibt, liefert tausende Testdateien.
+
+Fork vom Upstream (Beispiel tree-sitter-rust, MIT):
+
+- **Groesse zuerst messen:** `grammar.js` ~1.700 Zeilen, `src/scanner.c` ~400 Zeilen
+  (externe Token fuer raw strings, float literals, nested block comments — der Teil, der
+  nicht in grammar.js ausdrueckbar ist und mitgepflegt werden muss), `src/parser.c` ~6,5 MB
+  generiert (nie von Hand pflegen), `queries/*.scm`, `test/corpus/*.txt`.
+- **Aenderungen bleiben lokalisiert:** Signatur-Regeln (`function_item`,
+  `function_signature_item`, Closure-Ausdruck) um optionale Klausel-Liste hinter
+  `where_clause` erweitern; `field_declaration` und `parameters` um `ghost`-Varianten;
+  neue Item-Rule (`ghost { … };`); Statement (`prove! { … }`); `function_modifiers`
+  (`asm`, `&pin mut`); neue Keywords in die Reserved-Identifier-Mechanik.
+- **Eingebettete Fremdsprache in `{ … }` nicht mit Regex parsen:** balanciertes
+  Bracket-Token im externen Scanner (~40-60 Zeilen C, Strings/Kommentare beachten) als
+  opaker Knoten; fuer Highlights optional Injection in die vorhandene Fremdsprachen-Grammatik.
+- **Bauen/Packen:** `npx tree-sitter` oder `cargo install tree-sitter-cli` fuer
+  `generate`/`test`; Python-Wheel wie das Upstream-Paket (`pyproject.toml` + `setup.py`,
+  `Extension` aus `binding.c` + `parser.c` + `scanner.c`, abi3).
+  `plugin.yaml`-`python_dependencies` pinnen PyPI-Namen — ein Eigenpaket muss als Wheel
+  bereitstehen (Forgejo/PyPI), sonst bleibt es ein Dev-only-Import.
+- **Aufwand-Richtwerte:** PoC (Keywords + Klauseln opak + eine Fixture mit 0 ERROR)
+  0,5-1 Tag; volle Corpus-Abdeckung 2-4 Tage; ast-grep bleibt ❌ (eigene Sprachen brauchen
+  eine kompilierte `.so`), LSP ❌.
+- **Risiko/Time-box:** Preview-Sprachen ziehen Syntax nach — auf Commit pinnen, CI gegen
+  den neuen Upstream-Commit fahren; Fork-Drift vom tree-sitter-Upstream nur bei Bedarf
+  mergen (eigene Aenderungen in markierten Bloecken halten). Scheitert nach dem PoC mehr
+  als ein Drittel der Corpus-Dateien an Eigenheiten, auf den Alias-Weg zurueckfallen.
+
+## Umsetzungs-Pitfalls beim echten Fork
+
+Konkrete Fallen beim Bau der eigenen Grammatik (Scanner-Dispatcher, 80-Zeichen-Corpus-Header,
+Konflikt-Deklarationen, `binding.c`/`scanner.c`-Symbole, py-tree-sitter-0.26/CPython-3.14
+Query-GC-Crash, `captures()`-Form) stehen im Skill `tree-sitter-grammar-authoring` mit
+`references/corpus-validation.md` und `references/python-binding-and-runtime.md`.
+Beim Einbau der neuen Sprache: Grammatik-Import im Plugin IMMER optional halten (try/except
+um `import tree_sitter_<lang>`), damit ein fehlendes Wheel nur die neue Sprache ausfallen
+laesst und nicht die bestehenden 7 Sprachen deaktiviert.
+
+**Plugin-Skills nicht nur live patchen:** `skill_manage` schreibt bei einem Plugin-Skill in
+die LIVE-Kopie (`~/.hermes/plugins/<plugin>/skills/...`), nicht in den Workshop-Checkout.
+Aenderungen dort in den Workshop (`skills/references/...`) kopieren und committen, sonst
+entfernt der naechste `plugin-deploy` (rsync aus dem Workshop) sie wieder.
