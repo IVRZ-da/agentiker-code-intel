@@ -31,6 +31,7 @@ _EXT_TO_LANG = {
     ".mts": "typescript",
     ".cts": "typescript",
     ".rs": "rust",
+    ".rt": "rattle",
     ".go": "go",
     ".java": "java",
     ".c": "c",
@@ -68,6 +69,10 @@ def _init_languages():
             import tree_sitter_python as tspython
             import tree_sitter_rust as tsrust
             import tree_sitter_typescript as tsts
+            try:
+                import tree_sitter_rattle as tsrattle
+            except ImportError:
+                tsrattle = None
             from tree_sitter import Language
         except ImportError as e:
             logger.warning("Code intelligence deps not installed: %s", e)
@@ -82,6 +87,8 @@ def _init_languages():
             "go": Language(tsgo.language()),
             "java": Language(tsjava.language()),
         }
+        if tsrattle is not None:
+            langs["rattle"] = Language(tsrattle.language())
 
         _LANG_CACHE.update(langs)
         _LANG_READY = True

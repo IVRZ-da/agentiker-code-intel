@@ -691,3 +691,6 @@ _SYMBOL_QUERIES = {
         )
     """,
 }
+
+# Rattle (.rt) nutzt dieselben Symbol-Queries wie Rust (Fork-Grammatik).
+_SYMBOL_QUERIES.setdefault("rattle", _SYMBOL_QUERIES["rust"])

@@ -159,6 +159,7 @@ _FUNC_PATTERNS = {
     "tsx": __import__("re").compile(r"^\s*(?:export\s+)?(?:async\s+)?function\s+(\w+)\s*\("),
     "javascript": __import__("re").compile(r"^\s*(?:export\s+)?(?:async\s+)?function\s+(\w+)\s*\("),
     "rust": __import__("re").compile(r"^\s*(?:pub\s+)?(?:async\s+)?fn\s+(\w+)\s*\("),
+    "rattle": __import__("re").compile(r"^\s*(?:pub\s+)?(?:async\s+)?(?:safe\s+|asm\s+)?fn\s+(\w+)\s*\("),
     "go": __import__("re").compile(r"^\s*(?:func\s+)(\w+)\s*\("),
     "java": __import__("re").compile(r"^\s*(?:public|private|protected|static|\s)*\s+(\w+)\s*\("),
     "c": __import__("re").compile(r"^\s*\w+\s+(\w+)\s*\("),

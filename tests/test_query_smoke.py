@@ -60,6 +60,9 @@ def _grammar(lang_key: str):
         if key == "rust":
             import tree_sitter_rust as g
             return Language(g.language())
+        if key == "rattle":
+            import tree_sitter_rattle as g
+            return Language(g.language())
         if key == "go":
             import tree_sitter_go as g
             return Language(g.language())
@@ -140,7 +143,7 @@ def test_every_query_compiles_for_its_grammar():
                 grammars.append((lang, g))
         if not grammars:
             # Ohne Sprachangabe: es genuegt, wenn irgendeine Grammatik sie kennt.
-            for cand in ("python", "typescript", "tsx", "javascript", "rust", "go", "java"):
+            for cand in ("python", "typescript", "tsx", "javascript", "rust", "rattle", "go", "java"):
                 g = _grammar(cand)
                 if g is not None:
                     grammars.append((cand, g))

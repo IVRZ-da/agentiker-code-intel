@@ -23,6 +23,7 @@ _EXT_LANG = {
     ".js": "typescript",
     ".jsx": "typescript",
     ".rs": "rust",
+    ".rt": "rattle",
     ".go": "go",
     ".java": "java",
 }

@@ -1,5 +1,5 @@
 name: agentiker-code-intel
-version: 0.6.136
+version: 0.6.137
 description: "agentiker-code-intel — AST-aware code intelligence: symbol extraction, structural search, safe refactoring, LSP go-to-definition and find-all-references (tree-sitter + ast-grep + LSP)"
 author: "Johannes Lettner"
 license: MIT
@@ -21,6 +21,7 @@ python_dependencies:
   - "tree-sitter-javascript==0.25.0"
   - "tree-sitter-go==0.25.0"
   - "tree-sitter-rust==0.24.2"
+  - "tree-sitter-rattle==0.1.4"
   - "tree-sitter-java==0.23.5"
   - "rich>=13.0,<15"
   - "PyYAML>=6.0,<7"

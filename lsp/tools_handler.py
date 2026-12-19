@@ -215,7 +215,7 @@ def _wss_find_anchor_file(anchor: Path) -> Path:
     if not anchor.is_dir():
         return anchor
     _PREFERRED_ANCHOR_DIRS = ("packages", "apps", "src", "lib", "app")
-    _SMART_EXTENSIONS = (".ts", ".tsx", ".js", ".jsx", ".py", ".go", ".rs")
+    _SMART_EXTENSIONS = (".ts", ".tsx", ".js", ".jsx", ".py", ".go", ".rs", ".rt")
     hit = None
     for pref_dir in _PREFERRED_ANCHOR_DIRS:
         candidate = anchor / pref_dir

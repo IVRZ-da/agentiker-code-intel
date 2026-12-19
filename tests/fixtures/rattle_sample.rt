@@ -1,0 +1,22 @@
+// Rattle sample for code_intel language tests.
+pub struct Even {
+    n: u8,
+    ghost even: { n % 2 ≡ 0 },
+}
+
+pub fn max(x: u8, y: u8) -> u8
+    requires { x > 0 }
+    ensures { result ≡ specs.larger x y }
+{
+    if x < y { y } else { x }
+}
+
+pub fn scaled(x: u8) -> u8
+    requires* { x > 0 }
+    ghost limit: { ℕ }
+    ensures { result ≡ x }
+{
+    prove! { x ≡ x };
+    let r = &pin const x;
+    do { x } finally { 0 }
+}

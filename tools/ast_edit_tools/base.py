@@ -217,7 +217,7 @@ def _ast_search_references(
     if not root.exists():
         return references
 
-    ext_list = [".py", ".ts", ".tsx", ".js", ".jsx", ".go", ".rs", ".java", ".c", ".cpp", ".h"]
+    ext_list = [".py", ".ts", ".tsx", ".js", ".jsx", ".go", ".rs", ".rt", ".java", ".c", ".cpp", ".h"]
     if language:
         # R10-11: language wurde angenommen und nie benutzt — eine JS-Referenz
         # blockierte damit das Loeschen eines Python-Symbols.
@@ -501,6 +501,10 @@ _LANG_LEX: dict = {
         ("`", "`", True, False),
     )),
     "rust": (("//",), ("/*", "*/"), (
+        ('"', '"', True, True),
+        ("'", "'", False, True),
+    )),
+    "rattle": (("//",), ("/*", "*/"), (
         ('"', '"', True, True),
         ("'", "'", False, True),
     )),

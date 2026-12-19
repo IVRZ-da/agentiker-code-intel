@@ -89,11 +89,11 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 <!-- README_AUTO -->
 
-[![Version](https://img.shields.io/badge/version-0.6.136-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-5551%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-9-orange.svg)]()
+[![Version](https://img.shields.io/badge/version-0.6.137-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-5556%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-10-orange.svg)]()
 
-**Version:** 0.6.136
+**Version:** 0.6.137
 
-**Tests:** 5551 tests
+**Tests:** 5556 tests
 
 **Tools (70):**
 
@@ -107,7 +107,7 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 | `edit` | 10 | AST-based code editing: replace_body, safe_delete, insert |
 | `lsp` | 25 | LSP integration: definition, references, diagnostics, completion |
 
-**Supported Languages:** c, cpp, go, java, javascript, python, rust, tsx, typescript
+**Supported Languages:** c, cpp, go, java, javascript, python, rattle, rust, tsx, typescript
 
 | Tool | Description |
 |------|-------------|
@@ -184,10 +184,25 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 ### Recent Changelog
 
-## [0.6.136] — 2026-12-17
+## [0.6.137] — 2026-12-19
 
-Bughunt Runde 53 — alle 33 Befunde (8×P1, 14×P2, 11×P3) behoben.
+Neue Grammatik-Sprache **rattle** (`.rt`) — Anthropic Rattle, eigene Fork-Grammatik
+`tree-sitter-rattle` 0.1.4 (MIT, tree-sitter-rust + Rattle-Syntax: `requires`/`ensures`-Klauseln,
+`ghost`-Items/-Felder/-Use, `prove!`, `&pin`, `safe`/`asm`, `level`/`logic`, opake AnTT-Blöcke).
 
+- Extension-Maps in allen Kopien auf `.rt` → `rattle` erweitert (`tools/language.py`,
+  `tools/base.py`, `code_tools.py`, `tools/workspace.py`, `hooks.py`, `tools/complexity.py`,
+  `tools/duplicates_extractor.py`, `tools/git.py`, `tools/impact.py`, `tools/migration.py`,
+  `tools/search_by_error.py`, `tools/symbol_tests.py`, `tools/unused.py`, `_import_graph.py`,
+  `tools/ast_edit_tools/base.py`, `lsp/bridge/pool.py`, `lsp/tools_handler.py`).
+- Beide `_init_languages()` laden `tree_sitter_rattle` gekapselt (fehlendes Paket bricht die
+  bisherigen 7 Sprachen nicht ab). Query-Dicts mit `rattle`-Keys: Symbol-Queries (Alias auf
+  Rust), Search-Presets, Imports, Search-by-Error (+Alias `rt`), Complexity, Unused,
+  Impact, Import-Graph, Diagramm; Kommentar-Präfixe/Grammatikdaten für AST-Edits.
+- Kein ast-grep (keine kompilierte `.so`), kein LSP (kein Server) — AST-/Tree-sitter-Pfade
+  funktionieren. `plugin.yaml`/`pyproject.toml` pinnen `tree-sitter-rattle==0.1.4` (Wheel
+  lokal gebaut, nicht auf PyPI).
+- Tests: `tests/test_rattle_language.py`, Fixture `tests/fixtures/rattle_sample.rt`.
 
 <!-- END README_AUTO -->
 
@@ -299,6 +314,7 @@ Automatic detection of `pnpm-workspace.yaml`, `nx.json`, `lerna.json` — worksp
 | TypeScript | `.ts` | ✅ | ✅ | ✅ (tsls) |
 | TSX | `.tsx` | ✅ | ✅ | ✅ (tsls) |
 | Rust | `.rs` | ✅ | ✅ | ✅ (rust-analyzer) |
+| Rattle | `.rt` | ✅ | — | — |
 | Go | `.go` | ✅ | ✅ | ✅ (gopls) |
 | Java | `.java` | ✅ | ✅ | — |
 | C | `.c`, `.h` | ✅ | — | — |

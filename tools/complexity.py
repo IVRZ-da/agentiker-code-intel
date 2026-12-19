@@ -54,6 +54,12 @@ _COMPLEXITY_NODE_TYPES: dict = {
         "exceptions": [],
         "return_type": "return_expression",
     },
+    "rattle": {
+        "branches": ["if_expression", "match_expression", "match_arm"],
+        "loops": ["for_expression", "loop_expression", "while_expression"],
+        "exceptions": [],
+        "return_type": "return_expression",
+    },
 }
 
 # Function-finding queries per language
@@ -88,6 +94,11 @@ _FUNCTION_QUERIES: dict = {
 ) @def
 """,
     "rust": """
+(function_item
+    name: (identifier) @name
+) @def
+""",
+    "rattle": """
 (function_item
     name: (identifier) @name
 ) @def
@@ -404,7 +415,7 @@ def code_complexity_tool(
         _EXT_MAP = {
             ".py": "python", ".ts": "typescript", ".tsx": "tsx",
             ".js": "typescript", ".jsx": "tsx",
-            ".go": "go", ".rs": "rust",
+            ".go": "go", ".rs": "rust", ".rt": "rattle",
         }
 
         all_results = []

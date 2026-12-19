@@ -103,7 +103,7 @@ def _tests_text_fallback(target_path: str, symbol_name: str, limit: int = 20) ->
             try:
                 if len(out) >= limit:
                     break
-                if not p.is_file() or p.suffix not in (".py", ".ts", ".tsx", ".js", ".jsx", ".go", ".rs"):
+                if not p.is_file() or p.suffix not in (".py", ".ts", ".tsx", ".js", ".jsx", ".go", ".rs", ".rt"):
                     continue
                 # Nur Testdateien: Name (test_x / x_test / x.spec) oder ein
                 # Testverzeichnis im Pfad. NICHT der volle Pfad — sonst matcht

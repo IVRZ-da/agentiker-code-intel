@@ -76,7 +76,7 @@ _COMMENT_MARKERS = ("#", "//", "/*", "*/", "<!--", "--", ";", "%", "*")
 _PROSE_EXTENSIONS = (".md", ".txt", ".rst", ".adoc")
 
 _EXTENSIONS = [
-    ".py", ".js", ".ts", ".tsx", ".jsx", ".go", ".rs", ".java",
+    ".py", ".js", ".ts", ".tsx", ".jsx", ".go", ".rs", ".rt", ".java",
     ".c", ".cpp", ".h", ".hpp", ".rb", ".php",
     ".yaml", ".yml", ".json", ".toml",
     ".md", ".txt",

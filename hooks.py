@@ -30,7 +30,7 @@ _PRE_LLM_CALL_CACHE_TTL = 120  # seconds
 # Code keywords for quick-check filtering (DE + EN — die Sessions laufen deutsch)
 _code_keywords = (
     'def ', 'class ', 'function ', 'import ', 'const ',
-    '.py', '.ts', '.tsx', '.js', '.rs', '.go', '.java',
+    '.py', '.ts', '.tsx', '.js', '.rs', '.rt', '.go', '.java',
     ' file', ' code', ' fix', ' refactor', ' test',
     'funktion', 'klasse', 'methode', 'modul', 'datei', 'symbol', 'schnittstelle',
     'referenz', 'aufrufer', 'abhängig', 'abhaengig', 'refactor', 'umbenenn',
@@ -39,7 +39,7 @@ _code_keywords = (
 
 # Strenger als _code_keywords: loest den Kurzhinweis im Haupt-Agenten aus.
 # Bewusst konservativ — der Text landet in JEDEM passenden Turn im Prompt.
-_SRC_EXTS = "tsx|jsx|mjs|cjs|py|ts|js|go|rs|java|vue|svelte|css|scss|rb|php|sql"
+_SRC_EXTS = "tsx|jsx|mjs|cjs|py|ts|js|go|rs|rt|java|vue|svelte|css|scss|rb|php|sql"
 
 _CODE_INTENT_RE = re.compile(
     r"(?i)(code[ _-]?intel|codebasis|codebase|quellcode"

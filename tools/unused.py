@@ -68,6 +68,10 @@ _IMPORT_QUERIES = {
         (use_declaration
             argument: (_) @_source) @import_stmt
     """,
+    "rattle": """
+        (use_declaration
+            argument: (_) @_source) @import_stmt
+    """,
     "java": """
         (import_declaration
             (scoped_identifier) @_source) @import_stmt
@@ -97,7 +101,7 @@ def _name_from_source(raw: str, statement: str, lang_key: str) -> str:
         if alias:
             return alias.group(1)
         return raw.strip().strip('"').strip("'").rsplit("/", 1)[-1]
-    if lang_key in ("rust", "java"):
+    if lang_key in ("rust", "rattle", "java"):
         alias = re.search(r"\bas\s+([A-Za-z_]\w*)", text)
         if alias:
             return alias.group(1)
@@ -658,6 +662,7 @@ _FALLBACK_QUERIES = {
     "tsx": "(function_declaration name: (identifier) @name) @def",
     "go": "(function_declaration name: (identifier) @name) @def",
     "rust": "(function_item name: (identifier) @name) @def",
+    "rattle": "(function_item name: (identifier) @name) @def",
     "java": "(method_declaration name: (identifier) @name) @def",
 }
 
@@ -697,7 +702,7 @@ def _extract_functions_from_file(
         source_files = [root]
     elif root.is_dir():
         _exts = {".py", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".mts",
-                 ".cts", ".pyi", ".go", ".rs", ".java"}
+                 ".cts", ".pyi", ".go", ".rs", ".rt", ".java"}
         _excluded_dirs = (
             "node_modules", ".git", "__pycache__", "venv", ".venv", "dist",
             "build", ".next", "target",

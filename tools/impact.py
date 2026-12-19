@@ -96,7 +96,7 @@ def _impact_file_level(target, language, base_r, _json):
 
 
 _IMPACT_SCAN_EXTS = (".py", ".pyi", ".ts", ".tsx", ".mts", ".cts", ".js", ".jsx",
-                     ".mjs", ".cjs", ".go", ".rs", ".java")
+                     ".mjs", ".cjs", ".go", ".rs", ".rt", ".java")
 
 
 def _impact_ast_fallback(target: Path, name: str, line: int) -> tuple:
@@ -960,6 +960,7 @@ def _find_functions_in_file(file_path: str) -> list:
         "tsx": "(function_declaration name: (identifier) @name) @def\n(method_definition name: (property_identifier) @name) @def",
         "go": "(function_declaration name: (identifier) @name) @def\n(method_declaration name: (field_identifier) @name) @def",
         "rust": "(function_item name: (identifier) @name) @def",
+        "rattle": "(function_item name: (identifier) @name) @def",
     }
 
     qs = fn_queries.get(lang_key)

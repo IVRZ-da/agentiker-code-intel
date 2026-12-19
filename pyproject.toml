@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta:__legacy__"
 
 [project]
 name = "agentiker-code-intel"
-version = "0.6.136"
+version = "0.6.137"
 description = "AST-aware code intelligence for Hermes Agent — tree-sitter + ast-grep + LSP"
 authors = [
     {name = "Johannes Lettner"},
@@ -25,6 +25,7 @@ dependencies = [
     "tree-sitter-javascript==0.25.0",
     "tree-sitter-go==0.25.0",
     "tree-sitter-rust==0.24.2",
+    "tree-sitter-rattle==0.1.4",
     "tree-sitter-java==0.23.5",
     "rich>=13.0,<15",
     "PyYAML>=6.0,<7",

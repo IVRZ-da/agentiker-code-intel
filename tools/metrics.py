@@ -36,6 +36,7 @@ _COMMENT_PREFIXES = {
     "javascript": ("//",),
     "go": ("//",),
     "rust": ("//",),
+    "rattle": ("//",),
     "java": ("//",),
 }
 

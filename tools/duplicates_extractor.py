@@ -126,6 +126,12 @@ _ERROR_QUERIES: dict = {
     (identifier) @error_name
 ) @return_site
 """,
+    "rattle": """
+; Err(MyError)
+(match_pattern
+    (identifier) @error_name
+) @return_site
+""",
 }
 
 
@@ -189,7 +195,7 @@ def _collect_function_definitions(root: Path, max_files: int, timeout: int, min_
     if root.is_file():
         source_files = [root]
     elif root.is_dir():
-        exts = {".py", ".ts", ".tsx", ".js", ".jsx", ".go", ".rs", ".java"}
+        exts = {".py", ".ts", ".tsx", ".js", ".jsx", ".go", ".rs", ".rt", ".java"}
 
         def _wanted(p):
             if p.is_symlink():

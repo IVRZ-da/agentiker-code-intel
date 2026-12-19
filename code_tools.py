@@ -53,6 +53,7 @@ _EXT_TO_LANG = {
     ".mts": "typescript",
     ".cts": "typescript",
     ".rs": "rust",
+    ".rt": "rattle",
     ".go": "go",
     ".java": "java",
     ".c": "c",

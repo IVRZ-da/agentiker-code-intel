@@ -102,6 +102,15 @@ _IMPORT_QUERIES: Dict[str, str] = {
             (identifier) @import_name
         )
     """,
+    "rattle": """
+        ; Rattle-Grammatik ist ein Fork von tree-sitter-rust.
+        (use_declaration
+            argument: (_) @import_name
+        )
+        (extern_crate_declaration
+            (identifier) @import_name
+        )
+    """,
     "java": """
         ; R39-P2-10: `import_declaration` hat kein Feld `name`; das Muster war
         ; unmoeglich. Das scoped_identifier ist ein direktes Kind.
@@ -933,6 +942,7 @@ _EXT_TO_LANG = {
     ".mts": "typescript",
     ".cts": "typescript",
     ".rs": "rust",
+    ".rt": "rattle",
     ".go": "go",
     ".java": "java",
 }
@@ -972,7 +982,7 @@ def _try_resolve_import(
     candidates.append(source_dir / import_path)
 
     # 2. Mit Extension
-    for ext in [".py", ".ts", ".tsx", ".js", ".jsx", ".go", ".rs", ".java"]:
+    for ext in [".py", ".ts", ".tsx", ".js", ".jsx", ".go", ".rs", ".rt", ".java"]:
         candidates.append(source_dir / f"{import_path}{ext}")
 
     # 3. index-Dateien (TypeScript/JavaScript Konvention)

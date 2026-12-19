@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.6.137] — 2026-12-19
+
+Neue Grammatik-Sprache **rattle** (`.rt`) — Anthropic Rattle, eigene Fork-Grammatik
+`tree-sitter-rattle` 0.1.4 (MIT, tree-sitter-rust + Rattle-Syntax: `requires`/`ensures`-Klauseln,
+`ghost`-Items/-Felder/-Use, `prove!`, `&pin`, `safe`/`asm`, `level`/`logic`, opake AnTT-Blöcke).
+
+- Extension-Maps in allen Kopien auf `.rt` → `rattle` erweitert (`tools/language.py`,
+  `tools/base.py`, `code_tools.py`, `tools/workspace.py`, `hooks.py`, `tools/complexity.py`,
+  `tools/duplicates_extractor.py`, `tools/git.py`, `tools/impact.py`, `tools/migration.py`,
+  `tools/search_by_error.py`, `tools/symbol_tests.py`, `tools/unused.py`, `_import_graph.py`,
+  `tools/ast_edit_tools/base.py`, `lsp/bridge/pool.py`, `lsp/tools_handler.py`).
+- Beide `_init_languages()` laden `tree_sitter_rattle` gekapselt (fehlendes Paket bricht die
+  bisherigen 7 Sprachen nicht ab). Query-Dicts mit `rattle`-Keys: Symbol-Queries (Alias auf
+  Rust), Search-Presets, Imports, Search-by-Error (+Alias `rt`), Complexity, Unused,
+  Impact, Import-Graph, Diagramm; Kommentar-Präfixe/Grammatikdaten für AST-Edits.
+- Kein ast-grep (keine kompilierte `.so`), kein LSP (kein Server) — AST-/Tree-sitter-Pfade
+  funktionieren. `plugin.yaml`/`pyproject.toml` pinnen `tree-sitter-rattle==0.1.4` (Wheel
+  lokal gebaut, nicht auf PyPI).
+- Tests: `tests/test_rattle_language.py`, Fixture `tests/fixtures/rattle_sample.rt`.
+
 ## [0.6.136] — 2026-12-17
 
 Bughunt Runde 53 — alle 33 Befunde (8×P1, 14×P2, 11×P3) behoben.

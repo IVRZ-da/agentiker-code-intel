@@ -146,6 +146,7 @@ _LANG_PRIMARY_EXTS = {
     "tsx": [".tsx"],
     "go": [".go"],
     "rust": [".rs"],
+    "rattle": [".rt"],
     "java": [".java"],
     "c": [".c", ".h"],
     "cpp": [".cpp", ".cc", ".cxx", ".hpp"],

@@ -135,6 +135,12 @@ _ERROR_QUERIES: dict = {
     (identifier) @error_name
 ) @return_site
 """,
+    "rattle": """
+; Err(MyError)
+(match_pattern
+    (identifier) @error_name
+) @return_site
+""",
 }
 
 
@@ -149,6 +155,7 @@ _ERROR_LANG_ALIASES = {
     "ts": "typescript",
     "js": "javascript", "jsx": "javascript", "mjs": "javascript", "cjs": "javascript",
     "rs": "rust",
+    "rt": "rattle",
 }
 
 
@@ -217,7 +224,7 @@ def code_search_by_error_tool(
     if search_path.is_file():
         files_to_search.append(search_path)
     else:
-        _exts = {".py", ".ts", ".tsx", ".js", ".jsx", ".go", ".rs"}
+        _exts = {".py", ".ts", ".tsx", ".js", ".jsx", ".go", ".rs", ".rt"}
 
         def _wanted(p):
             # R52-09: endungsloser FIFO zaehlt, ``pipe.txt`` nicht.
