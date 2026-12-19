@@ -1122,6 +1122,14 @@ zuerst — jeder davon hat schon einmal stillen Erfolg gemeldet oder den Tool-Ca
    antwortet auf `--version` mit rc=0. Nur auf `which` zu vertrauen waehlt ein Binary, das
    kein ast-grep ist. Kandidaten `ast-grep` dann `sg` durchprobieren und den `--version`-Banner
    auf `ast-grep` pruefen.
+7. **Custom Languages (rattle) werden dynamisch geladen** (`tools/ast_grep_dynamic.py`):
+   `ensure_dynamic_languages(sg)` vor dem ersten `SgRoot(src, "rattle")` aufrufen;
+   `register_dynamic_language({"rattle": {"library_path": ..., "extensions": ["rt"],
+   "expando_char": "_"}})` — `extensions` ist Pflicht, und ohne `expando_char "_"` parst
+   die Rust-Derivat-Grammatik `$$$ARGS` als ERROR (Patterns matchen 0). Die CLI braucht
+   `-c data/ast_grep/sgconfig.yml` und ab CLI 0.50 zusaetzlich `--custom-languages allow`
+   (Versionsgate im Helper). Fehlt `data/ast_grep/rattle.so`, ist das ein ehrlicher Fehler —
+   kein stiller 0-Treffer-Lauf.
 
 ## LSP-Bridge: Wire-Vertrag (ab 0.6.40) — vor jedem Eingriff in `lsp/bridge/server.py`
 

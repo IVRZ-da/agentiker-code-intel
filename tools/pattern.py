@@ -24,6 +24,7 @@ _AST_GREP_LANG_MAP = {
     "typescript": "typescript",
     "tsx": "tsx",
     "rust": "rust",
+    "rattle": "rattle",
     "go": "go",
     "java": "java",
     "c": "c",

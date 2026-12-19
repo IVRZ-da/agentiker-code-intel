@@ -14,6 +14,10 @@ from .base import (
     _EXT_TO_LANG,
     detect_language,
 )
+from .ast_grep_dynamic import (
+    dynamic_language_unavailable_reason,
+    ensure_dynamic_languages,
+)
 from .pattern import (
     _AST_GREP_LANG_MAP,
     _apply_refactor_changes,
@@ -53,6 +57,11 @@ def _code_refactor_single_file(
         import ast_grep_py as sg
     except ImportError:
         return {"path": str(target), "error": f"ast-grep-py not installed. {install_hint()}"}
+
+    _unavailable = dynamic_language_unavailable_reason(ag_lang)
+    if _unavailable:
+        return {"path": str(target), "language": lang_key, "error": _unavailable}
+    ensure_dynamic_languages(sg)
 
     try:
         source, source_encoding = read_source(target)

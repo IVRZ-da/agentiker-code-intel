@@ -1,0 +1,10 @@
+# ast-grep configuration for the bundled custom languages (rattle).
+# Used by code_intel whenever it calls the ast-grep CLI for a custom language.
+# libraryPath is resolved relative to this file; expandoChar "_" is mandatory
+# for the Rust-like Rattle grammar (otherwise $NAME/$$$VAR parse as macro
+# metavariables and patterns match nothing).
+customLanguages:
+  rattle:
+    libraryPath: rattle.so
+    extensions: [rt]
+    expandoChar: "_"

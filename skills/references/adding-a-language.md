@@ -8,7 +8,7 @@ Schichten. Erst entscheiden welcher Weg, dann die vollstaendige Liste abarbeiten
 | Weg | Wann | Aufwand | Folgen |
 |---|---|---|---|
 | **Alias auf bestehende Grammatik** | Sprache ist Syntax-Superset/Verwandte einer unterstuetzten (z.B. C-Erweiterung, Rust-Dialekt) | ~1 Tag | Queries/AST funktionieren geschenkt; Dateien mit Fremd-Syntax erzeugen ERROR-Knoten |
-| **Eigene tree-sitter-Grammatik** | Sprache stabil und eigener Syntax | 3-5 Tage + Wartung | Braucht publiziertes Wheel (plugin.yaml `python_dependencies` pinnt PyPI-Versionen); ast-grep braucht zusaetzlich kompilierte `.so` fuer eigene Sprachen |
+| **Eigene tree-sitter-Grammatik** | Sprache stabil und eigener Syntax | 3-5 Tage + Wartung | Braucht publiziertes Wheel (plugin.yaml `python_dependencies` pinnt PyPI-Versionen); ast-grep-faehig via dynamischer `.so` (`tools/ast_grep_dynamic.py`, Weg unten) |
 | **LSP-only** | Es gibt einen Server, aber keine Grammatik | klein | AST-Ops bleiben leer; LSP-Pfad hat Fallback-Kette |
 | **Bewusst nicht** | Preview/instabil, kein Server, keine Grammatik | 0 | `detect_language` → None, nichts bricht |
 
@@ -53,7 +53,8 @@ Query-Dicts pro Sprache (Alias: Key auf denselben String wie Zielsprache zeigen 
 `tools/impact.py`, `tools/unused.py`, `tools/duplicates_extractor.py`, `tools/diagram.py`,
 `tools/metrics.py` (Kommentar-Praefixe), `tools/search_by_error.py`,
 `tools/ast_edit_tools/base.py`, `_import_graph.py`, `tools/pattern.py`
-(`_AST_GREP_LANG_MAP` — nur wenn ast-grep die Sprache selbst kennt, sonst leer lassen).
+(`_AST_GREP_LANG_MAP` — bei eigenen Sprachen mit dynamischer Library `key: key`, z. B.
+`rattle: rattle`; sonst leer lassen).
 
 Dependency-Listen: `pyproject.toml` dependencies, `plugin.yaml` `python_dependencies` und
 `_dep_hint.py` `DEP_IMPORTS` (dort haengt `_AST_PACKAGES = DEP_IMPORTS[:8]`). **Nur Pakete
@@ -165,8 +166,9 @@ Fork vom Upstream (Beispiel tree-sitter-rust, MIT):
   `plugin.yaml`-`python_dependencies` pinnen PyPI-Namen — ein Eigenpaket muss als Wheel
   bereitstehen (Forgejo/PyPI), sonst bleibt es ein Dev-only-Import.
 - **Aufwand-Richtwerte:** PoC (Keywords + Klauseln opak + eine Fixture mit 0 ERROR)
-  0,5-1 Tag; volle Corpus-Abdeckung 2-4 Tage; ast-grep bleibt ❌ (eigene Sprachen brauchen
-  eine kompilierte `.so`), LSP ❌.
+  0,5-1 Tag; volle Corpus-Abdeckung 2-4 Tage; ast-grep ✅ via dynamischer Library
+  (`scripts/build_ast_grep_lib.sh` im Grammatik-Repo + `data/ast_grep/` in code_intel),
+  LSP ❌.
 - **Risiko/Time-box:** Preview-Sprachen ziehen Syntax nach — auf Commit pinnen, CI gegen
   den neuen Upstream-Commit fahren; Fork-Drift vom tree-sitter-Upstream nur bei Bedarf
   mergen (eigene Aenderungen in markierten Bloecken halten). Scheitert nach dem PoC mehr
@@ -186,3 +188,26 @@ laesst und nicht die bestehenden 7 Sprachen deaktiviert.
 die LIVE-Kopie (`~/.hermes/plugins/<plugin>/skills/...`), nicht in den Workshop-Checkout.
 Aenderungen dort in den Workshop (`skills/references/...`) kopieren und committen, sonst
 entfernt der naechste `plugin-deploy` (rsync aus dem Workshop) sie wieder.
+
+## ast-grep fuer eigene Sprachen (dynamische Library)
+
+ast-grep kennt nur seine Built-ins. Eine eigene Sprache (rattle) kommt ueber eine
+kompilierte tree-sitter-Library hinein, nicht ueber das Python-Wheel-Binding:
+
+- **Library bauen:** `gcc -shared -fPIC -O2 -std=c11 -I src -o dist/rattle.so -xc
+  src/parser.c src/scanner.c` (im Grammatik-Repo `scripts/build_ast_grep_lib.sh`); Symbol
+  `tree_sitter_rattle` muss exportiert sein (`nm -D`). Das Wheel-`_binding*.so` ist NICHT
+  nutzbar — es baut mit `TREE_SITTER_HIDE_SYMBOLS`.
+- **Ablage in code_intel:** `data/ast_grep/rattle.so` + `data/ast_grep/sgconfig.yml`
+  (`customLanguages.rattle: {libraryPath: rattle.so, extensions: [rt], expandoChar: "_"}`);
+  Verdrahtung in `tools/ast_grep_dynamic.py` (`CUSTOM_LANGUAGES`, `ensure_dynamic_languages`,
+  `custom_language_cli_args`) und `_AST_GREP_LANG_MAP["rattle"] = "rattle"`, Aufrufstellen:
+  `tools/refactor_extractor.py`, `tools/migration.py`, `tools/batch.py`.
+- **`expando_char` ist Pflicht fuer Rust-Derivate:** ohne `"_"` parsen `$NAME`/`$$$VAR` als
+  Makro-Metavariablen (`$$$ARGS` wird ERROR) und Patterns matchen 0 Treffer. `extensions`
+  ist ein Pflichtfeld von `register_dynamic_language`.
+- **CLI:** `-c <sgconfig.yml>` mitgeben; ab CLI 0.50 zusaetzlich `--custom-languages allow`
+  (`trust` wirkt nur interaktiv). Die relative `libraryPath` wird gegen die Config-Datei
+  aufgeloest. Der Versionsgate sitzt in `custom_language_cli_args`.
+- Fehlt die Library, ist das ein ehrlicher Fehler (`dynamic_language_unavailable_reason`) —
+  kein stiller 0-Treffer-Lauf, kein Text-Fallback fuer AST-Muster.

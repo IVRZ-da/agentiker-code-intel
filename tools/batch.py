@@ -22,6 +22,10 @@ from .._logging import setup_logger as _setup_code_intel_logger
 from .._offsets import backup_file, read_source, write_source
 from .._write_guard import guard_write, guard_write_in_root
 from .._limits import is_too_large
+from .ast_grep_dynamic import (
+    custom_language_cli_args,
+    dynamic_language_unavailable_reason,
+)
 
 logger = _setup_code_intel_logger(__name__)
 
@@ -129,10 +133,19 @@ def _ast_grep_scan(
     gemeldet — sonst kann der Aufrufer den Write-Guard nicht anwenden
     (Bughunt-Runde 5, F5).
 
-    ``ast-grep scan`` akzeptiert ``--pattern`` nicht (das Subkommando ist für
-    Regeldateien); die Einmal-Suche läuft über ``run``. Mit ``--json`` gibt
-    ast-grep eine flache Trefferliste zurück, nicht Datei-Gruppen.
+    ``ast-grep scan`` akzeptiert ``--pattern`` nicht (das Subkommando ist fuer
+    Regeldateien); die Einmal-Suche laeuft ueber ``run``. Mit ``--json`` gibt
+    ast-grep eine flache Trefferliste zurueck, nicht Datei-Gruppen.
+
+    Custom Languages (rattle) brauchen ``-c <sgconfig.yml>``; die Library
+    kommt aus ``.ast_grep_dynamic``. Fehlt sie, ist das kein „keine Treffer",
+    sondern ein Fehler (``None``).
     """
+    _unavailable = dynamic_language_unavailable_reason(language)
+    if _unavailable:
+        logger.warning("ast-grep scan: %s", _unavailable)
+        return None
+
     try:
         result = subprocess.run(
             [
@@ -140,6 +153,7 @@ def _ast_grep_scan(
                 "--pattern", pattern,
                 "--globs", file_glob,
                 "--lang", language,
+                *custom_language_cli_args(sg_path, language),
                 "--json=compact",
                 directory,
             ],
@@ -284,6 +298,10 @@ def _ast_grep_apply(
             detail_out.append(detail)
         return None
 
+    _unavailable = dynamic_language_unavailable_reason(language)
+    if _unavailable:
+        return _fail(_unavailable)
+
     try:
         result = subprocess.run(
             [
@@ -292,6 +310,7 @@ def _ast_grep_apply(
                 "--rewrite", rewrite,
                 "--globs", file_glob,
                 "--lang", language,
+                *custom_language_cli_args(sg_path, language),
                 "--update-all",
                 directory,
             ],
@@ -946,6 +965,15 @@ def code_batch_refactor_tool(
                     if _lk and _AGL.get(_lk):
                         language = _lk
                         break
+
+    # Dynamische Sprachen (rattle): fehlt die mitgelieferte ast-grep-Library,
+    # ist das ein ehrlicher Fehler — der Text-Fallback versteht keine
+    # AST-Muster und wuerde sonst still 0 Treffer melden.
+    _dyn_unavailable = (
+        dynamic_language_unavailable_reason(language) if language else None
+    )
+    if _dyn_unavailable:
+        return fmt_err(f"code_batch_refactor: {_dyn_unavailable}")
 
     # Hermes-Review #157345: kein Schreibzugriff ausserhalb des uebergebenen Baums.
     _denied = guard_write(directory)

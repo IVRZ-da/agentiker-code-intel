@@ -89,11 +89,11 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 <!-- README_AUTO -->
 
-[![Version](https://img.shields.io/badge/version-0.6.138-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-5556%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-10-orange.svg)]()
+[![Version](https://img.shields.io/badge/version-0.6.139-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-5566%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-10-orange.svg)]()
 
-**Version:** 0.6.138
+**Version:** 0.6.139
 
-**Tests:** 5556 tests
+**Tests:** 5566 tests
 
 **Tools (70):**
 
@@ -184,17 +184,23 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 ### Recent Changelog
 
-## [0.6.138] — 2026-12-19
+## [0.6.139] — 2026-12-19
 
-Rattle-Wheel nicht mehr als PyPI-Pflicht deklariert.
+ast-grep fuer Rattle: dynamische Sprache in beiden ast-grep-Pfaden.
 
-- `plugin.yaml`/`pyproject.toml`: `tree-sitter-rattle==0.1.4` entfernt. Das Paket ist nicht
-  auf PyPI veroeffentlicht; Hermes' Update/Reparatur loeste `python_dependencies` gegen die
-  Registry auf, scheiterte mit `tree-sitter-rattle was not found in the package registry`
-  und deaktivierte agentiker-code-intel automatisch (`plugins.disabled_by_update`).
-  Grammatik-Unterstuetzung bleibt aktiv, der Import ist optional (try/except); das lokal
-  gebaute Wheel (`dist/tree_sitter_rattle-0.1.4-*.whl`) muss in die aktive Runtime-venv
-  installiert werden (Doku: skills/references/adding-a-language.md).
+- `tools/ast_grep_dynamic.py`: registriert `data/ast_grep/rattle.so` per
+  `register_dynamic_language` vor dem ersten `SgRoot(..., "rattle")`
+  (`extensions: [rt]`, `expando_char: "_"` — ohne letzteres parst `$$$ARGS` als ERROR
+  und Patterns matchen 0). CLI-Args `-c data/ast_grep/sgconfig.yml`, ab ast-grep-CLI 0.50
+  zusaetzlich `--custom-languages allow` (Versionsgate).
+- `tools/pattern.py`: `_AST_GREP_LANG_MAP["rattle"] = "rattle"` →
+  `code_refactor`, `code_migration` und `code_batch_refactor` unterstuetzen `.rt`.
+  Fehlt die Library, gibt es einen ehrlichen Fehler statt stiller 0 Treffer.
+- Daten: `data/ast_grep/rattle.so` (gebaut aus tree-sitter-rattle 0.1.6 via
+  `scripts/build_ast_grep_lib.sh`) + `data/ast_grep/sgconfig.yml`.
+- Tests: `tests/test_rattle_ast_grep.py` (API-Registrierung/expandoChar, Versionsgate,
+  CLI-Scan/Apply, Fehlerfaelle ohne Library); `tests/conftest.py` `_KEEP` um
+  `code_intel.tools.ast_grep_dynamic` erweitert (Monkeypatch-Treffer).
 
 <!-- END README_AUTO -->
 
@@ -306,11 +312,16 @@ Automatic detection of `pnpm-workspace.yaml`, `nx.json`, `lerna.json` — worksp
 | TypeScript | `.ts` | ✅ | ✅ | ✅ (tsls) |
 | TSX | `.tsx` | ✅ | ✅ | ✅ (tsls) |
 | Rust | `.rs` | ✅ | ✅ | ✅ (rust-analyzer) |
-| Rattle | `.rt` | ✅ | — | — |
+| Rattle | `.rt` | ✅ | ✅ (dynamic library) | — |
 | Go | `.go` | ✅ | ✅ | ✅ (gopls) |
 | Java | `.java` | ✅ | ✅ | — |
 | C | `.c`, `.h` | ✅ | — | — |
 | C++ | `.cpp` | ✅ | — | — |
+
+Rattle's ast-grep support loads the bundled dynamic library `data/ast_grep/rattle.so`
+through `tools/ast_grep_dynamic.py` (`register_dynamic_language` for the Python API,
+`data/ast_grep/sgconfig.yml` for the CLI; `gcc` is only needed to rebuild the library,
+see the tree-sitter-rattle README).
 
 ---
 

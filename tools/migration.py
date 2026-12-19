@@ -17,6 +17,10 @@ from .._fmt import fmt_err, fmt_ok
 from .._logging import setup_logger as _setup_code_intel_logger
 from .._offsets import read_source, write_source
 from .._write_guard import guard_write, guard_write_in_root
+from .ast_grep_dynamic import (
+    dynamic_language_unavailable_reason,
+    ensure_dynamic_languages,
+)
 from .pattern import _AST_GREP_LANG_MAP
 
 logger = _setup_code_intel_logger(__name__)
@@ -390,6 +394,7 @@ def code_migration_tool(
         except ImportError:
             errors.append("ast-grep-py not installed")
             continue
+        ensure_dynamic_languages(sg)
 
         file_matches = 0
         file_changes = 0
@@ -451,6 +456,11 @@ def code_migration_tool(
                         f"language in der Regel setzen"
                     ),
                 })
+                continue
+
+            _dyn_unavailable = dynamic_language_unavailable_reason(file_ag)
+            if _dyn_unavailable:
+                skipped_files.append({"file": str(fpath), "reason": _dyn_unavailable})
                 continue
 
             try:

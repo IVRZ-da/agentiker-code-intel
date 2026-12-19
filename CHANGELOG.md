@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.6.139] — 2026-12-19
+
+ast-grep fuer Rattle: dynamische Sprache in beiden ast-grep-Pfaden.
+
+- `tools/ast_grep_dynamic.py`: registriert `data/ast_grep/rattle.so` per
+  `register_dynamic_language` vor dem ersten `SgRoot(..., "rattle")`
+  (`extensions: [rt]`, `expando_char: "_"` — ohne letzteres parst `$$$ARGS` als ERROR
+  und Patterns matchen 0). CLI-Args `-c data/ast_grep/sgconfig.yml`, ab ast-grep-CLI 0.50
+  zusaetzlich `--custom-languages allow` (Versionsgate).
+- `tools/pattern.py`: `_AST_GREP_LANG_MAP["rattle"] = "rattle"` →
+  `code_refactor`, `code_migration` und `code_batch_refactor` unterstuetzen `.rt`.
+  Fehlt die Library, gibt es einen ehrlichen Fehler statt stiller 0 Treffer.
+- Daten: `data/ast_grep/rattle.so` (gebaut aus tree-sitter-rattle 0.1.6 via
+  `scripts/build_ast_grep_lib.sh`) + `data/ast_grep/sgconfig.yml`.
+- Tests: `tests/test_rattle_ast_grep.py` (API-Registrierung/expandoChar, Versionsgate,
+  CLI-Scan/Apply, Fehlerfaelle ohne Library); `tests/conftest.py` `_KEEP` um
+  `code_intel.tools.ast_grep_dynamic` erweitert (Monkeypatch-Treffer).
+
 ## [0.6.138] — 2026-12-19
 
 Rattle-Wheel nicht mehr als PyPI-Pflicht deklariert.

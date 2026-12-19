@@ -327,6 +327,10 @@ _KEEP: set[str] = {
     # Modul zwischen Tests neu importiert und der Patch trifft ein anderes
     # Objekt als die beim Import gebundene Funktion (haelt ihre Globals).
     "code_intel.tools.symbol_tests",
+    # Tests patchen ``_DATA_DIR`` (fehlende ast-grep-Library); migration,
+    # batch und refactor_extractor binden die Funktionen beim Import an
+    # genau dieses Modul — ohne _KEEP zeigt der Patch auf eine frische Kopie.
+    "code_intel.tools.ast_grep_dynamic",
 }
 
 
