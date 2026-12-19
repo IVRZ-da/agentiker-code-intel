@@ -119,12 +119,30 @@ def _find_ast_grep() -> Optional[str]:
     return None
 
 
+def _inline_rule_yaml(rule: dict, language: str, fix: Optional[str] = None) -> str:
+    """Baut den YAML-Text fuer ``ast-grep scan --inline-rules``."""
+    import yaml
+
+    doc: Dict[str, Any] = {
+        "id": "code-intel-rule",
+        "language": language,
+        "severity": "info",
+        "message": "code_intel rule",
+        "rule": rule,
+    }
+    if fix is not None:
+        doc["fix"] = fix
+    return yaml.safe_dump(doc, sort_keys=False, allow_unicode=True)
+
+
 def _ast_grep_scan(
     sg_path: str,
     directory: str,
     pattern: str,
     file_glob: str,
     language: str,
+    rule: Optional[dict] = None,
+    rule_language: Optional[str] = None,
 ) -> Optional[List[Dict[str, Any]]]:
     """Sucht mit der ast-grep-CLI und gruppiert die Treffer nach Datei.
 
@@ -146,17 +164,29 @@ def _ast_grep_scan(
         logger.warning("ast-grep scan: %s", _unavailable)
         return None
 
+    if rule is not None:
+        inline = _inline_rule_yaml(rule, rule_language or language)
+        cmd = [
+            sg_path, "scan",
+            "--inline-rules", inline,
+            "--globs", file_glob,
+            *custom_language_cli_args(sg_path, rule_language or language),
+            "--json=compact",
+            directory,
+        ]
+    else:
+        cmd = [
+            sg_path, "run",
+            "--pattern", pattern,
+            "--globs", file_glob,
+            "--lang", language,
+            *custom_language_cli_args(sg_path, language),
+            "--json=compact",
+            directory,
+        ]
     try:
         result = subprocess.run(
-            [
-                sg_path, "run",
-                "--pattern", pattern,
-                "--globs", file_glob,
-                "--lang", language,
-                *custom_language_cli_args(sg_path, language),
-                "--json=compact",
-                directory,
-            ],
+            cmd,
             capture_output=True,
             text=True,
             timeout=120,
@@ -275,6 +305,8 @@ def _ast_grep_apply(
     language: str,
     detail_out: Optional[list] = None,
     pre_bytes: Optional[dict] = None,
+    rule: Optional[dict] = None,
+    rule_language: Optional[str] = None,
 ) -> Optional[bool]:
     """Schreibt die Rewrites über die ast-grep-CLI.
 
@@ -302,18 +334,30 @@ def _ast_grep_apply(
     if _unavailable:
         return _fail(_unavailable)
 
+    if rule is not None:
+        inline = _inline_rule_yaml(rule, rule_language or language, fix=rewrite)
+        cmd = [
+            sg_path, "scan",
+            "--inline-rules", inline,
+            "--globs", file_glob,
+            *custom_language_cli_args(sg_path, rule_language or language),
+            "--update-all",
+            directory,
+        ]
+    else:
+        cmd = [
+            sg_path, "run",
+            "--pattern", pattern,
+            "--rewrite", rewrite,
+            "--globs", file_glob,
+            "--lang", language,
+            *custom_language_cli_args(sg_path, language),
+            "--update-all",
+            directory,
+        ]
     try:
         result = subprocess.run(
-            [
-                sg_path, "run",
-                "--pattern", pattern,
-                "--rewrite", rewrite,
-                "--globs", file_glob,
-                "--lang", language,
-                *custom_language_cli_args(sg_path, language),
-                "--update-all",
-                directory,
-            ],
+            cmd,
             capture_output=True,
             text=True,
             timeout=120,
@@ -863,11 +907,12 @@ def _probe_candidate_files(
 
 def code_batch_refactor_tool(
     path: str,
-    pattern: str,
-    rewrite: str,
+    pattern: Optional[str] = None,
+    rewrite: str = "",
     file_glob: str = "",
     dry_run: bool = True,
     language: str = "",
+    rule: Optional[dict] = None,
 ) -> str:
     """Apply an ast-grep pattern + rewrite across multiple files.
 
@@ -922,6 +967,21 @@ def code_batch_refactor_tool(
             "match — use code_safe_delete for deletion."
         )
 
+    pattern = pattern or ""
+    rule_obj = None
+    if rule is not None:
+        from .pattern import normalize_ast_grep_rule
+
+        rule_obj, _rule_err = normalize_ast_grep_rule(rule)
+        if _rule_err:
+            return fmt_err(f"code_batch_refactor: {_rule_err}")
+        if pattern:
+            return fmt_err(
+                "code_batch_refactor: entweder pattern oder rule angeben, nicht beides."
+            )
+    elif not pattern:
+        return fmt_err("code_batch_refactor: pattern oder rule ist erforderlich.")
+
     # R42-P2: der Guard hing an ``_is_code_fragment(pattern)``. "$" steht aber
     # selbst in ``_REGEX_HINT_RE`` — ein Muster mit Metavariable ("foo($A)") galt
     # damit als Regex und der Guard fiel aus: "foo($A)" + "bar($1)" loeschte das
@@ -931,7 +991,15 @@ def code_batch_refactor_tool(
     # als ast-grep-Rewrite deletet es die Capture. Beides ist Textverlust, also
     # gilt der Platzhalter-Guard fuer jedes ast-grep-artige Muster — und der
     # deckt zusaetzlich ``$$``/``$$$`` und unbekannte ``$NAME`` ab.
-    if _astgrep_var_in_pattern(pattern) or _is_code_fragment(pattern):
+    if rule_obj is not None:
+        from .pattern import _rewrite_placeholder_problem, rule_pattern_text
+
+        _placeholder_problem = _rewrite_placeholder_problem(
+            rule_pattern_text(rule_obj), rewrite
+        )
+        if _placeholder_problem:
+            return fmt_err(f"code_batch_refactor: {_placeholder_problem}")
+    elif _astgrep_var_in_pattern(pattern) or _is_code_fragment(pattern):
         from .pattern import _rewrite_placeholder_problem
 
         _placeholder_problem = _rewrite_placeholder_problem(pattern, rewrite)
@@ -953,7 +1021,7 @@ def code_batch_refactor_tool(
     # ast-grep-Muster — der Aufruf endete dann in 0 Treffern bei status ok.
     if not language:
         from .base import _EXT_TO_LANG as _E2L
-        from .pattern import _AST_GREP_LANG_MAP as _AGL
+        from .pattern import resolve_ast_grep_language
 
         if file_glob and "." in file_glob:
             language = _E2L.get("." + file_glob.rsplit(".", 1)[-1], "")
@@ -962,7 +1030,7 @@ def code_batch_refactor_tool(
             for _cand in _cands:
                 if _cand.is_file():
                     _lk = _E2L.get(_cand.suffix)
-                    if _lk and _AGL.get(_lk):
+                    if _lk and resolve_ast_grep_language(_lk):
                         language = _lk
                         break
 
@@ -996,7 +1064,20 @@ def code_batch_refactor_tool(
     # Python-``re.sub`` versteht ihn, ast-grep nicht — der Text-Fallback
     # uebernimmt, damit "logger.info('\$HOME')" ausdrueckbar ist.
     _dollar_escape = "\\$" in (pattern or "") or "\\$" in (rewrite or "")
-    sg_path = _find_ast_grep() if language and not _regex_capture and not _dollar_escape else None
+    _rule_ag_lang = ""
+    if rule_obj is not None:
+        from .pattern import resolve_ast_grep_language
+
+        if not language:
+            return fmt_err("code_batch_refactor: rule braucht eine Sprache (language=...).")
+        _rule_ag_lang = resolve_ast_grep_language(language) or language
+        sg_path = _find_ast_grep()
+        if not sg_path:
+            return fmt_err(
+                "code_batch_refactor: ast-grep CLI ist fuer rule-Objekte erforderlich."
+            )
+    else:
+        sg_path = _find_ast_grep() if language and not _regex_capture and not _dollar_escape else None
     used_fallback = False
     matches: Any = None
     pre_state: dict[str, bytes] = {}
@@ -1004,11 +1085,17 @@ def code_batch_refactor_tool(
 
     if sg_path:
         if dry_run:
-            matches = _ast_grep_scan(sg_path, scan_root, pattern, file_glob, language)
+            matches = _ast_grep_scan(
+                sg_path, scan_root, pattern, file_glob, language,
+                rule=rule_obj, rule_language=_rule_ag_lang or None,
+            )
         else:
             # Hermes-Review #157345: erst scannen und jeden zu schreibenden Pfad
             # pruefen — ast-grep schreibt selbst, ein Guard danach kaeme zu spaet.
-            preview = _ast_grep_scan(sg_path, scan_root, pattern, file_glob, language)
+            preview = _ast_grep_scan(
+                sg_path, scan_root, pattern, file_glob, language,
+                rule=rule_obj, rule_language=_rule_ag_lang or None,
+            )
             if preview is None:
                 # Ohne Trefferliste ist keine Pfadpruefung moeglich. Frueher lief
                 # die Schleife ueber [] und der Write wurde trotzdem ausgefuehrt
@@ -1054,6 +1141,7 @@ def code_batch_refactor_tool(
                 applied = _ast_grep_apply(
                     sg_path, scan_root, pattern, rewrite, file_glob, language,
                     detail_out=_apply_error, pre_bytes=pre_bytes,
+                    rule=rule_obj, rule_language=_rule_ag_lang or None,
                 )
                 _reason = _apply_error[0] if _apply_error else "ast-grep brach ohne Meldung ab"
                 if applied is None:
@@ -1191,6 +1279,11 @@ def code_batch_refactor_tool(
                     })
 
         if matches is None:
+            if rule_obj is not None:
+                return fmt_err(
+                    "code_batch_refactor: ast-grep rule scan failed — kein "
+                    "Text-Fallback fuer rule-Objekte."
+                )
             # ast-grep failed — fall back
             logging.getLogger("agentiker_code_intel").info(
                 "ast-grep failed, falling back to Python re.sub"
@@ -1615,6 +1708,10 @@ CODE_BATCH_REFACTOR_SCHEMA = {
                 "type": "string",
                 "description": "ast-grep pattern (e.g. 'console.log($ARG)').",
             },
+            "rule": {
+                "type": "object",
+                "description": "ast-grep rule object instead of pattern (kind/has/inside/regex/all/any/not)",
+            },
             "rewrite": {
                 "type": "string",
                 "description": "Replacement template (e.g. 'console.info($ARG)').",
@@ -1633,7 +1730,7 @@ CODE_BATCH_REFACTOR_SCHEMA = {
                 "description": "Target language for ast-grep (optional, auto-detected).",
             },
         },
-        "required": ["path", "pattern", "rewrite"],
+        "required": ["path", "rewrite"],
     },
 }
 
@@ -1652,6 +1749,7 @@ def _handle_code_batch_refactor(args: dict, **kwargs: Any) -> str:
         file_glob=args.get("file_glob", ""),
         dry_run=args.get("dry_run", True),
         language=args.get("language", ""),
+        rule=args.get("rule"),
     )
 
 

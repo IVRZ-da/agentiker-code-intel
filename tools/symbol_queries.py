@@ -569,6 +569,71 @@ _SYMBOL_QUERIES = {
             name: (identifier) @name
         ) @def
     """,
+    "rattle": """
+        ; Rattle (.rt) — eigene Symbol-Queries fuer die Fork-Grammatik.
+        ; Bewusst eigener Block statt Rust-Alias: Rattle erweitert die
+        ; Grammatik (Contracts, ghost, prove!), Abweichungen sollen hier
+        ; sichtbar werden.
+        (function_item
+            name: (identifier) @name
+        ) @def
+
+        (struct_item
+            name: (type_identifier) @name
+        ) @def
+
+        (enum_item
+            name: (type_identifier) @name
+        ) @def
+
+        (trait_item
+            name: (type_identifier) @name
+        ) @def
+
+        ; impl blocks — methods
+        (impl_item
+            body: (declaration_list
+                (function_item
+                    name: (identifier) @name
+                ) @def
+            )
+        )
+
+        ; impl blocks for traits
+        (impl_item
+            trait: (type_identifier) @trait_name
+            type: (type_identifier) @impl_for
+            body: (declaration_list
+                (function_item
+                    name: (identifier) @name
+                ) @def
+            )
+        )
+
+        (const_item
+            name: (identifier) @name
+        ) @constant
+
+        (type_item
+            name: (type_identifier) @name
+        ) @def
+
+        (mod_item
+            name: (identifier) @name
+        ) @def
+
+        (static_item
+            name: (identifier) @name
+        ) @def
+
+        (union_item
+            name: (type_identifier) @name
+        ) @def
+
+        (macro_definition
+            name: (identifier) @name
+        ) @def
+    """,
     "go": """
         ; Functions
         (function_declaration
@@ -691,6 +756,3 @@ _SYMBOL_QUERIES = {
         )
     """,
 }
-
-# Rattle (.rt) nutzt dieselben Symbol-Queries wie Rust (Fork-Grammatik).
-_SYMBOL_QUERIES.setdefault("rattle", _SYMBOL_QUERIES["rust"])

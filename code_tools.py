@@ -180,12 +180,9 @@ CODE_SEARCH_SCHEMA = {
 CODE_REFACTOR_SCHEMA = {
     "name": "code_refactor",
     "description": (
-        "AST-aware structural search and replace — matches code by syntax tree structure, "
-        "not raw text. Use this INSTEAD of patch when doing bulk refactoring across files or directories "
-        "(rename patterns, wrap functions, add parameters, change decorators, etc.). "
-        "Supports meta variables: $NAME for single nodes, $$BODY for multi-node captures. "
-        "DRY-RUN by default — set dry_run=false to apply. "
-        "Supports both files and directories (recursive scan across all supported languages). "
+        "AST-aware structural search/replace using syntax tree structure, not raw text. "
+        "Use instead of patch for bulk refactoring across files/dirs. "
+        "Meta variables: $NAME (single), $$BODY (multi). DRY-RUN default — set dry_run=false to apply. "
         "Supports Python, TypeScript, TSX, JavaScript, Rust, Go, Java, C, C++."
     ),
     "parameters": {
@@ -195,6 +192,10 @@ CODE_REFACTOR_SCHEMA = {
             "pattern": {
                 "type": "string",
                 "description": "ast-grep pattern (e.g. 'console.log($ARG)', 'def $NAME($$$ARGS): $$$BODY')",
+            },
+            "rule": {
+                "type": "object",
+                "description": "ast-grep rule object (alternative zu pattern)",
             },
             "rewrite": {
                 "type": "string",
@@ -208,7 +209,7 @@ CODE_REFACTOR_SCHEMA = {
                 "description": "Filter files by glob pattern in directory mode (e.g. '*.service.ts', '*_test.py')",
             },
         },
-        "required": ["path", "pattern", "rewrite"],
+        "required": ["path", "rewrite"],
     },
 }
 

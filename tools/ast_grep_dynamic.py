@@ -1,98 +1,84 @@
-"""Dynamic (custom) ast-grep languages — bundled shared library for Rattle.
+"""Dynamic (custom) ast-grep languages — manifest-based Language Packs.
 
-ast-grep ships a fixed set of built-in languages. Rattle (``.rt``) is not one
-of them; it is loaded from a compiled tree-sitter shared library shipped next
-to this plugin (``data/ast_grep/rattle.so``) plus ``data/ast_grep/sgconfig.yml``.
+ast-grep ships a fixed set of built-in languages. Custom languages (first
+pack: Rattle) come from external Language Packs discovered via
+``tools.ast_grep_languages`` (manifest.json + compiled shared library +
+sgconfig.yml). No custom language is bundled in code_intel anymore.
 
-Measured contract (ast-grep CLI 0.44.0, ast-grep-py 0.51.1, 2026-12-19):
-- Python API: ``register_dynamic_language({"rattle": {"library_path": ...,
-  "extensions": ["rt"], "expando_char": "_"}})`` once per process before the
-  first ``SgRoot(src, "rattle")``. ``extensions`` is a required field.
-- ``expando_char="_"`` is mandatory: the Rust-like grammar parses ``$NAME``/
-  ``$$$VAR`` as macro metavariables, so without it ``$$$ARGS`` becomes an
-  ERROR node and the pattern matches nothing.
-- CLI: ``ast-grep run -c <sgconfig.yml> --lang rattle ...``. The relative
+Measured contract (ast-grep CLI 0.51.4, ast-grep-py 0.51.1, 2026-12-19):
+- Python API: ``register_dynamic_language({"<name>": {"library_path": ...,
+  "extensions": [...], "expando_char": ...}})`` once per process before the
+  first ``SgRoot(src, "<name>")``. ``extensions`` is a required field.
+- CLI: ``ast-grep run -c <sgconfig.yml> --lang <name> ...``. The relative
   ``libraryPath`` is resolved against the config file. CLI >= 0.50 refuses
   custom native libraries unless ``--custom-languages allow`` is passed
   (``trust`` only works interactively).
-- The wheel's binding ``_binding*.so`` cannot be loaded here (compiled with
-  TREE_SITTER_HIDE_SYMBOLS; symbol ``tree_sitter_rattle`` not exported).
 
-State is per process. Registration is attempted lazily; a missing library is
-an honest error at the call site, never a crash.
+State is per process. Registration is attempted lazily; a missing or invalid
+pack is an honest error at the call site (``pack_error``), never a crash or a
+silent zero-match run. CLI-Version und Feature-Probe sind an Pfad + mtime
+gecacht: ein CLI-Upgrade im laufenden Prozess wird beim naechsten Aufruf
+erkannt.
 """
 
 from __future__ import annotations
 
 import logging
+import os
 import re
 import subprocess
-from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
+
+from .ast_grep_languages import discover_packs, get_pack, pack_error
 
 logger = logging.getLogger(__name__)
 
-#: Languages shipped as dynamic ast-grep libraries, with their file extensions.
-CUSTOM_LANGUAGES: Dict[str, List[str]] = {"rattle": ["rt"]}
-
-_DATA_DIR = Path(__file__).resolve().parent.parent / "data" / "ast_grep"
-_CONFIG_NAME = "sgconfig.yml"
 _TRUST_FLAG_SINCE = (0, 50, 0)
-_EXPANDO_CHARS = {"rattle": "_"}
 
 _registered: set[str] = set()
-_cli_versions: Dict[str, Optional[Tuple[int, int, int]]] = {}
+_registration_failures: set[str] = set()
+_CliCacheKey = Tuple[str, Optional[int]]
+_cli_versions: Dict[_CliCacheKey, Optional[Tuple[int, int, int]]] = {}
+_cli_features: Dict[_CliCacheKey, bool] = {}
 _VERSION_RE = re.compile(r"ast-grep\s+(\d+)\.(\d+)\.(\d+)")
 
 
-def bundled_library(language: str) -> Path:
-    """Pfad der mitgelieferten Shared Library (auch wenn sie fehlt)."""
-    return _DATA_DIR / f"{language}.so"
-
-
-def bundled_config() -> Path:
-    """Pfad der sgconfig.yml fuer den ast-grep-CLI-Pfad."""
-    return _DATA_DIR / _CONFIG_NAME
-
-
 def dynamic_language_available(language: str) -> bool:
-    """True, wenn die Sprache dynamisch ist UND Library und Config existieren."""
-    return (
-        language in CUSTOM_LANGUAGES
-        and bundled_library(language).is_file()
-        and bundled_config().is_file()
-    )
+    """True, wenn die Sprache ein vollstaendiges Language Pack hat."""
+    spec = get_pack(language)
+    return spec is not None and pack_error(spec) is None
 
 
 def dynamic_language_unavailable_reason(language: str) -> Optional[str]:
-    """None fuer Built-ins/verfuegbare Custom-Sprachen, sonst Fehlertext."""
-    if language not in CUSTOM_LANGUAGES:
+    """None fuer Built-ins/verfuegbare Packs, sonst der Pack-Fehlertext."""
+    spec = get_pack(language)
+    if spec is None:
         return None
-    if not bundled_library(language).is_file():
-        return f"ast-grep-Library fuer '{language}' fehlt ({bundled_library(language)})"
-    if not bundled_config().is_file():
-        return f"ast-grep-Config fuer '{language}' fehlt ({bundled_config()})"
-    return None
+    return pack_error(spec)
 
 
 def ensure_dynamic_languages(sg_module: Any) -> None:
-    """Registriert alle verfuegbaren Custom-Sprachen in der Python-API (idempotent)."""
-    for language, extensions in CUSTOM_LANGUAGES.items():
-        if language in _registered:
+    """Registriert alle verfuegbaren Packs in der Python-API (idempotent)."""
+    specs, errors = discover_packs()
+    for err in errors:
+        logger.warning("ast-grep: Language-Pack uebersprungen: %s", err)
+    for language, spec in specs.items():
+        if language in _registered or language in _registration_failures:
             continue
-        if not dynamic_language_available(language):
-            logger.debug("ast-grep: dynamische Sprache %s nicht verfuegbar", language)
+        problem = pack_error(spec)
+        if problem:
+            logger.debug("ast-grep: dynamische Sprache %s nicht verfuegbar: %s", language, problem)
             continue
         entry: Dict[str, Any] = {
-            "library_path": str(bundled_library(language)),
-            "extensions": list(extensions),
+            "library_path": str(spec.library_path),
+            "extensions": list(spec.extensions),
         }
-        expando = _EXPANDO_CHARS.get(language)
-        if expando:
-            entry["expando_char"] = expando
+        if spec.expando_char:
+            entry["expando_char"] = spec.expando_char
         try:
             sg_module.register_dynamic_language({language: entry})
         except Exception as exc:  # noqa: BLE001 — Bibliothek wirft beliebig
+            _registration_failures.add(language)
             logger.warning(
                 "ast-grep: dynamische Sprache %s nicht registrierbar: %s", language, exc
             )
@@ -108,9 +94,19 @@ def parse_cli_version(banner: str) -> Optional[Tuple[int, int, int]]:
     return int(m.group(1)), int(m.group(2)), int(m.group(3))
 
 
+def _cli_cache_key(sg_path: str) -> _CliCacheKey:
+    """Cache-Schluessel aus Pfad + mtime; ein Binary-Upgrade invalidiert."""
+    try:
+        mtime_ns: Optional[int] = os.stat(sg_path).st_mtime_ns
+    except OSError:
+        mtime_ns = None
+    return (sg_path, mtime_ns)
+
+
 def _cli_version(sg_path: str) -> Optional[Tuple[int, int, int]]:
-    if sg_path in _cli_versions:
-        return _cli_versions[sg_path]
+    key = _cli_cache_key(sg_path)
+    if key in _cli_versions:
+        return _cli_versions[key]
     version: Optional[Tuple[int, int, int]] = None
     try:
         result = subprocess.run(
@@ -119,37 +115,63 @@ def _cli_version(sg_path: str) -> Optional[Tuple[int, int, int]]:
         version = parse_cli_version(f"{result.stdout or ''}{result.stderr or ''}")
     except (OSError, subprocess.TimeoutExpired) as exc:
         logger.debug("ast-grep: Version von %s nicht lesbar: %s", sg_path, exc)
-    _cli_versions[sg_path] = version
+    _cli_versions[key] = version
     return version
 
 
-def custom_language_cli_args(sg_path: str, language: str) -> List[str]:
-    """Zusatzargumente fuer die ast-grep-CLI: Config + Trust-Flag ab 0.50.
+def _cli_accepts_custom_language_option(sg_path: str) -> bool:
+    """Probiert einmal ``run --help`` auf ``--custom-languages`` (Fallback).
 
-    Leere Liste fuer Built-in-Sprachen oder wenn die Library fehlt (der
-    Aufrufer meldet das ueber ``dynamic_language_unavailable_reason``).
-    Bei unbekannter CLI-Version wird das Flag NICHT gesetzt (aeltere CLIs
-    lehnen das unbekannte Argument ab).
+    Wird nur befragt, wenn das --version-Banner nicht lesbar ist. Moderne CLIs
+    (>= 0.50) lehnen dynamische Libraries ohne allow-Flag ab; ein geaendertes
+    Banner-Format darf den Flag also nicht stillschweigend verlieren.
     """
-    if language not in CUSTOM_LANGUAGES or not dynamic_language_available(language):
+    key = _cli_cache_key(sg_path)
+    if key in _cli_features:
+        return _cli_features[key]
+    supported = False
+    try:
+        result = subprocess.run(
+            [sg_path, "run", "--help"], capture_output=True, text=True, timeout=5
+        )
+        text = f"{result.stdout or ''}{result.stderr or ''}"
+        supported = "--custom-languages" in text
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        logger.debug("ast-grep: --help von %s nicht lesbar: %s", sg_path, exc)
+    _cli_features[key] = supported
+    return supported
+
+
+def custom_language_cli_args(sg_path: str, language: str) -> List[str]:
+    """Zusatzargumente fuer die ast-grep-CLI: Pack-Config + Trust-Flag ab 0.50.
+
+    Leere Liste fuer Built-in-Sprachen oder wenn das Pack fehlt/defekt ist (der
+    Aufrufer meldet das ueber ``dynamic_language_unavailable_reason``).
+    Ist das Versions-Banner nicht lesbar, entscheidet eine einmalige
+    ``run --help``-Probe auf ``--custom-languages``, ob das Flag gesetzt wird.
+    """
+    spec = get_pack(language)
+    if spec is None or pack_error(spec) is not None:
         return []
-    args = ["-c", str(bundled_config())]
+    args = ["-c", str(spec.config_path)]
     version = _cli_version(sg_path)
-    if version is not None and version >= _TRUST_FLAG_SINCE:
+    if version is not None:
+        if version >= _TRUST_FLAG_SINCE:
+            args += ["--custom-languages", "allow"]
+    elif _cli_accepts_custom_language_option(sg_path):
         args += ["--custom-languages", "allow"]
     return args
 
 
 def _reset_state_for_tests() -> None:
-    """Nur fuer Tests: Registrierungs- und Versionscache leeren."""
+    """Nur fuer Tests: Registrierungs-, Fehler- und Versionscache leeren."""
     _registered.clear()
+    _registration_failures.clear()
     _cli_versions.clear()
+    _cli_features.clear()
 
 
 __all__ = [
-    "CUSTOM_LANGUAGES",
-    "bundled_config",
-    "bundled_library",
     "custom_language_cli_args",
     "dynamic_language_available",
     "dynamic_language_unavailable_reason",

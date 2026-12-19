@@ -21,7 +21,11 @@ from .ast_grep_dynamic import (
     dynamic_language_unavailable_reason,
     ensure_dynamic_languages,
 )
-from .pattern import _AST_GREP_LANG_MAP
+from .pattern import (
+    find_ast_grep_matches,
+    normalize_ast_grep_rule,
+    resolve_ast_grep_language,
+)
 
 logger = _setup_code_intel_logger(__name__)
 
@@ -337,6 +341,17 @@ def code_migration_tool(
         # R43-W4-P2-02: ohne language-Feld entscheidet die Endung JE DATEI.
         language_given = bool(language)
         rule_name = rule.get("name", f"rule-{idx + 1}")
+        rule_obj = None
+        if rule.get("rule") is not None:
+            rule_obj, _rule_err = normalize_ast_grep_rule(rule.get("rule"))
+            if _rule_err:
+                errors.append(f"Rule '{rule_name}': {_rule_err}")
+                continue
+            if pattern:
+                errors.append(
+                    f"Rule '{rule_name}': pattern und rule schliessen sich aus."
+                )
+                continue
 
         # Typ und Form am Eingang pruefen: ein Absolute-Pfad oder ".." liess
         # ``rglob`` mit NotImplementedError abstuerzen und riss den Turn ab
@@ -373,12 +388,12 @@ def code_migration_tool(
             # R43-W4-P2-02: nur noch fuer Report und Sprach-Ableitung je Datei.
             language = _ext_map.get(sorted(rule_files)[0].suffix.lower(), "")
 
-        if not pattern or not rewrite:
+        if not rewrite or (not pattern and rule_obj is None):
             errors.append(f"Rule '{rule_name}': missing pattern or rewrite")
             continue
 
         # Determine ast-grep language (je Datei im Loop; R43-W4-P2-02)
-        _ = _AST_GREP_LANG_MAP.get(language) if language else None
+        _ = resolve_ast_grep_language(language) if language else None
 
         if os.environ.get("CODE_INTEL_NO_AST_GREP"):
             # R49-A-10: der Schalter wurde hier still ignoriert; migration hat
@@ -447,7 +462,7 @@ def code_migration_tool(
             file_lang = language if language_given else _ext_lang_map.get(
                 fpath.suffix.lower(), ""
             )
-            file_ag = _AST_GREP_LANG_MAP.get(file_lang) or ""
+            file_ag = resolve_ast_grep_language(file_lang) or ""
             if not file_ag:
                 skipped_files.append({
                     "file": str(fpath),
@@ -473,10 +488,12 @@ def code_migration_tool(
             # R42-P3-A9: ``find_all`` stand ausserhalb jedes try. Ein
             # mehrdeutiges Muster (``cannot get matcher``) riss den Lauf nach
             # bereits geschriebenen Dateien ab, ohne Report.
-            try:
-                matches = root.root().find_all(pattern=pattern)
-            except Exception as e:  # noqa: BLE001 — Bibliothek wirft beliebig
-                rule_errors.append(f"  {fpath}: pattern rejected: {e}")
+            matches, match_error = find_ast_grep_matches(
+                root.root(), pattern=pattern or None, rule=rule_obj
+            )
+            if match_error:
+                _kind_err = "pattern rejected" if rule_obj is None else "rule rejected"
+                rule_errors.append(f"  {fpath}: {_kind_err}: {match_error}")
                 total_rule_errors += 1
                 continue
             if not matches:
@@ -592,7 +609,7 @@ def code_migration_tool(
 
         results.append({
             "rule": rule_name,
-            "pattern": pattern[:60],
+            "pattern": pattern[:60] if pattern else "<rule>",
             # R42-P2: sichtbar machen, mit welchem Glob die Regel gelaufen ist —
             # sonst ist ein Null-Lauf nicht von "falscher Glob" zu unterscheiden.
             "file_glob": rule_globs[0] if len(rule_globs) == 1 else list(rule_globs),

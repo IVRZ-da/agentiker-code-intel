@@ -1131,14 +1131,18 @@ zuerst — jeder davon hat schon einmal stillen Erfolg gemeldet oder den Tool-Ca
    antwortet auf `--version` mit rc=0. Nur auf `which` zu vertrauen waehlt ein Binary, das
    kein ast-grep ist. Kandidaten `ast-grep` dann `sg` durchprobieren und den `--version`-Banner
    auf `ast-grep` pruefen.
-7. **Custom Languages (rattle) werden dynamisch geladen** (`tools/ast_grep_dynamic.py`):
-   `ensure_dynamic_languages(sg)` vor dem ersten `SgRoot(src, "rattle")` aufrufen;
-   `register_dynamic_language({"rattle": {"library_path": ..., "extensions": ["rt"],
-   "expando_char": "_"}})` — `extensions` ist Pflicht, und ohne `expando_char "_"` parst
-   die Rust-Derivat-Grammatik `$$$ARGS` als ERROR (Patterns matchen 0). Die CLI braucht
-   `-c data/ast_grep/sgconfig.yml` und ab CLI 0.50 zusaetzlich `--custom-languages allow`
-   (Versionsgate im Helper). Fehlt `data/ast_grep/rattle.so`, ist das ein ehrlicher Fehler —
-   kein stiller 0-Treffer-Lauf.
+7. **Custom Languages (rattle) kommen als Language Pack** (`tools/ast_grep_languages.py` +
+   `tools/ast_grep_dynamic.py`): Packs (z. B. Repo `rattle-ast-grep`) werden ueber Manifeste
+   entdeckt (`CODE_INTEL_AST_GREP_LANGUAGE_DIRS` oder
+   `~/.local/share/code-intel/ast-grep-languages/<name>/manifest.json`). `ensure_dynamic_languages(sg)`
+   vor dem ersten `SgRoot(src, "<name>")` aufrufen; es registriert jede Spec mit
+   `library_path`, `extensions` und `expando_char` aus dem Manifest (`extensions` ist Pflicht).
+   Fuer Rattle ist `expando_char` `"µ"` (nicht `"_"` — sonst werden literale Identifier wie
+   `_N`/`_T` als Metavariablen gelesen). Die CLI braucht `-c <sgconfig.yml aus dem Manifest>`
+   und ab CLI 0.50 zusaetzlich `--custom-languages allow` (Versionsgate mit `run --help`-Fallback
+   in `custom_language_cli_args`). Fehlt das Pack oder ist es defekt (Datei fehlt, sha256 falsch),
+   ist das ein ehrlicher Fehler (`dynamic_language_unavailable_reason`) — kein stiller
+   0-Treffer-Lauf. Details: `references/language-packs.md`.
 
 ## LSP-Bridge: Wire-Vertrag (ab 0.6.40) — vor jedem Eingriff in `lsp/bridge/server.py`
 

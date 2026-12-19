@@ -85,7 +85,27 @@ _CODE_SEARCH_PRESETS = {
         "python": "(assignment left: (_) @lhs right: (_) @rhs) @assign",
         "typescript": "(assignment_expression left: (_) @lhs right: (_) @rhs) @assign",
         "javascript": "(assignment_expression left: (_) @lhs right: (_) @rhs) @assign",
+        "rust": "(assignment_expression left: (_) @lhs right: (_) @rhs) @assign",
+        "rattle": "(assignment_expression left: (_) @lhs right: (_) @rhs) @assign",
         "go": "(short_var_declaration left: (_) @lhs right: (_) @rhs) @assign",
+    },
+    "lets": {
+        "rust": "(let_declaration) @let",
+        "rattle": "(let_declaration) @let",
+    },
+    "contracts": {
+        "rattle": "(contract_clause) @contract",
+    },
+    "ghost": {
+        "rattle": (
+            '(contract_clause "ghost" @kw) @ghost\n'
+            '(field_declaration "ghost" @kw) @ghost\n'
+            "(ghost_item) @ghost\n"
+            "(ghost_use) @ghost"
+        ),
+    },
+    "prove": {
+        "rattle": "(prove_expression) @prove",
     },
     "member_calls": {
         "typescript": "(call_expression function: (member_expression property: (property_identifier) @method) @call) @member_call",
@@ -781,7 +801,8 @@ def _resolve_query(
     else:
         return fmt_err("Provide 'query', 'preset', or 'pattern'. "
                      "Presets: function_calls, string_literals, imports, "
-                     "decorator_calls, try_catch, return_stmts, assignments.")
+                     "decorator_calls, try_catch, return_stmts, assignments, "
+                     "lets, contracts, ghost, prove.")
 
 
 CODE_SEARCH_SCHEMA = {
@@ -793,14 +814,14 @@ CODE_SEARCH_SCHEMA = {
         "patterns inside source files — it understands syntax and won't match comments "
         "or strings by accident. Accepts files and directories (recursive scan). "
         "Use named presets: function_calls, imports, decorator_calls, try_catch, "
-        "return_stmts, string_literals, assignments."
+        "return_stmts, string_literals, assignments, lets, contracts, ghost, prove."
     ),
     "parameters": {
         "type": "object",
         "properties": {
             "path": {"type": "string", "description": "Absolute file or directory path"},
             "query": {"type": "string", "description": "Raw tree-sitter query string (e.g. '(call function: (identifier) @func) @call')"},
-            "preset": {"type": "string", "description": "Named preset: function_calls, string_literals, imports, decorator_calls, try_catch, return_stmts, assignments"},
+            "preset": {"type": "string", "description": "Named preset: function_calls, string_literals, imports, decorator_calls, try_catch, return_stmts, assignments, lets, contracts, ghost, prove (contracts/ghost/prove sind Rattle-spezifisch)"},
             "pattern": {"type": "string", "description": "Simple text pattern to filter captured nodes (substring match)"},
             "language": {"type": "string", "description": "Override language auto-detection"},
             "max_results": {"type": "integer", "description": "Maximum number of results (default: 50)"},

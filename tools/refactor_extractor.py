@@ -19,25 +19,30 @@ from .ast_grep_dynamic import (
     ensure_dynamic_languages,
 )
 from .pattern import (
-    _AST_GREP_LANG_MAP,
     _apply_refactor_changes,
     _build_refactor_changes,
     _rewrite_placeholder_problem,
     _select_outermost,
+    find_ast_grep_matches,
+    normalize_ast_grep_rule,
+    resolve_ast_grep_language,
+    rule_pattern_text,
 )
 
 logger = _setup_code_intel_logger(__name__)
 
 def _code_refactor_single_file(
     target: Path,
-    pattern: str,
+    pattern: Optional[str],
     rewrite: str,
     lang_key: str,
     dry_run: bool,
     context_lines: int,
+    rule: Optional[dict] = None,
 ) -> dict:
     """Run ast-grep on a single file. Returns result dict (never raises)."""
-    ag_lang = _AST_GREP_LANG_MAP.get(lang_key)
+    rule_meta = {"rule": rule} if rule is not None else {}
+    ag_lang = resolve_ast_grep_language(lang_key)
     if ag_lang is None:
         return {"path": str(target), "language": lang_key, "error": f"ast-grep does not support {lang_key}"}
 
@@ -78,21 +83,22 @@ def _code_refactor_single_file(
     except Exception as e:
         return {"path": str(target), "language": lang_key, "error": f"Failed to parse source: {e}"}
 
-    try:
-        matches = list(root.root().find_all(pattern=pattern))
-    except Exception as e:
-        return {"path": str(target), "language": lang_key, "error": f"Invalid pattern or no matches: {e}"}
+    matches, match_error = find_ast_grep_matches(root.root(), pattern=pattern, rule=rule)
+    if match_error:
+        return {"path": str(target), "language": lang_key, "error": match_error}
 
     if not matches:
         return {
             "path": str(target),
             "language": lang_key,
             "pattern": pattern,
+            **rule_meta,
             "match_count": 0,
             "changes": [],
         }
 
-    changes = _build_refactor_changes(matches, source_lines, pattern, rewrite, context_lines)
+    _vars_source = pattern or rule_pattern_text(rule)
+    changes = _build_refactor_changes(matches, source_lines, _vars_source, rewrite, context_lines)
     # R45-A-01: verschachtelte Treffer ueberlappen sich; angewandt wird nur die
     # aeusserste Menge. Die Antwort nennt die wirksamen Aenderungen und macht den
     # Rest als `nested_skipped` sichtbar (vorher: 2 gemeldet, 1 angewandt, ohne Hinweis).
@@ -125,6 +131,7 @@ def _code_refactor_single_file(
                 "path": str(target),
                 "language": lang_key,
                 "pattern": pattern,
+                **rule_meta,
                 "rewrite": rewrite,
                 "dry_run": dry_run,
                 **_counts,
@@ -143,6 +150,7 @@ def _code_refactor_single_file(
         "path": str(target),
         "language": lang_key,
         "pattern": pattern,
+        **rule_meta,
         "rewrite": rewrite,
         "dry_run": dry_run,
         **_counts,
@@ -153,12 +161,13 @@ def _code_refactor_single_file(
 
 def _code_refactor_directory(
     target: Path,
-    pattern: str,
+    pattern: Optional[str],
     rewrite: str,
     language: Optional[str],
     dry_run: bool,
     context_lines: int,
     file_glob: Optional[str] = None,
+    rule: Optional[dict] = None,
 ) -> str:
     """Recursively refactor files in a directory."""
     files_scanned = 0
@@ -193,18 +202,18 @@ def _code_refactor_directory(
         })
         for f in found:
             lang_key = _EXT_TO_LANG.get(f.suffix)
-            if lang_key is None or _AST_GREP_LANG_MAP.get(lang_key) is None:
+            if lang_key is None or resolve_ast_grep_language(lang_key) is None:
                 continue
             if language and lang_key != language:
                 continue  # R10-21: language wirkt jetzt auch im Verzeichnis-Modus
             result = _code_refactor_single_file(
-                f, pattern, rewrite, lang_key, dry_run, context_lines,
+                f, pattern, rewrite, lang_key, dry_run, context_lines, rule,
             )
             files_scanned += 1
             file_results.append(result)
     else:
         for lang_key, globs in ext_lang_map.items():
-            ag_lang = _AST_GREP_LANG_MAP.get(lang_key)
+            ag_lang = resolve_ast_grep_language(lang_key)
             if ag_lang is None:
                 continue  # Skip languages ast-grep doesn't support
             if language and lang_key != language:
@@ -213,7 +222,7 @@ def _code_refactor_directory(
                 for f in sorted(target.rglob(glob_pat)):
                     if f.is_file():
                         result = _code_refactor_single_file(
-                            f, pattern, rewrite, lang_key, dry_run, context_lines,
+                            f, pattern, rewrite, lang_key, dry_run, context_lines, rule,
                         )
                         files_scanned += 1
                         file_results.append(result)
@@ -234,6 +243,7 @@ def _code_refactor_directory(
     payload = {
         "path": str(target),
         "pattern": pattern,
+        **({"rule": rule} if rule is not None else {}),
         "rewrite": rewrite,
         "dry_run": dry_run,
         "files_scanned": files_scanned,
@@ -269,12 +279,13 @@ def _code_refactor_directory(
 
 def code_refactor_tool(
     path: str,
-    pattern: str,
-    rewrite: str,
+    pattern: Optional[str] = None,
+    rewrite: str = "",
     language: Optional[str] = None,
     dry_run: bool = True,
     context_lines: int = 1,
     file_glob: Optional[str] = None,
+    rule: Optional[dict] = None,
 ) -> str:
     """Structural search and replace using ast-grep.
 
@@ -300,7 +311,17 @@ def code_refactor_tool(
     # R42-P1-01: Platzhalter, die der Rewrite nicht aufloesen kann ($$$BODY, $1,
     # $TIppfehler), landeten vorher woertlich in der Datei — bei $$$BODY war der
     # ganze Funktionsrumpf weg, bei $1 das Argument. Absage vor jedem Schreiben.
-    _placeholder_problem = _rewrite_placeholder_problem(pattern, rewrite)
+    rule_obj = None
+    if rule is not None:
+        rule_obj, rule_error = normalize_ast_grep_rule(rule)
+        if rule_error:
+            return fmt_err(rule_error)
+        if pattern:
+            return fmt_err("code_refactor: entweder pattern oder rule angeben, nicht beides.")
+    elif not pattern:
+        return fmt_err("code_refactor: pattern oder rule ist erforderlich.")
+    _vars_source = pattern or rule_pattern_text(rule_obj)
+    _placeholder_problem = _rewrite_placeholder_problem(_vars_source, rewrite)
     if _placeholder_problem:
         return fmt_err(_placeholder_problem)
 
@@ -309,7 +330,7 @@ def code_refactor_tool(
             # Language override with directory — warn but proceed (applied per-file)
             pass
         return _code_refactor_directory(
-            target, pattern, rewrite, language, dry_run, context_lines, file_glob,
+            target, pattern, rewrite, language, dry_run, context_lines, file_glob, rule_obj,
         )
 
     # Single file path
@@ -319,7 +340,9 @@ def code_refactor_tool(
                 f"Supported: {', '.join(sorted(set(_EXT_TO_LANG.values())))}"
             )
 
-    result = _code_refactor_single_file(target, pattern, rewrite, lang_key, dry_run, context_lines)
+    result = _code_refactor_single_file(
+        target, pattern, rewrite, lang_key, dry_run, context_lines, rule_obj
+    )
     # R41-A9: Fehlerdicts (Guard, Encode, Parse) kamen durch ``fmt_ok`` heraus —
     # ein nicht schreibbarer Rumpf sah aus wie ein Erfolg mit 0 Aenderungen.
     if isinstance(result, dict) and result.get("error"):
@@ -343,13 +366,17 @@ CODE_REFACTOR_SCHEMA = {
         "properties": {
             "path": {"type": "string", "description": "Absolute file or directory path"},
             "pattern": {"type": "string", "description": "ast-grep pattern (e.g. 'console.log($ARG)', 'def $NAME($ARG)')"},
+            "rule": {
+                "type": "object",
+                "description": "ast-grep rule object instead of pattern (kind/has/inside/regex/all/any/not)",
+            },
             "rewrite": {"type": "string", "description": "Replacement template with meta variables (e.g. 'console.info($ARG)')"},
             "language": {"type": "string", "description": "Override language auto-detection (single file only)"},
             "dry_run": {"type": "boolean", "description": "Preview changes without writing (default: true)"},
             "context_lines": {"type": "integer", "description": "Lines of context around each match (default: 1)"},
             "file_glob": {"type": "string", "description": "Filter files by glob pattern in directory mode (e.g. '*.service.ts', '*_test.py')"},
         },
-        "required": ["path", "pattern", "rewrite"],
+        "required": ["path", "rewrite"],
     },
 }
 
@@ -363,6 +390,7 @@ def _handle_code_refactor(args, **kw):
         dry_run=args.get("dry_run", True),
         context_lines=args.get("context_lines", 1),
         file_glob=args.get("file_glob"),
+        rule=args.get("rule"),
     )
 
 

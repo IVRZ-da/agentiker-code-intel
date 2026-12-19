@@ -1122,7 +1122,7 @@ class TestSchemaDefinitions:
         assert CODE_SEARCH_SCHEMA["name"] == "code_search"
 
     def test_code_refactor_schema(self):
-        self._check_schema(CODE_REFACTOR_SCHEMA, ["path", "pattern", "rewrite"])
+        self._check_schema(CODE_REFACTOR_SCHEMA, ["path", "rewrite"])
         assert CODE_REFACTOR_SCHEMA["name"] == "code_refactor"
 
     def test_code_capsule_schema(self):
@@ -1783,9 +1783,12 @@ class TestInternalConstantsExtended:
             assert canonical in _CODE_SEARCH_PRESETS, f"Alias '{alias}' → '{canonical}' not found in presets"
 
     def test_all_presets_have_python_key(self):
-        """All canonical presets should support Python."""
+        """All canonical presets have at least one language query (some Rattle-only)."""
         for preset_name, queries in _CODE_SEARCH_PRESETS.items():
-            assert "python" in queries, f"Preset '{preset_name}' missing python query"
+            assert queries, f"Preset '{preset_name}' has no language queries"
+            assert any(k == "python" for k in queries) or set(queries) <= {
+                "rust", "rattle"
+            }, f"Preset '{preset_name}' missing python query"
 
     def test_ast_grep_lang_map_values_valid(self):
         """All values in _AST_GREP_LANG_MAP should be valid strings."""
@@ -2012,10 +2015,11 @@ class TestAllSchemaParamsCoverage:
 
     def test_code_refactor_handler_args_match_schema(self):
         params = set(CODE_REFACTOR_SCHEMA["parameters"]["properties"].keys())
-        handler_params = {"path", "pattern", "rewrite", "language", "dry_run", "context_lines", "file_glob"}
+        handler_params = {"path", "pattern", "rule", "rewrite", "language", "dry_run", "context_lines", "file_glob"}
         assert params == handler_params
         assert "path" in CODE_REFACTOR_SCHEMA["parameters"]["required"]
-        assert "pattern" in CODE_REFACTOR_SCHEMA["parameters"]["required"]
+        assert "pattern" in CODE_REFACTOR_SCHEMA["parameters"]["properties"]
+        assert "rule" in CODE_REFACTOR_SCHEMA["parameters"]["properties"]
         assert "rewrite" in CODE_REFACTOR_SCHEMA["parameters"]["required"]
 
     def test_code_capsule_handler_args_match_schema(self):

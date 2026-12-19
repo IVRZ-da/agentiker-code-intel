@@ -675,7 +675,7 @@ class TestHandleCodeMigration:
         ):
             return _parse(_handle_code_migration(args))
 
-    def test_with_rules(self) -> None:
+    def test_with_rules(self, tmp_path: Path) -> None:
         """Handler forwards rules with default dry_run=True."""
         # Pass a path that exists; use mock for ast_grep
         mock_mod = _make_sg_module(find_all_return=[])
@@ -688,7 +688,7 @@ class TestHandleCodeMigration:
                 wraps=code_migration_tool,
             ):
                 result = _parse(_handle_code_migration({
-                    "path": "/tmp",
+                    "path": str(tmp_path),
                     "rules": [{"pattern": "foo", "rewrite": "bar"}],
                 }))
 
@@ -716,7 +716,7 @@ class TestHandleCodeMigration:
         _assert_ok(result)
         assert result["rules_processed"] == 1
 
-    def test_minimal_args(self) -> None:
+    def test_minimal_args(self, tmp_path: Path) -> None:
         """Handler with only path → error (no rules)."""
         mock_mod = _make_sg_module(find_all_return=[])
         mock_import_fn = _make_mock_import(mock_mod)
@@ -727,12 +727,13 @@ class TestHandleCodeMigration:
                 create=True,
                 wraps=code_migration_tool,
             ):
-                result = _parse(_handle_code_migration({"path": "/tmp"}))
+                result = _parse(_handle_code_migration({"path": str(tmp_path)}))
 
         _assert_err(result)
 
-    def test_default_path(self) -> None:
+    def test_default_path(self, tmp_path: Path, monkeypatch) -> None:
         """Default path '.' when path not provided."""
+        monkeypatch.chdir(tmp_path)
         mock_mod = _make_sg_module(find_all_return=[])
         mock_import_fn = _make_mock_import(mock_mod)
 
@@ -748,7 +749,7 @@ class TestHandleCodeMigration:
 
         assert "status" in result
 
-    def test_default_dry_run(self) -> None:
+    def test_default_dry_run(self, tmp_path: Path) -> None:
         """Default dry_run=True."""
         mock_mod = _make_sg_module(find_all_return=[])
         mock_import_fn = _make_mock_import(mock_mod)
@@ -760,34 +761,30 @@ class TestHandleCodeMigration:
                 wraps=code_migration_tool,
             ):
                 result = _parse(_handle_code_migration({
-                    "path": "/tmp",
+                    "path": str(tmp_path),
                     "rules": [{"pattern": "foo", "rewrite": "bar"}],
                 }))
 
         assert "status" in result
 
-    def test_handler_triggers_real_function(self) -> None:
+    def test_handler_triggers_real_function(self, tmp_path: Path) -> None:
         """Handler actually calls through to code_migration_tool."""
         mock_mod = _make_sg_module(find_all_return=[_make_match()])
         mock_import_fn = _make_mock_import(mock_mod)
-        (tmp_path := Path("/tmp")).mkdir(parents=True, exist_ok=True)
         tf = tmp_path / "_migration_test.ts"
         tf.write_text(SAMPLE_TS)
 
-        try:
-            with patch("builtins.__import__", side_effect=mock_import_fn):
-                with patch(
-                    "code_intel.code_tools.code_migration_tool",
-                    create=True,
-                    wraps=code_migration_tool,
-                ):
-                    result = _parse(_handle_code_migration({
-                        "path": "/tmp",
-                        "rules": [{"pattern": "foo", "rewrite": "bar"}],
-                    }))
-            assert "status" in result
-        finally:
-            tf.unlink(missing_ok=True)
+        with patch("builtins.__import__", side_effect=mock_import_fn):
+            with patch(
+                "code_intel.code_tools.code_migration_tool",
+                create=True,
+                wraps=code_migration_tool,
+            ):
+                result = _parse(_handle_code_migration({
+                    "path": str(tmp_path),
+                    "rules": [{"pattern": "foo", "rewrite": "bar"}],
+                }))
+        assert "status" in result
 
 
 # ---------------------------------------------------------------------------

@@ -207,19 +207,50 @@ ast-grep kennt nur seine Built-ins. Eine eigene Sprache (rattle) kommt ueber ein
 kompilierte tree-sitter-Library hinein, nicht ueber das Python-Wheel-Binding:
 
 - **Library bauen:** `gcc -shared -fPIC -O2 -std=c11 -I src -o dist/rattle.so -xc
-  src/parser.c src/scanner.c` (im Grammatik-Repo `scripts/build_ast_grep_lib.sh`); Symbol
-  `tree_sitter_rattle` muss exportiert sein (`nm -D`). Das Wheel-`_binding*.so` ist NICHT
+  src/parser.c src/scanner.c` (im Grammatik-Repo `scripts/build_ast_grep_lib.sh`);
+  Symbol `tree_sitter_rattle` muss exportiert sein (`nm -D`). Das Wheel-`_binding*.so` ist NICHT
   nutzbar — es baut mit `TREE_SITTER_HIDE_SYMBOLS`.
-- **Ablage in code_intel:** `data/ast_grep/rattle.so` + `data/ast_grep/sgconfig.yml`
-  (`customLanguages.rattle: {libraryPath: rattle.so, extensions: [rt], expandoChar: "_"}`);
-  Verdrahtung in `tools/ast_grep_dynamic.py` (`CUSTOM_LANGUAGES`, `ensure_dynamic_languages`,
-  `custom_language_cli_args`) und `_AST_GREP_LANG_MAP["rattle"] = "rattle"`, Aufrufstellen:
-  `tools/refactor_extractor.py`, `tools/migration.py`, `tools/batch.py`.
-- **`expando_char` ist Pflicht fuer Rust-Derivate:** ohne `"_"` parsen `$NAME`/`$$$VAR` als
-  Makro-Metavariablen (`$$$ARGS` wird ERROR) und Patterns matchen 0 Treffer. `extensions`
-  ist ein Pflichtfeld von `register_dynamic_language`.
-- **CLI:** `-c <sgconfig.yml>` mitgeben; ab CLI 0.50 zusaetzlich `--custom-languages allow`
-  (`trust` wirkt nur interaktiv). Die relative `libraryPath` wird gegen die Config-Datei
-  aufgeloest. Der Versionsgate sitzt in `custom_language_cli_args`.
-- Fehlt die Library, ist das ein ehrlicher Fehler (`dynamic_language_unavailable_reason`) —
-  kein stiller 0-Treffer-Lauf, kein Text-Fallback fuer AST-Muster.
+- **Ablage als Language Pack (nicht mehr in code_intel gebuendelt):** Das eigene Repo
+  `rattle-ast-grep` haelt `rattle.so`, `rattle.so.version`, `manifest.json`, `sgconfig.yml`
+  (`customLanguages.rattle: {libraryPath: rattle.so, languageSymbol: tree_sitter_rattle,
+  extensions: [rt], expandoChar: "µ"}`), `rules/`, `outline/` und `scripts/install-local.sh`.
+  Die Installation kopiert das Pack (keine Symlinks) nach
+  `~/.local/share/code-intel/ast-grep-languages/rattle/` und den Launcher nach
+  `~/.local/bin/rattle-ast-grep`. Fuer Dev/Tests zeigt
+  `CODE_INTEL_AST_GREP_LANGUAGE_DIRS` auf den Checkout.
+- **Generische Verdrahtung in code_intel:** `tools/ast_grep_languages.py` entdeckt Manifeste
+  (Schema 1, Pfad-/sha256-Pruefung, Duplikat-Fehler) und liefert `LanguagePackSpec`;
+  `tools/ast_grep_dynamic.py` nutzt diese Specs fuer `ensure_dynamic_languages`,
+  `custom_language_cli_args` und `dynamic_language_unavailable_reason`. Aufrufstellen:
+  `tools/refactor_extractor.py`, `tools/migration.py`, `tools/batch.py`; die Sprachauflösung
+  (`_AST_GREP_LANG_MAP` + Pack-Namen) sitzt in `tools/pattern.py`
+  (`resolve_ast_grep_language`). Details: `references/language-packs.md`.
+- **`expando_char` ist Pflicht fuer Rust-Derivate:** ohne Expando parsen `$NAME`/`$$$VAR` als
+  Makro-Metavariablen (`$$$ARGS` wird ERROR) und Patterns matchen 0 Treffer. Wert ist `"µ"`
+  (U+00B5), NICHT `"_"` — mit `"_"` werden literale Identifier wie `_N`/`_T` als Metavariablen
+  `$N`/`$T` gelesen. `extensions` ist ein Pflichtfeld von `register_dynamic_language`.
+- **CLI:** `-c <sgconfig.yml aus dem Manifest>` mitgeben; ab CLI 0.50 zusaetzlich
+  `--custom-languages allow` (`trust` wirkt nur interaktiv, ist an den Config-Pfad gebunden und
+  fuer Updates ungeeignet). Die relative `libraryPath` wird gegen die Config-Datei aufgeloest.
+  Der Versionsgate mit `run --help`-Fallback bei unbekanntem Banner sitzt in
+  `custom_language_cli_args`.
+- Fehlt das Pack oder ist es defekt (Library/Config fehlt, sha256 falsch), ist das ein
+  ehrlicher Fehler (`dynamic_language_unavailable_reason`) — kein stiller 0-Treffer-Lauf,
+  kein Text-Fallback fuer AST-Muster.
+
+### Regelobjekte in code_edit op=refactor
+
+`code_edit op=refactor` nimmt statt `pattern` optional ein ast-grep-Regelobjekt `rule`
+(kind, has, inside, regex, all, any, not, matches, ...; `top-level` nur diese Felder).
+Verschachtelte `pattern`-Strings liefern wie bisher die Meta-Variablen fuer den Rewrite
+(`$NAME`), `pattern` und `rule` schliessen sich gegenseitig aus. Wichtig fuer Rattle:
+Funktionen mit `clause_list` treffen Pattern-Strings nicht — Regeln wie
+`{"kind": "function_item", "has": {"kind": "clause_list", "stopBy": "end"}}` schon.
+ast-grep-Semantik beachten: `has`/`inside` pruefen ohne `stopBy` nur direkte
+Nachbarschaft; `"stopBy": "end"` durchsucht alle Nachfahren/Vorfahren. Der Rewrite-Pfad
+prueft Platzhalter weiter gegen die deklarierten Einzel-Captures; Schema und
+`op_meta` fuehren `pattern`, `rule` als optional (Pflicht nur `path`, `rewrite`).
+`code_edit op=batch_refactor` (CLI-Pfad ueber `ast-grep scan --inline-rules` mit
+`fix`-Template; braucht `language=`) und `code_migration` (Regel-Dict mit
+`"rule": {...}`) akzeptieren ebenfalls `rule` statt `pattern`; `pattern` und `rule`
+schliessen sich gegenseitig aus.

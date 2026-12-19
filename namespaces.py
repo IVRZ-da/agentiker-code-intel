@@ -107,9 +107,8 @@ GROUPS: dict[str, dict[str, Any]] = {
     },
     "code_edit": {
         "description": (
-            "AST-aware writes: structural search/replace, batch refactor across "
-            "files, rename, replace body, insert before/after, move, safe delete, "
-            "format, migrations. Always dry_run=True first unless told otherwise."
+            "AST-aware writes: refactor, rename, replace_body, insert/move/delete, "
+            "format, migration. dry_run=True first."
         ),
         "ops": [
             "refactor",

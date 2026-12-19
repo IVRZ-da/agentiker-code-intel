@@ -6,12 +6,14 @@ Provides ast-grep matching, rewrite interpolation, and change application.
 
 from __future__ import annotations
 
+import json
 import logging
 import re
 from typing import Optional
 
 from .._offsets import write_source
 from .._write_guard import guard_write
+from .ast_grep_languages import get_pack
 
 logger = logging.getLogger(__name__)
 
@@ -24,12 +26,93 @@ _AST_GREP_LANG_MAP = {
     "typescript": "typescript",
     "tsx": "tsx",
     "rust": "rust",
-    "rattle": "rattle",
     "go": "go",
     "java": "java",
     "c": "c",
     "cpp": "cpp",
 }
+
+
+def resolve_ast_grep_language(lang_key: Optional[str]) -> Optional[str]:
+    """Mappt ein code_intel-Sprachkuerzel auf den ast-grep-Sprachnamen.
+
+    Built-in-Sprachen kommen aus ``_AST_GREP_LANG_MAP``; jeder Name mit einem
+    installierten Language-Pack (manifest.json) wird ebenfalls akzeptiert.
+    """
+    if not lang_key:
+        return None
+    mapped = _AST_GREP_LANG_MAP.get(lang_key)
+    if mapped is not None:
+        return mapped
+    if get_pack(lang_key) is not None:
+        return lang_key
+    return None
+
+def normalize_ast_grep_rule(rule):
+    """Normalisiert ein ast-grep-Regelobjekt (dict oder JSON-String).
+
+    Rueckgabe ``(rule_dict, error)``. Erlaubt sind die Top-Level-Felder, die
+    ast-grep-Regeln im ``rule:``-Block kennen; verschachtelte Regeln prueft
+    ast-grep selbst beim Matchen.
+    """
+    if isinstance(rule, str):
+        try:
+            rule = json.loads(rule)
+        except json.JSONDecodeError as exc:
+            return None, f"rule ist kein gueltiges JSON: {exc}"
+    if not isinstance(rule, dict) or not rule:
+        return None, "rule muss ein nicht-leeres JSON-Objekt sein"
+    unknown = sorted(k for k in rule if k not in _AST_GREP_RULE_KEYS)
+    if unknown:
+        return None, (
+            f"rule enthaelt unbekannte Schluessel: {', '.join(unknown)} "
+            f"(erlaubt: {', '.join(sorted(_AST_GREP_RULE_KEYS))})"
+        )
+    return rule, None
+
+
+def rule_pattern_text(rule) -> str:
+    """Sammelt alle verschachtelten ``pattern``-Strings einer Regel."""
+    found = []
+
+    def walk(value):
+        if isinstance(value, dict):
+            for key, sub in value.items():
+                if key == "pattern" and isinstance(sub, str):
+                    found.append(sub)
+                else:
+                    walk(sub)
+        elif isinstance(value, list):
+            for item in value:
+                walk(item)
+
+    walk(rule)
+    return "\n".join(found)
+
+
+def find_ast_grep_matches(root_node, *, pattern=None, rule=None):
+    """Fuehrt pattern- oder regelbasiertes find_all aus.
+
+    Rueckgabe ``(matches, error)``. Der Pattern-Fehlertext bleibt wie bisher
+    ("Invalid pattern or no matches"); Regel-Fehler nennen die Ursache.
+    """
+    if rule is not None:
+        try:
+            return list(root_node.find_all(**rule)), None
+        except TypeError as exc:
+            return [], f"Invalid ast-grep rule: {exc}"
+        except Exception as exc:  # noqa: BLE001
+            return [], f"ast-grep rule rejected: {exc}"
+    try:
+        return list(root_node.find_all(pattern=pattern)), None
+    except Exception as exc:  # noqa: BLE001
+        return [], f"Invalid pattern or no matches: {exc}"
+
+
+_AST_GREP_RULE_KEYS = frozenset({
+    "pattern", "kind", "regex", "nthChild", "range", "inside", "has",
+    "precedes", "follows", "all", "any", "not", "matches",
+})
 
 # Reusable regex for extracting ast-grep meta variable names from a pattern
 _AST_GREP_VAR_RE = re.compile(r'\$(\$)?([A-Z_][A-Z0-9_]*)')
@@ -299,5 +382,10 @@ __all__ = [
     "_apply_refactor_changes",
     "_select_outermost",
     "_AST_GREP_LANG_MAP",
+    "resolve_ast_grep_language",
+    "normalize_ast_grep_rule",
+    "rule_pattern_text",
+    "find_ast_grep_matches",
+    "_AST_GREP_RULE_KEYS",
     "_AST_GREP_VAR_RE",
 ]

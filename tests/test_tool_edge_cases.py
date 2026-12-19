@@ -823,8 +823,8 @@ class TestSchemaGapCoverage:
     def test_code_refactor_schema_required(self):
         required = CODE_REFACTOR_SCHEMA["parameters"]["required"]
         assert "path" in required
-        assert "pattern" in required
         assert "rewrite" in required
+        assert "pattern" not in required
 
     def test_code_capsule_schema_required(self):
         # 0.6.70: nur path ist Pflicht — line ODER symbol genuegt, und beide
@@ -860,15 +860,18 @@ class TestInternalConstantsAdditional:
     """Additional internal constant checks."""
 
     def test_all_presets_have_python_key(self):
-        """All presets support Python."""
+        """All presets have at least one query; Rattle-only presets are allowed."""
         for name, queries in _CODE_SEARCH_PRESETS.items():
-            assert "python" in queries, f"Preset '{name}' missing python key"
+            assert queries, f"Preset '{name}' has no language queries"
+            assert any(k == "python" for k in queries) or set(queries) <= {
+                "rust", "rattle"
+            }, f"Preset '{name}' missing python key"
 
     def test_all_presets_have_typescript_key(self):
-        """All presets should support TypeScript (most do)."""
+        """All presets should support TypeScript (unless language-specific)."""
         for name, queries in _CODE_SEARCH_PRESETS.items():
-            if name == "decorator_calls":
-                continue  # supported for TS
+            if set(queries) <= {"rust", "rattle"}:
+                continue
             assert "typescript" in queries, f"Preset '{name}' missing typescript key"
 
     def test_preset_aliases_are_valid(self):
