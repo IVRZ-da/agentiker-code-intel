@@ -67,7 +67,25 @@ Zeilen. Gemessen: 1.380 Voll-Reads auf Source ≤300 Zeilen (Median 128, zusamme
 Out of scope (bewusst): `tools.tool_search = off` global (würde 36 plan_follow- und
 26 firecrawl-Tools eager machen) — Config-Entscheidung, nicht Plugin-Task.
 
-## Messung nach Deploy
+## Messung nach Deploy (2026-12-19, live 0.6.143)
 
-_folgt — `code_intel_adoption.py --last 30` und `--last 7` nach einigen Tagen
-Nutzung._
+Deploy: `plugin-deploy code_intel` — `live had 0.6.141` → 0.6.143, doctor 7 Tools/4 Hooks,
+Reload 69 Plugins ok (die „0/7 Tools erreichbar"-Warnung ist das bekannte Frischprozess-Artefakt).
+
+Lebendprobe:
+
+| Probe | Ergebnis |
+|---|---|
+| Hinweisblock (`on_pre_llm_call`, Frischprozess gegen Live-Code) | 1668 Zeichen, deferred Bridge-Form mit 7 `tool_call`-Blöcken, `code_search` inklusive, `Passende Ops zur Frage: code_edit op=rename`; keine eager-Behauptung mehr |
+| `_ops_uebersicht()` | 939 Zeichen, enthält `blast_radius`, `security_scan`, `workspace_symbols` (alle 70 Ops) |
+| `code_review op=diff_analysis` auf `unitos-planer/src/config.ts` | Repo jetzt erkannt (b2 wirkt) — **neuer Fehler**: `unknown base ref 'main'`, das Repo steht auf `master` und hat kein `origin/HEAD` |
+| `code_lsp op=diagnostics` auf `config.ts` | weiter `ast_heuristic` (3 „Possibly unused import"), `lsp_error: -32601 Unhandled method textDocument/diagnostic` — typescript-language-server unterstützt keine Pull-Diagnostics; der 1,5-s-Push-Wait aus b1 greift hier nicht; die Warnung kennzeichnet die Heuristik ehrlich |
+| `code_edit op=rename` `scryptHashProblem` → `scryptHashFault` (dry_run) | `dist/config.js` nicht mehr in `missing_files` (b3 wirkt) — **Rest**: `test/r5-r4-reste.ts (9 refs)` fehlt weiter, Rename bleibt `partial — Rename aborted` |
+
+Offen (Folgeplan): default `base_ref` aus dem Repo ableiten (HEAD / aktueller Branch statt
+hart `main`); warum der LSP-Workspace-Edit die Referenzen in `test/r5-r4-reste.ts` nicht
+abdeckt.
+
+## Adoption-Messung nach A–D
+
+_folgt — `code_intel_adoption.py --last 30` und `--last 7` nach einigen Tagen Nutzung._
