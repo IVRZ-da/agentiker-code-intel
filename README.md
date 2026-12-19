@@ -89,11 +89,11 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 <!-- README_AUTO -->
 
-[![Version](https://img.shields.io/badge/version-0.6.140-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-5570%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-10-orange.svg)]()
+[![Version](https://img.shields.io/badge/version-0.6.141-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-5571%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-10-orange.svg)]()
 
-**Version:** 0.6.140
+**Version:** 0.6.141
 
-**Tests:** 5570 tests
+**Tests:** 5571 tests
 
 **Tools (70):**
 
@@ -184,23 +184,17 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 ### Recent Changelog
 
-## [0.6.140] — 2026-12-19
+## [0.6.141] — 2026-12-19
 
-LSP fuer Rattle: eigener tree-sitter-Server `rattle-lsp` (Repo `IVRZ-da/rattle-lsp` 0.1.0)
-in der LSP-Bridge.
+Fix: symbolbasierte Spalten-Auto-Erkennung kennt Rust-/Rattle-Keywords.
 
-- `lsp/bridge/server.py`: `_LANGUAGE_SERVERS["rattle"]` = `rattle-lsp --stdio`
-  (`language_id: rattle`). Der Server ist eigenstaendig (Python, stdlib-JSON-RPC,
-  `tree-sitter-rattle`): Diagnostics, Document-/Workspace-Symbole, Definition, References,
-  DocumentHighlight, Hover, Rename, Completion, FoldingRange, SelectionRange,
-  SemanticTokens; Installation per `scripts/install-local.sh` → Launcher
-  `~/.local/bin/rattle-lsp` (liegt im Gateway-PATH).
-- `lsp/auto_install.py`: `_LSP_INSTALL_MAP["rattle-lsp"]` mit Install-Hinweis
-  (`install: False`, kein Auto-Install).
-- Tests: `tests/test_rattle_lsp_integration.py` (Registry, Hint, Bridge-E2E:
-  Definition ueber Dateigrenze, References, Hover, DocumentSymbols, Syntax-Diagnostics).
-- Doku: SKILL.md Pattern 2, `skills/references/adding-a-language.md` (Fallnotiz + LSP-Layer),
-  README-Tabelle (LSP-Spalte Rattle).
+- `lsp/heuristics.py::_auto_detect_identifier_column` uebersprang nur TS/Python/Go-
+  Keywords; bei `pub fn shared(...)` landete der Cursor auf `pub` (Spalte 1) und
+  `code_edit op=rename` mit `symbol=` scheiterte am rattle-lsp mit „no occurrences of
+  'pub'". Keyword-Set um Rust/Rattle-Woerter erweitert (`pub`, `fn`, `impl`, `trait`,
+  `mut`, `use`, `mod`, `crate`, `unsafe`, `where`, `dyn`, `match`, `loop`, `ghost`,
+  `requires`, `ensures`, `prove`, `asm`, `safe`, `macro_rules`, ...).
+- Test: `tests/test_rattle_lsp_integration.py::test_symbol_position_column_for_rattle`.
 
 <!-- END README_AUTO -->
 

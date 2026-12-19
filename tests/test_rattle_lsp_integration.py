@@ -36,6 +36,18 @@ def test_rattle_lsp_resolves_on_path():
     assert _resolve_command("rattle-lsp")
 
 
+def test_symbol_position_column_for_rattle(tmp_path):
+    from code_intel.lsp.heuristics import resolve_character
+    from code_intel.tools.symbols_extractor import resolve_symbol_position
+
+    target = tmp_path / "lib.rt"
+    target.write_text(LIB, encoding="utf-8")
+    line, char, error = resolve_symbol_position(str(target), "shared")
+    assert error is None and line == 1
+    column = resolve_character(str(target), 0, char)
+    assert column == LIB.splitlines()[0].index("shared") + 1
+
+
 @pytest.mark.skipif(shutil.which("rattle-lsp") is None, reason="rattle-lsp nicht installiert")
 def test_bridge_end_to_end(tmp_path):
     (tmp_path / "lib.rt").write_text(LIB, encoding="utf-8")

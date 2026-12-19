@@ -184,6 +184,13 @@ def _auto_detect_identifier_column(file_path: str, line: int) -> Optional[int]:
         # Go
         "func", "package", "struct", "map", "range", "go", "defer", "chan",
         "select", "fallthrough", "goto",
+        # Rust / Rattle — sonst landet z.B. ``pub fn shared`` auf ``pub``
+        # (Spalte 1) und symbolbasierte Requests (rename/hover/references mit
+        # symbol=) rennen ins Leere.
+        "pub", "fn", "impl", "trait", "mut", "use", "mod", "crate", "unsafe",
+        "where", "dyn", "move", "ref", "loop", "match", "enum", "extern",
+        "union", "ghost", "requires", "ensures", "prove", "asm", "safe",
+        "macro_rules",
     })
 
     try:

@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.6.141] — 2026-12-19
+
+Fix: symbolbasierte Spalten-Auto-Erkennung kennt Rust-/Rattle-Keywords.
+
+- `lsp/heuristics.py::_auto_detect_identifier_column` uebersprang nur TS/Python/Go-
+  Keywords; bei `pub fn shared(...)` landete der Cursor auf `pub` (Spalte 1) und
+  `code_edit op=rename` mit `symbol=` scheiterte am rattle-lsp mit „no occurrences of
+  'pub'". Keyword-Set um Rust/Rattle-Woerter erweitert (`pub`, `fn`, `impl`, `trait`,
+  `mut`, `use`, `mod`, `crate`, `unsafe`, `where`, `dyn`, `match`, `loop`, `ghost`,
+  `requires`, `ensures`, `prove`, `asm`, `safe`, `macro_rules`, ...).
+- Test: `tests/test_rattle_lsp_integration.py::test_symbol_position_column_for_rattle`.
+
 ## [0.6.140] — 2026-12-19
 
 LSP fuer Rattle: eigener tree-sitter-Server `rattle-lsp` (Repo `IVRZ-da/rattle-lsp` 0.1.0)
