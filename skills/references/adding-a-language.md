@@ -48,6 +48,14 @@ Grammatik-Init — ZWEI `_init_languages()`: `tools/language.py` und `tools/base
 Neuer Key muss in beide `langs`-Dicts (sonst haben AST-Tools und Extraktoren verschiedene
 Sprachen).
 
+LSP-Server (optional): fuer eigene Sprachen mit eigenem Server (Muster: `rattle-lsp`,
+tree-sitter-basiert in Python, eigenes Repo, Launcher in `~/.local/bin`) —
+`_LANGUAGE_SERVERS[lang]` in `lsp/bridge/server.py`, `_LSP_INSTALL_MAP`-Hinweis in
+`lsp/auto_install.py` (install: False genuegt), und `_detect_language_for_lsp()` in
+`lsp/bridge/pool.py` muss die Endung kennen (`.rt` → `rattle` steht bereits drin).
+Ohne Server-Eintrag obwohl die Sprache in `pool.py` steht, meldet get_bridge
+„no server config“ und der AST-Fallback uebernimmt.
+
 Query-Dicts pro Sprache (Alias: Key auf denselben String wie Zielsprache zeigen lassen):
 `tools/symbol_queries.py`, `tools/search_extractor.py`, `tools/complexity.py`,
 `tools/impact.py`, `tools/unused.py`, `tools/duplicates_extractor.py`, `tools/diagram.py`,
@@ -113,7 +121,10 @@ zuletzt Java) und das Test-Gate schlaegt fehl, obwohl die Query korrekt ist.
 
 `.rt` (Rattle) und `.antt` (AnTT-Proofs). Rust-aehnlich, dependently typed, Contracts
 `requires { … }` / `ensures { … }`, `#[total]`, `ghost`-Felder, `#![dialect(Rust)]`-Dateien
-sind pures Rust. Kein LSP, nur Formatter/Tracer; Compiler-Bootstrap 4-6 h/32 GiB, Preview
+sind pures Rust. Upstream kein LSP (nur Formatter/Tracer); eigener tree-sitter-LSP
+`rattle-lsp` (Repo `IVRZ-da/rattle-lsp`, Python + stdlib-JSON-RPC + tree-sitter-rattle,
+~1 Tag aufsetzbar) ueber die code_intel-Bridge (`_LANGUAGE_SERVERS["rattle"]`,
+Launcher `~/.local/bin/rattle-lsp` via `scripts/install-local.sh`); Compiler-Bootstrap 4-6 h/32 GiB, Preview
 nimmt keine Contributions und ist unmaintained. Weg-Messung: Alias `rattle` → `tree-sitter-rust` parst nur ~42 % der Werk-Corpus-.rt (die
 Kontraktklauseln kappen die `function_item`-Range); der eigene Fork `tree-sitter-rattle`
 (tree-sitter-rust + Klausel-/ghost/prove!/pin-Regeln + Scanner-Token fuer balancierte
@@ -168,7 +179,8 @@ Fork vom Upstream (Beispiel tree-sitter-rust, MIT):
 - **Aufwand-Richtwerte:** PoC (Keywords + Klauseln opak + eine Fixture mit 0 ERROR)
   0,5-1 Tag; volle Corpus-Abdeckung 2-4 Tage; ast-grep ✅ via dynamischer Library
   (`scripts/build_ast_grep_lib.sh` im Grammatik-Repo + `data/ast_grep/` in code_intel),
-  LSP ❌.
+  LSP ✅ via eigenem tree-sitter-Server (Muster `rattle-lsp`, eigenes Repo + Bridge-Eintrag;
+  Syntax-Ebene in ~1 Tag, Proofs/Typecheck nur mit Rattle-Compiler).
 - **Risiko/Time-box:** Preview-Sprachen ziehen Syntax nach — auf Commit pinnen, CI gegen
   den neuen Upstream-Commit fahren; Fork-Drift vom tree-sitter-Upstream nur bei Bedarf
   mergen (eigene Aenderungen in markierten Bloecken halten). Scheitert nach dem PoC mehr

@@ -156,6 +156,11 @@ _LANGUAGE_SERVERS: Dict[str, List[Dict[str, Any]]] = {
         # rust-analyzer — official Rust LSP (via rustup component)
         {"command": "rust-analyzer", "args": [], "language_id": "rust"},
     ],
+    "rattle": [
+        # rattle-lsp — tree-sitter based LSP (own repo: IVRZ-da/rattle-lsp).
+        # Install: scripts/install-local.sh -> launcher ~/.local/bin/rattle-lsp.
+        {"command": "rattle-lsp", "args": ["--stdio"], "language_id": "rattle"},
+    ],
     "go": [
         # gopls — official Go LSP (go install golang.org/x/tools/gopls@latest)
         {"command": "gopls", "args": [], "language_id": "go"},

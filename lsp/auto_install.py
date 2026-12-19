@@ -85,6 +85,13 @@ _LSP_INSTALL_MAP: dict[str, dict] = {
         "package_manager": "none",
         "hint": "Eclipse JDT LS (jdtls) installieren: https://github.com/eclipse-jdtls/eclipse.jdt.ls",
     },
+    "rattle-lsp": {
+        # Eigenes Repo (IVRZ-da/rattle-lsp): tree-sitter-LSP fuer .rt, kein
+        # PyPI-Paket -> kein Auto-Install, nur Hinweis.
+        "install": False,
+        "package_manager": "none",
+        "hint": "rattle-lsp installieren: scripts/install-local.sh aus https://github.com/IVRZ-da/rattle-lsp (Launcher ~/.local/bin/rattle-lsp)",
+    },
 }
 
 # Thread-Local: einmal installierte Server nicht nochmal probieren

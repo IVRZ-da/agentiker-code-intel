@@ -89,11 +89,11 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 <!-- README_AUTO -->
 
-[![Version](https://img.shields.io/badge/version-0.6.139-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-5566%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-10-orange.svg)]()
+[![Version](https://img.shields.io/badge/version-0.6.140-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-5570%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-10-orange.svg)]()
 
-**Version:** 0.6.139
+**Version:** 0.6.140
 
-**Tests:** 5566 tests
+**Tests:** 5570 tests
 
 **Tools (70):**
 
@@ -184,23 +184,23 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 ### Recent Changelog
 
-## [0.6.139] — 2026-12-19
+## [0.6.140] — 2026-12-19
 
-ast-grep fuer Rattle: dynamische Sprache in beiden ast-grep-Pfaden.
+LSP fuer Rattle: eigener tree-sitter-Server `rattle-lsp` (Repo `IVRZ-da/rattle-lsp` 0.1.0)
+in der LSP-Bridge.
 
-- `tools/ast_grep_dynamic.py`: registriert `data/ast_grep/rattle.so` per
-  `register_dynamic_language` vor dem ersten `SgRoot(..., "rattle")`
-  (`extensions: [rt]`, `expando_char: "_"` — ohne letzteres parst `$$$ARGS` als ERROR
-  und Patterns matchen 0). CLI-Args `-c data/ast_grep/sgconfig.yml`, ab ast-grep-CLI 0.50
-  zusaetzlich `--custom-languages allow` (Versionsgate).
-- `tools/pattern.py`: `_AST_GREP_LANG_MAP["rattle"] = "rattle"` →
-  `code_refactor`, `code_migration` und `code_batch_refactor` unterstuetzen `.rt`.
-  Fehlt die Library, gibt es einen ehrlichen Fehler statt stiller 0 Treffer.
-- Daten: `data/ast_grep/rattle.so` (gebaut aus tree-sitter-rattle 0.1.6 via
-  `scripts/build_ast_grep_lib.sh`) + `data/ast_grep/sgconfig.yml`.
-- Tests: `tests/test_rattle_ast_grep.py` (API-Registrierung/expandoChar, Versionsgate,
-  CLI-Scan/Apply, Fehlerfaelle ohne Library); `tests/conftest.py` `_KEEP` um
-  `code_intel.tools.ast_grep_dynamic` erweitert (Monkeypatch-Treffer).
+- `lsp/bridge/server.py`: `_LANGUAGE_SERVERS["rattle"]` = `rattle-lsp --stdio`
+  (`language_id: rattle`). Der Server ist eigenstaendig (Python, stdlib-JSON-RPC,
+  `tree-sitter-rattle`): Diagnostics, Document-/Workspace-Symbole, Definition, References,
+  DocumentHighlight, Hover, Rename, Completion, FoldingRange, SelectionRange,
+  SemanticTokens; Installation per `scripts/install-local.sh` → Launcher
+  `~/.local/bin/rattle-lsp` (liegt im Gateway-PATH).
+- `lsp/auto_install.py`: `_LSP_INSTALL_MAP["rattle-lsp"]` mit Install-Hinweis
+  (`install: False`, kein Auto-Install).
+- Tests: `tests/test_rattle_lsp_integration.py` (Registry, Hint, Bridge-E2E:
+  Definition ueber Dateigrenze, References, Hover, DocumentSymbols, Syntax-Diagnostics).
+- Doku: SKILL.md Pattern 2, `skills/references/adding-a-language.md` (Fallnotiz + LSP-Layer),
+  README-Tabelle (LSP-Spalte Rattle).
 
 <!-- END README_AUTO -->
 
@@ -312,7 +312,7 @@ Automatic detection of `pnpm-workspace.yaml`, `nx.json`, `lerna.json` — worksp
 | TypeScript | `.ts` | ✅ | ✅ | ✅ (tsls) |
 | TSX | `.tsx` | ✅ | ✅ | ✅ (tsls) |
 | Rust | `.rs` | ✅ | ✅ | ✅ (rust-analyzer) |
-| Rattle | `.rt` | ✅ | ✅ (dynamic library) | — |
+| Rattle | `.rt` | ✅ | ✅ (dynamic library) | ✅ (rattle-lsp) |
 | Go | `.go` | ✅ | ✅ | ✅ (gopls) |
 | Java | `.java` | ✅ | ✅ | — |
 | C | `.c`, `.h` | ✅ | — | — |
@@ -321,7 +321,9 @@ Automatic detection of `pnpm-workspace.yaml`, `nx.json`, `lerna.json` — worksp
 Rattle's ast-grep support loads the bundled dynamic library `data/ast_grep/rattle.so`
 through `tools/ast_grep_dynamic.py` (`register_dynamic_language` for the Python API,
 `data/ast_grep/sgconfig.yml` for the CLI; `gcc` is only needed to rebuild the library,
-see the tree-sitter-rattle README).
+see the tree-sitter-rattle README). Rattle's LSP support uses the separate server
+`rattle-lsp` (tree-sitter based, repo IVRZ-da/rattle-lsp; launcher `~/.local/bin/rattle-lsp`
+from its `scripts/install-local.sh`), registered in `_LANGUAGE_SERVERS["rattle"]`.
 
 ---
 

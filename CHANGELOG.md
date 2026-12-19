@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.6.140] — 2026-12-19
+
+LSP fuer Rattle: eigener tree-sitter-Server `rattle-lsp` (Repo `IVRZ-da/rattle-lsp` 0.1.0)
+in der LSP-Bridge.
+
+- `lsp/bridge/server.py`: `_LANGUAGE_SERVERS["rattle"]` = `rattle-lsp --stdio`
+  (`language_id: rattle`). Der Server ist eigenstaendig (Python, stdlib-JSON-RPC,
+  `tree-sitter-rattle`): Diagnostics, Document-/Workspace-Symbole, Definition, References,
+  DocumentHighlight, Hover, Rename, Completion, FoldingRange, SelectionRange,
+  SemanticTokens; Installation per `scripts/install-local.sh` → Launcher
+  `~/.local/bin/rattle-lsp` (liegt im Gateway-PATH).
+- `lsp/auto_install.py`: `_LSP_INSTALL_MAP["rattle-lsp"]` mit Install-Hinweis
+  (`install: False`, kein Auto-Install).
+- Tests: `tests/test_rattle_lsp_integration.py` (Registry, Hint, Bridge-E2E:
+  Definition ueber Dateigrenze, References, Hover, DocumentSymbols, Syntax-Diagnostics).
+- Doku: SKILL.md Pattern 2, `skills/references/adding-a-language.md` (Fallnotiz + LSP-Layer),
+  README-Tabelle (LSP-Spalte Rattle).
+
 ## [0.6.139] — 2026-12-19
 
 ast-grep fuer Rattle: dynamische Sprache in beiden ast-grep-Pfaden.

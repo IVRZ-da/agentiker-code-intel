@@ -127,6 +127,15 @@ anderes als den Agenten.
 
 **🔴 Gatekeeper-Falle:** `_detect_language_for_lsp()` (lsp_bridge.py ~1463) ist der GATEKEEPER. Wenn Extension hier fehlt, wird `lang=None` und der LSP-Pfad in ALLEN Tools **stumm übersprungen** (AST-Fallback, kein Log-Hinweis). Rust/Go LSP waren 6 Releases unsichtbar, weil `.rs→rust`/`.go→go` hier fehlte. Immer zuerst alle 4 Stellen prüfen.
 
+**Eigene tree-sitter-Server (Beispiel rattle):** Wenn es fuer alle Quellen keinen Server gibt,
+ein eigenes Repo bauen (Muster `IVRZ-da/rattle-lsp`, Python + stdlib-JSON-RPC +
+tree-sitter-rattle-Diagnose) und als Launcher in `~/.local/bin` installieren — dort findet
+der Gateway-PATH ihn (`shutil.which`), nicht in einer venv. Eintragen: `_LANGUAGE_SERVERS["rattle"]`
+= `rattle-lsp --stdio` (language_id `rattle`) plus Hinweis in `_LSP_INSTALL_MAP["rattle-lsp"]`
+(`install: False`). Der Server macht Syntax-Ebene (Diagnostics, Symbole, Definition,
+References, Highlight, Hover, Completion, Folding, SelectionRange, SemanticTokens);
+Types/Proofs bleiben dem Compiler vorbehalten.
+
 **🔴 TSX/JSX Fallstrick:** `tree-sitter-typescript` + `tree-sitter-javascript` nicht installiert → `code_symbols` auf `.tsx` gibt leere Resultate (Plugin-Code ist korrekt). Fix:
 ```bash
 ~/.hermes/hermes-agent/venv/bin/pip install tree-sitter-typescript tree-sitter-javascript
