@@ -653,6 +653,31 @@ def _symbol_at(path: str, lsp_line: int, lsp_char: int, language: Optional[str] 
     return chars[start:end]
 
 
+_SKIP_DIR_NAMES = frozenset({
+    "dist", "build", ".next", ".nuxt", "out", "node_modules",
+    ".code_intel.prev", "target", "coverage", "__pycache__", ".venv", "venv",
+})
+
+
+def _is_build_or_backup_path(fp: str) -> bool:
+    """Build-Ausgabe oder Backup-Kopie — kein Aufrufer, der beim Rename mitmuss.
+
+    Live (rename, 2026-12-19): der Rename brach in zwei echten Repos ab, weil
+    Referenzen in ``dist/config.js`` und in einer ``.code_intel.prev``-Kopie
+    lagen. Das LSP-Workspace-Edit deckt solche Dateien nie ab; ein alter Name
+    darin ist kein Fehler.
+    """
+    p = Path(fp)
+    if any(part in _SKIP_DIR_NAMES for part in p.parts):
+        return True
+    name = p.name
+    return (
+        ".prev" in name
+        or name.endswith((".bak", ".orig", ".rej", ".temp"))
+        or ".min." in name
+    )
+
+
 def _rename_missing_files(
     bridge, target: str, lsp_line: int, lsp_char: int, edits_by_file: dict,
     language: Optional[str] = None, symbol: Optional[str] = None,
@@ -730,7 +755,10 @@ def _rename_missing_files(
     except Exception as exc:  # noqa: BLE001 — Zusatzquelle darf nie sprengen
         logger.debug("rename: AST-Gegenprobe nicht moeglich: %s", exc)
 
-    missing = {fp: n for fp, n in referencing.items() if fp not in covered}
+    missing = {
+        fp: n for fp, n in referencing.items()
+        if fp not in covered and not _is_build_or_backup_path(fp)
+    }
     return [f"{fp} ({n} refs)" for fp, n in sorted(missing.items())]
 
 

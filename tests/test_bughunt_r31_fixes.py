@@ -328,3 +328,49 @@ def test_r31_15_capsule_falls_back_without_lsp(tmp_path, monkeypatch):
     out = caps._capsule_get_references(str(f), 1, {"start_column": 5}, "python")
     assert out["total"] == 1
     assert out["top"][0]["lines"] == [5]
+
+
+def test_r31_02_rename_ignoriert_build_und_backup_referenzen(tmp_path):
+    """Build-Ausgabe (.dist) und Backup-Kopien (*.prev) brechen den Rename nicht.
+
+    Live: der Rename brach in unitos-planer (dist/config.js) und im Plugin-Repo
+    (.code_intel.prev/hooks.py) ab, weil das LSP-Workspace-Edit diese Dateien
+    nie abdeckt.
+    """
+    from code_intel.lsp.tools_handler import _rename_missing_files
+
+    a = tmp_path / "a.py"
+    a.write_text("def f(x):\n    return x\n", encoding="utf-8")
+    b = tmp_path / "b.py"
+    b.write_text("from a import f\n\n\ndef go():\n    return f(1)\n", encoding="utf-8")
+    dist = tmp_path / "dist" / "a.js"
+    dist.parent.mkdir(parents=True)
+    dist.write_text("f(1)\n", encoding="utf-8")
+    prev = tmp_path / ".code_intel.prev" / "a.py"
+    prev.parent.mkdir()
+    prev.write_text("def f():\n    return 1\n", encoding="utf-8")
+
+    bridge = _RefBridge([
+        {"uri": f"file://{b}", "range": {}},
+        {"uri": f"file://{dist}", "range": {}},
+        {"uri": f"file://{prev}", "range": {}},
+    ])
+
+    missing = _rename_missing_files(
+        bridge, str(a), 0, 4, {str(a): [{"start": {}, "end": {}, "newText": "zz"}]}
+    )
+    assert len(missing) == 1
+    assert "b.py" in missing[0]
+    # Gegenfall: auch die echte Referenz ist gedeckt
+    assert _rename_missing_files(bridge, str(a), 0, 4, {str(a): [], str(b): []}) == []
+
+
+def test_r31_02_build_backup_pfaderkennung():
+    from code_intel.lsp.tools_handler import _is_build_or_backup_path
+
+    assert _is_build_or_backup_path("/p/dist/config.js")
+    assert _is_build_or_backup_path("/p/node_modules/x/y.js")
+    assert _is_build_or_backup_path("/p/.code_intel.prev/hooks.py")
+    assert _is_build_or_backup_path("/p/tools/foo.py.bak")
+    assert not _is_build_or_backup_path("/p/src/config.ts")
+    assert not _is_build_or_backup_path("/p/test/r5-reste.ts")

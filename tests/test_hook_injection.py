@@ -68,7 +68,7 @@ def test_dict_user_message(fake_fetch):
 
 def test_intent_hint_for_code_question_without_path(fake_fetch):
     out = hooks.on_pre_llm_call(user_message="wo ist die funktion resolve_tool_call?")
-    assert out and 'code_search op="overview"' in out
+    assert out and '"name":"code_search"' in out
     assert fake_fetch == []  # kein Dateipfad -> kein Symbol-Fetch
 
 
@@ -81,7 +81,7 @@ def test_intent_hint_for_py_extension(fake_fetch):
     """
     out = hooks.on_pre_llm_call(user_message="wird tools/symbols.py irgendwo benutzt?")
     assert out and "tools/symbols.py" in out
-    assert 'code_search op="overview"' in out
+    assert '"name":"code_search"' in out
 
 
 def test_no_intent_hint_for_smalltalk(fake_fetch):
@@ -101,13 +101,12 @@ def test_no_intent_hint_for_subagents(fake_fetch):
 def test_intent_hint_is_short(fake_fetch):
     """Der Hinweis landet in JEDEM Code-Turn im Prompt.
 
-    Grenze 900 statt 800 seit 0.6.75: sechs kopierfertige Bridge-Bloecke statt
-    einem (gemessen 847 Zeichen mit Pfad, 819 ohne). Jeder Block spart dem
-    Modell tool_search + tool_describe, also zwei Turns — die ~47 Zeichen mehr
-    sind der guenstigere Handel.
+    Grenze 1250 statt 900 seit 0.6.142: sieben Bridge-Bloecke (code_search ist
+    selbst deferred), Git-Repo- und Diagnostics-Hinweis (gemessen 1157 Zeichen
+    mit Pfad). Jeder Block spart dem Modell tool_search + tool_describe.
     """
     out = hooks.on_pre_llm_call(user_message="wie ist die struktur diesen codebasis?")
-    assert out and len(out) < 900
+    assert out and len(out) < 1250
 
 
 def test_code_keywords_cover_german(fake_fetch):

@@ -29,6 +29,9 @@ def hooks():
 def _clean_env(monkeypatch):
     for key in ("CODE_INTEL_NAMESPACES", "CODE_INTEL_GREP_GUARD"):
         monkeypatch.delenv(key, raising=False)
+    # Diese Installation laeuft mit tool_search an: der Pfad-Block ist die Bridge-Form
+    # (code_search ist deferrt, seit 0.6.141 auch das).
+    monkeypatch.setenv("CODE_INTEL_BRIDGE_MODE", "1")
 
 
 @pytest.fixture
@@ -52,7 +55,7 @@ def test_first_turn_with_path_gets_concrete_block(hooks, code_file):
     out = _call(hooks, f"Prüfe die Regression in {code_file} und berichte.")
 
     assert out is not None
-    assert 'code_search op="overview"' in out
+    assert '"name":"code_search"' in out
     assert str(code_file) in out
 
 
@@ -60,25 +63,25 @@ def test_no_path_no_intent_block(hooks):
     out = _call(hooks, "Schreibe einen kurzen Befundbericht.")
 
     assert out is not None  # die generische Steering bleibt
-    assert 'code_search op="overview"' not in out
+    assert '"name":"code_search"' not in out
 
 
 def test_second_turn_gets_no_intent_block(hooks, code_file):
     out = _call(hooks, f"Prüfe {code_file}", is_first_turn=False)
 
-    assert 'code_search op="overview"' not in (out or "")
+    assert '"name":"code_search"' not in (out or "")
 
 
 def test_missing_absolute_path_is_dropped(hooks, tmp_path):
     out = _call(hooks, f"Prüfe {tmp_path / 'gibtsnicht.py'}")
 
-    assert 'code_search op="overview"' not in (out or "")
+    assert '"name":"code_search"' not in (out or "")
 
 
 def test_relative_path_is_kept(hooks):
     out = _call(hooks, "analysiere src/service.py und nenne die Risiken")
 
-    assert 'code_search op="overview"' in (out or "")
+    assert '"name":"code_search"' in (out or "")
     assert "src/service.py" in (out or "")
 
 
@@ -90,7 +93,7 @@ def test_parent_session_unaffected(hooks, code_file):
     )
 
     assert out is not None
-    assert 'code_search op="overview"' in out
+    assert '"name":"code_search"' in out
     assert str(code_file) in out
 
 

@@ -89,11 +89,11 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 <!-- README_AUTO -->
 
-[![Version](https://img.shields.io/badge/version-0.6.141-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-5571%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-10-orange.svg)]()
+[![Version](https://img.shields.io/badge/version-0.6.143-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-5640%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-10-orange.svg)]()
 
-**Version:** 0.6.141
+**Version:** 0.6.143
 
-**Tests:** 5571 tests
+**Tests:** 5640 tests
 
 **Tools (70):**
 
@@ -184,17 +184,11 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 ### Recent Changelog
 
-## [0.6.141] — 2026-12-19
+## [0.6.143] — 2026-12-19
 
-Fix: symbolbasierte Spalten-Auto-Erkennung kennt Rust-/Rattle-Keywords.
+Rattle-ast-grep als eigenstaendiges Language Pack, generischer Manifest-Loader,
+ast-grep-Regelobjekte und eigene Rattle-Queries.
 
-- `lsp/heuristics.py::_auto_detect_identifier_column` uebersprang nur TS/Python/Go-
-  Keywords; bei `pub fn shared(...)` landete der Cursor auf `pub` (Spalte 1) und
-  `code_edit op=rename` mit `symbol=` scheiterte am rattle-lsp mit „no occurrences of
-  'pub'". Keyword-Set um Rust/Rattle-Woerter erweitert (`pub`, `fn`, `impl`, `trait`,
-  `mut`, `use`, `mod`, `crate`, `unsafe`, `where`, `dyn`, `match`, `loop`, `ghost`,
-  `requires`, `ensures`, `prove`, `asm`, `safe`, `macro_rules`, ...).
-- Test: `tests/test_rattle_lsp_integration.py::test_symbol_position_column_for_rattle`.
 
 <!-- END README_AUTO -->
 

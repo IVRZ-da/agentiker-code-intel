@@ -145,7 +145,7 @@ class TestPreLlmCall:
         hook = self._extract_hook()
         msg = f"check {tmp_path}/nonexistent/file.ts please"
         result = hook(messages=[{"role": "user", "content": msg}])
-        assert result and 'code_search op="overview"' in result
+        assert result and '"name":"code_search"' in result
         assert "[auto-context]" not in result  # kein erfundener Symbolkontext
 
     def test_file_ref_with_existing_file(self, tmp_path):

@@ -60,15 +60,104 @@ _ANALYSIS_INTENT_RE = re.compile(
 )
 
 
-def _build_intent_hint(paths: list[str]) -> str:
+def _tool_search_defers_code_tools() -> bool:
+    """True, wenn Hermes die Plugin-Tools (auch code_search) hinter tool_search legt.
+
+    Quelle ist der Host (``tools/tool_search.py``: ``ToolSearchConfig.enabled`` +
+    ``is_deferrable_tool_name``), nicht eine Annahme im Text. Ein Plugin-Tool ist
+    immer deferrable; aktiv wird die Bridge, sobald tool_search nicht ``off`` ist.
+    Faellt die Erkennung aus (andere Hermes-Version, Import nicht moeglich), gilt die
+    Bridge-Form: so steht diese Installation, und sie ist die Form, die einen
+    Dispatcher unabhaengig vom direkten Tool-Set erreichbar macht.
+    Override: ``CODE_INTEL_BRIDGE_MODE=1`` / ``=0``.
+    """
+    override = os.environ.get("CODE_INTEL_BRIDGE_MODE", "").strip().lower()
+    if override in ("1", "true", "on", "yes"):
+        return True
+    if override in ("0", "false", "off", "no"):
+        return False
+    try:
+        from tools.tool_search import load_config_readonly
+
+        # Plugin-Tools sind IMMER deferrable (is_deferrable_tool_name: kein Core-Tool,
+        # Toolset nicht in _DIRECT_SURFACE_TOOLSETS). Sobald tool_search nicht "off"
+        # ist, aktiviert der Host die Bridge — mehr ist hier nicht zu pruefen.
+        return getattr(load_config_readonly(), "enabled", "off") != "off"
+    except Exception:  # noqa: BLE001 — Hinweis darf nie brechen
+        return True
+
+
+def _git_root_status(path: str) -> tuple[bool, str]:
+    """(ok, repo_root) fuer den Pfad — nur bei absoluten Pfaden pruefbar.
+
+    Relative Pfade werden erst im Projektkontext aufgeloest (wie bei
+    ``_resolve_file_path``); sie gelten als "moeglich → Bloecke zeigen".
+    Ein absoluter Pfad ausserhalb jedes Git-Repos macht code_review/code_git
+    unbrauchbar (live: ~/.hermes/plugins/* ist eine rsync-Kopie ohne .git).
+    """
+    if not os.path.isabs(path):
+        return True, ""
+    d = path if os.path.isdir(path) else os.path.dirname(path)
+    while d and d != os.path.dirname(d):
+        if os.path.exists(os.path.join(d, ".git")):
+            return True, d
+        d = os.path.dirname(d)
+    return False, ""
+
+
+# Intent -> passende Op. In 30 Tagen wurden ~20 von 70 Ops genutzt; impact,
+# callees, blast_radius, security_scan, tests_for_symbol, unused_finder,
+# duplicates, complexity ... nie. Der kopierfertige Block zeigt immer dieselben
+# sieben Beispiele — diese Tabelle nennt die Op, die die Frage tatsaechlich braucht.
+_INTENT_OPS: list[tuple[re.Pattern, str, str]] = [
+    (re.compile(r"(?i)umbenenn|rename"), "code_edit", "rename (dry_run=true)"),
+    (re.compile(r"(?i)wer (benutzt|nutzt|verwendet)|referenz|references"), "code_lsp",
+     "references (path, line=N)"),
+    (re.compile(r"(?i)\bblame\b|wer hat .*(ge(ä|ae)ndert|eingebaut)|historie"), "code_git",
+     "git_blame (path, line=N)"),
+    (re.compile(r"(?i)\breview\b|review_assistant|pr(ü|ue)fen|gegen main"), "code_review",
+     "review_assistant | diff_analysis (path=<repo>)"),
+    (re.compile(r"(?i)impact|auswirkung|blast|was bricht|folgen"), "code_graph",
+     "impact (path, symbol)"),
+    (re.compile(r"(?i)aufrufer|callers|wer ruft"), "code_graph", "callers (path, symbol)"),
+    (re.compile(r"(?i)\bcallees?\b|was ruft (die|der)"), "code_graph", "callees (path, symbol)"),
+    (re.compile(r"(?i)komplexit|hot.?path|metrik|metrics"), "code_graph",
+     "complexity|metrics|hot_paths"),
+    (re.compile(r"(?i)security|sicherheit|schwachstelle|hardcoded"), "code_review", "security_scan"),
+    (re.compile(r"(?i)duplikat|duplicate"), "code_review", "duplicates"),
+    (re.compile(r"(?i)tests? (f(ü|ue)r|zu)|testabdeckung"), "code_review", "tests_for_symbol"),
+    (re.compile(r"(?i)\bzykl|cycle|abh(ä|ae)ngigkeitsgraph|diagramm"), "code_graph",
+     "dependency_graph (format=tree|mermaid)"),
+    (re.compile(r"(?i)\breindex\b|\bindex\b"), "code_meta", "index"),
+    (re.compile(r"(?i)workspace|alle symbole"), "code_meta", "workspace_symbols"),
+    (re.compile(r"(?i)dead ?code|ungenutzt|toter? code"), "code_review", "unused_finder"),
+]
+
+
+def _intent_ops_hinweis(msg: str) -> str:
+    """Zeile mit den Ops, die zu dieser Frage passen — leer, wenn kein Signal."""
+    if not msg:
+        return ""
+    treffer: list[str] = []
+    for pat, tool, op in _INTENT_OPS:
+        if pat.search(msg):
+            entry = f"{tool} op={op}"
+            if entry not in treffer:
+                treffer.append(entry)
+    if not treffer:
+        return ""
+    return "Passende Ops zur Frage: " + "; ".join(treffer[:4]) + "."
+
+
+def _build_intent_hint(paths: list[str], ops_hint: str = "") -> str:
     """Kopierfertiger Aufrufplan statt Prosa.
 
     Scout gewinnt den Wettbewerb um Aufmerksamkeit, weil sein Hinweis den
-    fertigen ``tool_call``-Block enthaelt (852 Calls gegen 166). Hier dasselbe:
-    ``code_search`` ist eager und steht mit Pfad da, die sechs deferred
-    Dispatcher stehen als ausfuehrbarer Bridge-Aufruf — sonst kostet jeder von
-    ihnen erst ``tool_search``/``tool_describe``, und das Modell nimmt
-    stattdessen ``cat``.
+    fertigen ``tool_call``-Block enthaelt (852 Calls gegen 166). Hier dasselbe.
+    Seit tool_search aktiv ist (0.6.141: alle sieben Dispatcher deferred) steht
+    ``code_search`` NICHT im Tool-Set — der Hinweis nennt es deshalb als
+    Bridge-Block, nicht mehr als direkten Aufruf. Ob direkt oder Bridge,
+    entscheidet :func:`_tool_search_defers_code_tools`.
     """
     try:
         from .namespaces import namespaces_enabled
@@ -92,6 +181,11 @@ def _build_intent_hint(paths: list[str]) -> str:
     extra = ""
     if len(paths) > 1:
         extra = "\n  weitere Pfade: " + ", ".join(paths[1:])
+    git_ok, repo = _git_root_status(path)
+    # diff_analysis prueft (path/".git") (tools/diff_analysis.py) — es braucht das
+    # Repo-Verzeichnis, nicht die Datei. Der Block lieferte live immer
+    # "Not a git repository", auch in einem echten Repo.
+    diff_path = repo or "<repo>"
 
     def bridge(tool: str, args: dict) -> str:
         # Ein fertiger Bridge-Block je Dispatcher: ohne ihn kostet jeder
@@ -100,21 +194,60 @@ def _build_intent_hint(paths: list[str]) -> str:
         payload = {"calls": [{"name": tool, "arguments": args}]}
         return "  tool_call(" + json.dumps(payload, ensure_ascii=False, separators=(",", ":")) + ")"
 
-    bridges = "\n".join([
+    diagnostics_note = (
+        "diagnostics: echte LSP-Antwort nur, wo der Server textDocument/diagnostic kann — "
+        "sonst AST-Heuristik (keine Fakten)."
+    )
+    no_git_note = f"code_review/code_git fehlen: {path} liegt in keinem Git-Repo."
+
+    if not _tool_search_defers_code_tools():
+        # tool_search aus: alle sieben stehen direkt im Tool-Set. Kein tool_call,
+        # der Bridge-Tool existiert dann gar nicht.
+        lines = [
+            "## code_intel (Code-Frage)",
+            f'code_search op="overview"|"symbols" path="{path}"',
+            f'code_lsp op="diagnostics" path="{path}"',
+            f'code_lsp op="references" path="{path}" line=1',
+            f'code_graph op="callers" path="{path}" symbol="<sym>"',
+            f'code_edit op="rename" path="{path}" symbol="<sym>" new_name="<neu>" dry_run=true',
+        ]
+        if git_ok:
+            lines.append(f'code_review op="diff_analysis" path="{diff_path}"')
+            lines.append(f'code_git op="git_blame" path="{path}" line=1')
+        else:
+            lines.append(no_git_note)
+        lines.append(diagnostics_note)
+        if ops_hint:
+            lines.append(ops_hint)
+        lines.append("read_file nur Zeilenbereiche; nicht auf grep ausweichen.")
+        return "\n".join(lines) + extra
+
+    blocks = [
+        bridge("code_search", {"op": "overview", "path": path}),
         bridge("code_lsp", {"op": "diagnostics", "path": path}),
         bridge("code_lsp", {"op": "references", "path": path, "line": 1}),
         bridge("code_graph", {"op": "callers", "path": path, "symbol": "<sym>"}),
         bridge("code_edit", {"op": "rename", "path": path, "symbol": "<sym>",
                              "new_name": "<neu>", "dry_run": True}),
-        bridge("code_review", {"op": "diff_analysis", "path": path}),
-        bridge("code_git", {"op": "git_blame", "path": path, "line": 1}),
-    ])
+    ]
+    tail = [
+        "Weitere code_search-Ops gehen durch denselben Block: symbols, search (query=…), "
+        "capsule (line=N), batch (ops=[…]).",
+    ]
+    if git_ok:
+        blocks.append(bridge("code_review", {"op": "diff_analysis", "path": diff_path}))
+        blocks.append(bridge("code_git", {"op": "git_blame", "path": path, "line": 1}))
+    else:
+        tail.append(no_git_note)
+    tail.append(diagnostics_note)
+    if ops_hint:
+        tail.append(ops_hint)
+    tail.append("read_file nur Zeilenbereiche; nicht auf grep ausweichen.")
     return (
         "## code_intel (Code-Frage)\n"
-        f'code_search op="overview"|"symbols" path="{path}"  (eager)\n'
-        "deferred, kopierfertig:\n"
-        + bridges + "\n"
-        "read_file nur Zeilenbereiche; nicht auf grep ausweichen."
+        "Dispatcher deferred (tool_search aktiv) — kopierfertige Bridge-Aufrufe:\n"
+        + "\n".join(blocks) + "\n"
+        + "\n".join(tail)
         + extra
     )
 
@@ -341,7 +474,7 @@ def _code_intent_hint(kwargs: dict) -> Optional[str]:
         p for p in paths
         if not os.path.isabs(p) or _resolve_file_path(p) is not None
     ]
-    return _build_intent_hint(usable)
+    return _build_intent_hint(usable, _intent_ops_hinweis(msg))
 
 
 def on_pre_llm_call(**kwargs: Any) -> Optional[str]:
@@ -378,8 +511,8 @@ _STEERING_NAMESPACED = (
     "## Code Intelligence (code_intel) — use before read_file/grep/patch\n"
     "Seven dispatchers, each with an `op` argument (AST/LSP-based, no false positives). "
     "Output is JSON unless `format=\"panel\"`.\n"
-    "`code_search` is in the tool set. If another dispatcher is NOT listed there, "
-    "`tool_search` is active and hides it — call it in one step:\n"
+    "When the dispatchers are not in the tool set, `tool_search` defers them — "
+    "call one in a step:\n"
     '  tool_call({"calls":[{"name":"code_lsp","arguments":{"op":"references","path":"…","line":N}}]})\n'
     "- `code_search op=overview` — 'what is in this file' for ~300 chars instead of a "
     "full read_file; `op=symbols|search|capsule|todo_finder|explain` for the rest\n"
@@ -447,7 +580,7 @@ def _child_intent_hint(kwargs: dict) -> Optional[str]:
     ]
     if not usable:
         return None
-    return _build_intent_hint(usable)
+    return _build_intent_hint(usable, _intent_ops_hinweis(msg))
 
 
 # ─── pre_tool_call: terminal|grep auf Source-Code abfangen ───────────────────
@@ -519,13 +652,13 @@ def _guard_enabled() -> bool:
 # ---------------------------------------------------------------------------
 # read_file-Guard
 # ---------------------------------------------------------------------------
-# Gemessen (30 Tage, state.db): 1.351 Voll-Reads auf Source-Dateien, davon 455
-# mit mehr als 300 Zeilen (~277.000 Zeilen Kontext). Der grep-Guard sah davon
-# nichts, weil er nur ``terminal`` kennt. Ein Zeilenbereich bleibt immer frei —
-# geblockt wird nur der ungeteilte Datei-Dump, und der Block liefert die
-# Symboluebersicht gleich mit.
+# Gemessen (30 Tage, state.db): 2.173 Voll-Reads auf Source-Dateien ohne
+# offset/limit. Mit der alten Schwelle 300 gingen 1.380 davon durch (Median 128
+# Zeilen, zusammen 190.626 Zeilen Kontext; 372 im Bereich 121-200, 354 in
+# 201-300). Schwelle deshalb auf 120: kleine Dateien (<=120 Zeilen) bleiben frei,
+# alles darueber braucht einen Zeilenbereich oder die Uebersicht.
 _ENV_READ_FILE_GUARD = "CODE_INTEL_READ_FILE_GUARD"
-_READ_FILE_GUARD_MIN_LINES = 300
+_READ_FILE_GUARD_MIN_LINES = 120
 
 _READ_FILE_GUARD_MESSAGE = (
     "🚫 code_intel Guard: ganze Source-Datei ({lines} Zeilen) ist gesperrt.\n"

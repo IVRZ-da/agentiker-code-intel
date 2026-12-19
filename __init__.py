@@ -440,6 +440,28 @@ def _register_lsp_and_cache(ctx) -> None:
 _STEERING_SECTION_ID = "code-intel"
 
 
+def _ops_uebersicht() -> str:
+    """Alle Ops je Dispatcher (ohne help/batch) aus ``namespaces.GROUPS``.
+
+    Im deferred Modus steht je Dispatcher nur eine abgeschnittene
+    Ein-Zeilen-Beschreibung im tool_search-Katalog; die Ops sah das Modell
+    nur nach einem tool_describe (gemessen: 28 Code-Describe-Aufrufe in 30 Tagen
+    auf 1996 Calls). Diese Zeile steht im System-Prompt jeder Session und kostet
+    kein Schema-Budget. Gemessen vorher: ~20 von 70 Ops in 30 Tagen genutzt.
+    """
+    try:
+        from .namespaces import GROUPS
+
+        parts = []
+        for group, cfg in GROUPS.items():
+            ops = [o for o in cfg.get("ops", []) if o not in ("help", "batch")]
+            if ops:
+                parts.append(f"{group}: {'|'.join(ops)}")
+        return "; ".join(parts)
+    except Exception:  # noqa: BLE001 — Sektion darf nie brechen
+        return ""
+
+
 def _register_steering_section(ctx) -> None:  # noqa: F821
     """Registriere den Code-Intel-Steering-Text als System-Prompt-Sektion.
 
@@ -450,12 +472,15 @@ def _register_steering_section(ctx) -> None:  # noqa: F821
     der Text landet im System-Prompt jeder neuen Session und nennt die
     Dispatcher, ohne fremde Tools anzufassen.
     """
+    ops_line = _ops_uebersicht()
     text = (
         "## Code intelligence (agentiker-code-intel)\n"
         "For any question about the code in this workspace, reach for the code_* "
-        "dispatchers before read_file/search_files/terminal grep. All seven are in the "
-        "tool set; each takes `op`, and output is compact JSON (pass `format=\"panel\"` "
-        "for the human view).\n"
+        "dispatchers before read_file/search_files/terminal grep. Each takes `op`; "
+        "while `tool_search` is active they are deferred — call one in a step: "
+        "tool_call({\"calls\":[{\"name\":\"code_search\",\"arguments\":"
+        "{\"op\":\"overview\",\"path\":\"…\"}}]}). Output is compact JSON (pass "
+        "`format=\"panel\"` for the human view).\n"
         "- Understand a file: `code_search op=overview` (~300 chars) or `op=capsule` "
         "(signature + top references) — not read_file.\n"
         "- Find/navigate: `code_search op=search|symbols`, `code_lsp "
@@ -479,6 +504,7 @@ def _register_steering_section(ctx) -> None:  # noqa: F821
         "Review = `code_review`; Index / Metriken = `code_meta`; wo ist X / "
         "Uebersicht / Symbole = `code_search`. Bei `tool_search` den "
         "Dispatcher-Namen suchen, nicht die deutsche Formulierung.\n"
+        + (f"Ops je Dispatcher (ohne help/batch): {ops_line}\n" if ops_line else "")
     )
     try:
         ctx.register_system_prompt_section(_STEERING_SECTION_ID, text)

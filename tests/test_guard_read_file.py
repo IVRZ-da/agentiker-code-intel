@@ -78,6 +78,26 @@ def test_small_file_is_allowed(hooks, tmp_path):
     assert hooks.on_grep_guard(tool_name="read_file", args={"path": str(target)}) is None
 
 
+def test_mid_size_file_is_blocked_since_threshold_120(hooks, tmp_path):
+    """Schwelle 120 (vorher 300): 200-Zeilen-Dump lief ungeblockt durch.
+
+    Messung 30 Tage: 1.380 Voll-Reads auf Source <=300 Zeilen, davon 726 im
+    Bereich 121-300 — genau diese Luecke schliesst die neue Schwelle.
+    """
+    target = _make_py(tmp_path, 200)
+
+    verdict = hooks.on_grep_guard(tool_name="read_file", args={"path": str(target)})
+
+    assert verdict is not None and verdict["action"] == "block"
+
+
+def test_file_below_threshold_is_allowed(hooks, tmp_path):
+    # lines=60 -> 91 Zeilen (jeder Block bringt 3 Zeilen mit)
+    target = _make_py(tmp_path, 60)
+
+    assert hooks.on_grep_guard(tool_name="read_file", args={"path": str(target)}) is None
+
+
 def test_non_source_file_is_allowed(hooks, tmp_path):
     target = tmp_path / "notes.md"
     target.write_text("\n".join(f"Zeile {i}" for i in range(800)))

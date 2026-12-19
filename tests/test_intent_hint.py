@@ -10,6 +10,9 @@ from __future__ import annotations
 
 import json
 import re
+import sys
+
+import pytest
 
 from conftest import PLUGIN_ROOT  # noqa: F401 — legt das Plugin auf sys.path
 
@@ -18,6 +21,15 @@ from code_intel.hooks import (  # noqa: E402
     _code_intent_hint,
     on_pre_llm_call,
 )
+
+
+@pytest.fixture(autouse=True)
+def _bridge_mode(monkeypatch):
+    """Diese Installation laeuft mit tool_search an — der Hint ist die Bridge-Form.
+
+    Ueber den Override, damit die Erkennung selbst hier testbar bleibt.
+    """
+    monkeypatch.setenv("CODE_INTEL_BRIDGE_MODE", "1")
 
 
 def _msg(text: str, **extra):
@@ -101,27 +113,65 @@ class TestSilent:
 
 
 class TestBridgeBlock:
-    def test_eager_und_bridge_stehen_drin(self):
+    def test_deferred_nennt_code_search_als_bridge_und_kein_eager(self):
         hint = _build_intent_hint(["src/auth.ts"])
-        assert 'op="overview"' in hint
-        # Seit 0.6.75 in einer Zeile: op="overview"|"symbols" (spart 60 Zeichen,
-        # der Hinweis landet in jedem Code-Turn).
-        assert '"symbols"' in hint
+        # 0.6.141: auch code_search ist deferred — die alte Zeile "(eager)" war falsch.
+        assert "(eager)" not in hint
+        assert '"name":"code_search"' in hint
+        assert '"op":"overview"' in hint
         # Ohne diese Bloecke kostet jeder deferred Dispatcher erst
         # tool_search + tool_describe — genau die zwei Turns, die cat gewinnen.
         assert "tool_call(" in hint
         for tool in ("code_lsp", "code_graph", "code_edit", "code_review", "code_git"):
             assert tool in hint
 
-    def test_alle_sechs_bloecke_sind_gueltiges_json(self):
+    def test_alle_sieben_bloecke_sind_gueltiges_json(self):
         hint = _build_intent_hint(["src/auth.ts"])
         blocks = re.findall(r"tool_call\((\{.*?\})\)", hint)
-        assert len(blocks) == 6, f"erwartet 6 Bridge-Bloecke, gefunden {len(blocks)}"
+        assert len(blocks) == 7, f"erwartet 7 Bridge-Bloecke, gefunden {len(blocks)}"
+        names = set()
         for raw in blocks:
             payload = json.loads(raw)  # echtes JSON, ohne Platzhalter im Geruest
             call = payload["calls"][0]
+            names.add(call["name"])
             assert call["name"].startswith("code_")
-            assert call["arguments"]["path"] == "src/auth.ts"
+            if call["name"] == "code_review":
+                # diff_analysis prueft (path/".git") — der Block braucht das Repo,
+                # nicht die Datei (sonst "Not a git repository" im echten Repo).
+                assert call["arguments"]["path"] == "<repo>"
+            else:
+                assert call["arguments"]["path"] == "src/auth.ts"
+        assert "code_search" in names, "code_search fehlt als Bridge-Block"
+
+    def test_git_bloecke_fehlen_ausserhalb_eines_repos(self, tmp_path):
+        target = tmp_path / "service.ts"
+        target.write_text("export const a = 1\n")
+        hint = _build_intent_hint([str(target)])
+        assert '"name":"code_review"' not in hint
+        assert '"name":"code_git"' not in hint
+        assert "keinem Git-Repo" in hint
+
+    def test_git_bloecke_mit_repo_und_repo_pfad(self, tmp_path):
+        (tmp_path / ".git").mkdir()
+        target = tmp_path / "service.ts"
+        target.write_text("export const a = 1\n")
+        hint = _build_intent_hint([str(target)])
+        assert '"name":"code_review"' in hint
+        assert '"name":"code_git"' in hint
+        payloads = [json.loads(raw) for raw in re.findall(r"tool_call\((\{.*?\})\)", hint)]
+        review = [p["calls"][0] for p in payloads if p["calls"][0]["name"] == "code_review"]
+        assert review and review[0]["arguments"]["path"] == str(tmp_path)
+
+    def test_diagnostics_note_ist_genannt(self):
+        assert "AST-Heuristik" in _build_intent_hint(["src/auth.ts"])
+
+    def test_eager_zweig_nennt_direkte_aufrufe_ohne_bridge(self, monkeypatch):
+        """tool_search aus: kein tool_call (den Bridge-Tool gibt es dann nicht)."""
+        monkeypatch.setenv("CODE_INTEL_BRIDGE_MODE", "0")
+        hint = _build_intent_hint(["src/auth.ts"])
+        assert 'code_search op="overview"|"symbols"' in hint
+        assert 'code_lsp op="diagnostics"' in hint
+        assert "tool_call(" not in hint
 
     def test_diagnostics_braucht_kein_line(self):
         """line=1 lieferte 'Could not extract an identifier' — Folgefehler."""
@@ -142,3 +192,111 @@ class TestWrapper:
     def test_on_pre_llm_call_liefert_hint(self):
         out = on_pre_llm_call(user_message="wo wird die Funktion Store() aufgerufen? in store.py")
         assert out and "code_intel" in out
+
+
+class TestBridgeModeDetection:
+    def test_env_override_gewinnt(self, monkeypatch):
+        from code_intel import hooks as _hooks
+
+        monkeypatch.setenv("CODE_INTEL_BRIDGE_MODE", "1")
+        assert _hooks._tool_search_defers_code_tools() is True
+        monkeypatch.setenv("CODE_INTEL_BRIDGE_MODE", "0")
+        assert _hooks._tool_search_defers_code_tools() is False
+
+    def test_ohne_override_faellt_auf_bridge(self, monkeypatch):
+        """Import des Host-Moduls scheitert -> Bridge-Form (so steht die Installation)."""
+        from code_intel import hooks as _hooks
+
+        monkeypatch.delenv("CODE_INTEL_BRIDGE_MODE", raising=False)
+        monkeypatch.setitem(sys.modules, "tools.tool_search", None)
+        assert _hooks._tool_search_defers_code_tools() is True
+
+
+class TestSteeringSection:
+    def test_sektion_nennt_bridge_statt_all_seven(self):
+        """Die Sektion steht in jedem System-Prompt — sie darf nichts Falsches sagen."""
+        from code_intel import _register_steering_section
+
+        captured = {}
+
+        class _Ctx:
+            def register_system_prompt_section(self, section_id, text):
+                captured["text"] = text
+
+        _register_steering_section(_Ctx())
+        text = captured["text"]
+        assert "All seven are in the tool set" not in text
+        assert "tool_call(" in text
+        assert '"name":"code_search"' in text
+
+
+class TestOpsUebersicht:
+    def test_kaputte_gruppen_liefern_leere_zeile(self, monkeypatch):
+        """Die Sektion darf nie brechen — fehlende GROUPS ergeben eine leere Zeile."""
+        import sys
+        import types
+
+        from code_intel import _ops_uebersicht
+
+        fake = types.ModuleType("code_intel.namespaces")  # kein GROUPS-Attribut
+        monkeypatch.setitem(sys.modules, "code_intel.namespaces", fake)
+
+        assert _ops_uebersicht() == ""
+
+    def test_sektion_listet_die_ops_aller_dispatcher(self):
+        from code_intel import _ops_uebersicht
+
+        ops = _ops_uebersicht()
+        for tool in ("code_search", "code_lsp", "code_graph", "code_edit",
+                     "code_review", "code_git", "code_meta"):
+            assert f"{tool}: " in ops
+        # genau die Ops, die vorher nie genutzt wurden
+        assert "blast_radius" in ops
+        assert "security_scan" in ops
+        assert "workspace_summary" in ops
+        # help/batch sind Boilerplate und stehen nicht in der Uebersicht
+        assert "|help" not in ops and "help|" not in ops
+
+    def test_sektion_enthaelt_die_ops_zeile(self):
+        from code_intel import _register_steering_section
+
+        captured = {}
+
+        class _Ctx:
+            def register_system_prompt_section(self, section_id, text):
+                captured["text"] = text
+
+        _register_steering_section(_Ctx())
+        assert "Ops je Dispatcher" in captured["text"]
+
+
+class TestIntentOps:
+    def test_umbenennen_nennt_rename(self):
+        from code_intel.hooks import _intent_ops_hinweis
+
+        assert "code_edit op=rename" in _intent_ops_hinweis("bitte umbenennen der Funktion foo")
+
+    def test_wer_benutzt_nennt_references(self):
+        from code_intel.hooks import _intent_ops_hinweis
+
+        assert "code_lsp op=references" in _intent_ops_hinweis("wer benutzt diese Funktion?")
+
+    def test_blame(self):
+        from code_intel.hooks import _intent_ops_hinweis
+
+        assert "code_git op=git_blame" in _intent_ops_hinweis("git blame fuer Zeile 10")
+
+    def test_security_scan(self):
+        from code_intel.hooks import _intent_ops_hinweis
+
+        assert "code_review op=security_scan" in _intent_ops_hinweis("security-check dieser datei")
+
+    def test_ohne_signal_leer(self):
+        from code_intel.hooks import _intent_ops_hinweis
+
+        assert _intent_ops_hinweis("lies die Datei") == ""
+
+    def test_hint_nennt_passende_op(self):
+        hint = _code_intent_hint(_msg("analysiere src/auth.ts und umbenennen die Funktion"))
+        assert "Passende Ops zur Frage" in hint
+        assert "code_edit op=rename" in hint

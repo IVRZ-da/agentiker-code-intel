@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json as _json
+import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -544,6 +545,30 @@ def code_references_tool(
     )
 
 
+def _wait_for_cached_diagnostics(
+    bridge: Any, target: str, timeout: float = 1.5
+) -> Optional[List[dict]]:
+    """Warte kurz auf die push-Notification ``textDocument/publishDiagnostics``.
+
+    Der Server sendet sie asynchron nach dem didOpen; ``_wait_for_document_ready``
+    ist nur ein fester sleep und reichte live nicht (Cache war ``None``, obwohl
+    pylsp kurze Zeit spaeter 0 Diagnostics pusht — gemessen 2026-12-19).
+    Nur echte Bridges haben ``_diagnostics_cache``; Test-Fakes warten nicht.
+    """
+    cached = bridge.get_cached_diagnostics(target)
+    if cached is not None:
+        return cached
+    if not hasattr(bridge, "_diagnostics_cache"):
+        return None
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        time.sleep(0.05)
+        cached = bridge.get_cached_diagnostics(target)
+        if cached is not None:
+            return cached
+    return None
+
+
 def code_diagnostics_tool(
     path: str,
     language: Optional[str] = None,
@@ -575,7 +600,7 @@ def code_diagnostics_tool(
             bridge._wait_for_document_ready(is_first_request=True)
 
             # Try cached LSP diagnostics (populated by textDocument/publishDiagnostics)
-            cached = bridge.get_cached_diagnostics(str(target))
+            cached = _wait_for_cached_diagnostics(bridge, str(target))
             if cached is not None:
                 diagnostics = cached
                 lsp_answered = True

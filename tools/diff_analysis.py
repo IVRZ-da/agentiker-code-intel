@@ -79,6 +79,27 @@ def _git_diff_stat(repo: Path, base: str, head: str) -> str:
     return result.stdout.strip()
 
 
+def _repo_root(path: str) -> Path | None:
+    """Repo-Wurzel fuer eine Datei ODER ein Verzeichnis.
+
+    Vorher pruefte der Tool nur ``(Path(path) / ".git")``: mit einem Dateipfad
+    (wie ihn der Intent-Hint einsetzt) kam immer "Not a git repository" — auch
+    in einem echten Repo. ``.git`` darf hier auch eine Datei sein (Worktrees,
+    Submodule).
+    """
+    try:
+        p = Path(path).expanduser().resolve()
+    except OSError:
+        return None
+    d = p if p.is_dir() else p.parent
+    while True:
+        if (d / ".git").exists():
+            return d
+        if d.parent == d:
+            return None
+        d = d.parent
+
+
 def code_diff_analysis_tool(
     path: str,
     base: str = "main",
@@ -90,8 +111,8 @@ def code_diff_analysis_tool(
     Returns structured report: files changed, functions added/removed/modified,
     complexity delta, and blast radius (importers of changed functions).
     """
-    repo = Path(path).expanduser().resolve()
-    if not (repo / ".git").exists():
+    repo = _repo_root(path)
+    if repo is None:
         return fmt_err(f"Not a git repository: {path}")
 
     # Hermes-Review #157345: base/head landen in argv — vorher pruefen.

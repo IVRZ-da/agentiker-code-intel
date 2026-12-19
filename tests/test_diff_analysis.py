@@ -9,6 +9,7 @@ from unittest.mock import MagicMock, patch
 from code_intel.tools.diff_analysis import (
     _git_diff_files,
     _git_diff_stat,
+    _repo_root,
     code_diff_analysis_tool,
 )
 
@@ -115,3 +116,51 @@ def test_max_files_limit(mock_run, tmp_path):
     mock_run.side_effect = mock_sub
     result = json.loads(code_diff_analysis_tool(str(tmp_path), max_files=2))
     assert result["files_analyzed"] <= 2
+
+
+# --- Repo-Root auch fuer Dateipfade (live: "Not a git repository" im echten Repo) ---
+
+
+def test_repo_root_bei_oserror(tmp_path, monkeypatch):
+    """resolve() kann OSError werfen (kaputte Pfade) — dann None statt Abbruch."""
+    import code_intel.tools.diff_analysis as da
+
+    class _BoomPath:
+        def __init__(self, *args, **kwargs):
+            raise OSError("kaputt")
+
+    monkeypatch.setattr(da, "Path", _BoomPath)
+
+    assert da._repo_root("egal/wo") is None
+
+
+def test_repo_root_aus_dateipfad(tmp_path):
+    (tmp_path / ".git").mkdir()
+    (tmp_path / "src").mkdir()
+    f = tmp_path / "src" / "x.py"
+    f.write_text("x = 1\n")
+    assert _repo_root(str(f)) == tmp_path
+
+
+def test_repo_root_aus_unterordner(tmp_path):
+    (tmp_path / ".git").mkdir()
+    (tmp_path / "src").mkdir()
+    assert _repo_root(str(tmp_path / "src")) == tmp_path
+
+
+def test_repo_root_ohne_repo_ist_none(tmp_path):
+    f = tmp_path / "x.py"
+    f.write_text("x = 1\n")
+    assert _repo_root(str(f)) is None
+
+
+@patch("subprocess.run")
+def test_dateipfad_im_repo_wird_akzeptiert(mock_run, tmp_path):
+    (tmp_path / ".git").mkdir()
+    (tmp_path / "src").mkdir()
+    f = tmp_path / "src" / "x.py"
+    f.write_text("def foo(): pass\n")
+    mock_run.return_value = MagicMock(stdout="", returncode=0, stderr="")
+    result = json.loads(code_diff_analysis_tool(str(f)))
+    assert "Not a git repository" not in str(result)
+    assert result.get("error") is None

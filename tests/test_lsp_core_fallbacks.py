@@ -8,6 +8,8 @@ Language-Server zu starten.
 
 from __future__ import annotations
 
+import time
+
 import pytest
 
 from code_intel.lsp import call_hierarchy, tools_core
@@ -420,3 +422,55 @@ def test_call_hierarchy_truncates_per_level(monkeypatch, pyfile):
     # Die Kappung greift nur, wenn die Bridge Caller fuer die konkrete
     # Position liefert; hier zaehlt, dass der Pfad ohne Fehler durchlaeuft.
     assert isinstance(out, str)
+
+
+# ── _wait_for_cached_diagnostics (publishDiagnostics ist asynchron) ──
+class _NoCacheBridge:
+    """Fake wie im Produktivfall vor dem Fix: kein Cache-Attribut."""
+
+    def get_cached_diagnostics(self, path):
+        return None
+
+
+class _CacheBridge:
+    """Echte Bridge: hat _diagnostics_cache, liefert Werte erst nach ein paar Polls."""
+
+    _diagnostics_cache: dict = {}
+
+    def __init__(self, values):
+        self._values = list(values)
+        self.calls = 0
+
+    def get_cached_diagnostics(self, path):
+        self.calls += 1
+        return self._values.pop(0) if self._values else None
+
+
+def test_wait_for_cached_diagnostics_no_key_no_wait():
+    started = time.monotonic()
+    assert tools_core._wait_for_cached_diagnostics(_NoCacheBridge(), "/tmp/x.py") is None
+    assert time.monotonic() - started < 0.2
+
+
+def test_wait_for_cached_diagnostics_returns_cached_value():
+    class Fake:
+        _diagnostics_cache: dict = {}
+
+        def get_cached_diagnostics(self, path):
+            return []
+
+    assert tools_core._wait_for_cached_diagnostics(Fake(), "/tmp/x.py") == []
+
+
+def test_wait_for_cached_diagnostics_polls_until_notification_arrives():
+    bridge = _CacheBridge([None, None, [{"message": "eins"}]])
+    out = tools_core._wait_for_cached_diagnostics(bridge, "/tmp/x.py", timeout=1.0)
+    assert out == [{"message": "eins"}]
+    assert bridge.calls == 3
+
+
+def test_wait_for_cached_diagnostics_timeout():
+    bridge = _CacheBridge([])
+    out = tools_core._wait_for_cached_diagnostics(bridge, "/tmp/x.py", timeout=0.15)
+    assert out is None
+    assert bridge.calls >= 2

@@ -1,5 +1,70 @@
 # Changelog
 
+## [0.6.143] — 2026-12-19
+
+Rattle-ast-grep als eigenstaendiges Language Pack, generischer Manifest-Loader,
+ast-grep-Regelobjekte und eigene Rattle-Queries.
+
+- Generischer Language-Pack-Loader `tools/ast_grep_languages.py`: Manifest schema 1,
+  Discovery ueber `CODE_INTEL_AST_GREP_LANGUAGE_DIRS` bzw.
+  `${XDG_DATA_HOME:-~/.local/share}/code-intel/ast-grep-languages`, deterministische
+  Sortierung, Duplikat = Fehler, sha256-Pruefung; `pack_error` validiert zusaetzlich
+  den Inhalt von `sgconfig.yml` gegen das Manifest (libraryPath, extensions,
+  expandoChar, languageSymbol).
+- `tools/ast_grep_dynamic.py` manifestbasiert; gebuendelte `data/ast_grep/rattle.so`
+  und `sgconfig.yml` entfernt (Rattle-Assets leben im Repo `rattle-ast-grep`);
+  negative Fehlregistrierung pro Prozess gecacht, CLI-Version/Feature-Cache an
+  Pfad+mtime, `--custom-languages allow` und `run --help`-Fallback.
+- ast-grep `rule`-Objekte (kind/has/all/not) alternativ zu `pattern` in
+  `code_edit op=refactor`, `batch_refactor` (CLI `--inline-rules`) und `migration`;
+  Schema/op_meta Pflichtfelder `path`/`rewrite`, kein Text-Fallback bei rule-Fehlern.
+- Rattle: `expandoChar` `µ` (U+00B5) gegen `_N`/`_T`-Kollisionen; eigene
+  Symbol-Queries in `symbol_queries.py` statt Rust-Alias; Search-Presets
+  `contracts`, `ghost`, `prove`, `lets`, `assignments` (Rust lets/assignments).
+- Tests fuer Language Packs inkl. Config-Drift/negativem Registrierungs-Cache,
+  Dynamic-CLI, Rule-Objekte, Versionen, CLI-Upgrade und Rattle-Queries/Presets;
+  Eager-Schema-Budget 4.900 Tokens bleibt gruen (4.878).
+- Pins: `ast-grep-py==0.51.1`, `tree-sitter==0.26.1` in plugin.yaml und
+  pyproject.toml konsistent; Doku in `skills/references/language-packs.md`,
+  `adding-a-language.md` und `skills/SKILL.md`.
+
+## [0.6.142] — 2026-12-19
+
+Adoption: Hinweis-Texte an den echten Deferral-Zustand, drei defekte Beispiel-Ops,
+Op-Uebersicht im System-Prompt, read_file-Guard-Luecke.
+
+- `hooks.py`: `_tool_search_defers_code_tools()` fragt den Host
+  (`tools.tool_search.load_config_readonly()`): tool_search an = alle sieben Dispatcher
+  deferred. `_build_intent_hint` gibt dort sieben kopierfertige Bridge-Bloecke
+  (code_search inklusive) und im eager Modus direkte Aufrufe; die falsche Zeile
+  `code_search … (eager)` ist weg. Override `CODE_INTEL_BRIDGE_MODE=0/1`.
+  Subagent-Steering und System-Sektion behaupten nicht mehr „All seven are in the
+  tool set".
+- `hooks.py`: `_git_root_status()` — `code_review op=diff_analysis` bekommt das
+  Repo-Verzeichnis statt der Datei (`tools/diff_analysis.py` pruefte `(path/".git")`),
+  `code_git`/`code_review`-Bloecke entfallen ausserhalb eines Git-Repos (live:
+  `~/.hermes/plugins/*` ist eine rsync-Kopie ohne `.git`).
+- `hooks.py`: `_intent_ops_hinweis()` nennt die zur Frage passende Op (rename,
+  references, blame, review, impact, callees, security_scan, duplicates,
+  tests_for_symbol, dependency_graph, index, workspace_symbols, unused_finder).
+- `hooks.py`: read_file-Guard-Schwelle 300 → 120 Zeilen. Messung 30 Tage (state.db):
+  1.380 Voll-Reads auf Source ≤300 Zeilen (Median 128, 190.626 Zeilen Kontext),
+  726 davon im Bereich 121–300 — die liefen ungeblockt durch.
+- `__init__.py`: `_ops_uebersicht()` listet alle Ops je Dispatcher in der
+  System-Prompt-Sektion (kein Schema-Budget; vorher sahen Sessions sie nur nach
+  einem tool_describe: 28 Code-Describes in 30 Tagen auf 1996 Calls, ~20 von 70 Ops
+  genutzt).
+- `lsp/tools_core.py`: `_wait_for_cached_diagnostics()` pollt bis 1.5 s auf
+  `textDocument/publishDiagnostics` — der feste Sleep nach didOpen reichte live nicht
+  (Cache war `None`, obwohl pylsp kurze Zeit spaeter 0 Diagnostics pusht).
+- `lsp/tools_handler.py`: `_is_build_or_backup_path()` — Referenzen in dist/,
+  build/, .next/, node_modules/, .prev-Kopien brechen `code_edit op=rename` nicht
+  mehr ab (live in unitos-planer und im Plugin-Repo).
+- `tools/diff_analysis.py`: `_repo_root()` akzeptiert Datei- und Verzeichnispfad.
+- Tests: test_intent_hint, test_subagent_hint, test_lsp_core_fallbacks,
+  test_diff_analysis, test_bughunt_r31_fixes, test_guard_read_file,
+  test_hook_injection, test_plugin_init (Hint-Assertions auf die Bridge-Form).
+
 ## [0.6.141] — 2026-12-19
 
 Fix: symbolbasierte Spalten-Auto-Erkennung kennt Rust-/Rattle-Keywords.
