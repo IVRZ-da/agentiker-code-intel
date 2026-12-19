@@ -31,7 +31,7 @@ self-healing über `pytest --collect-only`.
 
 Nichts mehr aus Runde 10. **B10** und **C7** sind in 0.6.64 (`cad9d59`)
 gefixt, **D9** war kein Code: `op=scan path=<src>` statt `path=.`, Regel steht
-in `bug-hunt-ivory-green/references/bughunt-tool-mechanics.md`.
+in `bug-hunt/references/bughunt-tool-mechanics.md`.
 
 Verbleibende Punkte außerhalb dieses Plugins: `fts5_memory` (Session
 `771ba989-f81`, 2 offen) und `unitos-planer` (Session `4cb071a4-247`, 4 offen).

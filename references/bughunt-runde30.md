@@ -163,5 +163,5 @@ Damit ist jeder Test an seinen Fix gebunden.
   „is a file, not a directory“.
 
 Lehren fuer die naechste Runde: `references/groundtruth-proben.md` im Skill
-`bug-hunt-ivory-green` (JSON-Modus erzwingen, `callers` liefert keine Namen,
+`bug-hunt` (JSON-Modus erzwingen, `callers` liefert keine Namen,
 Fixture braucht Projektkontext, Vakuum-Worktree muss `code_intel` heissen).

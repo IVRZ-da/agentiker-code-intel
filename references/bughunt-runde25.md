@@ -2,7 +2,7 @@
 
 2026-12-03, Session `9722d3b7-ddd`, Scope comprehensive, Ziel
 `/home/jo/dev/plugins/code_intel` @ **0.6.80** (Fixwelle 0.6.78/0.6.79/0.6.80, HEAD `64b1934`).
-Vorgänger: R24 (0.6.79 → 0.6.80). Prüfpfad: `bug-hunt-ivory-green/references/fixwelle-pruefen.md`.
+Vorgänger: R24 (0.6.79 → 0.6.80). Prüfpfad: `bug-hunt/references/fixwelle-pruefen.md`.
 
 Baseline vor der Hunt: **4334 passed, 41 skipped, 0 failed** (4480 collected, 105 deselected).
 Gates: `version_check` konsistent (0.6.80 in CHANGELOG/VERSION/plugin.yaml/pyproject.toml),

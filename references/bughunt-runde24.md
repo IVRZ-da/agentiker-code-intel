@@ -3,7 +3,7 @@
 2026-12-03, Session `bc45ec23-a2b`, Scope comprehensive, Ziel
 `/home/jo/dev/plugins/code_intel` @ 0.6.79 (Commit `157c846`).
 Vorgänger: R23 (0.6.77 → 0.6.79). Hunt nach der Fixwelle, Prüfpfad aus
-`bug-hunt-ivory-green/references/fixwelle-pruefen.md`.
+`bug-hunt/references/fixwelle-pruefen.md`.
 
 ## Prüfmatrix
 
