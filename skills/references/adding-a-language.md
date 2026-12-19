@@ -55,15 +55,23 @@ Query-Dicts pro Sprache (Alias: Key auf denselben String wie Zielsprache zeigen 
 `tools/ast_edit_tools/base.py`, `_import_graph.py`, `tools/pattern.py`
 (`_AST_GREP_LANG_MAP` — nur wenn ast-grep die Sprache selbst kennt, sonst leer lassen).
 
-Dependency-Listen (drei Orte): `pyproject.toml` dependencies, `plugin.yaml`
-`python_dependencies` UND `_dep_hint.py` `DEP_IMPORTS`. Dort haengt `_AST_PACKAGES = DEP_IMPORTS[:8]`
-an der Position der Grammatik: eine weitere Grammatik braucht den erweiterten Slice, sonst fehlt
-sie im Repair-Hinweis. Hermes' Plugin-Discovery prueft `python_dependencies` gegen die aktiv
-benutzte Gateway-venv; fehlt das Paket, loggt sie `Plugin ... declares Python dependencies that
-are not installed: ...` und laedt das Plugin nicht neu — der alte Code bleibt live, auch wenn
-plugin-deploy den Tree schon getauscht hat. Dann Wheel in die Gateway-venv installieren (siehe
-tree-sitter-grammar-authoring/references/python-binding-and-runtime.md) und `reload-plugins`
-nocheinmal ausloesen.
+Dependency-Listen: `pyproject.toml` dependencies, `plugin.yaml` `python_dependencies` und
+`_dep_hint.py` `DEP_IMPORTS` (dort haengt `_AST_PACKAGES = DEP_IMPORTS[:8]`). **Nur Pakete
+eintragen, die auf PyPI aufloesbar sind:** Hermes' Update/Reparatur loest
+`python_dependencies` gegen die Registry auf. Ein nicht veroeffentlichtes Eigen-Wheel
+(z.B. `tree-sitter-rattle==0.1.4`) laesst die Env-Builds scheitern; Hermes deaktiviert das
+Plugin automatisch (`plugins.disabled_by_update`), schreibt `plugins.disabled` in
+`config.yaml` um und die Tools verschwinden live. Ein eigenes Grammatik-Wheel bleibt aus den
+Deklarationen heraus: Import im Plugin als try/except (fehlt es, fallen nur die Sprachen aus),
+Wheel manuell in die aktive Runtime-venv installieren. Zusaetzlich prueft Hermes' Discovery
+deklarierte Pakete gegen die laufende Gateway-venv; fehlt eines, loggt sie `Plugin ...
+declares Python dependencies that are not installed` und laedt das Plugin nicht neu.
+Hermes' Auto-Update kann die aktive Runtime-venv wechseln (facts.json +
+`_dep_hint.active_venv()`); danach fehlen ALLE Plugin-Deps in der neuen Env. Nach dem
+Installieren mit `hermes plugins enable <name>` das Plugin wieder einschalten (entfernt
+auch `disabled_by_update`) und `reload-plugins` ausloesen. `plugin-verify` meldet bei
+code_intel oft `0/7` als Artefakt, weil es `~/.hermes/plugin-host-deps` statt der
+Runtime-venv benutzt — nicht als Ladefehler lesen.
 
 Symbol-Cache-Falle: code_intel persistiert Symbol-Ergebnisse pro Projekt
 (`<cache_dir>/symidx_<hash>.json`). Ein 0-Symbol-Ergebnis aus einem Zwischenzustand
