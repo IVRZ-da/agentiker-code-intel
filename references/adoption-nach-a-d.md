@@ -82,9 +82,18 @@ Lebendprobe:
 | `code_lsp op=diagnostics` auf `config.ts` | weiter `ast_heuristic` (3 „Possibly unused import"), `lsp_error: -32601 Unhandled method textDocument/diagnostic` — typescript-language-server unterstützt keine Pull-Diagnostics; der 1,5-s-Push-Wait aus b1 greift hier nicht; die Warnung kennzeichnet die Heuristik ehrlich |
 | `code_edit op=rename` `scryptHashProblem` → `scryptHashFault` (dry_run) | `dist/config.js` nicht mehr in `missing_files` (b3 wirkt) — **Rest**: `test/r5-r4-reste.ts (9 refs)` fehlt weiter, Rename bleibt `partial — Rename aborted` |
 
-Offen (Folgeplan): default `base_ref` aus dem Repo ableiten (HEAD / aktueller Branch statt
-hart `main`); warum der LSP-Workspace-Edit die Referenzen in `test/r5-r4-reste.ts` nicht
-abdeckt.
+In 0.6.144 geloest (Lebendprobe 2026-12-19, live 0.6.144):
+
+- `code_review op=diff_analysis` auf `unitos-planer/src/config.ts` → `status: ok`,
+  „No changes detected" (base automatisch `master` statt hart `main`; Helper
+  `_default_base_ref`, auch im `review_assistant`).
+- `code_lsp op=diagnostics` auf `config.ts` → `method: "tsc"`, 0 Diagnostics (vorher
+  3 erfundene „Possibly unused import"-Warnungen). TS-LSP kann weder pull noch push;
+  stattdessen `tsc --noEmit --pretty false -p tsconfig.json`; nur wo tsconfig+tsc
+  fehlen, bleibt die AST-Heuristik.
+- `code_edit op=rename` dry_run → Hinweis nennt die tsconfig-`include`-Ursache
+  (`test/r5-r4-reste.ts` ausserhalb von `include: ["src"]`) + `op=refactor`.
+- Diagnose der drei Punkte: `references/adoption-restpunkte.md`.
 
 ## Adoption-Messung nach A–D
 
