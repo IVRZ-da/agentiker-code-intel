@@ -149,6 +149,24 @@ def _intent_ops_hinweis(msg: str) -> str:
     return "Passende Ops zur Frage: " + "; ".join(treffer[:4]) + "."
 
 
+def _dispatcher_ops_line() -> str:
+    """Alle Ops je Dispatcher (ohne help/batch) fuer den Intent-Hint.
+
+    Einzige Quelle ist ``__init__._ops_uebersicht`` (liest ``namespaces.GROUPS``);
+    die System-Prompt-Sektion und der Turn-Hint zeigen damit denselben Text.
+    Im deferred Modus steht nur ein Ein-Zeilen-Katalogtext je Tool im
+    tool_search-Manifest; diese Zeile setzt die Ops-Oekonomie (70 Ops, ~20
+    genutzt) in den Kontext der konkreten Code-Frage — kostet nur in
+    Code-Intent-Turns und kein Schema-Budget.
+    """
+    try:
+        from . import _ops_uebersicht
+
+        return _ops_uebersicht() or ""
+    except Exception:  # noqa: BLE001 — Hinweis darf nie brechen
+        return ""
+
+
 def _build_intent_hint(paths: list[str], ops_hint: str = "") -> str:
     """Kopierfertiger Aufrufplan statt Prosa.
 
@@ -181,6 +199,7 @@ def _build_intent_hint(paths: list[str], ops_hint: str = "") -> str:
     extra = ""
     if len(paths) > 1:
         extra = "\n  weitere Pfade: " + ", ".join(paths[1:])
+    ops_line = _dispatcher_ops_line()
     git_ok, repo = _git_root_status(path)
     # diff_analysis prueft (path/".git") (tools/diff_analysis.py) — es braucht das
     # Repo-Verzeichnis, nicht die Datei. Der Block lieferte live immer
@@ -210,6 +229,7 @@ def _build_intent_hint(paths: list[str], ops_hint: str = "") -> str:
             f'code_lsp op="references" path="{path}" line=1',
             f'code_graph op="callers" path="{path}" symbol="<sym>"',
             f'code_edit op="rename" path="{path}" symbol="<sym>" new_name="<neu>" dry_run=true',
+            f'code_meta op="workspace_symbols" path="{path}" query="<sym>"',
         ]
         if git_ok:
             lines.append(f'code_review op="diff_analysis" path="{diff_path}"')
@@ -217,6 +237,8 @@ def _build_intent_hint(paths: list[str], ops_hint: str = "") -> str:
         else:
             lines.append(no_git_note)
         lines.append(diagnostics_note)
+        if ops_line:
+            lines.append(f"Ops je Dispatcher (ohne help/batch): {ops_line}")
         if ops_hint:
             lines.append(ops_hint)
         lines.append("read_file nur Zeilenbereiche; nicht auf grep ausweichen.")
@@ -229,11 +251,11 @@ def _build_intent_hint(paths: list[str], ops_hint: str = "") -> str:
         bridge("code_graph", {"op": "callers", "path": path, "symbol": "<sym>"}),
         bridge("code_edit", {"op": "rename", "path": path, "symbol": "<sym>",
                              "new_name": "<neu>", "dry_run": True}),
+        bridge("code_meta", {"op": "workspace_symbols", "path": path, "query": "<sym>"}),
     ]
-    tail = [
-        "Weitere code_search-Ops gehen durch denselben Block: symbols, search (query=…), "
-        "capsule (line=N), batch (ops=[…]).",
-    ]
+    tail: list[str] = []
+    if ops_line:
+        tail.append(f"Ops je Dispatcher (ohne help/batch): {ops_line}")
     if git_ok:
         blocks.append(bridge("code_review", {"op": "diff_analysis", "path": diff_path}))
         blocks.append(bridge("code_git", {"op": "git_blame", "path": path, "line": 1}))
@@ -315,6 +337,64 @@ def _resolve_file_path(fref: str) -> Optional[str]:
     if not os.path.exists(path):
         return None
     return os.path.abspath(path)
+
+
+def _session_cwd(session_id: str) -> str:
+    """cwd einer Session aus der state.db (read-only) — fuer relative Guard-Pfade.
+
+    Der pre_tool_call-Hook laeuft im Gateway-Prozess (cwd ``~/.hermes``), die
+    Session kann aber ein anderes Arbeitsverzeichnis haben (``sessions.cwd``).
+    Ohne diesen Lookup geht ein relativer Pfad im Guard als "nicht aufloesbar"
+    fail-open durch (gemessen 30 Tage: 2 relative read_file-Source-Pfade).
+    """
+    if not session_id:
+        return ""
+    home = ""
+    try:
+        from hermes_constants import get_hermes_home
+
+        home = str(get_hermes_home())
+    except Exception:  # noqa: BLE001 — ohne Hermes-Kontext gilt die Env
+        home = ""
+    if not home:
+        home = os.environ.get("HERMES_HOME") or os.path.expanduser("~/.hermes")
+    db = os.path.join(home, "state.db")
+    if not os.path.exists(db):
+        return ""
+    try:
+        import sqlite3
+        import urllib.parse
+
+        # URI maskieren: ein '#'/'?'/'%' im Home-Pfad (Profilname) wuerde die
+        # file:-URI sonst verstuemmeln und still auf eine falsche/leere DB zeigen.
+        db_uri = "file:" + urllib.parse.quote(os.path.abspath(db)) + "?mode=ro"
+        con = sqlite3.connect(db_uri, uri=True, timeout=0.5)
+        try:
+            row = con.execute(
+                "select cwd from sessions where id=?", (session_id,)
+            ).fetchone()
+        finally:
+            con.close()
+        return str(row[0]) if row and row[0] else ""
+    except Exception:  # noqa: BLE001 — Guard darf nie brechen
+        return ""
+
+
+def _resolve_guard_path(raw_path: str, kwargs: dict) -> Optional[str]:
+    """Pfad fuer den Guard aufloesen: relative zuerst ueber die Session-cwd.
+
+    ``_resolve_file_path`` nimmt das Prozess-cwd des Gateways (~/.hermes) —
+    fuer Sessions mit anderem cwd (Subagent im Projekt) waere ``"."`` oder
+    ``"big.py"`` damit der falsche Bezug (fail-open). Nur wenn die Session-cwd
+    den Pfad nicht trifft, gilt die normale Aufloesung.
+    """
+    if not os.path.isabs(raw_path):
+        cwd = _session_cwd(str(kwargs.get("session_id") or ""))
+        if cwd:
+            candidate = os.path.abspath(os.path.join(cwd, raw_path))
+            if os.path.exists(candidate):
+                return candidate
+    return _resolve_file_path(raw_path)
 
 
 def _format_symbol_summary(fref: str, sym_list: list) -> str:
@@ -708,7 +788,7 @@ def _read_file_guard(kwargs: dict) -> Optional[dict]:
         return None
     if _BUILD_ARTIFACTS.search(raw_path):
         return None
-    resolved = _resolve_file_path(raw_path)
+    resolved = _resolve_guard_path(raw_path, kwargs)
     if resolved is None:
         return None
     lines = _count_lines(resolved, _READ_FILE_GUARD_MIN_LINES + 1)
@@ -718,7 +798,7 @@ def _read_file_guard(kwargs: dict) -> Optional[dict]:
         "code_intel read_file guard blocked: %s (%d Zeilen)", raw_path[:120], lines
     )
     message = _READ_FILE_GUARD_MESSAGE.format(path=raw_path, lines=lines)
-    payload = _replacement_payload(raw_path)
+    payload = _overview_payload(resolved, raw_path)
     if payload:
         message = message + "\n\n" + payload
     return {"action": "block", "message": message}
@@ -795,7 +875,7 @@ def _search_files_guard(kwargs: dict) -> Optional[dict]:
     if not _PLAIN_IDENT.match(pattern):
         return None  # Regex, Glob, Alternation: code_search ersetzt das nicht
     raw_path = str(args.get("path") or ".")
-    resolved = _resolve_file_path(raw_path)
+    resolved = _resolve_guard_path(raw_path, kwargs)
     if resolved is None:
         return None
     if os.path.isdir(resolved):
@@ -1110,18 +1190,15 @@ _REPLACEMENT_CACHE_MAX = 32
 _REPLACEMENT_MAX_CHARS = 1800
 
 
-def _replacement_payload(command: str) -> str:
-    """Symboluebersicht der betroffenen Datei, gecappt — oder ``""``.
+def _overview_payload(resolved: str, display_path: str) -> str:
+    """Symboluebersicht fuer eine aufgeloeste Datei, gecappt — oder ``""``.
 
-    Nur best effort: ein Fehler hier darf den Guard nie aufhalten.
+    ``display_path`` ist der Pfad, wie ihn der Agent aufrufen wuerde; die
+    Frueher-Variante parste den Pfad aus dem Shell-Kommando mit
+    ``_SRC_PATH_RE`` (Charset ohne Leerzeichen/Klammern) — ein Session-cwd
+    mit Spaces verlor so den Payload still. Der Guard blockte weiter, lieferte
+    aber kein "Ergebnis schon hier".
     """
-    m = _SRC_PATH_RE.search(_strip_quoted(command or ""))
-    if not m:
-        return ""
-    path = m.group(0)
-    resolved = _resolve_file_path(path)
-    if resolved is None:
-        return ""
     try:
         st = os.stat(resolved)
         stamp = (st.st_mtime_ns, st.st_size)
@@ -1129,7 +1206,11 @@ def _replacement_payload(command: str) -> str:
         return ""
     if st.st_size > 400_000:
         return ""
-    cached = _REPLACEMENT_CACHE.get(resolved)
+    # Cache-Key enthaelt display_path: der Header „path=…“ soll zum Aufruf
+    # passen; dieselbe Datei kann ueber verschiedene relative Pfade/Session-cwd
+    # kommen (Review-Finding low Runde 2).
+    key = (resolved, display_path)
+    cached = _REPLACEMENT_CACHE.get(key)
     if cached and cached[0] == stamp:
         return cached[1]
     try:
@@ -1151,16 +1232,33 @@ def _replacement_payload(command: str) -> str:
             cut = cut.rsplit("\n", 1)[0]
             cut += "\n… (gekuerzt; vollstaendig via code_search op=overview)"
         text = (
-            f'--- code_search op="overview" path="{path}" '
+            f'--- code_search op="overview" path="{display_path}" '
             "(Ergebnis schon hier, kein Turn noetig) ---\n"
             + cut
         )
     except Exception:  # noqa: BLE001 — Guard darf nie brechen
         return ""
-    _REPLACEMENT_CACHE[resolved] = (stamp, text)
+    _REPLACEMENT_CACHE[key] = (stamp, text)
     if len(_REPLACEMENT_CACHE) > _REPLACEMENT_CACHE_MAX:
         _REPLACEMENT_CACHE.pop(next(iter(_REPLACEMENT_CACHE)), None)
     return text
+
+
+def _replacement_payload(command: str, kwargs: dict | None = None) -> str:
+    """Symboluebersicht der betroffenen Datei, gecappt — oder ``""``.
+
+    Nur best effort: ein Fehler hier darf den Guard nie aufhalten.
+    Relative Pfade loesen wie im read_file-/search_files-Guard zuerst ueber
+    die Session-cwd auf (sonst bewertet das Gateway-cwd ~/.hermes sie).
+    """
+    m = _SRC_PATH_RE.search(_strip_quoted(command or ""))
+    if not m:
+        return ""
+    path = m.group(0)
+    resolved = _resolve_guard_path(path, kwargs or {})
+    if resolved is None:
+        return ""
+    return _overview_payload(resolved, path)
 
 
 def on_grep_guard(**kwargs: Any) -> Optional[dict]:
@@ -1195,7 +1293,7 @@ def on_grep_guard(**kwargs: Any) -> Optional[dict]:
     _logger.warning("code_intel guard blocked: %s", command[:160].replace("\n", " "))
     is_grep = bool(_GREP.search(_strip_quoted(command).lower()))
     message = _GUARD_MESSAGE if is_grep else _READ_GUARD_MESSAGE
-    payload = _replacement_payload(command)
+    payload = _replacement_payload(command, kwargs)
     if payload:
         message = message + "\n\n" + payload
     return {"action": "block", "message": message}

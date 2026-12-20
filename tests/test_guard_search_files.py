@@ -138,3 +138,27 @@ def test_missing_path_is_allowed(hooks, tmp_path):
             "target": "content",
         },
     ) is None
+
+
+def test_relative_path_uses_session_cwd(hooks, repo, monkeypatch):
+    """path="." meint die Session-cwd (Projekt), nicht das Gateway-cwd (~/.hermes)."""
+    import sqlite3
+
+    home = repo.parent / (repo.name + "-hermes-home")
+    home.mkdir()
+    con = sqlite3.connect(home / "state.db")
+    con.execute("create table sessions (id text primary key, cwd text)")
+    con.execute("insert into sessions (id, cwd) values ('sess-s', ?)", (str(repo),))
+    con.commit()
+    con.close()
+    monkeypatch.setenv("HERMES_HOME", str(home))
+    monkeypatch.chdir(home)  # Prozess-cwd != Projekt
+
+    verdict = hooks.on_grep_guard(
+        tool_name="search_files",
+        args={"pattern": "detect_language", "path": ".", "target": "content"},
+        session_id="sess-s",
+    )
+
+    assert verdict is not None and verdict["action"] == "block"
+    assert "Ergebnis schon hier" in verdict["message"]

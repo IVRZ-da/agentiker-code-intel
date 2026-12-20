@@ -1,5 +1,36 @@
 # Changelog
 
+## [0.6.146] — 2026-12-20
+
+Adoption: Intent-Hint nennt alle sieben Dispatcher mit Op-Liste und code_meta-Bridge;
+Guard loest relative Pfade ueber die Session-cwd auf und liefert den Overview-Payload
+auch bei Pfaden mit Leerzeichen.
+
+- `hooks.py` `_dispatcher_ops_line` + `_build_intent_hint`: Op-Liste je Dispatcher
+  (einzige Quelle `__init__._ops_uebersicht`, ohne help/batch) im deferred und eager
+  zweig; `code_meta`-Bridge-Block (`workspace_symbols` mit `path`, sonst nimmt der
+  Handler `Path.cwd()` im Gateway = ~/.hermes) ergaenzt; die alte
+  Tail-Zeile 'Weitere code_search-Ops …' entfernt (redundant, nannte `batch`).
+  Laenge: 2152 Zeichen ohne Pfad, 2408 mit absolutem Pfad, 2748 Worst Case
+  (absoluter Testdatei-Pfad + ops_hint).
+- `hooks.py` `_session_cwd`/`_resolve_guard_path`: relative Pfade in read_file-,
+  search_files- und Terminal-Guard (`_replacement_payload(command, kwargs)`) werden
+  zuerst gegen die Session-cwd (`sessions.cwd` aus state.db, read-only per
+  maskierter file:-URI, `hermes_constants.get_hermes_home()` fuer Profil-Overrides)
+  aufgeloest statt gegen das Gateway-cwd (~/.hermes) — sonst fail-open (30 Tage:
+  2 relative read_file-Source-Pfade).
+- `hooks.py` `_overview_payload(resolved, display_path)`: der read_file-Guard ruft sie
+  direkt (vorher parste `_replacement_payload` den absoluten Pfad erneut mit
+  `_SRC_PATH_RE` — Session-cwd mit Leerzeichen/Klammern verlor den Payload still);
+  Cache-Key `(resolved, display_path)`, damit der Header zum Aufruf passt.
+- Tests: `tests/test_intent_hint.py` (8 Bridge-Bloecke, JSON-Validierung, code_meta),
+  `tests/test_hook_injection.py` (Limit 2800 + Mischfall), `tests/test_guard_read_file.py`
+  (Session-cwd, Leerzeichen/Klammern, Cache-Key, hermes-Home-Override, Payload-Marker),
+  `tests/test_guard_search_files.py` (Session-cwd fuer path=".").
+- Doku: `~/.hermes/references/code-intel-ops.md` und Skill `code-intel-tooling`
+  (SKILL.md + references/adoption-diagnose.md) auf deferred = 7 Dispatcher / 8
+  Bridge-Bloecke korrigiert.
+
 ## [0.6.145] — 2026-12-20
 
 Hint-Zeile nennt den tsc-Weg fuer TS/JS-Diagnostics (Rest aus 0.6.144).

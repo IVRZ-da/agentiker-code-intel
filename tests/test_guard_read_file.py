@@ -58,7 +58,7 @@ def test_block_ships_overview(hooks, tmp_path):
 
     assert verdict is not None
     # Der Ersatz ist der eigentliche Wirkmechanismus — nicht nur eine Belehrung.
-    assert "code_search" in verdict["message"] or "overview" in verdict["message"]
+    assert "Ergebnis schon hier" in verdict["message"], "Payload fehlt im read_file-Block"
 
 
 def test_range_read_is_allowed(hooks, tmp_path):
@@ -118,6 +118,133 @@ def test_missing_file_is_allowed(hooks, tmp_path):
     assert hooks.on_grep_guard(
         tool_name="read_file", args={"path": str(tmp_path / "gibtsnicht.py")}
     ) is None
+
+
+def _make_state_db(home: Path, session_id: str, cwd: str) -> None:
+    import sqlite3
+
+    home.mkdir(parents=True, exist_ok=True)
+    con = sqlite3.connect(home / "state.db")
+    con.execute("create table sessions (id text primary key, cwd text)")
+    con.execute("insert into sessions (id, cwd) values (?, ?)", (session_id, cwd))
+    con.commit()
+    con.close()
+
+
+def test_relative_path_uses_session_cwd(hooks, tmp_path, monkeypatch):
+    """Relative Pfade gehoeren zur Session-cwd, nicht zum Gateway-cwd (~/.hermes).
+
+    Sonst ist der Guard fuer ``read_file(path="big.py")`` fail-open: das
+    Prozess-cwd der Hooks ist ~/.hermes, die Session arbeitet im Projekt.
+    """
+    project = tmp_path / "project"
+    project.mkdir()
+    _make_py(project, 400, name="big.py")
+    home = tmp_path / "hermes-home"
+    _make_state_db(home, "sess-1", str(project))
+    monkeypatch.setenv("HERMES_HOME", str(home))
+    monkeypatch.chdir(tmp_path)  # Prozess-cwd != Projekt
+
+    verdict = hooks.on_grep_guard(
+        tool_name="read_file", args={"path": "big.py"}, session_id="sess-1"
+    )
+
+    assert verdict is not None and verdict["action"] == "block"
+    assert "Ergebnis schon hier" in verdict["message"]
+    # Ohne passende Session bleibt der relative Pfad unaufloesbar (fail-open).
+    assert hooks.on_grep_guard(
+        tool_name="read_file", args={"path": "big.py"}, session_id="fremd"
+    ) is None
+
+
+def test_session_cwd_with_space_and_parens_delivers_payload(hooks, tmp_path, monkeypatch):
+    """Session-cwd mit Leerzeichen/Klammern: Block + Payload (Review-Finding low).
+
+    ``_replacement_payload`` parste den Pfad aus dem Shell-Kommando mit
+    ``_SRC_PATH_RE`` — ``my proj (1)/big.py`` verlor so den Payload still.
+    Der read_file-Guard ruft jetzt ``_overview_payload(resolved, raw_path)``.
+    """
+    project = tmp_path / "my proj (1)"
+    project.mkdir()
+    _make_py(project, 400, name="big.py")
+    home = tmp_path / "hermes-home-space"
+    _make_state_db(home, "sess-s", str(project))
+    monkeypatch.setenv("HERMES_HOME", str(home))
+    monkeypatch.chdir(tmp_path)
+
+    verdict = hooks.on_grep_guard(
+        tool_name="read_file", args={"path": "big.py"}, session_id="sess-s"
+    )
+
+    assert verdict is not None and verdict["action"] == "block"
+    assert "Ergebnis schon hier" in verdict["message"]
+    assert "code_search" in verdict["message"]
+
+
+def test_overview_payload_cache_keyed_by_display_path(hooks, tmp_path):
+    """Cache-Key enthaelt display_path: Header passt zum jeweiligen Aufruf.
+
+    Frueher war der Cache nur nach ``resolved`` geschluesselt — derselbe Pfad
+    mit anderer relativer Schreibweise bekam den Header des ersten Aufrufs.
+    """
+    target = _make_py(tmp_path, 400)
+    a = hooks._overview_payload(str(target), "big.py")
+    b = hooks._overview_payload(str(target), "src/big.py")
+
+    assert 'path="big.py"' in a
+    assert 'path="src/big.py"' in b
+    assert "Ergebnis schon hier" in b
+
+
+def test_session_cwd_uses_hermes_home_override(hooks, tmp_path, monkeypatch):
+    """Profil-/Routed-Turns: context-locale get_hermes_home-Override gewinnt.
+
+    Stub statt importorskip, damit der Test im Projekt-Runner (ohne Hermes-Venv)
+    nicht uebersprungen wird; Home-Pfad mit '#'/' ' prueft zugleich die
+    SQLite-URI-Maskierung.
+    """
+    import sys
+    import types
+
+    fake = types.ModuleType("hermes_constants")
+    override = {"home": str(tmp_path / "noch-nicht-da")}
+    setattr(fake, "get_hermes_home", lambda: override["home"])
+    monkeypatch.setitem(sys.modules, "hermes_constants", fake)
+
+    project = tmp_path / "proj"
+    project.mkdir()
+    _make_py(project, 400, name="big.py")
+    home = tmp_path / "override #home"
+    _make_state_db(home, "sess-o", str(project))
+    override["home"] = str(home)
+    monkeypatch.setenv("HERMES_HOME", str(tmp_path / "falscher-home"))
+
+    verdict = hooks.on_grep_guard(
+        tool_name="read_file", args={"path": "big.py"}, session_id="sess-o"
+    )
+
+    assert verdict is not None and verdict["action"] == "block"
+    assert "Ergebnis schon hier" in verdict["message"]
+
+
+def test_terminal_relative_path_uses_session_cwd(hooks, tmp_path, monkeypatch):
+    """"cat big.py" im Terminal: Pfad gehoert zur Session-cwd, Payload kommt mit."""
+    project = tmp_path / "proj-t"
+    project.mkdir()
+    _make_py(project, 400, name="big.py")
+    home = tmp_path / "hermes-home-t"
+    _make_state_db(home, "sess-t", str(project))
+    monkeypatch.setenv("HERMES_HOME", str(home))
+    monkeypatch.chdir(tmp_path)
+
+    verdict = hooks.on_grep_guard(
+        tool_name="terminal",
+        args={"command": "cat big.py"},
+        session_id="sess-t",
+    )
+
+    assert verdict is not None and verdict["action"] == "block"
+    assert "Ergebnis schon hier" in verdict["message"]
 
 
 def test_switch_turns_guard_off(hooks, tmp_path, monkeypatch):

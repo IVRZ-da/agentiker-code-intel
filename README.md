@@ -89,11 +89,11 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 <!-- README_AUTO -->
 
-[![Version](https://img.shields.io/badge/version-0.6.145-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-5649%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-10-orange.svg)]()
+[![Version](https://img.shields.io/badge/version-0.6.146-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-5656%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-10-orange.svg)]()
 
-**Version:** 0.6.145
+**Version:** 0.6.146
 
-**Tests:** 5649 tests
+**Tests:** 5656 tests
 
 **Tools (70):**
 
@@ -184,16 +184,12 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 ### Recent Changelog
 
-## [0.6.145] — 2026-12-20
+## [0.6.146] — 2026-12-20
 
-Hint-Zeile nennt den tsc-Weg fuer TS/JS-Diagnostics (Rest aus 0.6.144).
+Adoption: Intent-Hint nennt alle sieben Dispatcher mit Op-Liste und code_meta-Bridge;
+Guard loest relative Pfade ueber die Session-cwd auf und liefert den Overview-Payload
+auch bei Pfaden mit Leerzeichen.
 
-- `hooks.py` `diagnostics_note`: "TS/JS: tsc --noEmit, wenn tsconfig da; sonst
-  AST-Heuristik (keine Fakten)" — vorher stand dort nur "sonst AST-Heuristik", obwohl
-  0.6.144 fuer TS/JS laengst tsc nutzt.
-- `tests/test_intent_hint.py`: erwartet zusaetzlich "tsc --noEmit" im Hint.
-- `references/adoption-restpunkte.md`: Fazit auf den 0.6.144-Stand gebracht
-  (tsc-Fallback statt "Alternative waere …").
 
 <!-- END README_AUTO -->
 

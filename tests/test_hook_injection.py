@@ -101,12 +101,19 @@ def test_no_intent_hint_for_subagents(fake_fetch):
 def test_intent_hint_is_short(fake_fetch):
     """Der Hinweis landet in JEDEM Code-Turn im Prompt.
 
-    Grenze 1250 statt 900 seit 0.6.142: sieben Bridge-Bloecke (code_search ist
-    selbst deferred), Git-Repo- und Diagnostics-Hinweis (gemessen 1157 Zeichen
-    mit Pfad). Jeder Block spart dem Modell tool_search + tool_describe.
+    Grenze 2800 statt 1250 (0.6.146): +code_meta-Bridge-Block (mit path) und die
+    Op-Zeile aller sieben Dispatcher (ohne help/batch). Gemessen: 2152 ohne
+    Pfad, 2408 mit absolutem Pfad, 2748 worst case (absoluter Pfad im Git-Repo
+    + ops_hint aus _intent_ops_hinweis). Kostet ~540-690 Tokens nur in Turns mit
+    Code-Intent und kauft die Op-Oekonomie (70 Ops, ~20 genutzt) plus den
+    achten kopierfertigen Block — gegen 4.878 Tok/Request fuer alle eager.
     """
     out = hooks.on_pre_llm_call(user_message="wie ist die struktur diesen codebasis?")
-    assert out and len(out) < 1250
+    assert out and len(out) < 2800
+    combined = hooks._build_intent_hint(
+        [__file__], hooks._intent_ops_hinweis("umbenennen referenzen impact review blame")
+    )
+    assert len(combined) < 2800
 
 
 def test_code_keywords_cover_german(fake_fetch):

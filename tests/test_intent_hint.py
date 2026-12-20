@@ -122,13 +122,13 @@ class TestBridgeBlock:
         # Ohne diese Bloecke kostet jeder deferred Dispatcher erst
         # tool_search + tool_describe — genau die zwei Turns, die cat gewinnen.
         assert "tool_call(" in hint
-        for tool in ("code_lsp", "code_graph", "code_edit", "code_review", "code_git"):
+        for tool in ("code_lsp", "code_graph", "code_edit", "code_review", "code_git", "code_meta"):
             assert tool in hint
 
-    def test_alle_sieben_bloecke_sind_gueltiges_json(self):
+    def test_alle_acht_bloecke_sind_gueltiges_json(self):
         hint = _build_intent_hint(["src/auth.ts"])
         blocks = re.findall(r"tool_call\((\{.*?\})\)", hint)
-        assert len(blocks) == 7, f"erwartet 7 Bridge-Bloecke, gefunden {len(blocks)}"
+        assert len(blocks) == 8, f"erwartet 8 Bridge-Bloecke, gefunden {len(blocks)}"
         names = set()
         for raw in blocks:
             payload = json.loads(raw)  # echtes JSON, ohne Platzhalter im Geruest
@@ -139,9 +139,27 @@ class TestBridgeBlock:
                 # diff_analysis prueft (path/".git") — der Block braucht das Repo,
                 # nicht die Datei (sonst "Not a git repository" im echten Repo).
                 assert call["arguments"]["path"] == "<repo>"
+            elif call["name"] == "code_meta":
+                # workspace_symbols braucht den Projektanker: ohne path nimmt der
+                # Handler Path.cwd() im Gateway (~/.hermes) — falscher Workspace.
+                assert call["arguments"]["op"] == "workspace_symbols"
+                assert call["arguments"]["path"] == "src/auth.ts"
+                assert call["arguments"]["query"] == "<sym>"
             else:
                 assert call["arguments"]["path"] == "src/auth.ts"
         assert "code_search" in names, "code_search fehlt als Bridge-Block"
+        assert "code_meta" in names, "code_meta fehlt als Bridge-Block"
+
+    def test_ops_liste_aller_dispatcher_im_hint(self):
+        """Die Op-Oekonomie (70 Ops, ~20 genutzt) muss in der Frage stehen."""
+        hint = _build_intent_hint(["src/auth.ts"])
+        assert "Ops je Dispatcher (ohne help/batch):" in hint
+        for tool in ("code_search: ", "code_lsp: ", "code_graph: ", "code_edit: ",
+                     "code_review: ", "code_git: ", "code_meta: "):
+            assert tool in hint, f"{tool} fehlt in der Op-Liste"
+        assert "blast_radius" in hint
+        assert "security_scan" in hint
+        assert "workspace_symbols" in hint
 
     def test_git_bloecke_fehlen_ausserhalb_eines_repos(self, tmp_path):
         target = tmp_path / "service.ts"
@@ -173,6 +191,8 @@ class TestBridgeBlock:
         hint = _build_intent_hint(["src/auth.ts"])
         assert 'code_search op="overview"|"symbols"' in hint
         assert 'code_lsp op="diagnostics"' in hint
+        assert 'code_meta op="workspace_symbols"' in hint
+        assert "Ops je Dispatcher (ohne help/batch):" in hint
         assert "tool_call(" not in hint
 
     def test_diagnostics_braucht_kein_line(self):
