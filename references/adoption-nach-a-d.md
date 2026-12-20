@@ -93,6 +93,9 @@ In 0.6.144 geloest (Lebendprobe 2026-12-19, live 0.6.144):
   fehlen, bleibt die AST-Heuristik.
 - `code_edit op=rename` dry_run → Hinweis nennt die tsconfig-`include`-Ursache
   (`test/r5-r4-reste.ts` ausserhalb von `include: ["src"]`) + `op=refactor`.
+- 0.6.145: die Hint-Zeile nennt den tsc-Weg jetzt mit — `diagnostics: … TS/JS:
+  tsc --noEmit, wenn tsconfig da; sonst AST-Heuristik (keine Fakten)` (Frischprozess
+  gegen die Live-Kopie: Hint 1647 Zeichen, tsc-Zeile enthalten).
 - Diagnose der drei Punkte: `references/adoption-restpunkte.md`.
 
 ## Adoption-Messung nach A–D
