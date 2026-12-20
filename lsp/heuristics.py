@@ -727,6 +727,59 @@ def _ast_fallback_diagnostics(
     return _format_diagnostics_result(file_path, diagnostics, lsp_rpc_error=lsp_rpc_error)
 
 
+def _tsc_diagnostics(file_path: str) -> Optional[list[dict]]:
+    """Echte TS/JS-Diagnostics ueber ``tsc --noEmit``.
+
+    ``typescript-language-server`` kann weder Pull (``textDocument/diagnostic``
+    → -32601) noch Push (kein ``publishDiagnostics`` in 10 s; siehe
+    ``references/adoption-restpunkte.md``). Statt der erfundenen
+    "Possibly unused import"-Heuristik laeuft deshalb der echte Typechecker mit.
+
+    Rueckgabe: Liste (auch leer = geprueft, keine Fehler) oder ``None``, wenn
+    kein ``tsconfig.json`` oder kein ``tsc`` gefunden wurde.
+    """
+    import subprocess as _sp
+
+    p = Path(file_path).resolve()
+    root = None
+    for candidate in [p.parent, *p.parents]:
+        if (candidate / "tsconfig.json").is_file():
+            root = candidate
+            break
+    if root is None:
+        return None
+    local = root / "node_modules" / ".bin" / "tsc"
+    exe = str(local) if local.exists() else "tsc"
+    try:
+        r = _sp.run(
+            [exe, "--noEmit", "--pretty", "false", "-p", str(root / "tsconfig.json")],
+            cwd=str(root), capture_output=True, text=True, timeout=60,
+        )
+    except (OSError, _sp.SubprocessError):
+        return None
+    pat = _re.compile(r"^(.*?)\((\d+),(\d+)\):\s+(error|warning)\s+(TS\d+):\s+(.*)$")
+    out = (r.stdout or "") + "\n" + (r.stderr or "")
+    diags: list[dict] = []
+    for line in out.splitlines():
+        m = pat.match(line.strip())
+        if not m:
+            continue
+        fpath, ln, col, lvl, code, msg = m.groups()
+        try:
+            if Path(fpath).resolve() != p:
+                continue
+        except OSError:
+            continue
+        diags.append({
+            "severity": 1 if lvl == "error" else 2,
+            "message": f"{code}: {msg}",
+            "range": {"start": {"line": int(ln) - 1, "character": int(col) - 1},
+                      "end": {"line": int(ln) - 1, "character": int(col) - 1}},
+            "source": "tsc",
+        })
+    return diags
+
+
 # =========================================================================
 # AST fallback: callees
 # =========================================================================

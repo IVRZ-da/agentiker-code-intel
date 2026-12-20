@@ -11,6 +11,7 @@ from typing import Any
 
 from .._fmt import fmt_err, fmt_ok
 from .._refs import check_git_refs, check_git_refs_exist
+from .diff_analysis import _default_base_ref
 from .._logging import setup_logger as _setup_code_intel_logger
 
 logger = _setup_code_intel_logger(__name__)
@@ -161,6 +162,12 @@ def code_review_assistant_tool(
 
     # R28-05: Form gueltig heisst nicht vorhanden — siehe check_git_refs_exist.
     _missing = check_git_refs_exist(repo=str(repo), base=base, head=head)
+    if _missing and base == "main":
+        # Repos mit master/develop (kein main) — Default aus dem Repo ableiten.
+        _alt = _default_base_ref(repo)
+        if _alt and _alt != base:
+            base = _alt
+            _missing = check_git_refs_exist(repo=str(repo), base=base, head=head)
     if _missing:
         return fmt_err(_missing)
 

@@ -89,11 +89,11 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 <!-- README_AUTO -->
 
-[![Version](https://img.shields.io/badge/version-0.6.143-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-5640%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-10-orange.svg)]()
+[![Version](https://img.shields.io/badge/version-0.6.144-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-5649%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-10-orange.svg)]()
 
-**Version:** 0.6.143
+**Version:** 0.6.144
 
-**Tests:** 5640 tests
+**Tests:** 5649 tests
 
 **Tools (70):**
 
@@ -184,11 +184,26 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 ### Recent Changelog
 
-## [0.6.143] — 2026-12-19
+## [0.6.144] — 2026-12-19
 
-Rattle-ast-grep als eigenstaendiges Language Pack, generischer Manifest-Loader,
-ast-grep-Regelobjekte und eigene Rattle-Queries.
+Restpunkte aus der Lebendprobe: base_ref aus dem Repo, echte TS/JS-Diagnostics
+ueber `tsc --noEmit`, rename-Hinweis auf tsconfig-include.
 
+- `tools/diff_analysis.py`: `_default_base_ref(repo)` — origin/HEAD → aktueller Branch
+  → None; `code_diff_analysis_tool` fragt ihn nur, wenn `base="main"` nicht existiert
+  (live: unitos-planer auf `master` → `unknown base ref 'main'`). `review_assistant.py`
+  nutzt denselben Helper.
+- `lsp/heuristics.py` + `lsp/tools_core.py`: `_tsc_diagnostics()` — wenn der TS-Server
+  weder Push (`publishDiagnostics` kommt nicht, in 10 s gemessen) noch Pull
+  (`textDocument/diagnostic` → -32601) liefert, laeuft `tsc --noEmit --pretty false -p
+  <tsconfig>` (lokales node_modules/.bin/tsc bevorzugt), gefiltert auf die angefragte
+  Datei; Ergebnis `method: "tsc"`. Die erfundene "Possibly unused import"-Heuristik
+  entfaellt fuer TS/JS, wo tsc+tsconfig vorhanden sind.
+- `lsp/tools_handler.py`: Abbruch-Hinweis von `code_edit op=rename` nennt jetzt die
+  tsconfig-`include`-Ursache (live: unitos-planer include=["src"], test/r5-r4-reste.ts
+  liegt ausserhalb des TS-Programms) und den Weg op=refactor.
+- `references/adoption-restpunkte.md`: Diagnose der drei Punkte.
+- Tests: test_diff_analysis, test_lsp_core_fallbacks, test_bughunt_r31_fixes.
 
 <!-- END README_AUTO -->
 

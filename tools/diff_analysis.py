@@ -100,6 +100,34 @@ def _repo_root(path: str) -> Path | None:
         d = d.parent
 
 
+def _default_base_ref(repo: Path) -> str | None:
+    """Basis-Ref des Repos, wenn der Default ``main`` dort nicht existiert.
+
+    Live 2026-12-19: unitos-planer steht auf ``master`` (kein origin/HEAD) —
+    ``base="main"`` endete in ``unknown base ref 'main'``. Reihenfolge:
+    origin/HEAD (entfernte Default-Branch) → aktueller Branch (HEAD) → None.
+    Wird nur im Fehlerfall von ``code_diff_analysis_tool`` gefragt: ein explizit
+    uebergebenes oder existierendes ``main`` bleibt unangetastet.
+    """
+    try:
+        r = subprocess.run(
+            ["git", "-C", str(repo), "symbolic-ref", "--short", "refs/remotes/origin/HEAD"],
+            capture_output=True, text=True, timeout=5,
+        )
+        if r.returncode == 0 and r.stdout.strip():
+            return r.stdout.strip().split("/")[-1]
+        r = subprocess.run(
+            ["git", "-C", str(repo), "rev-parse", "--abbrev-ref", "HEAD"],
+            capture_output=True, text=True, timeout=5,
+        )
+        branch = r.stdout.strip()
+        if r.returncode == 0 and branch and branch != "HEAD":
+            return branch
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return None
+
+
 def code_diff_analysis_tool(
     path: str,
     base: str = "main",
@@ -123,6 +151,12 @@ def code_diff_analysis_tool(
     # R28-05: die Form-Prüfung lässt 'zzz-no-such-ref' durch. git diff scheiterte
     # danach und der Fehler wurde zu "No changes detected".
     _missing = check_git_refs_exist(repo=str(repo), base=base, head=head)
+    if _missing and base == "main":
+        # Repos mit master/develop (kein main) — Default aus dem Repo ableiten.
+        _alt = _default_base_ref(repo)
+        if _alt and _alt != base:
+            base = _alt
+            _missing = check_git_refs_exist(repo=str(repo), base=base, head=head)
     if _missing:
         return fmt_err(_missing)
 

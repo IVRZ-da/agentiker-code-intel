@@ -7,6 +7,7 @@ import json
 from unittest.mock import MagicMock, patch
 
 from code_intel.tools.diff_analysis import (
+    _default_base_ref,
     _git_diff_files,
     _git_diff_stat,
     _repo_root,
@@ -164,3 +165,54 @@ def test_dateipfad_im_repo_wird_akzeptiert(mock_run, tmp_path):
     result = json.loads(code_diff_analysis_tool(str(f)))
     assert "Not a git repository" not in str(result)
     assert result.get("error") is None
+
+
+# --- base_ref: Default aus dem Repo ableiten (live: unknown base ref 'main') ---
+
+
+def test_default_base_ref_origin_head(monkeypatch):
+    def fake(cmd, **kw):
+        return MagicMock(returncode=0, stdout="origin/master\n", stderr="")
+
+    monkeypatch.setattr("code_intel.tools.diff_analysis.subprocess.run", fake)
+
+    assert _default_base_ref("/x") == "master"
+
+
+def test_default_base_ref_aktueller_branch(monkeypatch):
+    def fake(cmd, **kw):
+        if "symbolic-ref" in cmd:
+            return MagicMock(returncode=1, stdout="", stderr="")
+        return MagicMock(returncode=0, stdout="develop\n", stderr="")
+
+    monkeypatch.setattr("code_intel.tools.diff_analysis.subprocess.run", fake)
+
+    assert _default_base_ref("/x") == "develop"
+
+
+def test_default_base_ref_kein_git_ist_none(monkeypatch):
+    def fake(cmd, **kw):
+        raise OSError("kein git")
+
+    monkeypatch.setattr("code_intel.tools.diff_analysis.subprocess.run", fake)
+
+    assert _default_base_ref("/x") is None
+
+
+def test_diff_analysis_nutzt_repo_branch_wenn_main_fehlt(tmp_path):
+    """Repo auf 'master': base=main gibt es nicht → master wird genommen."""
+    import subprocess
+
+    def git(*args):
+        return subprocess.run(["git", "-C", str(tmp_path), *args],
+                              capture_output=True, text=True, check=True)
+
+    subprocess.run(["git", "init", "-b", "master", str(tmp_path)],
+                   capture_output=True, text=True, check=True)
+    git("-c", "user.email=t@t", "-c", "user.name=t", "commit", "--allow-empty", "-m", "init")
+
+    result = json.loads(code_diff_analysis_tool(str(tmp_path)))
+
+    assert "unknown base ref" not in str(result)
+    assert result.get("error") is None
+    assert result["files_changed"] == 0

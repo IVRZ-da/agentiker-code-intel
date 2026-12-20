@@ -612,12 +612,23 @@ def code_diagnostics_tool(
     # die dann "possibly unused import" erfand.
     lsp_answered = lsp_answered or pulled
 
+    # TS/JS: typescript-language-server liefert weder Pull (-32601) noch Push
+    # (kein publishDiagnostics) — stattdessen der echte Typechecker, bevor die
+    # erfundene "Possibly unused import"-Heuristik rausgeht.
+    tsc_used = False
+    if lang and is_tsjs(lang) and not (diagnostics or lsp_answered):
+        _tsc = _tsc_diagnostics(str(target))
+        if _tsc is not None:
+            diagnostics = _tsc
+            tsc_used = True
+            lsp_answered = True
+
     if diagnostics or lsp_answered:
         # R35-L16: LSP-Ranges sind 0-basiert — im Payload gilt 1-basiert.
         diagnostics = one_based_diagnostics(diagnostics)
         summary = {
             "path": str(target),
-            "method": "lsp",
+            "method": "tsc" if tsc_used else "lsp",
             "lsp_server": bridge.command if bridge else None,
             "diagnostic_count": len(diagnostics),
             "errors": len([d for d in diagnostics if d.get("severity", 1) == 1]),
@@ -886,11 +897,14 @@ from .heuristics import (
     _python_ast_analyze,
     _read_file_safe,
     _rg_search,
+    _tsc_diagnostics,
     _tsjs_import_heuristic,
     lsp_arg_problem,
     one_based_diagnostics,
     resolve_character,  # noqa: F401
 )
+
+from .langs import is_tsjs  # noqa: E402
 
 
 def subtype_cap_warning(stats: Optional[dict]) -> Optional[str]:

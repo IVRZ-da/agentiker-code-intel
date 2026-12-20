@@ -474,3 +474,77 @@ def test_wait_for_cached_diagnostics_timeout():
     out = tools_core._wait_for_cached_diagnostics(bridge, "/tmp/x.py", timeout=0.15)
     assert out is None
     assert bridge.calls >= 2
+
+
+# --- TS/JS-Diagnostics ueber tsc --noEmit (TS-LSP kann weder Pull noch Push) ---
+
+
+def test_tsc_diagnostics_ohne_tsconfig_ist_none(tmp_path):
+    from code_intel.lsp.heuristics import _tsc_diagnostics
+
+    f = tmp_path / "a.ts"
+    f.write_text("const x = 1\n")
+
+    assert _tsc_diagnostics(str(f)) is None
+
+
+def test_tsc_diagnostics_parst_fehler(tmp_path, monkeypatch):
+    from code_intel.lsp import heuristics as h
+
+    (tmp_path / "tsconfig.json").write_text("{}")
+    f = tmp_path / "a.ts"
+    f.write_text("const y: number = 'a'\n")
+
+    class _R:
+        returncode = 2
+        stdout = f"{f}(1,7): error TS2322: Type 'string' is not assignable to type 'number'.\n"
+        stderr = ""
+
+    seen = {}
+
+    def fake(cmd, **kw):
+        seen["cmd"] = cmd
+        return _R()
+
+    monkeypatch.setattr("subprocess.run", fake)
+
+    diags = h._tsc_diagnostics(str(f))
+
+    assert diags is not None and len(diags) == 1
+    assert diags[0]["source"] == "tsc"
+    assert "TS2322" in diags[0]["message"]
+    assert diags[0]["range"]["start"]["line"] == 0
+    assert diags[0]["range"]["start"]["character"] == 6
+    assert seen["cmd"][1] == "--noEmit"
+
+
+def test_tsc_diagnostics_leer_bei_sauberer_datei(tmp_path, monkeypatch):
+    from code_intel.lsp import heuristics as h
+
+    (tmp_path / "tsconfig.json").write_text("{}")
+    f = tmp_path / "a.ts"
+    f.write_text("const x = 1\n")
+
+    class _R:
+        returncode = 0
+        stdout = ""
+        stderr = ""
+
+    monkeypatch.setattr("subprocess.run", lambda cmd, **kw: _R())
+
+    assert h._tsc_diagnostics(str(f)) == []
+
+
+def test_tsc_diagnostics_ohne_tsc_binary_ist_none(tmp_path, monkeypatch):
+    from code_intel.lsp import heuristics as h
+
+    (tmp_path / "tsconfig.json").write_text("{}")
+    f = tmp_path / "a.ts"
+    f.write_text("const x = 1\n")
+
+    def boom(cmd, **kw):
+        raise OSError("no tsc")
+
+    monkeypatch.setattr("subprocess.run", boom)
+
+    assert h._tsc_diagnostics(str(f)) is None

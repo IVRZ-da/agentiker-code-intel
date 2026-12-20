@@ -1114,8 +1114,12 @@ def code_rename_tool(
                 "that references this symbol. Nothing was written."
             ),
             "hint": (
-                "Use a longer, unambiguous symbol name, or run code_edit op=refactor "
-                "for a text-level rename. The files above are the missing ones."
+                "Files like test/ or scripts/ often sit outside the tsconfig `include` "
+                "list — the TS server never sees them, so its workspace edit cannot cover "
+                "them (live: unitos-planer include=[\"src\"], test/r5-r4-reste.ts). "
+                "Either widen tsconfig `include`, or run code_edit op=refactor for a "
+                "text-level rename. Use a longer, unambiguous symbol name. "
+                "The files above are the missing ones."
             ),
         })
 

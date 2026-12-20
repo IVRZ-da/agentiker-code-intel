@@ -374,3 +374,12 @@ def test_r31_02_build_backup_pfaderkennung():
     assert _is_build_or_backup_path("/p/tools/foo.py.bak")
     assert not _is_build_or_backup_path("/p/src/config.ts")
     assert not _is_build_or_backup_path("/p/test/r5-reste.ts")
+
+
+def test_r31_02_rename_abbruch_hinweis_nennt_tsconfig_include():
+    """Der Abbruch-Hinweis nennt die tsconfig-include-Ursache (live: test/ fehlt)."""
+    from code_intel.lsp import tools_handler as th
+
+    src = open(th.__file__, encoding="utf-8").read()
+    assert "tsconfig `include`" in src
+    assert "code_edit op=refactor" in src
