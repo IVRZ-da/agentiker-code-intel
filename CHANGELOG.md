@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.6.145] — 2026-12-20
+
+Hint-Zeile nennt den tsc-Weg fuer TS/JS-Diagnostics (Rest aus 0.6.144).
+
+- `hooks.py` `diagnostics_note`: "TS/JS: tsc --noEmit, wenn tsconfig da; sonst
+  AST-Heuristik (keine Fakten)" — vorher stand dort nur "sonst AST-Heuristik", obwohl
+  0.6.144 fuer TS/JS laengst tsc nutzt.
+- `tests/test_intent_hint.py`: erwartet zusaetzlich "tsc --noEmit" im Hint.
+- `references/adoption-restpunkte.md`: Fazit auf den 0.6.144-Stand gebracht
+  (tsc-Fallback statt "Alternative waere …").
+
 ## [0.6.144] — 2026-12-19
 
 Restpunkte aus der Lebendprobe: base_ref aus dem Repo, echte TS/JS-Diagnostics

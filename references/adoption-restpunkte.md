@@ -11,9 +11,11 @@
     → 10 s kein Publish.
   - Client-Dispatch funktioniert nachweislich: eingehende Notifications
     `window/logMessage` + `$/typescriptVersion` kommen an; kein `publishDiagnostics`.
-- Fazit: echte TS-Diagnostics sind mit diesem Server/Setup nicht zu holen. Der
-  AST-Heuristik-Fallback bleibt, ist als `ast_heuristic` samt Warnung gekennzeichnet.
-  Echte Alternative wäre `tsc --noEmit` als eigene Quelle (Folge­thema, nicht 0.6.144).
+- Fazit (Stand 0.6.143): echte TS-Diagnostics waren mit diesem Server nicht zu holen
+  (weder Pull noch Push). In 0.6.144 umgesetzt: `_tsc_diagnostics()` laeuft
+  `tsc --noEmit --pretty false -p tsconfig.json` (lokales node_modules/.bin/tsc zuerst),
+  gefiltert auf die angefragte Datei, Antwort `method: "tsc"`. Die AST-Heuristik bleibt
+  nur als Fallback, wo tsconfig oder tsc fehlen (dann weiter `ast_heuristic` + Warnung).
 
 ## 2. code_edit rename: Referenzen in test/ fehlen im Workspace-Edit
 

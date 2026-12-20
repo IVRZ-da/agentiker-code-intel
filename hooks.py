@@ -196,7 +196,7 @@ def _build_intent_hint(paths: list[str], ops_hint: str = "") -> str:
 
     diagnostics_note = (
         "diagnostics: echte LSP-Antwort nur, wo der Server textDocument/diagnostic kann — "
-        "sonst AST-Heuristik (keine Fakten)."
+        "TS/JS: tsc --noEmit, wenn tsconfig da; sonst AST-Heuristik (keine Fakten)."
     )
     no_git_note = f"code_review/code_git fehlen: {path} liegt in keinem Git-Repo."
 

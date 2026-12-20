@@ -163,7 +163,9 @@ class TestBridgeBlock:
         assert review and review[0]["arguments"]["path"] == str(tmp_path)
 
     def test_diagnostics_note_ist_genannt(self):
-        assert "AST-Heuristik" in _build_intent_hint(["src/auth.ts"])
+        hint = _build_intent_hint(["src/auth.ts"])
+        assert "AST-Heuristik" in hint
+        assert "tsc --noEmit" in hint
 
     def test_eager_zweig_nennt_direkte_aufrufe_ohne_bridge(self, monkeypatch):
         """tool_search aus: kein tool_call (den Bridge-Tool gibt es dann nicht)."""
