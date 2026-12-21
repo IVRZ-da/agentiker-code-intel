@@ -518,7 +518,22 @@ def resolve_symbol_position(
         return None, None, f"{target.name} is too large for symbol extraction — pass line="
     matches = [s for s in symbols if s.get("name") == symbol]
     if not matches:
-        return None, None, f"Symbol '{symbol}' not found in {target.name} — pass line="
+        # 0.6.152 (Adoption B3): Kandidaten nennen statt nur "not found".
+        # Gemessen: code_capsule mit falsch geratenem Symbol endete in
+        # "nicht aufgeloest (… not found in … — pass line=)" ohne Hinweis,
+        # welcher Name in der Datei steht.
+        low = symbol.lower()
+        near = [
+            s for s in symbols
+            if low in str(s.get("name") or "").lower()
+            or str(s.get("name") or "").lower() in low
+        ][:5]
+        hint = ""
+        if near:
+            hint = " Meinten Sie: " + ", ".join(
+                f"{n.get('name')} (line {n.get('line')})" for n in near
+            ) + "."
+        return None, None, f"Symbol '{symbol}' not found in {target.name} — pass line={hint}"
     if len(matches) > 1:
         listing = "; ".join(
             f"line {m.get('line')} ({m.get('kind')})" for m in matches[:8]
