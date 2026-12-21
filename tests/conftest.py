@@ -21,6 +21,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
+
 # ─── R36-04: Plugin-Root ueber Markierung statt Elternindex ────────────────
 # Die Tests setzten frueher sys.path.insert(0, parents[2]). Das gilt nur in
 # /home/jo/dev/plugins/code_intel; in einem git worktree (/tmp/r36-vakuum)
@@ -342,7 +343,7 @@ def pytest_runtest_setup(item: pytest.Item) -> None:
     _xdist_isolation_reset fixture instead for xdist-safe cleanup.
     """
     for key in list(sys.modules.keys()):
-        if key.startswith("code_intel.") and key not in _KEEP:
+        if key.startswith("code_intel.") and key not in _KEEP and not key.startswith("code_intel.bughunt"):
             del sys.modules[key]
 
 

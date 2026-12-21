@@ -1,4 +1,4 @@
-"""Namespace tool fusion (P3.3) — 7 dispatcher tools instead of 70 individual ones.
+"""Namespace tool fusion (P3.3) — 8 dispatcher tools instead of 84 individual ones.
 
 Why
 ---
@@ -165,7 +165,32 @@ GROUPS: dict[str, dict[str, Any]] = {
             "generate_tests",
         ],
     },
+    "bughunt": {
+        "description": (
+            "Bug-hunt sessions and pattern scanning: start a session, scan a project "
+            "against 67 built-in patterns or presets, record/triage/verify findings, "
+            "generate fixes, reports and exports, manage custom patterns."
+        ),
+        "ops": [
+            "start", "finding", "list", "close", "delete", "scan", "triage",
+            "verify", "fix", "report", "export", "history", "pattern", "stats",
+        ],
+    },
 }
+
+#: Legacy-Einzelnamen-Praefix je Domain (bughunt heisst ``bug_hunt_*`` mit
+#: Unterstrich; die code-Gruppen heissen ``code_<op>``).
+DOMAIN_PREFIXES: dict[str, tuple[str, ...]] = {
+    "bughunt": ("bug_hunt_",),
+}
+
+
+def _op_tool_name(group: str, op: str) -> str:
+    """Name des Legacy-Einzeltools fuer ``(group, op)``."""
+    if group == "bughunt":
+        return f"bug_hunt_{op}"
+    return f"code_{op}"
+
 
 _CATALOG: dict[str, dict[str, Any]] | None = None
 #: Katalog je Registrier-Paar. Vorher gab es genau **einen** Cache: ein Test,
@@ -174,7 +199,7 @@ _CATALOG: dict[str, dict[str, Any]] | None = None
 #: ueberschrieb den Katalog fuer alle spaeteren Aufrufe. Unter xdist fiel dann
 #: in einem Worker ``code_meta op=workspace_symbols`` als "unknown op" aus —
 #: ordnungsabhaengig, je Lauf andere Tests (R42-Nebenfund).
-_CATALOGS: dict[tuple[str, str], dict[str, dict[str, Any]]] = {}
+_CATALOGS: dict[tuple[str, ...], dict[str, dict[str, Any]]] = {}
 
 
 def namespaces_enabled() -> bool:
@@ -219,7 +244,9 @@ def _registrar_key(fn: Callable[..., Any]) -> str:
 
 
 def build_catalog(
-    register_ast: Callable[[Any], None], register_lsp: Callable[[Any], None]
+    register_ast: Callable[[Any], None],
+    register_lsp: Callable[[Any], None],
+    register_bughunt: Callable[[Any], None] | None = None,
 ) -> dict[str, dict[str, Any]]:
     """Replay the legacy registrations into a recorder and return name -> tool.
 
@@ -228,7 +255,11 @@ def build_catalog(
     fuer alle gelten (siehe :data:`_CATALOGS`).
     """
     global _CATALOG
-    key = (_registrar_key(register_ast), _registrar_key(register_lsp))
+    key = (
+        _registrar_key(register_ast),
+        _registrar_key(register_lsp),
+        _registrar_key(register_bughunt) if register_bughunt is not None else "",
+    )
     cached = _CATALOGS.get(key)
     if cached is not None:
         _CATALOG = cached
@@ -237,6 +268,8 @@ def build_catalog(
     collector = _Catalog()
     register_ast(collector)
     register_lsp(collector)
+    if register_bughunt is not None:
+        register_bughunt(collector)
     _CATALOGS[key] = collector.tools
     _CATALOG = collector.tools
     logger.debug("code_intel namespaces: catalog built with %d tools", len(_CATALOG))
@@ -261,7 +294,9 @@ def reset_catalog() -> None:
 _ENUM_CONFLICT_FIELDS = frozenset({"direction"})
 
 
-def _param_meta(catalog: dict[str, dict[str, Any]], ops: list[str]) -> dict[str, dict]:
+def _param_meta(
+    catalog: dict[str, dict[str, Any]], ops: list[str], group: str = "code"
+) -> dict[str, dict]:
     """Union of the real parameter schemas of all ops.
 
     Bei gleichnamigen Feldern gewinnt die laengste Beschreibung. Haben beide
@@ -275,7 +310,7 @@ def _param_meta(catalog: dict[str, dict[str, Any]], ops: list[str]) -> dict[str,
     """
     meta: dict[str, dict] = {}
     for op in ops:
-        params = (catalog.get(f"code_{op}", {}).get("schema") or {}).get("parameters") or {}
+        params = (catalog.get(_op_tool_name(group, op), {}).get("schema") or {}).get("parameters") or {}
         for key, spec in (params.get("properties") or {}).items():
             if key == "op":
                 continue
@@ -893,7 +928,7 @@ def _validate_params(op: str, payload: dict, props: dict[str, Any]) -> Optional[
 def _make_handler(group: str, ops: list[str], catalog: dict[str, dict[str, Any]]) -> Callable[..., str]:
     # Einmal beim Bau (nicht pro Call): die Properties, die der Aufrufer im
     # Namespace-Schema sieht. Grundlage fuer Typ- und Enum-Pruefung (R12-03/04).
-    group_props: dict[str, Any] = _param_meta(catalog, ops)
+    group_props: dict[str, Any] = _param_meta(catalog, ops, group)
 
     def _op_owns_format(op_name: str) -> bool:
         """True, wenn das Ziel-Op selbst einen Parameter ``format`` deklariert.
@@ -902,7 +937,7 @@ def _make_handler(group: str, ops: list[str], catalog: dict[str, dict[str, Any]]
         ``mermaid|tree``. Das Steuerfeld darf diesen Namen dann nicht
         abfangen, sonst fällt die Op still auf ihr Default-Format zurück.
         """
-        params = ((catalog.get(f"code_{op_name}") or {}).get("schema") or {}).get("parameters") or {}
+        params = ((catalog.get(_op_tool_name(group, op_name)) or {}).get("schema") or {}).get("parameters") or {}
         return "format" in (params.get("properties") or {})
 
     def _format_problem(op_name: str, value: Any) -> Optional[str]:
@@ -917,7 +952,7 @@ def _make_handler(group: str, ops: list[str], catalog: dict[str, dict[str, Any]]
         if str(value).strip().lower() in _OUTPUT_MODES:
             return None
         if _op_owns_format(op_name):
-            params = ((catalog.get(f"code_{op_name}") or {}).get("schema") or {}).get("parameters") or {}
+            params = ((catalog.get(_op_tool_name(group, op_name)) or {}).get("schema") or {}).get("parameters") or {}
             spec = (params.get("properties") or {}).get("format") or {}
             enum = {str(a) for a in (spec.get("enum") or [])}
             if str(value) in enum:
@@ -1017,7 +1052,7 @@ def _make_handler(group: str, ops: list[str], catalog: dict[str, dict[str, Any]]
                 _dropped = []
                 merged = {}
                 for k, v in base.items():
-                    _props = ((catalog.get(f"code_{sub_op}") or {}).get("schema") or {}).get(
+                    _props = ((catalog.get(_op_tool_name(group, sub_op)) or {}).get("schema") or {}).get(
                         "parameters", {}
                     ).get("properties") or {}
                     if not _props:
@@ -1142,7 +1177,7 @@ def _make_handler(group: str, ops: list[str], catalog: dict[str, dict[str, Any]]
             if _abs and _abs != payload["path"]:
                 payload["path"] = _abs
 
-        tool_name = f"code_{op}"
+        tool_name = _op_tool_name(group, op)
         tool = catalog.get(tool_name)
         if tool is None or tool.get("handler") is None:
             return _error(f"{group}: op '{op}' has no handler ({tool_name} not registered)")
@@ -1300,7 +1335,7 @@ def build_tool_specs(catalog: dict[str, dict[str, Any]]) -> list[dict[str, Any]]
     """Build (name, schema, description, handler) for all namespace tools."""
     specs: list[dict[str, Any]] = []
     for group, cfg in GROUPS.items():
-        ops = [op for op in cfg["ops"] if f"code_{op}" in catalog]
+        ops = [op for op in cfg["ops"] if _op_tool_name(group, op) in catalog]
         if not ops:
             logger.warning("code_intel namespaces: %s has no ops in catalog, skipped", group)
             continue
@@ -1317,11 +1352,11 @@ def build_tool_specs(catalog: dict[str, dict[str, Any]]) -> list[dict[str, Any]]
                 "description": "Operation to run; invalid params are reported on error.",
             }
         }
-        properties.update(_param_meta(catalog, ops))
+        properties.update(_param_meta(catalog, ops, group))
         # Ausgabe-Modus: der Handler akzeptiert ``format="json"|"panel"`` und
         # ``_raw`` (Alias) — im **Schema** stehen sie bewusst nicht.
         # Grund: die Schemata kosten in jedem Turn mit, und beide Gates sind
-        # hart (code_edit 4200 / code_search 3600 Zeichen, eager 4900 Tokens).
+        # hart (code_edit 4200 / code_search 3600 Zeichen, eager 6600 Tokens).
         # Zwei Properties pro Tool kosteten 363 Tokens bei 10 Tokens Luft.
         # Die Dokumentation für Agenten steht in skills/SKILL.md.
         #
@@ -1336,7 +1371,7 @@ def build_tool_specs(catalog: dict[str, dict[str, Any]]) -> list[dict[str, Any]]
         )
         # Kein Hinweistext fuer Gruppen mit op-eigenem `format`: das Op-Schema
         # zeigt den Parameter selbst, und jedes Zeichen zaehlt gegen das
-        # 4900-Token-Gate (HEAD lag bei 4890 von 4900).
+        # 6600-Token-Gate (8 Dispatcher, 6456 Tokens in 0.6.154).
 
         specs.append(
             {
@@ -1359,7 +1394,7 @@ def build_tool_specs(catalog: dict[str, dict[str, Any]]) -> list[dict[str, Any]]
 
 
 def register_namespaces(ctx: Any, catalog: dict[str, dict[str, Any]]) -> int:
-    """Register the 7 namespace tools on a real PluginContext. Returns the count."""
+    """Register the 8 namespace tools on a real PluginContext. Returns the count."""
     specs = build_tool_specs(catalog)
     registered = 0
     failed: list[str] = []
@@ -1396,6 +1431,6 @@ def register_namespaces(ctx: Any, catalog: dict[str, dict[str, Any]]) -> int:
         )
     else:
         logger.info(
-            "code_intel: %d namespace tools registered (70 legacy tools folded in)", registered,
+            "code_intel: %d namespace tools registered (84 legacy tools folded in)", registered,
         )
     return registered

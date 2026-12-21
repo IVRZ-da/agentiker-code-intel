@@ -20,7 +20,6 @@ from pathlib import Path
 
 import pytest
 import yaml
-
 from code_intel import namespaces as ns
 
 PLUGIN_ROOT = Path(__file__).resolve().parents[1]
@@ -62,11 +61,11 @@ def manifest() -> dict:
 @pytest.fixture(scope="module")
 def legacy_catalog() -> dict:
     """Every tool the legacy (1:1) registration path publishes."""
-    from code_intel import _register_ast_tools
+    from code_intel import _register_ast_tools, _register_bughunt
     from code_intel.lsp.handlers import register_lsp_tools
 
     ns.reset_catalog()
-    catalog = ns.build_catalog(_register_ast_tools, register_lsp_tools)
+    catalog = ns.build_catalog(_register_ast_tools, register_lsp_tools, _register_bughunt)
     assert catalog, "real registration catalog must not be empty"
     return catalog
 
@@ -134,8 +133,10 @@ def test_legacy_mode_is_deliberately_undeclared(manifest, legacy_catalog):
 
 def test_every_legacy_tool_maps_to_a_dispatcher_op(legacy_catalog):
     """No capability may exist only in legacy mode (guards against silent loss)."""
-    ops = {op for spec in ns.GROUPS.values() for op in spec["ops"]}
-    mapped = {f"code_{op}" for op in ops}
+    mapped = {
+        ns._op_tool_name(group, op)
+        for group, spec in ns.GROUPS.items() for op in spec["ops"]
+    }
 
     assert set(legacy_catalog) == mapped, (
         "legacy catalog and namespace ops drifted apart: "

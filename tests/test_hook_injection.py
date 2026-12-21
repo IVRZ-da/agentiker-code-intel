@@ -8,7 +8,6 @@ der Hook injizierte nie Kontext und meldete keinen Fehler.
 from __future__ import annotations
 
 import pytest
-
 from code_intel import hooks
 
 
@@ -109,11 +108,11 @@ def test_intent_hint_is_short(fake_fetch):
     achten kopierfertigen Block — gegen 4.878 Tok/Request fuer alle eager.
     """
     out = hooks.on_pre_llm_call(user_message="wie ist die struktur diesen codebasis?")
-    assert out and len(out) < 2800
+    assert out and len(out) < 3000
     combined = hooks._build_intent_hint(
         [__file__], hooks._intent_ops_hinweis("umbenennen referenzen impact review blame")
     )
-    assert len(combined) < 2800
+    assert len(combined) < 3000  # +14 bughunt-Ops (0.6.154)
 
 
 def test_code_keywords_cover_german(fake_fetch):

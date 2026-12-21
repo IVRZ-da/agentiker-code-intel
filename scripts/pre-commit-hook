@@ -746,6 +746,10 @@ def determine_test_files(staged_files: list[str]) -> list[str]:
         for f in staged_files
     ):
         return ["all"]
+    # bughunt-Domain (Phase 2, aus Scout): eigene Suite unter tests/test_bughunt/,
+    # die MODULE_TEST_MAP nicht abbilden kann -> immer die volle Suite.
+    if any(f.startswith("bughunt/") for f in staged_files):
+        return ["all"]
     changed_modules = set()
 
     # First pass: check if test files themselves changed
@@ -1185,7 +1189,7 @@ def check_token_gate() -> bool:
     env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
     try:
         r = subprocess.run(
-            [VENV_PYTHON, script, ".", "--max-eager", "4900",
+            [VENV_PYTHON, script, ".", "--max-eager", "6600",
              "--max-tool-tokens", "code_edit=1000"],
             capture_output=True, text=True, timeout=180, cwd=REPO_ROOT, env=env,
         )

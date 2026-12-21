@@ -1330,3 +1330,9 @@ Unterscheidung: Tritt es auch auf, wenn das Script mit `cwd=/tmp` und frischem
 `sys.path` laeuft, ist es (1). Der Token-Zaehler rechnet in beiden Faellen richtig; nur
 die Registrierungspruefung ist wertlos. Nicht in `namespaces.py` nach einer
 Namenskollision suchen.
+
+## bughunt-Dispatcher (Phase 2, 0.6.154)
+
+Die fruehere Scout-Domain lebt als 8. Dispatcher `bughunt` in code_intel (14 Ops,
+67 Patterns, Hooks post_tool_call/pre_llm_call/on_session_finalize, Store unter
+`plugin-data/agentiker-code-intel/bughunt/`, Tests `tests/test_bughunt/`).

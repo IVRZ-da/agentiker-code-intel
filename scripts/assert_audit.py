@@ -12,8 +12,8 @@ und bricht mit Exit 1 ab, wenn eines verletzt ist.
 Aufruf
 ------
     python3 scripts/assert_audit.py                        # nur messen, Exit 0
-    python3 scripts/assert_audit.py --max-eager 4900
-    python3 scripts/assert_audit.py --max-eager 4900 --max-tool-tokens code_edit=1000
+    python3 scripts/assert_audit.py --max-eager 6600
+    python3 scripts/assert_audit.py --max-eager 6600 --max-tool-tokens code_edit=1000
     python3 scripts/assert_audit.py --max-total 6000 --json
 
 Exit-Codes
@@ -27,7 +27,7 @@ Interpreter
 Das Plugin importiert beim ``register()`` ``hermes_yaml`` (braucht ``ruamel.yaml``).
 Das liegt nur im Hermes-venv, nicht im System-Python — daher::
 
-    env -u PYTHONPATH ~/.hermes/hermes-agent/venv/bin/python3 scripts/assert_audit.py --max-eager 4900
+    env -u PYTHONPATH ~/.hermes/hermes-agent/venv/bin/python3 scripts/assert_audit.py --max-eager 6600
 """
 
 from __future__ import annotations

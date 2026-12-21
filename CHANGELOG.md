@@ -1,5 +1,41 @@
 # Changelog
 
+## [0.6.154] — 2026-12-21
+
+Phase 2 der Scout-Konsolidierung: die bughunt-Domain ist als **8. Dispatcher
+`bughunt`** in code_intel integriert (aus agentiker-scout 0.6.72 uebernommen).
+
+- `bughunt/` Paket (14 Tools, 67 Patterns in `data/patterns_data.json`,
+  Sessions/Triage/Verify/Fix/Report/Export/History/Stats, Scanrunner, Fix-Subagent);
+  benoetigte Scout-Helfer liegen als `bughunt/_compat/` (paths, patterns,
+  grep_batch, registry, tool_call, tool_alias, result, regex_scan, scan_paths,
+  memory, intent, usage, _fmt).
+- `namespaces.GROUPS["bughunt"]` (14 Ops: start|finding|list|close|delete|scan|
+  triage|verify|fix|report|export|history|pattern|stats); Legacy-Einzelnamen
+  `bug_hunt_*` nur mit `CODE_INTEL_NAMESPACES=0` (`DOMAIN_PREFIXES`,
+  `_op_tool_name`). `register()` registriert die 14 Handler aus
+  `bughunt/data/tool_schemas.json` + Response-Format-Wrapper.
+- Hooks: `post_tool_call` (Pattern-Ableitung/Auto-Findings aus
+  `code_review(op="security_scan")`, bughunt-Usage), `pre_llm_call`-Intent-Hinweis
+  in den bestehenden `hooks.py`-Pfad integriert (kein zweiter Handler),
+  `on_session_finalize` (Persistenz in fts5_memory, scope `bughunt`).
+- Store/Pfade: neue Wurzel `~/.hermes/plugin-data/agentiker-code-intel/bughunt/`
+  (`BUGHUNT_DATA_DIR`, Fallback `SCOUT_DATA_DIR`); `migrate_legacy_root` kopiert
+  `plugin-data/agentiker-scout/bughunt/*` einmalig nicht-destruktiv.
+- Framework-Erkennung nutzt `code_intel.tools.framework_detect` (kein Duplikat).
+- Schema-Budget: 8 Dispatcher, 25.826 Zeichen ≈ **6.456 Tokens**; Gate in
+  `scripts/pre-commit-hook` und `scripts/assert_audit.py` von 4.900 auf
+  **6.600** angehoben (Gesamt-Envelope code_intel + scout vorher 6.289).
+- Tests: `tests/test_bughunt/` (63 Dateien, 977 passed / 1 skipped), Fixtures
+  `bh`/`ctx`/`sample_*`; `scripts/lint_patterns.py` mituebernommen; bestehende
+  Tests auf 8 Dispatcher/84 Legacy-Tools nachgezogen.
+- Pre-Commit: `MODULE_TEST_MAP`/Sonderfall `bughunt/` → volle Suite.
+- Python-3.14-Laufzeit: `bughunt/core/persistence.py` prueft die JSON-
+  Verschachtelungstiefe vor dem Parse (`_json_nesting_too_deep`, Limit 200).
+  3.14 parst 20.000-fach verschachtelte Arrays ohne RecursionError; der
+  R21-A4-Test erwartet die Envelope "zu tief verschachtelt" (vorher lief er
+  nur in der 3.13-Dev-Env gruen, nicht in der Runtime-Env).
+
 ## [0.6.153] — 2026-12-21
 
 Adoption Ops + Guard (Empfehlungen aus `references/adoption-analyse-2026-12-21.md`):

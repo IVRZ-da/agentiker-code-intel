@@ -12,7 +12,6 @@ from __future__ import annotations
 import copy
 
 import pytest
-
 from code_intel import _register_ast_tools
 from code_intel import namespaces as ns
 from code_intel.tools import op_meta as om
@@ -30,7 +29,9 @@ def catalog():
 
 
 def _group_ops() -> set[str]:
-    return {op for cfg in ns.GROUPS.values() for op in cfg["ops"]}
+    # bughunt-Ops liegen in bughunt/data/tool_schemas.json (eigene Meta-Quelle,
+    # kein code_intel-OP_META-Eintrag); hier zaehlen die code-Gruppen.
+    return {op for group, cfg in ns.GROUPS.items() if group != "bughunt" for op in cfg["ops"]}
 
 
 # ─── Abdeckung ───────────────────────────────────────────────────────────────
@@ -50,6 +51,8 @@ class TestCoverage:
 
     def test_group_field_matches_dispatcher(self):
         for group, cfg in ns.GROUPS.items():
+            if group == "bughunt":
+                continue
             for op in cfg["ops"]:
                 assert om.OP_META[op].group == group, f"{op}: group {om.OP_META[op].group} != {group}"
 

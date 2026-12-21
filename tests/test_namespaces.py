@@ -11,9 +11,7 @@ import json
 from unittest.mock import MagicMock
 
 import pytest
-
 from code_intel import namespaces as ns
-
 
 # ─── Fixtures ────────────────────────────────────────────────────────────────
 
@@ -21,11 +19,11 @@ from code_intel import namespaces as ns
 @pytest.fixture(scope="module")
 def catalog():
     """The real registration catalog (AST tools + LSP tools)."""
-    from code_intel import _register_ast_tools
+    from code_intel import _register_ast_tools, _register_bughunt
     from code_intel.lsp.handlers import register_lsp_tools
 
     ns.reset_catalog()
-    cat = ns.build_catalog(_register_ast_tools, register_lsp_tools)
+    cat = ns.build_catalog(_register_ast_tools, register_lsp_tools, _register_bughunt)
     assert cat, "catalog must not be empty"
     return cat
 
@@ -83,31 +81,32 @@ class TestFlag:
 
 class TestCoverage:
     def test_union_of_ops_equals_catalog(self, catalog):
-        declared = [op for cfg in ns.GROUPS.values() for op in cfg["ops"]]
-        expected = {name.removeprefix("code_") for name in catalog}
+        declared = [(group, op) for group, cfg in ns.GROUPS.items() for op in cfg["ops"]]
+        expected = set(catalog)
 
         assert len(declared) == len(set(declared)), (
-            f"op doppelt zugeordnet: {[o for o in declared if declared.count(o) > 1]}"
+            f"(group, op) doppelt zugeordnet: {[x for x in declared if declared.count(x) > 1]}"
         )
 
-        missing = expected - set(declared)
-        unknown = set(declared) - expected
+        mapped = {ns._op_tool_name(group, op) for group, op in declared}
+        missing = expected - mapped
+        unknown = mapped - expected
         assert not missing, f"Tools ohne Namespace-Op (würden verloren gehen): {sorted(missing)}"
         assert not unknown, f"Ops ohne echtes Tool: {sorted(unknown)}"
 
-    def test_seven_groups(self):
-        assert len(ns.GROUPS) == 7
+    def test_eight_groups(self):
+        assert len(ns.GROUPS) == 8
 
     def test_every_group_has_ops_in_catalog(self, catalog):
         for group, cfg in ns.GROUPS.items():
-            present = [op for op in cfg["ops"] if f"code_{op}" in catalog]
+            present = [op for op in cfg["ops"] if ns._op_tool_name(group, op) in catalog]
             assert present, f"{group} hat keine auflösbaren Ops"
 
 
 class TestSchemas:
     def test_one_spec_per_group(self, catalog):
         specs = ns.build_tool_specs(catalog)
-        assert len(specs) == 7
+        assert len(specs) == 8
         assert {s["name"] for s in specs} == set(ns.GROUPS)
 
     def test_schema_shape(self, catalog):
@@ -125,7 +124,7 @@ class TestSchemas:
         """A tool's required args must be expressible in its namespace schema."""
         for spec in ns.build_tool_specs(catalog):
             for op in spec["ops"]:
-                tool_params = (catalog[f"code_{op}"]["schema"] or {}).get("parameters") or {}
+                tool_params = (catalog[ns._op_tool_name(spec["name"], op)]["schema"] or {}).get("parameters") or {}
                 required = tool_params.get("required") or []
                 missing = [r for r in required if r not in spec["schema"]["parameters"]["properties"]]
                 assert not missing, f"{spec['name']}/op={op}: Pflichtparameter fehlen im Schema: {missing}"
@@ -290,8 +289,8 @@ class TestRegistration:
         ctx = MagicMock()
         count = ns.register_namespaces(ctx, catalog)
 
-        assert count == 7
-        assert ctx.register_tool.call_count == 7
+        assert count == 8
+        assert ctx.register_tool.call_count == 8
         for call in ctx.register_tool.call_args_list:
             kwargs = call.kwargs
             name = kwargs["name"]

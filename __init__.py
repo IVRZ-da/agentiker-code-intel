@@ -5,7 +5,8 @@ import re
 import time
 from typing import Any, Optional
 
-from ._dep_hint import DEP_IMPORTS as _DEP_IMPORTS, install_hint
+from ._dep_hint import DEP_IMPORTS as _DEP_IMPORTS
+from ._dep_hint import install_hint
 from ._fmt import fmt_info
 from ._logging import setup_logger as _setup_code_intel_logger
 from ._profiles import _TOOL_PROFILES, get_active_profile, get_profile_tools
@@ -163,6 +164,32 @@ def _register_command_and_hooks(ctx: PluginContext) -> None:  # noqa: F821
     # genutzt" künftig eine Zahl hat statt eines Gefühls.
     from . import usage as usage_mod
     ctx.register_hook("post_tool_call", usage_mod.on_post_tool_call)
+
+    # Bughunt-Domain (Phase 2, aus Scout uebernommen): Persistenz ans
+    # Session-Ende (on_session_finalize, nicht on_session_end — der Host feuert
+    # letzteres nach jedem Turn), Pattern-Ableitung/Auto-Findings nach Tool-Calls,
+    # Intent-Hinweis und Nutzungsmessung als eigene Handler (ein Defekt kippt
+    # nicht die code_intel-Hooks).
+    try:
+        from .bughunt import bughunt_hooks
+        ctx.register_hook("post_tool_call", bughunt_hooks.on_post_tool_call)
+    except Exception as exc:  # noqa: BLE001
+        logging.getLogger("agentiker_code_intel").warning(
+            "bughunt-Hooks nicht registriert: %s", exc
+        )
+    try:
+        from .bughunt._compat import usage as bughunt_usage
+        ctx.register_hook("post_tool_call", bughunt_usage.on_post_tool_call)
+    except Exception as exc:  # noqa: BLE001
+        logging.getLogger("agentiker_code_intel").debug("bughunt-usage: %s", exc)
+    # bughunt-Intent-Hinweis laeuft im EINEN pre_llm_call-Pfad (hooks.on_pre_llm_call),
+    # nicht als zweiter Handler — der Host ruft pro Hook-Name alle Handler.
+    try:
+        from .bughunt._compat import memory as bughunt_memory
+        ctx.register_hook("post_tool_call", bughunt_memory.on_post_tool_call)
+        ctx.register_hook("on_session_finalize", bughunt_memory.on_session_end)
+    except Exception as exc:  # noqa: BLE001
+        logging.getLogger("agentiker_code_intel").debug("bughunt-memory: %s", exc)
 def _register_ast_tools(ctx) -> None:
     """Register all AST-based code_intel tools with ctx.register_tool().
 
@@ -225,6 +252,10 @@ def _register_ast_tools(ctx) -> None:
         _handle_code_dependency_risk,
         _handle_code_docstring_generate,
         _handle_code_export,
+    )
+    from .tools.framework_op import (
+        CODE_FRAMEWORK_SCHEMA,
+        _handle_code_framework,
     )
     from .tools.git import (
         CODE_GIT_DIFF_FILE_SCHEMA,
@@ -294,14 +325,14 @@ def _register_ast_tools(ctx) -> None:
         CODE_SECURITY_SCHEMA,
         _handle_code_security,
     )
+    from .tools.symbol_tests import (
+        CODE_TESTS_FOR_SYMBOL_SCHEMA,
+        _handle_code_tests_for_symbol,
+    )
     from .tools.symbols_extractor import (
         CODE_SYMBOLS_SCHEMA,
         _check_code_intel_reqs,
         _handle_code_symbols,
-    )
-    from .tools.symbol_tests import (
-        CODE_TESTS_FOR_SYMBOL_SCHEMA,
-        _handle_code_tests_for_symbol,
     )
     from .tools.testgen import (
         CODE_GENERATE_TESTS_SCHEMA,
@@ -311,6 +342,10 @@ def _register_ast_tools(ctx) -> None:
         CODE_TIMELINE_SCHEMA,
         _handle_code_timeline,
     )
+    from .tools.ui_gap import (
+        CODE_UI_GAP_SCHEMA,
+        _handle_code_ui_gap,
+    )
     from .tools.unused import (
         CODE_UNUSED_FINDER_SCHEMA,
         _handle_code_unused_finder,
@@ -318,14 +353,6 @@ def _register_ast_tools(ctx) -> None:
     from .tools.workspace import (
         CODE_WORKSPACE_SUMMARY_SCHEMA,
         _handle_code_workspace_summary,
-    )
-    from .tools.framework_op import (
-        CODE_FRAMEWORK_SCHEMA,
-        _handle_code_framework,
-    )
-    from .tools.ui_gap import (
-        CODE_UI_GAP_SCHEMA,
-        _handle_code_ui_gap,
     )
 
     _AST_TOOL_REGISTRATIONS = [
@@ -411,6 +438,75 @@ def _register_ast_tools(ctx) -> None:
     logging.getLogger("agentiker_code_intel").info(
         "code_intel: %d AST tools registered", len(_AST_TOOL_REGISTRATIONS),
     )
+def _wrap_bughunt_response_format(handler):
+    """Wendet ``response_format="concise"`` zentral auf das Handler-Ergebnis an.
+
+    Die 14 bughunt-Schemas bewerben ``response_format``; die Verdichtung liegt
+    wie im frueheren Scout-Plugin in der Compat-Fassung von ``_fmt`` (Felder
+    wie report/content/diagram bleiben ungekuerzt, siehe condense()).
+    """
+    if handler is None:
+        return handler
+    from .bughunt._compat._fmt import condense_json, wants_concise
+
+    def wrapped(args: dict | None = None, **kwargs):
+        result = handler(args or {}, **kwargs)
+        if wants_concise(args):
+            return condense_json(result)
+        return result
+
+    return wrapped
+
+
+def _register_bughunt(target) -> None:
+    """Registriert die 14 bughunt-Tools aus ``bughunt/data/tool_schemas.json``.
+
+    Quelle ist die JSON-Datei (Name, Handler-Modul/-Name, Schema) — dieselbe
+    Wahrheit wie im frueheren Scout-Plugin. Der Namespace-Modus sammelt die
+    Registrierungen in den Katalog und baut daraus den 8. Dispatcher
+    ``bughunt``; ``CODE_INTEL_NAMESPACES=0`` registriert die 14 Einzeltools
+    ``bug_hunt_*`` direkt.
+    """
+    import importlib
+    import json
+    from pathlib import Path
+
+    schema_path = Path(__file__).resolve().parent / "bughunt" / "data" / "tool_schemas.json"
+    try:
+        entries = json.loads(schema_path.read_text(encoding="utf-8"))
+    except Exception as exc:  # noqa: BLE001
+        logging.getLogger("agentiker_code_intel").warning(
+            "bughunt: Schemas nicht lesbar (%s): %s", schema_path, exc
+        )
+        return
+    if isinstance(entries, dict):
+        entries = entries.get("tools", [])
+    registered = 0
+    for entry in entries:
+        try:
+            name = entry["name"]
+            schema = entry.get("schema") or {}
+            handler_module = entry.get("handler_module") or "code_intel.bughunt.bughunt_tools"
+            handler_name = entry.get("handler_name") or name
+            mod = importlib.import_module(handler_module)
+            handler = _wrap_bughunt_response_format(getattr(mod, handler_name))
+            target.register_tool(
+                name=name,
+                toolset="agentiker_code_intel",
+                schema=schema,
+                handler=handler,
+                description=schema.get("description", ""),
+            )
+            registered += 1
+        except Exception as exc:  # noqa: BLE001 — ein Tool darf nicht alle kippen
+            logging.getLogger("agentiker_code_intel").warning(
+                "bughunt-Tool %s nicht registrierbar: %s", entry.get("name", "?"), exc
+            )
+    logging.getLogger("agentiker_code_intel").info(
+        "code_intel: %d bughunt tools registriert", registered
+    )
+
+
 def _register_lsp_and_cache(ctx) -> None:
     """Register LSP-backed tools, AST tools, and restore the persisted symbol cache.
 
@@ -436,11 +532,12 @@ def _register_lsp_and_cache(ctx) -> None:
                 "LSP tool registration failed: %s", e)
 
     if namespaces_enabled():
-        catalog = build_catalog(_register_ast, _register_lsp)
+        catalog = build_catalog(_register_ast, _register_lsp, _register_bughunt)
         register_namespaces(ctx, catalog)
     else:
         _register_ast(ctx)
         _register_lsp(ctx)
+        _register_bughunt(ctx)
 
     loaded = code_tools.load_symbol_cache()
     if loaded:

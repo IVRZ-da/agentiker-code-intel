@@ -703,7 +703,20 @@ def on_pre_llm_call(**kwargs: Any) -> Optional[str]:
     context = _pre_llm_call_inject_context(**kwargs)
     if context:
         parts.append(context)
+    bughunt_hint = _bughunt_intent_hint(kwargs)
+    if bughunt_hint:
+        parts.append(bughunt_hint)
     return "\n\n".join(parts) if parts else None
+
+
+def _bughunt_intent_hint(kwargs: dict) -> Optional[str]:
+    """Intent-/Session-Hinweis der bughunt-Domain (eine Pipeline, kein 2. Hook)."""
+    try:
+        from .bughunt._compat import intent as bughunt_intent
+
+        return bughunt_intent.on_pre_llm_call(**kwargs)
+    except Exception:  # noqa: BLE001 — Hinweis darf den Hook nie kippen
+        return None
 
 
 # ─── Subagent steering (replaces the delegate_tool prompt patch) ─────────────
