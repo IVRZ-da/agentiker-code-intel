@@ -1,6 +1,6 @@
 # code_intel — Standing Facts (kuratierte Plugin-Memory)
 
-Gilt beim Bauen, Testen und Releasen dieses Plugins. Stand 2026-12-21, v0.6.148.
+Gilt beim Bauen, Testen und Releasen dieses Plugins. Stand 2026-12-21, v0.6.152.
 Ergaenzt skills/SKILL.md (Patterns) und references/*.md (Bug-Hunt-Berichte).
 
 ## Pfade
@@ -14,10 +14,11 @@ Ergaenzt skills/SKILL.md (Patterns) und references/*.md (Bug-Hunt-Berichte).
 - Pre-Commit: 15 Checks ueber `.githooks` (`git config core.hooksPath .githooks`), blocking 7-14
 - Tests: `cd repo && env -u PYTHONPATH ~/.hermes/hermes-agent/venv/bin/python3 -m pytest tests/<modul>.py -q --no-cov`
 - Coverage hart >= 90 % (pre-commit-hook COVERAGE_THRESHOLD)
-- Schema-Budget 4.900 eager Tokens (`scripts/tool_schema_audit.py --max-eager 4900`) — derzeit ausgereizt: neuer Schema-Text braucht Kuerzung an anderer Stelle
+- Schema-Budget: Tool-Schemata gesamt < 4.900 Tokens (`scripts/assert_audit.py --max-eager 4900 --max-tool-tokens code_edit=1000`); seit 0.6.152 exportiert das Plugin `EAGER_TOOLS=("code_search",)` und traegt den Namen in `toolsets._HERMES_CORE_TOOLS` ein (Methodenaufruf `extend`, kein Attribut-Rebind — Validate-Gate: no core override). Eager-Kosten dadurch 831 Tok/Turn, die sechs uebrigen Dispatcher bleiben deferred. Neuer Schema-Text muss anderswo kuerzen (Gesamtsumme 4.849 von 4.900).
 - Version konsistent: `scripts/version_check.py` prueft VERSION / plugin.yaml / pyproject.toml / CHANGELOG
 - Versionierung in 0.00.01-Schritten (0.6.146 -> 0.6.147), CHANGELOG-Eintrag `## [x.y.z] — Datum`
 - Commit nur eigener Pfade (parallele Sessions im selben Repo), kein `git add -A`
+- Vollsuite laeuft im Pre-Commit nur bei Code-Aenderungen (~3 min, 5600+ Tests); nur Doku/VERSION = uebersprungen
 
 ## Env-Fallen
 - Shell erbt den PYTHONPATH der Hermes-Runtime (Py 3.14): Tests/Proben immer mit `env -u PYTHONPATH` + `~/.hermes/hermes-agent/venv/bin/python3`, sonst laden Extensions der falschen Version
