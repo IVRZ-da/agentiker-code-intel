@@ -1,5 +1,37 @@
 # Changelog
 
+## [0.6.152] — 2026-12-21
+
+Adoption A+B+C (Analyse: code_*-Anteil 2,45 % aller Calls, 87 % davon
+code_search; 49 % der Sessions mit Source-Patches ohne einen code_*-Call):
+
+- **A — code_search eager**: `EAGER_TOOLS = ("code_search",)` +
+  `_mark_tools_eager()` traegt den Namen in `toolsets._HERMES_CORE_TOOLS` ein
+  (Methodenaufruf `extend`, kein Attribut-Rebind; Muster wie plan_follow).
+  Schema 3.325 Zeichen = 831 Tokens/Turn; die sechs uebrigen Dispatcher
+  bleiben deferred. Intent-Hint, Steering-Sektion und Subagent-Steering
+  nennen code_search als Direktaufruf und die anderen als Bridge
+  (`hooks._tool_search_eager_dispatchers` liest die Host-Liste).
+- **B1 — relative Pfade**: der Dispatcher loest ein relatives `path` ueber
+  `sessions.cwd` auf (`_paths.resolve_session_relative_path`, nur wenn der
+  Pfad nicht schon relativ zum Prozess-cwd existiert). Vorher ~30
+  „Path not found" in 30 Tagen.
+- **B2 — op=search-Fallback**: eine Query mit `(`/`@`, die tree-sitter nicht
+  kompiliert, endet nicht mehr als Fehler mit „use search_files", sondern in
+  einer Textsuche (identifier-/text-fallback) mit sichtbarem
+  `tree_sitter_error`. (30 Tage: 38 Faelle.)
+- **B3 — capsule-Symbolauflösung**: `resolve_symbol_position` nennt bei
+  unbekanntem Namen Kandidaten aus der Datei („Meinten Sie: name (line N)").
+- **B4 — Unsupported language**: `unsupported_language_error()` nennt
+  read_file fuer Nicht-Quell-Dateien (README.md, JSON, YAML, Logs).
+- **C — Hint-Gating**: 4000-Zeichen-Grenze entfernt (274/674 Code-Intent-
+  Nachrichten waren laenger); kurze Folge-Nachrichten (<=400 Zeichen) erben
+  den Code-Intent der vorherigen User-Nachricht aus `conversation_history`.
+- Tests: `test_eager_mark.py`, `test_relpath_session_cwd.py`,
+  `test_capsule_symbol_resolve.py`, `test_language_message.py` + erweiterte
+  `test_intent_hint.py` / `test_search_op_fallback.py`; bestehende
+  Fehler-Erwartungen auf das neue Verhalten umgestellt.
+
 ## [0.6.151] — 2026-12-21
 
 Scout-Konsolidierung: die zwei echten Verluste der analysis-Domain sind portiert
