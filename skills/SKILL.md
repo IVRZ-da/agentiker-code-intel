@@ -139,6 +139,15 @@ der Gateway-PATH ihn (`shutil.which`), nicht in einer venv. Eintragen: `_LANGUAG
 References, Highlight, Hover, Completion, Folding, SelectionRange, SemanticTokens);
 Types/Proofs bleiben dem Compiler vorbehalten.
 
+**AnTT (`.antt`, Proof-Sprache von Rattle):** eigener Server `antt lsp` (Binary aus
+`anthropics/rattle/antt`, `~/.local/bin/antt`), eingetragen als
+`_LANGUAGE_SERVERS["antt"]` = `antt lsp`, language_id `antt`; `.antt` zusaetzlich in den
+vier EXT-Karten. Besonderheit: der Server hat **keinen** `diagnosticProvider`
+(`textDocument/diagnostic` → `-32601`) und pusht `textDocument/publishDiagnostics` —
+`code_lsp op="diagnostics"` liest den Push-Cache. Ohne `antt-project.json` im/ueber dem
+Dateipfad kommt `NoModule`; fuer eine Scratch-Datei `Lib.antt` nennen und
+`{"name": "scratch", "src": "."}` danebenlegen. Einzelheiten: Skill `rattle-verification`.
+
 **🔴 TSX/JSX Fallstrick:** `tree-sitter-typescript` + `tree-sitter-javascript` nicht installiert → `code_symbols` auf `.tsx` gibt leere Resultate (Plugin-Code ist korrekt). Fix:
 ```bash
 ~/.hermes/hermes-agent/venv/bin/pip install tree-sitter-typescript tree-sitter-javascript
