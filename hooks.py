@@ -1365,6 +1365,56 @@ def _overview_payload(resolved: str, display_path: str) -> str:
     return text
 
 
+# 0.6.153 (Adoption D): Das Kommando nennt das Muster nach den Flags; nur ein
+# schlichter Bezeichner taugt als code_search-query (Regex waere dort Text).
+_GREP_PATTERN_RE = re.compile(
+    r"\b(?:grep|egrep|fgrep|rg|ripgrep)\b"
+    r"(?:\s+--?[\w-]+(?:=\S+)?)*\s+"
+    r"(?:\"([^\"\n]+)\"|'([^'\n]+)'|((?!-)[^\s|;'\"]+))"
+)
+# Source-Pfad in Anfuehrungszeichen (z. B. grep -rn foo "src/app.ts").
+_QUOTED_SRC_PATH_RE = re.compile(
+    r"""['"]([\w./@~{}-]+\.(?:tsx|jsx|mjs|cjs|py|ts|js|go|rs|java|vue|svelte|rb|php|sql))['"]"""
+)
+
+
+def _guard_source_path(command: str) -> str:
+    """Erster Source-Pfad im Kommando — unquoted zuerst, dann quoted."""
+    m = _SRC_PATH_RE.search(_strip_quoted(command or ""))
+    if m:
+        return m.group(0)
+    m = _QUOTED_SRC_PATH_RE.search(command or "")
+    return m.group(1) if m else ""
+
+
+def _guard_concrete_call(command: str, kwargs: dict | None) -> str:
+    """Fallbezogene Aufrufzeile mit echtem Pfad (und Suchbegriff) oder ``""``.
+
+    Die Blockmeldung nannte bis 0.6.152 nur Platzhalter (``<datei>``). Gemessen
+    (30 Tage, 2.019 Blocks): nach einem terminal-Block folgten nur 74 (5 %)
+    einem code_*-Aufruf, 536 (39 %) liefen wieder in terminal, und 347 von 606
+    Folgekommandos (57 %) wichen in python/scratch/awk aus. Ein fertiger Aufruf
+    mit dem Pfad aus dem Kommando senkt die Huerde auf einen Kopiervorgang.
+    """
+    raw_path = _guard_source_path(command)
+    if not raw_path or "*" in raw_path or "{" in raw_path:
+        return ""
+    resolved = _resolve_guard_path(raw_path, kwargs or {})
+    if resolved is None:
+        return ""
+    stripped = _strip_quoted(command or "")
+    if _GREP.search(stripped.lower()):
+        pm = _GREP_PATTERN_RE.search(stripped) or _GREP_PATTERN_RE.search(command or "")
+        if pm:
+            pattern = pm.group(1) or pm.group(2) or pm.group(3) or ""
+            if _PLAIN_IDENT.match(pattern):
+                return (
+                    f'  code_search op="search" query="{pattern}" '
+                    f'path="{raw_path}"'
+                )
+    return f'  code_search op="overview" path="{raw_path}"'
+
+
 def _replacement_payload(command: str, kwargs: dict | None = None) -> str:
     """Symboluebersicht der betroffenen Datei, gecappt — oder ``""``.
 
@@ -1414,6 +1464,9 @@ def on_grep_guard(**kwargs: Any) -> Optional[dict]:
     _logger.warning("code_intel guard blocked: %s", command[:160].replace("\n", " "))
     is_grep = bool(_GREP.search(_strip_quoted(command).lower()))
     message = _GUARD_MESSAGE if is_grep else _READ_GUARD_MESSAGE
+    concrete = _guard_concrete_call(command, kwargs)
+    if concrete:
+        message = message + "\nKonkret fuer diesen Aufruf:\n" + concrete
     payload = _replacement_payload(command, kwargs)
     if payload:
         message = message + "\n\n" + payload

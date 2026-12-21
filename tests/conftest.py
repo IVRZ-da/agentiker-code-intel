@@ -425,7 +425,18 @@ def _xdist_isolation_reset() -> None:
     # toolsets-Liste, sobald das Host-Modul importierbar ist. Ohne diesen Reset
     # sieht der naechste Test einen eager code_search und erwartet die Bridge-Form
     # (0.6.152, Fehlschlag in test_plugin_init::TestPreLlmCall).
+    # 0.6.153: toolsets importieren, falls es im Worker noch nicht geladen ist —
+    # sonst war der Snapshot None, ein spaeterer register()-Test importierte die
+    # Liste und appendete, und der Restore hatte nichts zum Zuruecksetzen
+    # (xdist-Flake: test_subagent_hint rot im Volllauf, solo gruen).
     _core_toolsets = sys.modules.get("toolsets")
+    if _core_toolsets is None:
+        try:
+            import importlib as _importlib
+
+            _core_toolsets = _importlib.import_module("toolsets")
+        except Exception:
+            _core_toolsets = None
     _core_snapshot = None
     if _core_toolsets is not None:
         _core_list = getattr(_core_toolsets, "_HERMES_CORE_TOOLS", None)
