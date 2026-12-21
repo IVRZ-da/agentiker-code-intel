@@ -1,0 +1,98 @@
+# Package Manager
+
+- name: npm
+  category: package_manager
+  markers:
+    - file: package-lock.json
+      search: ""
+      confidence: high
+    - file: package.json
+      search: ""
+      confidence: medium
+
+- name: yarn
+  category: package_manager
+  markers:
+    - file: yarn.lock
+      search: ""
+      confidence: high
+    - file: package.json
+      search: '"yarn"'
+      confidence: medium
+
+- name: pnpm
+  category: package_manager
+  markers:
+    - file: pnpm-lock.yaml
+      search: ""
+      confidence: high
+
+- name: asdf
+  category: package_manager
+  markers:
+    - file: .tool-versions
+      search: ""
+      confidence: high
+    - file: .asdfrc
+      search: ""
+      confidence: high
+- name: bundler
+  category: package_manager
+  markers:
+    - file: Gemfile
+      search: bundler
+      confidence: high
+- name: cargo
+  category: package_manager
+  markers:
+    - file: Cargo.toml
+      search: ""
+      confidence: high
+- name: goenv
+  category: package_manager
+  markers:
+    - file: .go-version
+      search: ""
+      confidence: high
+- name: nuget
+  category: package_manager
+  markers:
+    - file: .csproj
+      search: ""
+      confidence: high
+- name: nvm
+  category: package_manager
+  markers:
+    - file: .nvmrc
+      search: ""
+      confidence: high
+- name: phpcomposer
+  category: package_manager
+  markers:
+    - file: composer.json
+      search: ""
+      confidence: high
+- name: phpenv
+  category: package_manager
+  markers:
+    - file: .php-version
+      search: ""
+      confidence: high
+- name: pipenv
+  category: package_manager
+  markers:
+    - file: Pipfile.lock
+      search: ""
+      confidence: high
+- name: poetry
+  category: package_manager
+  markers:
+    - file: poetry.lock
+      search: ""
+      confidence: high
+- name: rubyenv
+  category: package_manager
+  markers:
+    - file: .ruby-version
+      search: ""
+      confidence: high

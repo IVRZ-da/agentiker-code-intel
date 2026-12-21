@@ -65,6 +65,8 @@ _TOOL_PROFILES: dict = {
         "code_graph_query",
         # Code review
         "code_review_assistant",
+        # Portiert aus Scout (Konsolidierung)
+        "code_framework", "code_ui_gap",
     ],
     # Core: daily drivers — navigation, search, understanding
     "core": [

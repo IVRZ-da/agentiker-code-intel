@@ -89,19 +89,19 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 <!-- README_AUTO -->
 
-[![Version](https://img.shields.io/badge/version-0.6.150-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-5672%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-11-orange.svg)]()
+[![Version](https://img.shields.io/badge/version-0.6.151-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-5699%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-11-orange.svg)]()
 
-**Version:** 0.6.150
+**Version:** 0.6.151
 
-**Tests:** 5672 tests
+**Tests:** 5699 tests
 
-**Tools (70):**
+**Tools (72):**
 
 **Profiles:**
 
 | Profile | Tools | Description |
 |---------|-------|-------------|
-| `all` | 70 | All 70 tools (default) |
+| `all` | 72 | All 70 tools (default) |
 | `core` | 22 | AST core tools: symbols, search, definition, references |
 | `search` | 15 | Code search and analysis: search_by_error, duplicates, hot_paths |
 | `edit` | 10 | AST-based code editing: replace_body, safe_delete, insert |
@@ -136,6 +136,7 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 | `code_export` | Export symbol index as JSON/Markdown for documentation |
 | `code_folding_range` | LSP folding ranges: code fold regions for a file |
 | `code_format` | LSP formatting: auto-format a file using language server |
+| `code_framework` | — |
 | `code_generate_tests` | Generate test scaffold from a function signature |
 | `code_git_blame` | Per-line git blame for a file |
 | `code_git_diff_file` | Show uncommitted git diff for a file |
@@ -178,22 +179,31 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 | `code_todo_finder` | Find TODO/FIXME/HACK/KNOWN-BUG comments in codebase |
 | `code_type_definition` | LSP type definition: jump to type definition of a symbol |
 | `code_type_hierarchy` | LSP type hierarchy: subtypes and supertypes of a type |
+| `code_ui_gap` | — |
 | `code_unused_finder` | Find unused imports and unused functions |
 | `code_workspace_summary` | Compact monorepo overview: apps, packages, dependencies |
 | `code_workspace_symbols` | LSP workspace symbol search across the entire project |
 
 ### Recent Changelog
 
-## [0.6.150] — 2026-12-21
+## [0.6.151] — 2026-12-21
 
-Usage-Log: Firecrawl-MCP-Aufrufe (`mcp__firecrawl__*`, `mcp_firecrawl_*`) werden
-ueber denselben post_tool_call-Hook mitgeschrieben — `plugin="firecrawl"`, Tool-Name
-roh, `op=null`. Vorher fehlte die Recherche-Nutzung im Usage-Log komplett.
+Scout-Konsolidierung: die zwei echten Verluste der analysis-Domain sind portiert
+(alles andere war in code_intel schon vorhanden und wird in Scout gestrichen).
 
-- `usage.py`: `_FIRECRAWL_PREFIXES`, `is_firecrawl_tool()`, `plugin_of()`
-  (`code_intel` | `firecrawl` | None); `on_post_tool_call` schreibt `plugin_of(name)`.
-- Tests: `test_firecrawl_mcp_calls_are_logged_with_their_own_plugin`,
-  `test_plugin_of_maps_the_three_sources`.
+- **`code_meta op=framework`** (`tools/framework_op.py`, `tools/framework_detect/`,
+  `data/rules/*.yaml`): Framework-/Tooling-Erkennung aus Scout `analysis_framework`
+  — 37 Code-Detektoren + YAML-Regeln, Confidence + Evidenz (auf 10 je Framework
+  gekappt, `evidence_total`), `fast` (nur High-Confidence) und `categories`-Filter.
+- **`code_review op=ui_gap`** (`tools/ui_gap.py`, `tools/ui_discovery.py`,
+  `tools/ui_mapping.py`): Coverage-Luecken Backend-Module gegen UI-Layer
+  (Next.js, Medusa Admin/API, Vite, Go-Handler); `output_format` text/json/mermaid.
+  Der plan_follow-Hook des Vorbilds ist nicht uebernommen (Plan = plan_create).
+- Schema-Budget gehalten: 72 Ops, eager 4.849 Tok (Budget 4.900). Dafuer
+  `op`-Beschreibung (x7 Dispatcher) und drei ueberlange Parameter-Beschreibungen
+  (severity, pattern_ids, framework) gekuerzt.
+- `_TOOL_PROFILES["all"]` um beide Tools erweitert; `tests/test_scout_port_ops.py`
+  (14 Tests incl. Port-Sauberkeit ohne scout-Importe).
 
 <!-- END README_AUTO -->
 

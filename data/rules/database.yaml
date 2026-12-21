@@ -1,0 +1,1576 @@
+- category: database
+  markers:
+  - confidence: high
+    file: package.json
+    search: '"pg"'
+  - confidence: medium
+    file: package.json
+    search: '"postgres"'
+  - confidence: medium
+    file: '**/*.ts'
+    search: createConnection.*postgres
+  - confidence: medium
+    file: docker-compose.yml
+    search: 'postgres:'
+  - confidence: medium
+    file: docker-compose.yaml
+    search: 'postgres:'
+  name: postgresql
+- category: database
+  markers:
+  - confidence: high
+    file: package.json
+    search: '"redis"'
+  - confidence: high
+    file: package.json
+    search: '"ioredis"'
+  - confidence: medium
+    file: docker-compose.yml
+    search: 'redis:'
+  - confidence: medium
+    file: docker-compose.yaml
+    search: 'redis:'
+  name: redis
+- category: database
+  markers:
+  - confidence: high
+    file: package.json
+    search: '"mongodb"'
+  - confidence: high
+    file: package.json
+    search: '"mongoose"'
+  - confidence: medium
+    file: docker-compose.yml
+    search: 'mongo:'
+  - confidence: medium
+    file: docker-compose.yaml
+    search: 'mongo:'
+  name: mongodb
+- category: database
+  markers:
+  - confidence: high
+    file: package.json
+    search: mysql
+  - confidence: high
+    file: package.json
+    search: '@mikro-orm/mysql'
+  - confidence: high
+    file: package.json
+    search: mysql2
+  - confidence: high
+    file: package.json
+    search: '@opentelemetry/instrumentation-mysql'
+  - confidence: medium
+    file: Dockerfile
+    search: mysql:0.0.0
+  - confidence: high
+    file: Cargo.toml
+    search: mysql_async
+  - confidence: high
+    file: Gemfile
+    search: ruby-mysql
+  - confidence: high
+    file: Gemfile
+    search: mysql2
+  - confidence: high
+    file: package.json
+    search: '@pulumi/mysql'
+  - confidence: high
+    file: requirements.txt
+    search: mysql-connector-python
+  - confidence: high
+    file: requirements.txt
+    search: PyMySQL
+  - confidence: high
+    file: requirements.txt
+    search: pymysql
+  - confidence: high
+    file: requirements.txt
+    search: mysqlclient
+  - confidence: high
+    file: '*.tf'
+    search: airbyte_destination_mysql
+  - confidence: medium
+    file: .env
+    search: MYSQL_
+  name: mysql
+- category: database
+  markers:
+  - confidence: high
+    file: schema.sqlite
+    search: ''
+  - confidence: high
+    file: package.json
+    search: sqlite
+  - confidence: high
+    file: package.json
+    search: better-sqlite3
+  - confidence: high
+    file: package.json
+    search: sqlite3
+  - confidence: high
+    file: Cargo.toml
+    search: sqlite
+  - confidence: high
+    file: Cargo.toml
+    search: rusqlite
+  - confidence: high
+    file: Cargo.toml
+    search: libsqlite3-sys
+  - confidence: high
+    file: Gemfile
+    search: sqlite3
+  - confidence: high
+    file: deno.json
+    search: https://deno.land/x/sqlite3@1.3.5/lib/shim.ts
+  name: sqlite
+
+- name: algolia
+  category: database
+  markers:
+    - file: package.json
+      search: '@algolia/client'
+      confidence: high
+    - file: package.json
+      search: algoliasearch
+      confidence: high
+    - file: package.json
+      search: instantsearch.js
+      confidence: high
+    - file: package.json
+      search: vue-instantsearch
+      confidence: high
+    - file: package.json
+      search: create-instantsearch-app
+      confidence: high
+    - file: package.json
+      search: react-instantsearch
+      confidence: high
+    - file: package.json
+      search: '@nuxtjs/algolia'
+      confidence: high
+    - file: package.json
+      search: gatsby-plugin-algolia
+      confidence: high
+    - file: package.json
+      search: '@docsearch/react'
+      confidence: high
+    - file: package.json
+      search: docsearch.js
+      confidence: high
+    - file: package.json
+      search: '@vuepress/plugin-docsearch'
+      confidence: high
+    - file: Cargo.toml
+      search: algoliasearch
+      confidence: high
+    - file: Gemfile
+      search: algolia
+      confidence: high
+    - file: Gemfile
+      search: algoliasearch-rails
+      confidence: high
+    - file: composer.json
+      search: algolia/algoliasearch-client-php
+      confidence: high
+    - file: composer.json
+      search: algolia/scout-extended
+      confidence: high
+    - file: '.github/workflows/*.yml'
+      search: algolia/setup-algolia-cli
+      confidence: medium
+    - file: '.github/workflows/*.yml'
+      search: algolia/algoliasearch-crawler-github-actions
+      confidence: medium
+    - file: requirements.txt
+      search: algoliasearch
+      confidence: high
+    - file: requirements.txt
+      search: algoliasearch-django
+      confidence: high
+    - file: '*.tf'
+      search: airbyte_source_algolia
+      confidence: high
+    - file: .env
+      search: ALGOLIA_
+      confidence: medium
+- name: apache_cassandra
+  category: database
+  markers:
+    - file: Dockerfile
+      search: 'cassandra:0.0.0'
+      confidence: medium
+    - file: Cargo.toml
+      search: discord-cassandra-cpp
+      confidence: high
+    - file: Cargo.toml
+      search: cassandra-cpp
+      confidence: high
+    - file: package.json
+      search: '@opentelemetry/instrumentation-cassandra-driver'
+      confidence: high
+- name: apache_couchdb
+  category: database
+  markers:
+    - file: Dockerfile
+      search: apache/couchdb
+      confidence: medium
+    - file: composer.json
+      search: doctrine/couchdb
+      confidence: high
+- name: apache_hadoop
+  category: database
+  markers:
+    - file: Dockerfile
+      search: apache/hadoop
+      confidence: medium
+    - file: Gemfile
+      search: hadoop-metrics2
+      confidence: high
+- name: apache_hive
+  category: database
+  markers:
+    - file: Dockerfile
+      search: apache/hive
+      confidence: medium
+- name: apache_iceberg
+  category: database
+  markers:
+    - file: Dockerfile
+      search: apache/spark-iceberg
+      confidence: medium
+- name: apache_solr
+  category: database
+  markers:
+    - file: Dockerfile
+      search: solr
+      confidence: medium
+    - file: Dockerfile
+      search: bitnami/solr
+      confidence: medium
+- name: apache_spark
+  category: database
+  markers:
+    - file: Dockerfile
+      search: apache/spark
+      confidence: medium
+- name: aws.athena
+  category: database
+  markers:
+    - file: package.json
+      search: '@aws-cdk/aws-athena'
+      confidence: high
+    - file: package.json
+      search: '@aws-sdk/client-athena'
+      confidence: high
+    - file: Cargo.toml
+      search: aws-sdk-athena
+      confidence: high
+    - file: Gemfile
+      search: aws-sdk-athena
+      confidence: high
+    - file: go.mod
+      search: github.com/aws/aws-sdk-go-v2/service/athena
+      confidence: high
+    - file: '*.tf'
+      search: aws_athena_database
+      confidence: high
+    - file: '*.tf'
+      search: airbyte_destination_aws_athena
+      confidence: high
+- name: aws.cloudsearch
+  category: database
+  markers:
+    - file: package.json
+      search: '@aws-cdk/aws-cloudsearch'
+      confidence: high
+    - file: package.json
+      search: '@aws-sdk/client-cloudsearch'
+      confidence: high
+    - file: Cargo.toml
+      search: aws-sdk-cloudsearch
+      confidence: high
+    - file: Gemfile
+      search: aws-sdk-cloudsearch
+      confidence: high
+    - file: go.mod
+      search: github.com/aws/aws-sdk-go-v2/service/cloudsearch
+      confidence: high
+    - file: '*.tf'
+      search: aws_cloudsearch_domain
+      confidence: high
+- name: aws.documentdb
+  category: database
+  markers:
+    - file: package.json
+      search: '@aws-sdk/client-docdb'
+      confidence: high
+    - file: package.json
+      search: '@aws-cdk/aws-docdb'
+      confidence: high
+    - file: Cargo.toml
+      search: aws-sdk-docdb
+      confidence: high
+    - file: Gemfile
+      search: aws-sdk-docdb
+      confidence: high
+    - file: go.mod
+      search: github.com/aws/aws-sdk-go-v2/service/docdb
+      confidence: high
+    - file: '*.tf'
+      search: aws_docdb_cluster
+      confidence: high
+- name: aws.dynamodb
+  category: database
+  markers:
+    - file: package.json
+      search: '@aws-cdk/aws-dynamodb'
+      confidence: high
+    - file: package.json
+      search: '@aws-sdk/client-dynamodb-streams'
+      confidence: high
+    - file: Dockerfile
+      search: 'amazon/dynamodb-local:0.0.0'
+      confidence: medium
+    - file: Cargo.toml
+      search: aws-sdk-dynamodb
+      confidence: high
+    - file: Gemfile
+      search: aws-sdk-dynamodbstreams
+      confidence: high
+    - file: go.mod
+      search: github.com/aws/aws-sdk-go-v2/service/dynamodb
+      confidence: high
+    - file: '*.tf'
+      search: aws_dynamodb_table
+      confidence: high
+    - file: composer.json
+      search: baopham/dynamodb
+      confidence: high
+    - file: composer.json
+      search: async-aws/dynamo-db
+      confidence: high
+    - file: '*.tf'
+      search: airbyte_destination_dynamodb
+      confidence: high
+- name: aws.elasticache
+  category: database
+  markers:
+    - file: package.json
+      search: '@aws-cdk/aws-elasticache'
+      confidence: high
+    - file: package.json
+      search: '@aws-sdk/client-elasticache'
+      confidence: high
+    - file: Cargo.toml
+      search: aws-sdk-elasticache
+      confidence: high
+    - file: Gemfile
+      search: aws-sdk-elasticache
+      confidence: high
+    - file: go.mod
+      search: github.com/aws/aws-sdk-go-v2/service/elasticache
+      confidence: high
+    - file: '*.tf'
+      search: aws_elasticache_cluster
+      confidence: high
+    - file: composer.json
+      search: atyagi/elasticache-laravel
+      confidence: high
+- name: aws.memorydb
+  category: database
+  markers:
+    - file: package.json
+      search: '@aws-cdk/aws-memorydb'
+      confidence: high
+    - file: package.json
+      search: '@aws-sdk/client-memorydb'
+      confidence: high
+    - file: Cargo.toml
+      search: aws-sdk-memorydb
+      confidence: high
+    - file: Gemfile
+      search: aws-sdk-memorydb
+      confidence: high
+    - file: go.mod
+      search: github.com/aws/aws-sdk-go-v2/service/memorydb
+      confidence: high
+    - file: '*.tf'
+      search: aws_memorydb_cluster
+      confidence: high
+- name: aws.neptune
+  category: database
+  markers:
+    - file: package.json
+      search: '@aws-cdk/aws-neptune'
+      confidence: high
+    - file: package.json
+      search: '@aws-sdk/client-neptune'
+      confidence: high
+    - file: Cargo.toml
+      search: aws-sdk-neptune
+      confidence: high
+    - file: Gemfile
+      search: aws-sdk-neptune
+      confidence: high
+    - file: go.mod
+      search: github.com/aws/aws-sdk-go-v2/service/neptune
+      confidence: high
+    - file: '*.tf'
+      search: aws_neptune_cluster
+      confidence: high
+- name: aws.opensearch
+  category: database
+  markers:
+    - file: package.json
+      search: '@aws-cdk/aws-opensearch'
+      confidence: high
+    - file: package.json
+      search: '@aws-sdk/client-opensearch'
+      confidence: high
+    - file: Cargo.toml
+      search: aws-sdk-opensearch
+      confidence: high
+    - file: Gemfile
+      search: aws-sdk-opensearch
+      confidence: high
+    - file: go.mod
+      search: github.com/aws/aws-sdk-go-v2/service/opensearch
+      confidence: high
+    - file: '*.tf'
+      search: aws_opensearch_domain
+      confidence: high
+    - file: requirements.txt
+      search: opensearch-py
+      confidence: high
+- name: aws.rds
+  category: database
+  markers:
+    - file: package.json
+      search: '@aws-cdk/aws-rds'
+      confidence: high
+    - file: package.json
+      search: '@aws-sdk/client-rds'
+      confidence: high
+    - file: package.json
+      search: '@aws-sdk/middleware-sdk-rds'
+      confidence: high
+    - file: Cargo.toml
+      search: aws-sdk-rds
+      confidence: high
+    - file: Gemfile
+      search: aws-sdk-rds
+      confidence: high
+    - file: go.mod
+      search: github.com/aws/aws-sdk-go-v2/service/rds
+      confidence: high
+    - file: '*.tf'
+      search: aws_rds_cluster
+      confidence: high
+    - file: composer.json
+      search: async-aws/rds-data-service
+      confidence: high
+    - file: '*.tf'
+      search: airbyte_destination_rds
+      confidence: high
+- name: aws.redshift
+  category: database
+  markers:
+    - file: package.json
+      search: '@aws-cdk/aws-redshift'
+      confidence: high
+    - file: package.json
+      search: '@aws-sdk/aws-redshift'
+      confidence: high
+    - file: Cargo.toml
+      search: aws-sdk-redshift
+      confidence: high
+    - file: Gemfile
+      search: aws-sdk-redshift
+      confidence: high
+    - file: go.mod
+      search: github.com/aws/aws-sdk-go-v2/service/redshift
+      confidence: high
+    - file: '*.tf'
+      search: aws_redshift_cluster
+      confidence: high
+    - file: '*.tf'
+      search: airbyte_destination_redshift
+      confidence: high
+- name: aws.secretsmanager
+  category: database
+  markers:
+    - file: package.json
+      search: '@aws-cdk/aws-secretsmanager'
+      confidence: high
+    - file: package.json
+      search: '@aws-sdk/client-secrets-manager'
+      confidence: high
+    - file: Cargo.toml
+      search: aws-sdk-secretsmanager
+      confidence: high
+    - file: Gemfile
+      search: aws-sdk-secretsmanager
+      confidence: high
+    - file: go.mod
+      search: github.com/aws/aws-sdk-go-v2/service/secretsmanager
+      confidence: high
+    - file: '*.tf'
+      search: aws_secretsmanager_secret
+      confidence: high
+    - file: '*.tf'
+      search: airbyte_destination_secretsmanager
+      confidence: high
+- name: aws.timestream
+  category: database
+  markers:
+    - file: package.json
+      search: '@aws-cdk/aws-timestream'
+      confidence: high
+    - file: package.json
+      search: '@aws-sdk/client-timestream'
+      confidence: high
+    - file: Cargo.toml
+      search: aws-sdk-timestream
+      confidence: high
+    - file: Gemfile
+      search: aws-sdk-timestream
+      confidence: high
+    - file: go.mod
+      search: github.com/aws/aws-sdk-go-v2/service/timestream
+      confidence: high
+    - file: '*.tf'
+      search: aws_timestream_database
+      confidence: high
+    - file: '*.tf'
+      search: airbyte_destination_timestream
+      confidence: high
+- name: azure.cosmosdb
+  category: database
+  markers:
+    - file: '*.tf'
+      search: azurerm_cosmosdb_table
+      confidence: high
+    - file: Gemfile
+      search: azure_mgmt_cosmosdb
+      confidence: high
+    - file: Cargo.toml
+      search: azure_mgmt_cosmosdb
+      confidence: high
+    - file: package.json
+      search: '@azure/arm-cosmosdb'
+      confidence: high
+    - file: package.json
+      search: '@azure/cosmos'
+      confidence: high
+    - file: go.mod
+      search: github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/cosmos/armcosmos
+      confidence: high
+    - file: '*.tf'
+      search: airbyte_destination_cosmosdb
+      confidence: high
+- name: azure.mariadb
+  category: database
+  markers:
+    - file: '*.tf'
+      search: azurerm_mariadb_database
+      confidence: high
+    - file: Gemfile
+      search: azure_mgmt_mariadb
+      confidence: high
+    - file: Cargo.toml
+      search: azure_mgmt_mariadb
+      confidence: high
+    - file: package.json
+      search: '@azure/arm-mariadb'
+      confidence: high
+    - file: go.mod
+      search: github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/mariadb/armmariadb
+      confidence: high
+- name: azure.mysql
+  category: database
+  markers:
+    - file: '*.tf'
+      search: azurerm_mysql_database
+      confidence: high
+    - file: Gemfile
+      search: azure_mgmt_mysql
+      confidence: high
+    - file: Cargo.toml
+      search: azure_mgmt_mysql
+      confidence: high
+    - file: package.json
+      search: '@azure/arm-mysql'
+      confidence: high
+    - file: '.github/workflows/*.yml'
+      search: azure/mysql
+      confidence: medium
+    - file: go.mod
+      search: github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/mysql/armmysql
+      confidence: high
+- name: azure.postgres
+  category: database
+  markers:
+    - file: '*.tf'
+      search: azurerm_postgresql_database
+      confidence: high
+    - file: Gemfile
+      search: azure_mgmt_postgresql
+      confidence: high
+    - file: Cargo.toml
+      search: azure_mgmt_postgresql
+      confidence: high
+    - file: package.json
+      search: '@azure/arm-postgresql'
+      confidence: high
+    - file: '.github/workflows/*.yml'
+      search: azure/postgresql
+      confidence: medium
+    - file: go.mod
+      search: github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/postgresql/armpostgresql
+      confidence: high
+- name: azure.redis
+  category: database
+  markers:
+    - file: '*.tf'
+      search: azurerm_redis_cache
+      confidence: high
+    - file: Gemfile
+      search: azure_mgmt_redis
+      confidence: high
+    - file: Cargo.toml
+      search: azure_mgmt_redis
+      confidence: high
+    - file: package.json
+      search: '@azure/arm-redis'
+      confidence: high
+    - file: go.mod
+      search: github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/redis/armredis/v2
+      confidence: high
+- name: azure.sql
+  category: database
+  markers:
+    - file: '*.tf'
+      search: azurerm_sql_database
+      confidence: high
+    - file: '.github/workflows/*.yml'
+      search: azure/sql-action
+      confidence: medium
+    - file: Gemfile
+      search: azure_mgmt_sql
+      confidence: high
+    - file: Cargo.toml
+      search: azure_mgmt_sql
+      confidence: high
+    - file: package.json
+      search: '@azure/arm-sql'
+      confidence: high
+    - file: go.mod
+      search: github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/sql/armsql
+      confidence: high
+- name: chromadb
+  category: database
+  markers:
+    - file: requirements.txt
+      search: chromadb
+      confidence: high
+- name: clickhouse
+  category: database
+  markers:
+    - file: package.json
+      search: '@clickhouse/client'
+      confidence: high
+    - file: Dockerfile
+      search: clickhouse/clickhouse-server
+      confidence: medium
+    - file: go.mod
+      search: github.com/ClickHouse/clickhouse-go
+      confidence: high
+    - file: go.mod
+      search: github.com/ClickHouse/clickhouse-go/v2
+      confidence: high
+    - file: '*.tf'
+      search: registry.terraform.io/ClickHouse/clickhouse
+      confidence: medium
+    - file: composer.json
+      search: smi2/phpclickhouse
+      confidence: high
+    - file: composer.json
+      search: glushkovds/phpclickhouse-laravel
+      confidence: high
+    - file: requirements.txt
+      search: clickhouse-connect
+      confidence: high
+    - file: Cargo.toml
+      search: clickhouse
+      confidence: high
+    - file: Gemfile
+      search: clickhouse-activerecord
+      confidence: high
+    - file: '*.tf'
+      search: airbyte_destination_clickhouse
+      confidence: high
+- name: cockroachdb
+  category: database
+  markers:
+    - file: '*.tf'
+      search: registry.terraform.io/cockroachdb/cockroach
+      confidence: medium
+    - file: composer.json
+      search: nbj/cockroachdb-laravel
+      confidence: high
+- name: convexdb
+  category: database
+  markers:
+    - file: package.json
+      search: convex
+      confidence: high
+    - file: requirements.txt
+      search: convex
+      confidence: high
+    - file: Cargo.toml
+      search: convex
+      confidence: high
+    - file: '*.tf'
+      search: airbyte_destination_convex
+      confidence: high
+    - file: '*.tf'
+      search: airbyte_source_convex
+      confidence: high
+    - file: .env
+      search: CONVEX_
+      confidence: medium
+- name: couchbase
+  category: database
+  markers:
+    - file: package.json
+      search: couchbase
+      confidence: high
+    - file: Dockerfile
+      search: 'couchbase:0.0.0'
+      confidence: medium
+    - file: Cargo.toml
+      search: couchbase
+      confidence: high
+    - file: Gemfile
+      search: couchbase
+      confidence: high
+    - file: '*.tf'
+      search: registry.terraform.io/couchbasecloud/couchbasecapella
+      confidence: medium
+    - file: composer.json
+      search: couchbase/couchbase
+      confidence: high
+    - file: '*.tf'
+      search: airbyte_source_couchbase
+      confidence: high
+- name: cratedb
+  category: database
+  markers:
+    - file: Dockerfile
+      search: cratedb
+      confidence: medium
+- name: datastax
+  category: database
+  markers:
+    - file: '*.tf'
+      search: registry.terraform.io/datastax/astra
+      confidence: medium
+    - file: '*.tf'
+      search: airbyte_destination_astra
+      confidence: high
+    - file: composer.json
+      search: datastax/php-driver
+      confidence: high
+- name: duckdb
+  category: database
+  markers:
+    - file: package.json
+      search: duckdb
+      confidence: high
+    - file: '*.tf'
+      search: airbyte_destination_duckdb
+      confidence: high
+- name: elasticsearch
+  category: database
+  markers:
+    - file: package.json
+      search: '@elastic/elasticsearch'
+      confidence: high
+    - file: Dockerfile
+      search: 'elasticsearch:0.0.0'
+      confidence: medium
+    - file: '*.tf'
+      search: registry.terraform.io/phillbaker/elasticsearch
+      confidence: medium
+    - file: Cargo.toml
+      search: elasticsearch
+      confidence: high
+    - file: Gemfile
+      search: elasticsearch
+      confidence: high
+    - file: composer.json
+      search: elasticsearch/elasticsearch
+      confidence: high
+    - file: composer.json
+      search: ruflin/Elastica
+      confidence: high
+    - file: go.mod
+      search: github.com/elastic/go-elasticsearch
+      confidence: high
+    - file: '.github/workflows/*.yml'
+      search: elastic/elastic-github-actions/elasticsearch
+      confidence: medium
+    - file: requirements.txt
+      search: elasticsearch
+      confidence: high
+    - file: '*.tf'
+      search: airbyte_destination_elasticsearch
+      confidence: high
+    - file: .env
+      search: ELASTICSEARCH_
+      confidence: medium
+- name: firebase.firestore
+  category: database
+  markers:
+    - file: '*.tf'
+      search: google_firestore_database
+      confidence: high
+    - file: composer.json
+      search: google/cloud-firestore
+      confidence: high
+    - file: '*.tf'
+      search: airbyte_destination_firestore
+      confidence: high
+- name: gcp.bigquery
+  category: database
+  markers:
+    - file: package.json
+      search: '@google-cloud/bigquery'
+      confidence: high
+    - file: '*.tf'
+      search: google_bigquery_dataset
+      confidence: high
+    - file: Cargo.toml
+      search: gcp-bigquery-client
+      confidence: high
+    - file: Gemfile
+      search: google-cloud-bigquery
+      confidence: high
+    - file: go.mod
+      search: cloud.google.com/go/bigquery
+      confidence: high
+    - file: composer.json
+      search: google/cloud-bigquery
+      confidence: high
+    - file: '*.tf'
+      search: airbyte_destination_bigquery
+      confidence: high
+    - file: requirements.txt
+      search: google-cloud-bigquery-logging
+      confidence: high
+    - file: requirements.txt
+      search: google-cloud-bigquery-datatransfer
+      confidence: high
+- name: gcp.bigtable
+  category: database
+  markers:
+    - file: package.json
+      search: '@google-cloud/bigtable'
+      confidence: high
+    - file: '*.tf'
+      search: google_bigtable_instance
+      confidence: high
+    - file: Gemfile
+      search: google-cloud-bigtable
+      confidence: high
+    - file: go.mod
+      search: cloud.google.com/go/bigtable
+      confidence: high
+    - file: composer.json
+      search: google/cloud-bigtable
+      confidence: high
+- name: gcp.datastore
+  category: database
+  markers:
+    - file: package.json
+      search: '@google-cloud/datastore'
+      confidence: high
+    - file: '*.tf'
+      search: google_datastore_index
+      confidence: high
+    - file: Gemfile
+      search: google-cloud-datastore
+      confidence: high
+    - file: go.mod
+      search: cloud.google.com/go/datastore
+      confidence: high
+    - file: composer.json
+      search: google/cloud-datastore
+      confidence: high
+- name: gcp.memorystore
+  category: database
+  markers:
+    - file: package.json
+      search: '@google-cloud/redis'
+      confidence: high
+    - file: '*.tf'
+      search: google_redis_cluster
+      confidence: high
+    - file: Gemfile
+      search: google-cloud-redis-v1
+      confidence: high
+    - file: go.mod
+      search: cloud.google.com/go/redis
+      confidence: high
+    - file: composer.json
+      search: google/cloud-redis
+      confidence: high
+- name: gcp.secretmanager
+  category: database
+  markers:
+    - file: package.json
+      search: '@google-cloud/secret-manager'
+      confidence: high
+    - file: '*.tf'
+      search: google_secret_manager_secret
+      confidence: high
+    - file: Gemfile
+      search: google-cloud-secret_manager-v1
+      confidence: high
+    - file: go.mod
+      search: cloud.google.com/go/secretmanager
+      confidence: high
+    - file: composer.json
+      search: google/cloud-secret-manager
+      confidence: high
+    - file: '.github/workflows/*.yml'
+      search: google-github-actions/get-secretmanager-secrets
+      confidence: medium
+- name: gcp.spanner
+  category: database
+  markers:
+    - file: package.json
+      search: '@google-cloud/spanner'
+      confidence: high
+    - file: '*.tf'
+      search: google_spanner_database
+      confidence: high
+    - file: Gemfile
+      search: google-cloud-spanner-v1
+      confidence: high
+    - file: go.mod
+      search: cloud.google.com/go/spanner
+      confidence: high
+    - file: composer.json
+      search: google/cloud-spanner
+      confidence: high
+- name: gcp.sql
+  category: database
+  markers:
+    - file: package.json
+      search: '@google-cloud/cloud-sql-connector'
+      confidence: high
+    - file: '*.tf'
+      search: google_sql_database_instance
+      confidence: high
+    - file: Gemfile
+      search: google-apis-sqladmin_v1beta4
+      confidence: high
+    - file: composer.json
+      search: google/cloud-sql-admin
+      confidence: high
+- name: hashicorp_vault
+  category: database
+  markers:
+    - file: package.json
+      search: '@pulumi/vault'
+      confidence: high
+    - file: Dockerfile
+      search: vault
+      confidence: medium
+    - file: '*.tf'
+      search: registry.terraform.io/hashicorp/vault
+      confidence: medium
+    - file: Cargo.toml
+      search: hashicorp_vault
+      confidence: high
+    - file: Gemfile
+      search: vault
+      confidence: high
+    - file: composer.json
+      search: csharpru/vault-php
+      confidence: high
+    - file: '.github/workflows/*.yml'
+      search: hashicorp/vault-action
+      confidence: medium
+- name: influxdb
+  category: database
+  markers:
+    - file: package.json
+      search: '@influxdata/influxdb-client'
+      confidence: high
+    - file: Dockerfile
+      search: 'influxdb:0.0.0'
+      confidence: medium
+    - file: Cargo.toml
+      search: influxdb
+      confidence: high
+    - file: Cargo.toml
+      search: influxdb2
+      confidence: high
+    - file: Gemfile
+      search: influxdb-client
+      confidence: high
+    - file: composer.json
+      search: influxdata/influxdb-client-php
+      confidence: high
+- name: libsql
+  category: database
+  markers:
+    - file: package.json
+      search: '@libsql/client'
+      confidence: high
+    - file: go.mod
+      search: github.com/tursodatabase/go-libsql
+      confidence: high
+    - file: go.mod
+      search: github.com/tursodatabase/libsql-client-go/libsql
+      confidence: high
+    - file: requirements.txt
+      search: libsql-experimental
+      confidence: high
+    - file: Cargo.toml
+      search: libsql
+      confidence: high
+    - file: composer.json
+      search: turso/libsql
+      confidence: high
+    - file: Gemfile
+      search: turso_libsql
+      confidence: high
+    - file: Gemfile
+      search: libsql_activerecord
+      confidence: high
+- name: mariadb
+  category: database
+  markers:
+    - file: package.json
+      search: mariadb
+      confidence: high
+    - file: Dockerfile
+      search: 'mariadb:0.0.0'
+      confidence: medium
+    - file: Gemfile
+      search: tencentcloud-sdk-mariadb
+      confidence: high
+- name: meilisearch
+  category: database
+  markers:
+    - file: package.json
+      search: meilisearch
+      confidence: high
+    - file: package.json
+      search: '@meilisearch/instant-meilisearch'
+      confidence: high
+    - file: Dockerfile
+      search: getmeili/meilisearch
+      confidence: medium
+    - file: go.mod
+      search: github.com/meilisearch/meilisearch-go
+      confidence: high
+    - file: Cargo.toml
+      search: meilisearch-sdk
+      confidence: high
+    - file: Gemfile
+      search: meilisearch
+      confidence: high
+    - file: Gemfile
+      search: meilisearch-rails
+      confidence: high
+    - file: composer.json
+      search: meilisearch/meilisearch-php
+      confidence: high
+    - file: .env
+      search: MEILISEARCH_
+      confidence: medium
+- name: memcached
+  category: database
+  markers:
+    - file: package.json
+      search: memcached
+      confidence: high
+    - file: Dockerfile
+      search: 'memcached:0.0.0'
+      confidence: medium
+    - file: Cargo.toml
+      search: memcache-async
+      confidence: high
+    - file: Cargo.toml
+      search: memcache
+      confidence: high
+    - file: Gemfile
+      search: dalli
+      confidence: high
+    - file: package.json
+      search: '@opentelemetry/instrumentation-memcached'
+      confidence: high
+    - file: .env
+      search: MEMCACHED_
+      confidence: medium
+- name: milvusdb
+  category: database
+  markers:
+    - file: Dockerfile
+      search: milvusdb/milvus
+      confidence: medium
+    - file: Dockerfile
+      search: milvusdb/milvus-dev
+      confidence: medium
+    - file: Dockerfile
+      search: bitnami/milvus
+      confidence: medium
+    - file: Dockerfile
+      search: bitnamicharts/milvus
+      confidence: medium
+    - file: package.json
+      search: '@zilliz/milvus2-sdk-node'
+      confidence: high
+    - file: go.mod
+      search: github.com/milvus-io/milvus-sdk-go/v2
+      confidence: high
+    - file: requirements.txt
+      search: pymilvus
+      confidence: high
+    - file: requirements.txt
+      search: langchain-milvus
+      confidence: high
+    - file: package.json
+      search: genkitx-milvus
+      confidence: high
+    - file: package.json
+      search: '@llamaindex/milvus'
+      confidence: high
+    - file: '*.tf'
+      search: airbyte_destination_milvus
+      confidence: high
+    - file: .env
+      search: MILVUS_
+      confidence: medium
+- name: mssql
+  category: database
+  markers:
+    - file: Gemfile
+      search: jdbc-mssql
+      confidence: high
+    - file: package.json
+      search: mssql
+      confidence: high
+    - file: package.json
+      search: '@opentelemetry/instrumentation-tedious'
+      confidence: high
+- name: neo4j
+  category: database
+  markers:
+    - file: package.json
+      search: neo4j-driver
+      confidence: high
+    - file: Dockerfile
+      search: 'neo4j:0.0.0'
+      confidence: medium
+    - file: Cargo.toml
+      search: neo4rs
+      confidence: high
+    - file: Gemfile
+      search: neo4j-ruby-driver
+      confidence: high
+- name: neondb
+  category: database
+  markers:
+    - file: package.json
+      search: '@neondatabase/serverless'
+      confidence: high
+    - file: package.json
+      search: '@neondatabase/api-client'
+      confidence: high
+    - file: package.json
+      search: '@prisma/adapter-neon'
+      confidence: high
+    - file: Dockerfile
+      search: neondatabase/neon
+      confidence: medium
+    - file: requirements.txt
+      search: neon-api
+      confidence: high
+- name: oceanbase
+  category: database
+  markers:
+    - file: Dockerfile
+      search: oceanbase/oceanbase-ce
+      confidence: medium
+- name: ovh.database
+  category: database
+  markers:
+    - file: '*.tf'
+      search: ovh_cloud_project_database
+      confidence: high
+- name: percona
+  category: database
+  markers:
+    - file: Dockerfile
+      search: 'percona:0.0.0'
+      confidence: medium
+- name: pinecone
+  category: database
+  markers:
+    - file: '*.tf'
+      search: registry.terraform.io/pinecone-io/pinecone
+      confidence: medium
+    - file: requirements.txt
+      search: pinecone
+      confidence: high
+    - file: package.json
+      search: '@pinecone-database/pinecone'
+      confidence: high
+    - file: go.mod
+      search: github.com/pinecone-io/go-pinecone/v3/pinecone
+      confidence: high
+    - file: Cargo.toml
+      search: pinecone-sdk
+      confidence: high
+    - file: '*.tf'
+      search: airbyte_destination_pinecone
+      confidence: high
+    - file: .env
+      search: PINECONE_
+      confidence: medium
+- name: planetscale
+  category: database
+  markers:
+    - file: '.github/workflows/*.yml'
+      search: planetscale/create-branch-action
+      confidence: medium
+- name: qdrant
+  category: database
+  markers:
+    - file: Cargo.toml
+      search: qdrant-client
+      confidence: high
+    - file: requirements.txt
+      search: qdrant-client
+      confidence: high
+    - file: Dockerfile
+      search: qdrant/qdrant
+      confidence: medium
+    - file: go.mod
+      search: github.com/qdrant/go-client
+      confidence: high
+    - file: package.json
+      search: '@qdrant/js-client-rest'
+      confidence: high
+    - file: package.json
+      search: '@qdrant/drant-js'
+      confidence: high
+    - file: package.json
+      search: '@qdrant/js-client-grpc'
+      confidence: high
+    - file: composer.json
+      search: hkulekci/qdrant
+      confidence: high
+    - file: composer.json
+      search: qdrant-ruby
+      confidence: high
+    - file: '*.tf'
+      search: airbyte_destination_qdrant
+      confidence: high
+    - file: .env
+      search: QDRANT_
+      confidence: medium
+- name: qovery.database
+  category: database
+  markers:
+    - file: '*.tf'
+      search: qovery_database
+      confidence: high
+- name: questdb
+  category: database
+  markers:
+    - file: Dockerfile
+      search: questdb/questdb
+      confidence: medium
+    - file: package.json
+      search: '@questdb/nodejs-client'
+      confidence: high
+    - file: go.mod
+      search: github.com/questdb/go-questdb-client
+      confidence: high
+    - file: Cargo.toml
+      search: questdb-rs
+      confidence: high
+- name: replit.database
+  category: database
+  markers:
+    - file: package.json
+      search: '@replit/database'
+      confidence: high
+- name: rethinkdb
+  category: database
+  markers:
+    - file: Dockerfile
+      search: rethinkdb
+      confidence: medium
+    - file: package.json
+      search: rethinkdb
+      confidence: high
+    - file: composer.json
+      search: danielmewes/php-rql
+      confidence: high
+    - file: Gemfile
+      search: rethinkdb
+      confidence: high
+    - file: go.mod
+      search: github.com/rethinkdb/rethinkdb-go
+      confidence: high
+- name: scaleway.database
+  category: database
+  markers:
+    - file: '*.tf'
+      search: scaleway_rdb_instance
+      confidence: high
+- name: scaleway.documentdb
+  category: database
+  markers:
+    - file: '*.tf'
+      search: scaleway_documentdb_instance
+      confidence: high
+- name: scaleway.redis
+  category: database
+  markers:
+    - file: '*.tf'
+      search: scaleway_redis_cluster
+      confidence: high
+- name: scaleway.secretmanager
+  category: database
+  markers:
+    - file: '*.tf'
+      search: scaleway_secret
+      confidence: high
+- name: snowflake
+  category: database
+  markers:
+    - file: '*.tf'
+      search: registry.terraform.io/Snowflake-Labs/snowflake
+      confidence: medium
+    - file: Cargo.toml
+      search: snowflake
+      confidence: high
+    - file: Cargo.toml
+      search: rs-snowflake
+      confidence: high
+    - file: package.json
+      search: '@pulumi/snowflake'
+      confidence: high
+    - file: Gemfile
+      search: sequel-snowflake
+      confidence: high
+    - file: '*.tf'
+      search: airbyte_destination_snowflake
+      confidence: high
+- name: supabase.postgres
+  category: database
+  markers:
+    - file: package.json
+      search: '@supabase/postgrest-js'
+      confidence: high
+    - file: package.json
+      search: '@supabase/pg-admin-js'
+      confidence: high
+    - file: package.json
+      search: '@supabase/postgres-meta'
+      confidence: high
+    - file: '.github/workflows/*.yml'
+      search: supabase/embeddings-generator
+      confidence: medium
+    - file: Dockerfile
+      search: bitnami/supabase-postgres
+      confidence: medium
+    - file: Dockerfile
+      search: supabase/postgres
+      confidence: medium
+    - file: Dockerfile
+      search: supabase/postgres-meta
+      confidence: medium
+    - file: composer.json
+      search: supabase/postgrest-php
+      confidence: high
+- name: surrealdb
+  category: database
+  markers:
+    - file: Dockerfile
+      search: surrealdb/surrealdb
+      confidence: medium
+    - file: package.json
+      search: surrealdb.js
+      confidence: high
+- name: swiftype
+  category: database
+  markers:
+    - file: Gemfile
+      search: site-search-ruby
+      confidence: high
+    - file: package.json
+      search: '@elastic/site-search-node'
+      confidence: high
+    - file: requirements.txt
+      search: elastic-site-search
+      confidence: high
+    - file: composer.json
+      search: elastic/site-search
+      confidence: high
+- name: tdengine
+  category: database
+  markers:
+    - file: Dockerfile
+      search: tdengine/tdengine
+      confidence: medium
+    - file: package.json
+      search: '@tdengine/rest'
+      confidence: high
+    - file: package.json
+      search: '@tdengine/client'
+      confidence: high
+    - file: go.mod
+      search: github.com/taosdata/driver-go/v3/taosSql
+      confidence: high
+    - file: Cargo.toml
+      search: taos
+      confidence: high
+- name: tidb
+  category: database
+  markers:
+    - file: Dockerfile
+      search: pingcap/tidb
+      confidence: medium
+- name: timescaledb
+  category: database
+  markers:
+    - file: Dockerfile
+      search: timescale/timescaledb-ha
+      confidence: medium
+    - file: Dockerfile
+      search: timescale/timescaledb
+      confidence: medium
+    - file: '*.tf'
+      search: registry.terraform.io/timescale/timescale
+      confidence: medium
+- name: tursodb
+  category: database
+  markers:
+    - file: package.json
+      search: '@tursodatabase/api'
+      confidence: high
+    - file: .env
+      search: TURSO_
+      confidence: medium
+- name: typesense
+  category: database
+  markers:
+    - file: package.json
+      search: typesense
+      confidence: high
+    - file: package.json
+      search: typesense-instantsearch-adapter
+      confidence: high
+    - file: package.json
+      search: gatsby-plugin-typesense
+      confidence: high
+    - file: Dockerfile
+      search: typesense/typesense
+      confidence: medium
+    - file: go.mod
+      search: github.com/typesense/typesense-go/typesense
+      confidence: high
+    - file: Cargo.toml
+      search: typesense
+      confidence: high
+    - file: Gemfile
+      search: typesense
+      confidence: high
+    - file: composer.json
+      search: typesense/typesense-php
+      confidence: high
+    - file: composer.json
+      search: typesense/laravel-scout-typesense-driver
+      confidence: high
+    - file: '*.tf'
+      search: airbyte_destination_typesense
+      confidence: high
+- name: upstash.redis
+  category: database
+  markers:
+    - file: package.json
+      search: '@upstash/redis'
+      confidence: high
+    - file: .env
+      search: UPSTASH_REDIS_
+      confidence: medium
+- name: valkey
+  category: database
+  markers:
+    - file: requirements.txt
+      search: valkey-glide
+      confidence: high
+    - file: requirements.txt
+      search: valkey
+      confidence: high
+    - file: package.json
+      search: '@valkey/valkey-glide'
+      confidence: high
+    - file: package.json
+      search: iovalkey
+      confidence: high
+    - file: go.mod
+      search: github.com/valkey-io/valkey-glide/go
+      confidence: high
+    - file: go.mod
+      search: github.com/valkey-io/valkey-go
+      confidence: high
+    - file: .env
+      search: VALKEY_
+      confidence: medium
+- name: vercel.blob
+  category: database
+  markers:
+    - file: package.json
+      search: '@vercel/blob'
+      confidence: high
+- name: vercel.kv
+  category: database
+  markers:
+    - file: package.json
+      search: '@vercel/kv'
+      confidence: high
+- name: vercel.postgres
+  category: database
+  markers:
+    - file: package.json
+      search: '@vercel/postgres'
+      confidence: high
+- name: victoriametrics
+  category: database
+  markers:
+    - file: Dockerfile
+      search: victoriametrics/victoria-metrics
+      confidence: medium
+    - file: Dockerfile
+      search: victoriametrics/vmagent
+      confidence: medium
+    - file: Dockerfile
+      search: victoriametrics/operator
+      confidence: medium
+    - file: Dockerfile
+      search: victoriametrics/vminsert
+      confidence: medium
+    - file: Dockerfile
+      search: victoriametrics/vmstorage
+      confidence: medium

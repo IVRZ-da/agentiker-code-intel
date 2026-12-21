@@ -103,6 +103,7 @@ _ROWS: tuple[tuple[Any, ...], ...] = (
     ("unused_finder", "code_review", 2, ("path",), ("depth", "kinds", "max_files", "timeout"), 100, 2000, "ungenutzte Symbole/Importe", ()),
     ("duplicates", "code_review", 2, ("path",), ("max_files", "min_lines", "similarity_threshold", "timeout", "top_n"), 50, 2000, "Gruppen aehnlicher Bloecke: score, locations", ()),
     ("tests_for_symbol", "code_review", 2, ("path",), ("language", "line", "symbol"), 50, 1500, "Testdateien/-funktionen, die das Symbol abdecken", ()),
+    ("ui_gap", "code_review", 2, ("path",), ("output_format",), 50, 2000, "Coverage-Matrix + Luecken (Backend-Module ohne UI)", ()),
     ("git_blame", "code_git", 1, ("path",), ("limit", "line"), 100, 1500, "Zeilen mit commit, author, date", ("git_log_symbol",)),
     ("git_diff_file", "code_git", 1, ("path",), ("context_lines", "staged"), 50, 2000, "Hunks mit alt/neu-Zeilen", ()),
     ("git_log_symbol", "code_git", 2, ("path", "line"), ("max_count",), 50, 2000, "Git-Ergebnis: commit, author, line", ("timeline",)),
@@ -115,6 +116,7 @@ _ROWS: tuple[tuple[Any, ...], ...] = (
     ("workspace_summary", "code_meta", 1, ("path",), ("depth",), None, 1500, "Monorepo-Ueberblick: apps, packages, root_markers, deps", ("workspace_symbols",)),
     ("docstring_generate", "code_meta", 3, ("path", "line"), ("style",), 50, 2000, "Docstring-Entwurf (Code)", ()),
     ("generate_tests", "code_meta", 3, ("path", "line"), ("framework", "language"), 50, 2000, "Testentwurf (Code) + Zielpfad", ("tests_for_symbol",)),
+    ("framework", "code_meta", 1, ("path",), ("categories", "fast"), None, 2000, "Framework-Profil: frameworks je Kategorie + summary", ()),
 
 )
 

@@ -536,22 +536,13 @@ CODE_SECURITY_SCHEMA = {
             },
             "severity": {
                 "type": "string",
-                "description": (
-                    "Minimum severity threshold. One of: 'all' (default), "
-                    "'CRITICAL', 'HIGH', 'MEDIUM', 'LOW'. "
-                    "Filters results to only include findings at or above "
-                    "this severity level."
-                ),
+                "description": "Min severity: all (default), CRITICAL, HIGH, MEDIUM, LOW",
                 "default": "all",
             },
             "pattern_ids": {
                 "type": "array",
                 "items": {"type": "string"},
-                "description": (
-                    "Optional list of specific vulnerability pattern IDs to "
-                    "scan for (e.g. ['HARDCODED_SECRETS-1', 'SQL_INJECTION-1']). "
-                    "If omitted, all patterns are used."
-                ),
+                "description": "Specific pattern IDs to scan (optional)",
             },
         },
         "required": ["path"],

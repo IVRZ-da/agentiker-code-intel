@@ -1,0 +1,103 @@
+- category: testing
+  markers:
+  - confidence: high
+    file: package.json
+    search: '"jest"'
+  - confidence: high
+    file: jest.config.ts
+    search: ''
+  - confidence: high
+    file: jest.config.js
+    search: ''
+  name: jest
+- category: testing
+  markers:
+  - confidence: high
+    file: package.json
+    search: '"vitest"'
+  - confidence: high
+    file: vitest.config.ts
+    search: ''
+  name: vitest
+- category: testing
+  markers:
+  - confidence: high
+    file: package.json
+    search: '@playwright'
+  - confidence: high
+    file: playwright.config.ts
+    search: ''
+  - confidence: medium
+    file: '**/*.spec.ts'
+    search: playwright
+  name: playwright
+- category: testing
+  markers:
+  - confidence: high
+    file: package.json
+    search: k6
+  - confidence: high
+    file: go.mod
+    search: go.k6.io/xk6/cmd/xk6ver
+  - confidence: medium
+    file: Dockerfile
+    search: grafana/k6
+  name: k6
+- category: testing
+  markers:
+  - confidence: high
+    file: package.json
+    search: lighthouse
+  - confidence: medium
+    file: .github/workflows/*.yml
+    search: jakejarvis/lighthouse-action
+  - confidence: medium
+    file: .github/workflows/*.yml
+    search: foo-software/lighthouse-check-action
+  - confidence: medium
+    file: .github/workflows/*.yml
+    search: treosh/lighthouse-ci-action
+  - confidence: medium
+    file: Dockerfile
+    search: femtopixel/google-lighthouse
+  name: lighthouse
+- category: testing
+  markers:
+  - confidence: high
+    file: package.json
+    search: '@testing-library/react'
+  name: testinglibrary
+
+- name: mochajs
+  category: testing
+  markers:
+    - file: '.mocharc.*'
+      search: ""
+      confidence: high
+    - file: package.json
+      search: mocha
+      confidence: high
+- name: phppest
+  category: testing
+  markers:
+    - file: composer.json
+      search: pestphp/pest
+      confidence: high
+- name: phpunit
+  category: testing
+  markers:
+    - file: phpunit.xml.dist
+      search: ""
+      confidence: high
+    - file: composer.json
+      search: phpunit/phpunit
+      confidence: high
+- name: storybook
+  category: testing
+  markers:
+    - file: .storybook
+      search: ""
+      confidence: high
+    - file: package.json
+      search: storybook
+      confidence: high

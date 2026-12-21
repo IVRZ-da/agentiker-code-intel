@@ -128,7 +128,7 @@ GROUPS: dict[str, dict[str, Any]] = {
         "description": (
             "Review and quality gates: code review between git refs, diff analysis, "
             "PR impact, security scan, unused code, duplicates, tests covering a "
-            "symbol."
+            "symbol, UI coverage gaps."
         ),
         "ops": [
             "review_assistant",
@@ -138,6 +138,7 @@ GROUPS: dict[str, dict[str, Any]] = {
             "unused_finder",
             "duplicates",
             "tests_for_symbol",
+            "ui_gap",
         ],
     },
     "code_git": {
@@ -150,8 +151,8 @@ GROUPS: dict[str, dict[str, Any]] = {
     "code_meta": {
         "description": (
             "Meta and generation: build/refresh the project index, export a project "
-            "overview, dependency risk, workspace symbols/summary, docstring and test "
-            "generation."
+            "overview, dependency risk, framework detection, workspace symbols/summary, "
+            "docstring and test generation."
         ),
         "ops": [
             "index",
@@ -159,6 +160,7 @@ GROUPS: dict[str, dict[str, Any]] = {
             "dependency_risk",
             "workspace_symbols",
             "workspace_summary",
+            "framework",
             "docstring_generate",
             "generate_tests",
         ],
@@ -1302,8 +1304,7 @@ def build_tool_specs(catalog: dict[str, dict[str, Any]]) -> list[dict[str, Any]]
                 # (R10-14). `ops` steht bewusst nur in op=help: ein Property pro
                 # Gruppe kostete ~80 Tokens gegen ein Budget von 25.
                 "enum": ["help", "batch", *ops],
-                "description": "Operation to run. Required parameters per op are "
-                "validated at dispatch and reported on error.",
+                "description": "Operation to run; invalid params are reported on error.",
             }
         }
         properties.update(_param_meta(catalog, ops))

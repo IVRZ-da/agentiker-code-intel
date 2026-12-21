@@ -1,0 +1,4906 @@
+- category: infra
+  markers:
+  - confidence: high
+    file: Dockerfile
+    search: FROM
+  - confidence: high
+    file: docker-compose.yml
+    search: ''
+  - confidence: high
+    file: docker-compose.yaml
+    search: ''
+  - confidence: medium
+    file: .dockerignore
+    search: ''
+  name: docker
+- category: infra
+  markers:
+  - confidence: high
+    file: '**/*.service'
+    search: '[Unit]'
+  - confidence: high
+    file: '**/*.service'
+    search: '[Service]'
+  name: systemd
+- category: infra
+  markers:
+  - confidence: high
+    file: '**/nginx.conf'
+    search: server
+  - confidence: high
+    file: '**/nginx/*.conf'
+    search: server
+  - confidence: medium
+    file: .nginx.conf
+    search: ''
+  name: nginx
+- category: infra
+  markers:
+  - confidence: high
+    file: '*.tf'
+    search: terraform {
+  - confidence: high
+    file: '**/*.tf'
+    search: required_providers
+  name: terraform
+- category: infra
+  markers:
+  - confidence: high
+    file: package.json
+    search: '"workspaces"'
+  name: npm-workspaces
+- category: infra
+  markers:
+  - confidence: high
+    file: turbo.json
+    search: ''
+  - confidence: high
+    file: package.json
+    search: '"turbo"'
+  name: turborepo
+
+- name: adobe.analytics
+  category: infra
+  markers:
+    - file: package.json
+      search: '@adobe/aio-lib-analytics'
+      confidence: high
+    - file: .env
+      search: ADOBE_ANALYTICS_
+      confidence: medium
+- name: amplitude
+  category: infra
+  markers:
+    - file: package.json
+      search: amplitude-js
+      confidence: high
+    - file: package.json
+      search: '@amplitude/analytics-browser'
+      confidence: high
+    - file: package.json
+      search: '@analytics/amplitude'
+      confidence: high
+    - file: composer.json
+      search: zumba/amplitude-php
+      confidence: high
+    - file: '*.tf'
+      search: airbyte_source_amplitude
+      confidence: high
+    - file: .env
+      search: AMPLITUDE_
+      confidence: medium
+- name: databuddy
+  category: infra
+  markers:
+    - file: package.json
+      search: '@databuddy/sdk'
+      confidence: high
+    - file: .env
+      search: DATABUDDY_
+      confidence: medium
+- name: fathom
+  category: infra
+  markers:
+    - file: package.json
+      search: fathom-client
+      confidence: high
+    - file: .env
+      search: FATHOM_
+      confidence: medium
+- name: google.analytics
+  category: infra
+  markers:
+    - file: package.json
+      search: universal-analytics
+      confidence: high
+    - file: package.json
+      search: react-ga
+      confidence: high
+    - file: package.json
+      search: react-ga4
+      confidence: high
+    - file: package.json
+      search: '@types/google.analytics'
+      confidence: high
+    - file: package.json
+      search: '@docusaurus/plugin-google-analytics'
+      confidence: high
+    - file: package.json
+      search: '@analytics/google-analytics'
+      confidence: high
+    - file: package.json
+      search: '@google-analytics/data'
+      confidence: high
+    - file: package.json
+      search: nextjs-google-analytics
+      confidence: high
+    - file: package.json
+      search: '@nuxtjs/google-analytics'
+      confidence: high
+    - file: package.json
+      search: gatsby-plugin-google-analytics
+      confidence: high
+    - file: composer.json
+      search: google/analytics-data
+      confidence: high
+    - file: composer.json
+      search: spatie/laravel-analytics
+      confidence: high
+    - file: composer.json
+      search: theiconic/php-ga-measurement-protocol
+      confidence: high
+    - file: composer.json
+      search: google/analytics-admin
+      confidence: high
+    - file: '*.tf'
+      search: airbyte_source_google_analytics_data_api
+      confidence: high
+    - file: requirements.txt
+      search: google-analytics-data
+      confidence: high
+    - file: .env
+      search: GOOGLE_ANALYTICS
+      confidence: medium
+- name: hotjar
+  category: infra
+  markers:
+    - file: package.json
+      search: '@hotjar/browser'
+      confidence: high
+    - file: .env
+      search: HOTJAR_
+      confidence: medium
+- name: koalaanalytics
+  category: infra
+  markers:
+    - file: package.json
+      search: '@getkoala/browser'
+      confidence: high
+- name: logsnag
+  category: infra
+  markers:
+    - file: package.json
+      search: logsnag
+      confidence: high
+    - file: .env
+      search: LOGSNAG_
+      confidence: medium
+- name: matomo
+  category: infra
+  markers:
+    - file: Dockerfile
+      search: matomo
+      confidence: medium
+    - file: Dockerfile
+      search: bitnami/matomo
+      confidence: medium
+    - file: .env
+      search: MATOMO
+      confidence: medium
+- name: mixpanel
+  category: infra
+  markers:
+    - file: composer.json
+      search: mixpanel/mixpanel-php
+      confidence: high
+    - file: package.json
+      search: mixpanel-browser
+      confidence: high
+    - file: requirements.txt
+      search: mixpanel
+      confidence: high
+    - file: package.json
+      search: mixpanel
+      confidence: high
+    - file: Gemfile
+      search: mixpanel-ruby
+      confidence: high
+    - file: go.mod
+      search: github.com/mixpanel/mixpanel-go
+      confidence: high
+    - file: '*.tf'
+      search: airbyte_source_mixpanel
+      confidence: high
+    - file: package.json
+      search: '@analytics/mixpanel'
+      confidence: high
+    - file: .env
+      search: MIXPANEL_
+      confidence: medium
+- name: pirschanalytics
+  category: infra
+  markers:
+    - file: package.json
+      search: pirsch-sdk
+      confidence: high
+    - file: Gemfile
+      search: pirsch_api
+      confidence: high
+    - file: composer.json
+      search: pirsch-analytics/sdk
+      confidence: high
+    - file: go.mod
+      search: github.com/pirsch-analytics/pirsch-go-sdk/v2
+      confidence: high
+- name: plausible
+  category: infra
+  markers:
+    - file: Dockerfile
+      search: plausible/analytics
+      confidence: medium
+    - file: Dockerfile
+      search: ghcr.io/plausible/community-edition
+      confidence: medium
+    - file: package.json
+      search: plausible-tracker
+      confidence: high
+    - file: composer.json
+      search: prestashop_plausible
+      confidence: high
+    - file: Gemfile
+      search: plausible_api
+      confidence: high
+    - file: composer.json
+      search: vincentbean/laravel-plausible
+      confidence: high
+    - file: go.mod
+      search: github.com/andrerfcsantos/go-plausible/plausible
+      confidence: high
+    - file: .env
+      search: PLAUSIBLE_
+      confidence: medium
+- name: posthog
+  category: infra
+  markers:
+    - file: package.json
+      search: posthog-js
+      confidence: high
+    - file: go.mod
+      search: github.com/posthog/posthog-go
+      confidence: high
+    - file: package.json
+      search: posthog-node
+      confidence: high
+    - file: composer.json
+      search: posthog/posthog-php
+      confidence: high
+    - file: Gemfile
+      search: posthog-ruby
+      confidence: high
+    - file: Cargo.toml
+      search: posthog-rs
+      confidence: high
+    - file: package.json
+      search: posthog-react-native
+      confidence: high
+    - file: requirements.txt
+      search: posthog
+      confidence: high
+    - file: .env
+      search: POSTHOG_
+      confidence: medium
+- name: segment
+  category: infra
+  markers:
+    - file: package.json
+      search: analytics-node
+      confidence: high
+    - file: package.json
+      search: '@segment/analytics-node'
+      confidence: high
+    - file: requirements.txt
+      search: analytics-python
+      confidence: high
+    - file: Gemfile
+      search: segment-analytics
+      confidence: high
+    - file: composer.json
+      search: segmentio/analytics-php
+      confidence: high
+    - file: go.mod
+      search: github.com/segmentio/analytics-go
+      confidence: high
+    - file: package.json
+      search: '@analytics/segment'
+      confidence: high
+    - file: .env
+      search: SEGMENT_
+      confidence: medium
+- name: simpleanalytics
+  category: infra
+  markers:
+    - file: package.json
+      search: '@analytics/simple-analytics'
+      confidence: high
+    - file: .env
+      search: SIMPLEANALYTICS_
+      confidence: medium
+- name: tinybird
+  category: infra
+  markers:
+    - file: package.json
+      search: '@tinybirdco/next-tinybird'
+      confidence: high
+    - file: .env
+      search: TINYBIRD
+      confidence: medium
+- name: vercel.analytics
+  category: infra
+  markers:
+    - file: package.json
+      search: '@vercel/analytics'
+      confidence: high
+- name: apify
+  category: infra
+  markers:
+    - file: package.json
+      search: apify
+      confidence: high
+    - file: package.json
+      search: apify-client
+      confidence: high
+    - file: package.json
+      search: '@apify/utilities'
+      confidence: high
+    - file: requirements.txt
+      search: apify
+      confidence: high
+    - file: '*.tf'
+      search: airbyte_source_apify_dataset
+      confidence: high
+    - file: .env
+      search: APIFY_
+      confidence: medium
+- name: aws.sfn
+  category: infra
+  markers:
+    - file: package.json
+      search: '@aws-sdk/client-sfn'
+      confidence: high
+    - file: package.json
+      search: '@aws-cdk/aws-sfn'
+      confidence: high
+    - file: Cargo.toml
+      search: aws-sdk-sfn
+      confidence: high
+    - file: Gemfile
+      search: aws-sdk-sfn
+      confidence: high
+    - file: go.mod
+      search: github.com/aws/aws-sdk-go-v2/service/sfn
+      confidence: high
+    - file: '*.tf'
+      search: aws_sfn_activity
+      confidence: high
+- name: browerbase
+  category: infra
+  markers:
+    - file: composer.json
+      search: '@browserbasehq/sdk'
+      confidence: high
+    - file: requirements.txt
+      search: browserbase
+      confidence: high
+- name: browseruse
+  category: infra
+  markers:
+    - file: requirements.txt
+      search: browser-use
+      confidence: high
+- name: crawl4ai
+  category: infra
+  markers:
+    - file: Dockerfile
+      search: unclecode/crawl4ai
+      confidence: medium
+    - file: requirements.txt
+      search: crawl4ai
+      confidence: high
+    - file: .env
+      search: CRAWL4AI_
+      confidence: medium
+- name: firecrawl
+  category: infra
+  markers:
+    - file: composer.json
+      search: '@mendable/firecrawl-js'
+      confidence: high
+    - file: requirements.txt
+      search: firecrawl-py
+      confidence: high
+    - file: go.mod
+      search: github.com/mendableai/firecrawl-go
+      confidence: high
+    - file: Cargo.toml
+      search: firecrawl
+      confidence: high
+    - file: .env
+      search: FIRECRAWL_
+      confidence: medium
+- name: inngest
+  category: infra
+  markers:
+    - file: package.json
+      search: inngest
+      confidence: high
+    - file: go.mod
+      search: github.com/inngest/inngestgo
+      confidence: high
+    - file: requirements.txt
+      search: inngest
+      confidence: high
+    - file: .env
+      search: INNGEST_
+      confidence: medium
+- name: n8n
+  category: infra
+  markers:
+    - file: Dockerfile
+      search: n8nio/n8n
+      confidence: medium
+    - file: package.json
+      search: n8n
+      confidence: high
+    - file: .env
+      search: N8N_
+      confidence: medium
+- name: puppeteer
+  category: infra
+  markers:
+    - file: package.json
+      search: puppeteer
+      confidence: high
+    - file: package.json
+      search: puppeteer-core
+      confidence: high
+    - file: package.json
+      search: '@puppeteer/browser'
+      confidence: high
+    - file: Dockerfile
+      search: itisfoundation/puppeteer
+      confidence: medium
+- name: selenium
+  category: infra
+  markers:
+    - file: package.json
+      search: selenium
+      confidence: high
+    - file: package.json
+      search: selenium-webdriver
+      confidence: high
+    - file: package.json
+      search: webdriver-js-extender
+      confidence: high
+    - file: package.json
+      search: '@wdio/selenium-standalone-service'
+      confidence: high
+    - file: composer.json
+      search: php-webdriver/webdriver
+      confidence: high
+    - file: composer.json
+      search: behat/mink-selenium2-driver
+      confidence: high
+    - file: composer.json
+      search: symfony/panther
+      confidence: high
+    - file: composer.json
+      search: instaclick/php-webdriver
+      confidence: high
+    - file: composer.json
+      search: phpunit/phpunit-selenium
+      confidence: high
+    - file: composer.json
+      search: se/selenium-server-standalone
+      confidence: high
+    - file: Gemfile
+      search: selenium-webdriver
+      confidence: high
+    - file: Gemfile
+      search: selenium
+      confidence: high
+    - file: Gemfile
+      search: selenium-client
+      confidence: high
+    - file: Gemfile
+      search: capybara-selenium
+      confidence: high
+    - file: Cargo.toml
+      search: thirtyfour
+      confidence: high
+    - file: Cargo.toml
+      search: selenium-rs
+      confidence: high
+    - file: '.github/workflows/*.yml'
+      search: Xotabu4/selenoid-github-action
+      confidence: medium
+    - file: go.mod
+      search: github.com/tebeka/selenium
+      confidence: high
+    - file: requirements.txt
+      search: selenium
+      confidence: high
+    - file: Dockerfile
+      search: selenium/standalone-chrome
+      confidence: medium
+    - file: Dockerfile
+      search: selenium/node-chrome
+      confidence: medium
+    - file: Dockerfile
+      search: selenium/hub
+      confidence: medium
+    - file: Dockerfile
+      search: selenium/node-firefox
+      confidence: medium
+    - file: Dockerfile
+      search: selenium/standalone-firefox
+      confidence: medium
+    - file: Dockerfile
+      search: selenium/standalone-chrome-debug
+      confidence: medium
+    - file: Dockerfile
+      search: selenium/node-chrome-debug
+      confidence: medium
+    - file: Dockerfile
+      search: selenium/base
+      confidence: medium
+    - file: Dockerfile
+      search: selenium/node-edge
+      confidence: medium
+    - file: Dockerfile
+      search: selenium/node-firefox-debug
+      confidence: medium
+    - file: Dockerfile
+      search: selenium/standalone-firefox-debug
+      confidence: medium
+    - file: Dockerfile
+      search: selenium/node-opera
+      confidence: medium
+- name: akamai
+  category: infra
+  markers:
+    - file: '*.tf'
+      search: registry.terraform.io/akamai/akamai
+      confidence: medium
+    - file: package.json
+      search: akamai-edgegrid
+      confidence: high
+    - file: .env
+      search: AKAMAI_
+      confidence: medium
+- name: alibabacloud
+  category: infra
+  markers:
+    - file: '*.tf'
+      search: registry.terraform.io/aliyun/alicloud
+      confidence: medium
+    - file: composer.json
+      search: alibabacloud/sdk
+      confidence: high
+    - file: composer.json
+      search: alibabacloud/client
+      confidence: high
+    - file: '.github/workflows/*.yml'
+      search: aliyun/acr-login
+      confidence: medium
+- name: apple
+  category: infra
+  markers:
+    - file: .env
+      search: APPLE_ID
+      confidence: medium
+- name: atlassian
+  category: infra
+  markers:
+    - file: requirements.txt
+      search: atlassian-python-api
+      confidence: high
+- name: aws
+  category: infra
+  markers:
+    - file: package.json
+      search: aws-sdk
+      confidence: high
+    - file: package.json
+      search: aws4fetch
+      confidence: high
+    - file: package.json
+      search: '@aws-sdk/client-'
+      confidence: high
+    - file: package.json
+      search: '@pulumi/aws'
+      confidence: high
+    - file: package.json
+      search: '@pulumi/awsx'
+      confidence: high
+    - file: '*.tf'
+      search: registry.terraform.io/hashicorp/aws
+      confidence: medium
+    - file: go.mod
+      search: github.com/aws/aws-sdk-go
+      confidence: high
+    - file: go.mod
+      search: github.com/aws/aws-sdk-go-v2
+      confidence: high
+    - file: Cargo.toml
+      search: aws-sdk-e2
+      confidence: high
+    - file: Gemfile
+      search: aws-sdk-e2
+      confidence: high
+    - file: Dockerfile
+      search: amazon/aws-cli
+      confidence: medium
+    - file: composer.json
+      search: aws/aws-sdk-php
+      confidence: high
+    - file: '.github/workflows/*.yml'
+      search: aws-actions/configure-aws-credentials
+      confidence: medium
+- name: azure
+  category: infra
+  markers:
+    - file: '*.tf'
+      search: registry.terraform.io/hashicorp/azurerm
+      confidence: medium
+    - file: go.mod
+      search: github.com/Azure/azure-sdk-for-go
+      confidence: high
+    - file: Cargo.toml
+      search: azure_core
+      confidence: high
+    - file: Gemfile
+      search: azure-armrest
+      confidence: high
+    - file: '.github/workflows/*.yml'
+      search: azure/login
+      confidence: medium
+    - file: '.github/workflows/*.yml'
+      search: azure/CLI
+      confidence: medium
+    - file: '.github/workflows/*.yml'
+      search: azure/powershell
+      confidence: medium
+    - file: Dockerfile
+      search: bitnami/azure-cli
+      confidence: medium
+    - file: Dockerfile
+      search: cimg/azure
+      confidence: medium
+    - file: Dockerfile
+      search: webdevops/azure-devops-exporter
+      confidence: medium
+    - file: Dockerfile
+      search: webdevops/azure-metrics-exporter
+      confidence: medium
+    - file: package.json
+      search: '@pulumi/azure'
+      confidence: high
+    - file: requirements.txt
+      search: azure-identity
+      confidence: high
+    - file: package.json
+      search: '@azure/identity'
+      confidence: high
+    - file: package.json
+      search: '@azure/msal-browser'
+      confidence: high
+    - file: package.json
+      search: '@azure/msal-node'
+      confidence: high
+- name: cloudbees
+  category: infra
+  markers:
+    - file: .env
+      search: CLOUDBEES_
+      confidence: medium
+- name: cloudflare
+  category: infra
+  markers:
+    - file: package.json
+      search: '@cloudflare/kv-asset-handler'
+      confidence: high
+    - file: package.json
+      search: '@pulumi/cloudflare'
+      confidence: high
+    - file: '*.tf'
+      search: registry.terraform.io/cloudflare/cloudflare
+      confidence: medium
+    - file: Cargo.toml
+      search: cloudflare
+      confidence: high
+    - file: Gemfile
+      search: cloudflare-rails
+      confidence: high
+    - file: composer.json
+      search: cloudflare/sdk
+      confidence: high
+    - file: .env
+      search: CLOUDFLARE_
+      confidence: medium
+- name: dokku
+  category: infra
+  markers:
+    - file: '.github/workflows/*.yml'
+      search: dokku/github-action
+      confidence: medium
+    - file: Dockerfile
+      search: dokku/ci-docker-image
+      confidence: medium
+    - file: Dockerfile
+      search: dokku/dokku
+      confidence: medium
+    - file: .env
+      search: DOKKU_
+      confidence: medium
+- name: equinix
+  category: infra
+  markers:
+    - file: '*.tf'
+      search: registry.terraform.io/equinix/equinix
+      confidence: medium
+    - file: '*.tf'
+      search: registry.terraform.io/equinix/metal
+      confidence: medium
+- name: firebase
+  category: infra
+  markers:
+    - file: .firebaserc
+      search: ""
+      confidence: high
+    - file: Gemfile
+      search: fastlane-plugin-firebase_app_distribution
+      confidence: high
+    - file: Cargo.toml
+      search: firebase-rs
+      confidence: high
+    - file: package.json
+      search: firebase
+      confidence: high
+    - file: package.json
+      search: '@firebase/auth'
+      confidence: high
+    - file: '.github/workflows/*.yml'
+      search: w9jds/firebase-action
+      confidence: medium
+    - file: '.github/workflows/*.yml'
+      search: wzieba/Firebase-Distribution-Github-Action
+      confidence: medium
+    - file: .env
+      search: FIREBASE_
+      confidence: medium
+- name: flyio
+  category: infra
+  markers:
+    - file: fly.toml
+      search: ""
+      confidence: high
+    - file: '*.tf'
+      search: registry.terraform.io/fly-apps/fly
+      confidence: medium
+    - file: '.github/workflows/*.yml'
+      search: superfly/flyctl-actions/setup-flyctl
+      confidence: medium
+- name: gcp
+  category: infra
+  markers:
+    - file: package.json
+      search: googleapis
+      confidence: high
+    - file: package.json
+      search: '@google-cloud/'
+      confidence: high
+    - file: '*.tf'
+      search: registry.terraform.io/hashicorp/google
+      confidence: medium
+    - file: composer.json
+      search: google/cloud
+      confidence: high
+    - file: '.github/workflows/*.yml'
+      search: google-github-actions/auth
+      confidence: medium
+    - file: '.github/workflows/*.yml'
+      search: google-github-actions/setup-gcloud
+      confidence: medium
+    - file: package.json
+      search: '@pulumi/gcp'
+      confidence: high
+    - file: package.json
+      search: google-auth-library
+      confidence: high
+    - file: package.json
+      search: passport-google-oauth20
+      confidence: high
+    - file: package.json
+      search: passport-google-oauth
+      confidence: high
+    - file: requirements.txt
+      search: google-api-python-client
+      confidence: high
+    - file: .env
+      search: GOOGLE_CLOUD_CREDENTIALS
+      confidence: medium
+    - file: .env
+      search: GOOGLE_CLOUD_PROJECT
+      confidence: medium
+- name: heroku
+  category: infra
+  markers:
+    - file: '*.tf'
+      search: registry.terraform.io/heroku/heroku
+      confidence: medium
+    - file: Gemfile
+      search: platform-api
+      confidence: high
+    - file: composer.json
+      search: heroku/heroku-buildpack-php
+      confidence: high
+    - file: '.github/workflows/*.yml'
+      search: akhileshns/heroku-deploy
+      confidence: medium
+- name: hetzner
+  category: infra
+  markers:
+    - file: '*.tf'
+      search: registry.terraform.io/hetznercloud/hcloud
+      confidence: medium
+    - file: go.mod
+      search: github.com/hetznercloud/hcloud-go/v2/hcloud
+      confidence: high
+    - file: requirements.txt
+      search: hcloud
+      confidence: high
+    - file: composer.json
+      search: lkdevelopment/hetzner-cloud-php-sdk
+      confidence: high
+    - file: Gemfile
+      search: hetznercloud
+      confidence: high
+- name: hostinger
+  category: infra
+  markers:
+    - file: composer.json
+      search: hostinger/api-php-sdk
+      confidence: high
+    - file: requirements.txt
+      search: hostinger_api
+      confidence: high
+    - file: package.json
+      search: hostinger-api-sdk
+      confidence: high
+- name: ibmcloud
+  category: infra
+  markers:
+    - file: '*.tf'
+      search: registry.terraform.io/IBM-Cloud/ibm
+      confidence: medium
+- name: netlify
+  category: infra
+  markers:
+    - file: netlify.toml
+      search: ""
+      confidence: high
+    - file: package.json
+      search: netlify
+      confidence: high
+    - file: package.json
+      search: netlify-cli
+      confidence: high
+    - file: package.json
+      search: '@netlify/build'
+      confidence: high
+    - file: package.json
+      search: '@netlify/plugin-emails'
+      confidence: high
+    - file: package.json
+      search: '@netlify/config'
+      confidence: high
+    - file: package.json
+      search: '@netlify/functions-utils'
+      confidence: high
+    - file: package.json
+      search: '@netlify/cache-utils'
+      confidence: high
+    - file: package.json
+      search: '@netlify/run-utils'
+      confidence: high
+    - file: '.github/workflows/*.yml'
+      search: nwtgck/actions-netlify
+      confidence: medium
+- name: nextcloud
+  category: infra
+  markers:
+    - file: Dockerfile
+      search: nextcloud/all-in-one
+      confidence: medium
+    - file: Dockerfile
+      search: nextcloud
+      confidence: medium
+    - file: Dockerfile
+      search: nextcloud/aio-nextcloud
+      confidence: medium
+- name: oraclecloud
+  category: infra
+  markers:
+    - file: package.json
+      search: oci-sdk
+      confidence: high
+    - file: '*.tf'
+      search: registry.terraform.io/oracle/oci
+      confidence: medium
+    - file: Gemfile
+      search: oci
+      confidence: high
+    - file: composer.json
+      search: oracle/oci-php-sdk
+      confidence: high
+- name: ovh
+  category: infra
+  markers:
+    - file: '*.tf'
+      search: registry.terraform.io/ovh/ovh
+      confidence: medium
+    - file: package.json
+      search: '@ovh-api/api'
+      confidence: high
+    - file: package.json
+      search: '@ovhcloud/pulumi-ovh'
+      confidence: high
+    - file: composer.json
+      search: ovh/ovh
+      confidence: high
+    - file: .env
+      search: OVH_
+      confidence: medium
+- name: qovery
+  category: infra
+  markers:
+    - file: '*.tf'
+      search: registry.terraform.io/Qovery/qovery
+      confidence: medium
+    - file: package.json
+      search: qovery-typescript-axios
+      confidence: high
+    - file: package.json
+      search: qovery/qovery-client-javascript
+      confidence: high
+    - file: package.json
+      search: qovery_api
+      confidence: high
+    - file: package.json
+      search: qovery-ws-typescript-axios
+      confidence: high
+    - file: Dockerfile
+      search: public.ecr.aws/r3m4q3r9/qovery-cli
+      confidence: medium
+    - file: go.mod
+      search: github.com/qovery/qovery-client-go
+      confidence: high
+    - file: '.github/workflows/*.yml'
+      search: Qovery/qovery-action
+      confidence: medium
+- name: railway
+  category: infra
+  markers:
+    - file: railway.toml
+      search: ""
+      confidence: high
+    - file: railway.json
+      search: ""
+      confidence: high
+    - file: '*.tf'
+      search: registry.terraform.io/terraform-community-providers/railway
+      confidence: medium
+    - file: package.json
+      search: railway
+      confidence: high
+    - file: package.json
+      search: '@railway/cli'
+      confidence: high
+    - file: '.github/workflows/*.yml'
+      search: bervProject/railway-deploy
+      confidence: medium
+    - file: .env
+      search: RAILWAY_
+      confidence: medium
+- name: scaleway
+  category: infra
+  markers:
+    - file: package.json
+      search: '@scaleway/sdk'
+      confidence: high
+    - file: '*.tf'
+      search: registry.terraform.io/scaleway/scaleway
+      confidence: medium
+    - file: '.github/workflows/*.yml'
+      search: scaleway/action-scw
+      confidence: medium
+- name: supabase
+  category: infra
+  markers:
+    - file: package.json
+      search: '@supabase/supabase.js'
+      confidence: high
+    - file: '.github/workflows/*.yml'
+      search: supabase/setup-cli
+      confidence: medium
+    - file: Dockerfile
+      search: supabase/studio
+      confidence: medium
+    - file: requirements.txt
+      search: supabase
+      confidence: high
+    - file: .env
+      search: SUPABASE_
+      confidence: medium
+- name: upstash
+  category: infra
+  markers:
+    - file: package.json
+      search: '@upstash/ratelimit'
+      confidence: high
+- name: vercel
+  category: infra
+  markers:
+    - file: .vercel
+      search: ""
+      confidence: high
+    - file: vercel.json
+      search: ""
+      confidence: high
+    - file: package.json
+      search: vercel
+      confidence: high
+    - file: package.json
+      search: '@vercel/client'
+      confidence: high
+    - file: '*.tf'
+      search: registry.terraform.io/vercel/vercel
+      confidence: medium
+    - file: Cargo.toml
+      search: vercel_runtime
+      confidence: high
+    - file: '.github/workflows/*.yml'
+      search: snaplet/vercel-action
+      confidence: medium
+    - file: '.github/workflows/*.yml'
+      search: amondnet/vercel-action
+      confidence: medium
+    - file: '*.tf'
+      search: airbyte_source_vercel
+      confidence: high
+- name: airtable
+  category: infra
+  markers:
+    - file: package.json
+      search: airtable
+      confidence: high
+    - file: composer.json
+      search: sleiman/airtable-php
+      confidence: high
+    - file: .env
+      search: AIRTABLE_
+      confidence: medium
+- name: asana
+  category: infra
+  markers:
+    - file: package.json
+      search: asana
+      confidence: high
+    - file: requirements.txt
+      search: asana
+      confidence: high
+    - file: Gemfile
+      search: asana
+      confidence: high
+    - file: composer.json
+      search: asana/asana
+      confidence: high
+    - file: go.mod
+      search: github.com/Asana/go-asana
+      confidence: high
+    - file: '*.tf'
+      search: airbyte_source_asana
+      confidence: high
+    - file: .env
+      search: ASANA_
+      confidence: medium
+- name: atlassian.confluence
+  category: infra
+  markers:
+    - file: '.github/workflows/*.yml'
+      search: Bhacaz/docs-as-code-confluence
+      confidence: medium
+    - file: Dockerfile
+      search: atlassian/confluence-server
+      confidence: medium
+    - file: Dockerfile
+      search: atlassian/confluence
+      confidence: medium
+    - file: package.json
+      search: confluence.js
+      confidence: high
+    - file: package.json
+      search: confluence-api
+      confidence: high
+- name: atlassian.jira
+  category: infra
+  markers:
+    - file: '.github/workflows/*.yml'
+      search: atlassian/gajira-todo
+      confidence: medium
+    - file: '.github/workflows/*.yml'
+      search: github/ghas-jira-integration
+      confidence: medium
+    - file: '.github/workflows/*.yml'
+      search: atlassian/gajira-transition
+      confidence: medium
+    - file: '.github/workflows/*.yml'
+      search: atlassian/gajira-create
+      confidence: medium
+    - file: '.github/workflows/*.yml'
+      search: atlassian/gajira-cli
+      confidence: medium
+    - file: '.github/workflows/*.yml'
+      search: atlassian/gajira-find-issue-key
+      confidence: medium
+    - file: '.github/workflows/*.yml'
+      search: atlassian/gajira-comment
+      confidence: medium
+    - file: Dockerfile
+      search: atlassian/jira-software
+      confidence: medium
+    - file: package.json
+      search: jira.js
+      confidence: high
+    - file: composer.json
+      search: lesstif/php-jira-rest-client
+      confidence: high
+    - file: Gemfile
+      search: jira-ruby
+      confidence: high
+    - file: '*.tf'
+      search: gitlab_integration_jira
+      confidence: high
+    - file: '*.tf'
+      search: airbyte_source_jira
+      confidence: high
+- name: atlassian.opsgenie
+  category: infra
+  markers:
+    - file: package.json
+      search: opsgenie-sdk
+      confidence: high
+    - file: package.json
+      search: '@pulumi/opsgenie'
+      confidence: high
+- name: atlassian.trello
+  category: infra
+  markers:
+    - file: package.json
+      search: trello
+      confidence: high
+    - file: package.json
+      search: react-trello
+      confidence: high
+    - file: package.json
+      search: 'node-trello'
+      confidence: high
+    - file: Gemfile
+      search: ruby-trello
+      confidence: high
+    - file: composer.json
+      search: cdaguerre/php-trello-api
+      confidence: high
+    - file: '.github/workflows/*.yml'
+      search: jessicazu/trello-github-actions
+      confidence: medium
+- name: calcom
+  category: infra
+  markers:
+    - file: package.json
+      search: '@calcom/sdk'
+      confidence: high
+- name: calendly
+  category: infra
+  markers:
+    - file: package.json
+      search: react-calendly
+      confidence: high
+    - file: .env
+      search: CALENDLY_
+      confidence: medium
+- name: clickup
+  category: infra
+  markers:
+    - file: .env
+      search: CLICKUP_
+      confidence: medium
+- name: crowdin
+  category: infra
+  markers:
+    - file: crowdin.yml
+      search: ""
+      confidence: high
+    - file: crowdin.yaml
+      search: ""
+      confidence: high
+    - file: package.json
+      search: '@crowdin/crowdin-api-client'
+      confidence: high
+    - file: composer.json
+      search: crowdin/crowdin-api-client
+      confidence: high
+- name: google.calendar
+  category: infra
+  markers:
+    - file: package.json
+      search: '@googleapis/calendar'
+      confidence: high
+    - file: composer.json
+      search: spatie/laravel-google-calendar
+      confidence: high
+    - file: Gemfile
+      search: google-apis-calendar_v3
+      confidence: high
+    - file: Gemfile
+      search: google_calendar
+      confidence: high
+    - file: requirements.txt
+      search: langchain-google-calendar-tools
+      confidence: high
+- name: google.chat
+  category: infra
+  markers:
+    - file: package.json
+      search: '@googleapis/chat'
+      confidence: high
+    - file: '*.tf'
+      search: airbyte_source_google_calendar
+      confidence: high
+    - file: Gemfile
+      search: google-apis-chat_v1
+      confidence: high
+    - file: Gemfile
+      search: google-apps-chat-v1
+      confidence: high
+    - file: Gemfile
+      search: google-apps-chat
+      confidence: high
+- name: google.docs
+  category: infra
+  markers:
+    - file: package.json
+      search: '@googleapis/docs'
+      confidence: high
+    - file: Gemfile
+      search: google-apis-docs_v1
+      confidence: high
+- name: google.drive
+  category: infra
+  markers:
+    - file: package.json
+      search: '@googleapis/drive'
+      confidence: high
+    - file: package.json
+      search: react-google-drive-picker
+      confidence: high
+    - file: package.json
+      search: '@uppy/google-drive-picker'
+      confidence: high
+    - file: '*.tf'
+      search: airbyte_source_google_drive
+      confidence: high
+    - file: Gemfile
+      search: google-apis-drive_v2
+      confidence: high
+    - file: Gemfile
+      search: google-apis-drive_v3
+      confidence: high
+    - file: Cargo.toml
+      search: google-drive
+      confidence: high
+- name: google.forms
+  category: infra
+  markers:
+    - file: package.json
+      search: '@googleapis/forms'
+      confidence: high
+    - file: '*.tf'
+      search: airbyte_source_google_forms
+      confidence: high
+    - file: Gemfile
+      search: google-apis-forms_v1
+      confidence: high
+- name: google.gmail
+  category: infra
+  markers:
+    - file: package.json
+      search: '@googleapis/gmail'
+      confidence: high
+    - file: Gemfile
+      search: google-apis-gmail_v1
+      confidence: high
+- name: google.keep
+  category: infra
+  markers:
+    - file: Gemfile
+      search: google-apis-keep_v1
+      confidence: high
+- name: google.meet
+  category: infra
+  markers:
+    - file: package.json
+      search: '@google-apps/meet'
+      confidence: high
+    - file: Gemfile
+      search: google-apis-meet_v2
+      confidence: high
+    - file: Gemfile
+      search: google-apps-meet-v2
+      confidence: high
+    - file: Gemfile
+      search: google-apps-meet
+      confidence: high
+- name: google.sheets
+  category: infra
+  markers:
+    - file: package.json
+      search: '@googleapis/sheets'
+      confidence: high
+    - file: package.json
+      search: google-spreadsheet
+      confidence: high
+    - file: composer.json
+      search: revolution/laravel-google-sheets
+      confidence: high
+    - file: Gemfile
+      search: google-apis-sheets_v4
+      confidence: high
+    - file: Cargo.toml
+      search: sheets
+      confidence: high
+    - file: '*.tf'
+      search: airbyte_destination_google_sheets
+      confidence: high
+- name: google.slides
+  category: infra
+  markers:
+    - file: package.json
+      search: '@googleapis/slides'
+      confidence: high
+    - file: Gemfile
+      search: google-apis-slides_v1
+      confidence: high
+- name: google.tasks
+  category: infra
+  markers:
+    - file: package.json
+      search: '@googleapis/tasks'
+      confidence: high
+    - file: Gemfile
+      search: google-apis-tasks_v1
+      confidence: high
+- name: linear
+  category: infra
+  markers:
+    - file: package.json
+      search: '@linear/sdk'
+      confidence: high
+    - file: requirements.txt
+      search: linear-cli
+      confidence: high
+    - file: .env
+      search: LINEAR_
+      confidence: medium
+- name: microsoft.onedrive
+  category: infra
+  markers:
+    - file: Cargo.toml
+      search: 'onedrive-api'
+      confidence: high
+    - file: composer.json
+      search: krizalys/onedrive-php-sdk
+      confidence: high
+    - file: package.json
+      search: '@uppy/onedrive'
+      confidence: high
+    - file: '*.tf'
+      search: airbyte_source_microsoft_onedrive
+      confidence: high
+- name: miro
+  category: infra
+  markers:
+    - file: package.json
+      search: '@mirohq/miro-api'
+      confidence: high
+    - file: .env
+      search: MIRO_
+      confidence: medium
+- name: monday
+  category: infra
+  markers:
+    - file: package.json
+      search: monday-sdk-js
+      confidence: high
+- name: notion
+  category: infra
+  markers:
+    - file: package.json
+      search: '@notionhq/client'
+      confidence: high
+    - file: package.json
+      search: 'notion-to-md'
+      confidence: high
+    - file: composer.json
+      search: fiveam-code/laravel-notion-api
+      confidence: high
+    - file: Gemfile
+      search: 'notion-ruby-client'
+      confidence: high
+    - file: Cargo.toml
+      search: 'notion'
+      confidence: high
+    - file: .env
+      search: NOTION_
+      confidence: medium
+- name: aircall
+  category: infra
+  markers:
+    - file: package.json
+      search: aircall-everywhere
+      confidence: high
+    - file: package.json
+      search: aircall
+      confidence: high
+    - file: '*.tf'
+      search: airbyte_source_aircall
+      confidence: high
+    - file: .env
+      search: AIRCALL_
+      confidence: medium
+- name: discord
+  category: infra
+  markers:
+    - file: package.json
+      search: discord.js
+      confidence: high
+    - file: package.json
+      search: discord-interactions
+      confidence: high
+    - file: '.github/workflows/*.yml'
+      search: Ilshidur/action-discord
+      confidence: medium
+    - file: .env
+      search: DISCORD_
+      confidence: medium
+- name: facebook
+  category: infra
+  markers:
+    - file: package.json
+      search: facebook-nodejs-business-sdk
+      confidence: high
+    - file: package.json
+      search: passport-facebook
+      confidence: high
+    - file: .env
+      search: FACEBOOK_
+      confidence: medium
+- name: freshdesk
+  category: infra
+  markers:
+    - file: package.json
+      search: freshdesk-api
+      confidence: high
+    - file: package.json
+      search: freshdesk
+      confidence: high
+    - file: requirements.txt
+      search: freshdesk
+      confidence: high
+    - file: Gemfile
+      search: freshdesk_api
+      confidence: high
+    - file: composer.json
+      search: freshdesk/freshdesk-php
+      confidence: high
+    - file: go.mod
+      search: github.com/freshdesk/freshdesk-go
+      confidence: high
+    - file: .env
+      search: FRESHDESK_
+      confidence: medium
+- name: instagram
+  category: infra
+  markers:
+    - file: .env
+      search: INSTAGRAM_
+      confidence: medium
+- name: intercom
+  category: infra
+  markers:
+    - file: package.json
+      search: react-use-intercom
+      confidence: high
+    - file: package.json
+      search: intercom-client
+      confidence: high
+    - file: package.json
+      search: '@intercom/intercom-react-native'
+      confidence: high
+    - file: package.json
+      search: ng-intercom
+      confidence: high
+    - file: composer.json
+      search: intercom/intercom-php
+      confidence: high
+    - file: composer.json
+      search: intercom/oauth2-intercom
+      confidence: high
+    - file: Gemfile
+      search: intercom
+      confidence: high
+    - file: Gemfile
+      search: intercom-rails
+      confidence: high
+    - file: package.json
+      search: '@analytics/intercom'
+      confidence: high
+    - file: .env
+      search: INTERCOM_
+      confidence: medium
+- name: linkedin
+  category: infra
+  markers:
+    - file: .env
+      search: LINKEDIN_
+      confidence: medium
+- name: mattermost
+  category: infra
+  markers:
+    - file: package.json
+      search: mattermost-client
+      confidence: high
+    - file: package.json
+      search: '@mattermost/client'
+      confidence: high
+    - file: package.json
+      search: hubot-matteruser
+      confidence: high
+- name: reddit
+  category: infra
+  markers:
+    - file: package.json
+      search: snoowrap
+      confidence: high
+    - file: .env
+      search: REDDIT_
+      confidence: medium
+- name: slack
+  category: infra
+  markers:
+    - file: package.json
+      search: '@slack/web-api'
+      confidence: high
+    - file: '*.tf'
+      search: registry.terraform.io/pablovarela/slack
+      confidence: medium
+    - file: Cargo.toml
+      search: slack-morphism
+      confidence: high
+    - file: Gemfile
+      search: slack-ruby-client
+      confidence: high
+    - file: composer.json
+      search: laravel/slack-notification-channel
+      confidence: high
+    - file: '.github/workflows/*.yml'
+      search: slackapi/slack-github-action
+      confidence: medium
+    - file: '.github/workflows/*.yml'
+      search: 8398a7/action-slack
+      confidence: medium
+    - file: composer.json
+      search: jolicode/slack-php-api
+      confidence: high
+    - file: composer.json
+      search: maknz/slack
+      confidence: high
+    - file: composer.json
+      search: alek13/slack
+      confidence: high
+    - file: go.mod
+      search: github.com/slack-go/slack
+      confidence: high
+    - file: Dockerfile
+      search: kasmweb/slack
+      confidence: medium
+    - file: package.json
+      search: '@pulumi/slack'
+      confidence: high
+    - file: .env
+      search: SLACK_
+      confidence: medium
+- name: telegram
+  category: infra
+  markers:
+    - file: Dockerfile
+      search: kasmweb/telegram
+      confidence: medium
+    - file: go.mod
+      search: github.com/go-telegram-bot-api/telegram-bot-api/v5
+      confidence: high
+    - file: '.github/workflows/*.yml'
+      search: appleboy/telegram-action
+      confidence: medium
+    - file: package.json
+      search: telegram
+      confidence: high
+    - file: package.json
+      search: telegraf
+      confidence: high
+    - file: package.json
+      search: 'node-telegram-bot-api'
+      confidence: high
+    - file: package.json
+      search: grammy
+      confidence: high
+    - file: composer.json
+      search: longman/telegram-bot
+      confidence: high
+    - file: composer.json
+      search: laravel-notification-channels/telegram
+      confidence: high
+    - file: composer.json
+      search: irazasyed/telegram-bot-sdk
+      confidence: high
+    - file: composer.json
+      search: telegram-bot/api
+      confidence: high
+    - file: Gemfile
+      search: telegram-bot
+      confidence: high
+    - file: Gemfile
+      search: telegram-bot-ruby
+      confidence: high
+    - file: Cargo.toml
+      search: teloxide
+      confidence: high
+    - file: .env
+      search: TELEGRAM_
+      confidence: medium
+- name: twitch
+  category: infra
+  markers:
+    - file: package.json
+      search: tmi.js
+      confidence: high
+    - file: package.json
+      search: passport-twitch-strategy
+      confidence: high
+    - file: .env
+      search: TWITCH_
+      confidence: medium
+- name: twitter
+  category: infra
+  markers:
+    - file: package.json
+      search: twitter-api-v2
+      confidence: high
+    - file: requirements.txt
+      search: tweepy
+      confidence: high
+    - file: package.json
+      search: passport-twitter
+      confidence: high
+    - file: '*.tf'
+      search: airbyte_source_twitter
+      confidence: high
+    - file: .env
+      search: TWITTER_
+      confidence: medium
+- name: whatsapp
+  category: infra
+  markers:
+    - file: package.json
+      search: whatsapp-web.js
+      confidence: high
+    - file: package.json
+      search: '@neoxr/wb'
+      confidence: high
+    - file: package.json
+      search: whatsapp-business
+      confidence: high
+    - file: .env
+      search: WHATSAPP_
+      confidence: medium
+- name: wikipedia
+  category: infra
+  markers:
+    - file: requirements.txt
+      search: wikipedia
+      confidence: high
+    - file: package.json
+      search: wikipedia
+      confidence: high
+    - file: .env
+      search: WIKIPEDIA_
+      confidence: medium
+- name: youtube
+  category: infra
+  markers:
+    - file: requirements.txt
+      search: youtube-transcript-api
+      confidence: high
+    - file: requirements.txt
+      search: pytube
+      confidence: high
+    - file: .env
+      search: YOUTUBE_
+      confidence: medium
+- name: zendesk
+  category: infra
+  markers:
+    - file: package.json
+      search: 'node-zendesk'
+      confidence: high
+    - file: Gemfile
+      search: zendesk_api
+      confidence: high
+    - file: composer.json
+      search: zendesk/zendesk_api_client_php
+      confidence: high
+    - file: .env
+      search: ZENDESK_
+      confidence: medium
+- name: zoom
+  category: infra
+  markers:
+    - file: package.json
+      search: '@zoom/meetingsdk'
+      confidence: high
+    - file: '*.tf'
+      search: airbyte_source_zoom
+      confidence: high
+    - file: .env
+      search: ZOOM_
+      confidence: medium
+- name: hubspot
+  category: infra
+  markers:
+    - file: package.json
+      search: '@hubspot/api-client'
+      confidence: high
+    - file: composer.json
+      search: hubspot/hubspot-php
+      confidence: high
+    - file: composer.json
+      search: hubspot/api-client
+      confidence: high
+    - file: package.json
+      search: '@analytics/hubspot'
+      confidence: high
+- name: klaviyo
+  category: infra
+  markers:
+    - file: composer.json
+      search: klaviyo/magento2-extension
+      confidence: high
+    - file: '*.tf'
+      search: airbyte_source_klaviyo
+      confidence: high
+- name: salesforce
+  category: infra
+  markers:
+    - file: '*.tf'
+      search: registry.terraform.io/hashicorp/salesforce
+      confidence: medium
+    - file: package.json
+      search: '@salesforce/kit'
+      confidence: high
+    - file: package.json
+      search: jsforce
+      confidence: high
+    - file: .env
+      search: SALESFORCE_
+      confidence: medium
+- name: twentycrm
+  category: infra
+  markers:
+    - file: Dockerfile
+      search: twentycrm/twenty
+      confidence: medium
+- name: airbyte
+  category: infra
+  markers:
+    - file: Dockerfile
+      search: airbyte/worker
+      confidence: medium
+    - file: '*.tf'
+      search: registry.terraform.io/airbytehq/airbyte
+      confidence: medium
+- name: apache_airflow
+  category: infra
+  markers:
+    - file: Dockerfile
+      search: apache/airflow
+      confidence: medium
+- name: apache_flink
+  category: infra
+  markers:
+    - file: Dockerfile
+      search: apache/flink
+      confidence: medium
+- name: apache_storm
+  category: infra
+  markers:
+    - file: Dockerfile
+      search: apache/storm
+      confidence: medium
+- name: apideck
+  category: infra
+  markers:
+    - file: package.json
+      search: '@apideck/unify'
+      confidence: high
+    - file: composer.json
+      search: apideck-libraries/sdk-php
+      confidence: high
+    - file: requirements.txt
+      search: apideck-unify
+      confidence: high
+    - file: go.mod
+      search: github.com/apideck-libraries/sdk-go
+      confidence: high
+- name: aws.glue
+  category: infra
+  markers:
+    - file: package.json
+      search: '@aws-sdk/client-glue'
+      confidence: high
+    - file: package.json
+      search: '@aws-cdk/aws-glue'
+      confidence: high
+    - file: Cargo.toml
+      search: aws-sdk-glue
+      confidence: high
+    - file: Gemfile
+      search: aws-sdk-glue
+      confidence: high
+    - file: go.mod
+      search: github.com/aws/aws-sdk-go-v2/service/glue
+      confidence: high
+    - file: '*.tf'
+      search: aws_glue_crawler
+      confidence: high
+- name: composio
+  category: infra
+  markers:
+    - file: package.json
+      search: composio-core
+      confidence: high
+    - file: package.json
+      search: '@composio/client'
+      confidence: high
+    - file: requirements.txt
+      search: composio-core
+      confidence: high
+    - file: .env
+      search: COMPOSIO_
+      confidence: medium
+- name: databricks
+  category: infra
+  markers:
+    - file: '*.tf'
+      search: registry.terraform.io/databricks/databricks
+      confidence: medium
+    - file: '.github/workflows/*.yml'
+      search: databricks/run-notebook
+      confidence: medium
+    - file: '*.tf'
+      search: airbyte_destination_databricks
+      confidence: high
+    - file: .env
+      search: DATABRICKS_
+      confidence: medium
+- name: dataiku
+  category: infra
+  markers:
+    - file: requirements.txt
+      search: dataiku
+      confidence: high
+- name: gcp.dataflow
+  category: infra
+  markers:
+    - file: package.json
+      search: '@google-cloud/dataflow'
+      confidence: high
+    - file: '*.tf'
+      search: google_dataflow_job
+      confidence: high
+    - file: Gemfile
+      search: google-cloud-dataflow-v1
+      confidence: high
+    - file: go.mod
+      search: cloud.google.com/go/dataflow
+      confidence: high
+    - file: composer.json
+      search: google/cloud-dataflow
+      confidence: high
+- name: gcp.dataproc
+  category: infra
+  markers:
+    - file: package.json
+      search: '@google-cloud/dataproc'
+      confidence: high
+    - file: '*.tf'
+      search: google_dataproc_job
+      confidence: high
+    - file: Gemfile
+      search: google-cloud-dataproc-v1
+      confidence: high
+    - file: go.mod
+      search: cloud.google.com/go/dataproc
+      confidence: high
+    - file: composer.json
+      search: google/cloud-dataproc
+      confidence: high
+- name: integrationapp
+  category: infra
+  markers:
+    - file: package.json
+      search: '@integration-app/sdk'
+      confidence: high
+- name: logstash
+  category: infra
+  markers:
+    - file: Dockerfile
+      search: logstash
+      confidence: medium
+    - file: package.json
+      search: bunyan-logstash-tcp
+      confidence: high
+    - file: Gemfile
+      search: logstash-event
+      confidence: high
+    - file: Gemfile
+      search: logstash-logger
+      confidence: high
+    - file: Gemfile
+      search: logstash-output-sqs
+      confidence: high
+    - file: Gemfile
+      search: logstash-filter-translate
+      confidence: high
+    - file: Gemfile
+      search: logstash-output-stastd
+      confidence: high
+    - file: go.mod
+      search: github.com/elastic/beats/libbeat/outputs/logstash
+      confidence: high
+    - file: go.mod
+      search: github.com/bshuster-repo/logrus-logstash-hook
+      confidence: high
+- name: mergedev
+  category: infra
+  markers:
+    - file: package.json
+      search: '@mergeapi/merge-node-client'
+      confidence: high
+    - file: requirements.txt
+      search: MergePythonClient
+      confidence: high
+    - file: requirements.txt
+      search: MergePythonSDK
+      confidence: high
+    - file: go.mod
+      search: github.com/merge-api/merge-go-client
+      confidence: high
+    - file: Gemfile
+      search: merge_ruby_client
+      confidence: high
+    - file: Cargo.toml
+      search: '@mergeapi/merge-hris-rust'
+      confidence: high
+    - file: composer.json
+      search: merge-api/merge-ats-php
+      confidence: high
+- name: nango
+  category: infra
+  markers:
+    - file: .nango
+      search: ""
+      confidence: high
+    - file: nango.yaml
+      search: ""
+      confidence: high
+    - file: package.json
+      search: nango
+      confidence: high
+    - file: package.json
+      search: '@nangohq/node'
+      confidence: high
+    - file: package.json
+      search: '@nangohq/frontend'
+      confidence: high
+    - file: Dockerfile
+      search: nangohq/nango
+      confidence: medium
+    - file: Dockerfile
+      search: nangohq/nango-server
+      confidence: medium
+    - file: .env
+      search: NANGO_
+      confidence: medium
+- name: trayio
+  category: infra
+  markers:
+    - file: package.json
+      search: '@trayio/cdk-cli'
+      confidence: high
+- name: useparagon
+  category: infra
+  markers:
+    - file: package.json
+      search: '@useparagon/connect'
+      confidence: high
+- name: aws.amplifyhosting
+  category: infra
+  markers:
+    - file: package.json
+      search: aws-amplify
+      confidence: high
+    - file: package.json
+      search: '@aws-amplify/ui-react'
+      confidence: high
+    - file: '*.tf'
+      search: aws_amplify_app
+      confidence: high
+- name: aws.apigateway
+  category: infra
+  markers:
+    - file: package.json
+      search: '@aws-cdk/aws-apigateway'
+      confidence: high
+    - file: package.json
+      search: '@aws-sdk/client-apigateway'
+      confidence: high
+    - file: Cargo.toml
+      search: aws-sdk-apigateway
+      confidence: high
+    - file: Gemfile
+      search: aws-sdk-apigateway
+      confidence: high
+    - file: go.mod
+      search: github.com/aws/aws-sdk-go-v2/service/apigateway
+      confidence: high
+    - file: '*.tf'
+      search: aws_api_gateway_deployment
+      confidence: high
+- name: aws.ec2
+  category: infra
+  markers:
+    - file: package.json
+      search: '@aws-cdk/aws-ec2'
+      confidence: high
+    - file: package.json
+      search: '@aws-sdk/client-ec2'
+      confidence: high
+    - file: Cargo.toml
+      search: aws-sdk-ec2
+      confidence: high
+    - file: Gemfile
+      search: aws-sdk-ec2
+      confidence: high
+    - file: go.mod
+      search: github.com/aws/aws-sdk-go-v2/service/ec2
+      confidence: high
+    - file: '*.tf'
+      search: aws_ec2_instance_type
+      confidence: high
+    - file: '.github/workflows/*.yml'
+      search: bitovi/github-actions-deploy-docker-to-ec2
+      confidence: medium
+- name: aws.ecs
+  category: infra
+  markers:
+    - file: package.json
+      search: '@aws-cdk/aws-ecs'
+      confidence: high
+    - file: package.json
+      search: '@aws-sdk/client-ecs'
+      confidence: high
+    - file: Cargo.toml
+      search: aws-sdk-ecs
+      confidence: high
+    - file: Gemfile
+      search: aws-sdk-ecs
+      confidence: high
+    - file: go.mod
+      search: github.com/aws/aws-sdk-go-v2/service/ecs
+      confidence: high
+    - file: '*.tf'
+      search: aws_ecs_cluster
+      confidence: high
+- name: aws.eks
+  category: infra
+  markers:
+    - file: package.json
+      search: '@aws-cdk/aws-eks'
+      confidence: high
+    - file: package.json
+      search: '@aws-sdk/client-eks'
+      confidence: high
+    - file: package.json
+      search: '@pulumi/eks'
+      confidence: high
+    - file: Cargo.toml
+      search: aws-sdk-eks
+      confidence: high
+    - file: Gemfile
+      search: aws-sdk-eks
+      confidence: high
+    - file: go.mod
+      search: github.com/aws/aws-sdk-go-v2/service/eks
+      confidence: high
+    - file: '*.tf'
+      search: aws_eks_cluster
+      confidence: high
+- name: aws.fargate
+  category: infra
+  markers:
+    - file: '.github/workflows/*.yml'
+      search: aws-actions/amazon-eks-fargate
+      confidence: medium
+- name: aws.lambda
+  category: infra
+  markers:
+    - file: package.json
+      search: is-lambda
+      confidence: high
+    - file: package.json
+      search: '@aws-cdk/aws-lambda'
+      confidence: high
+    - file: package.json
+      search: '@types/aws-lambda'
+      confidence: high
+    - file: package.json
+      search: '@aws-sdk/client-lambda'
+      confidence: high
+    - file: package.json
+      search: aws-lambda
+      confidence: high
+    - file: package.json
+      search: '@opentelemetry/instrumentation-aws-lambda'
+      confidence: high
+    - file: Dockerfile
+      search: amazon/aws-lambda-python
+      confidence: medium
+    - file: Cargo.toml
+      search: aws-sdk-lambda
+      confidence: high
+    - file: Cargo.toml
+      search: lambda_runtime
+      confidence: high
+    - file: Gemfile
+      search: aws-sdk-lambda
+      confidence: high
+    - file: go.mod
+      search: github.com/aws/aws-sdk-go-v2/service/lambda
+      confidence: high
+    - file: '*.tf'
+      search: aws_lambda_alias
+      confidence: high
+    - file: composer.json
+      search: async-aws/lambda
+      confidence: high
+    - file: '.github/workflows/*.yml'
+      search: appleboy/lambda-action
+      confidence: medium
+- name: aws.lightsail
+  category: infra
+  markers:
+    - file: package.json
+      search: '@aws-cdk/aws-lightsail'
+      confidence: high
+    - file: package.json
+      search: '@aws-sdk/client-lightsail'
+      confidence: high
+    - file: Cargo.toml
+      search: aws-sdk-lightsail
+      confidence: high
+    - file: Gemfile
+      search: aws-sdk-lightsail
+      confidence: high
+    - file: go.mod
+      search: github.com/aws/aws-sdk-go-v2/service/lightsail
+      confidence: high
+    - file: '*.tf'
+      search: aws_lightsail_bucket
+      confidence: high
+- name: azure.aks
+  category: infra
+  markers:
+    - file: '*.tf'
+      search: azurerm_kubernetes_cluster
+      confidence: high
+- name: azure.functions
+  category: infra
+  markers:
+    - file: '*.tf'
+      search: azurerm_function_app
+      confidence: high
+    - file: '*.tf'
+      search: azurerm_linux_function_app
+      confidence: high
+    - file: '*.tf'
+      search: azurerm_windows_function_app
+      confidence: high
+    - file: package.json
+      search: '@azure/functions'
+      confidence: high
+    - file: package.json
+      search: durable-functions
+      confidence: high
+    - file: package.json
+      search: azure-functions-core-tools
+      confidence: high
+    - file: Gemfile
+      search: fluent-plugin-azurefunctions
+      confidence: high
+    - file: Cargo.toml
+      search: azure-functions
+      confidence: high
+    - file: Cargo.toml
+      search: azure-functions-shared
+      confidence: high
+    - file: '.github/workflows/*.yml'
+      search: Azure/functions-container-action
+      confidence: medium
+    - file: '.github/workflows/*.yml'
+      search: Azure/functions-action
+      confidence: medium
+- name: azure.staticwebapps
+  category: infra
+  markers:
+    - file: '*.tf'
+      search: azurerm_app_service
+      confidence: high
+    - file: '*.tf'
+      search: azurerm_linux_web_app
+      confidence: high
+    - file: '*.tf'
+      search: azurerm_windows_web_app
+      confidence: high
+    - file: package.json
+      search: '@azure/static-web-apps-cli'
+      confidence: high
+    - file: Gemfile
+      search: azure_mgmt_web
+      confidence: high
+    - file: '.github/workflows/*.yml'
+      search: Azure/webapps-deploy
+      confidence: medium
+    - file: '.github/workflows/*.yml'
+      search: Azure/static-web-apps-deploy
+      confidence: medium
+    - file: '.github/workflows/*.yml'
+      search: Azure/appservice-build
+      confidence: medium
+- name: cloudflare.pages
+  category: infra
+  markers:
+    - file: '*.tf'
+      search: cloudflare_pages_domain
+      confidence: high
+    - file: '.github/workflows/*.yml'
+      search: cloudflare/pages-action
+      confidence: medium
+- name: cloudflare.workers
+  category: infra
+  markers:
+    - file: wrangler.toml
+      search: ""
+      confidence: high
+    - file: package.json
+      search: wrangler
+      confidence: high
+    - file: package.json
+      search: '@miniflare/cache'
+      confidence: high
+    - file: package.json
+      search: miniflare
+      confidence: high
+    - file: package.json
+      search: '@cfworker/json-schema'
+      confidence: high
+    - file: '*.tf'
+      search: cloudflare_workers_kv_namespace
+      confidence: high
+    - file: '.github/workflows/*.yml'
+      search: cloudflare/wrangler-action
+      confidence: medium
+- name: denodeploy
+  category: infra
+  markers:
+    - file: '.github/workflows/*.yml'
+      search: denoland/deployctl
+      confidence: medium
+- name: digitalocean
+  category: infra
+  markers:
+    - file: '*.tf'
+      search: registry.terraform.io/digitalocean/digitalocean
+      confidence: medium
+    - file: '.github/workflows/*.yml'
+      search: digitalocean/app_action
+      confidence: medium
+    - file: '.github/workflows/*.yml'
+      search: digitalocean/action-doctl
+      confidence: medium
+    - file: package.json
+      search: '@pulumi/digitalocean'
+      confidence: high
+- name: elasticcloud
+  category: infra
+  markers:
+    - file: '*.tf'
+      search: registry.terraform.io/elastic/ec
+      confidence: medium
+- name: expodev
+  category: infra
+  markers:
+    - file: expo.dev
+      search: ""
+      confidence: high
+    - file: '.github/workflows/*.yml'
+      search: expo/expo-github-action
+      confidence: medium
+- name: fastly
+  category: infra
+  markers:
+    - file: Cargo.toml
+      search: fastly-api
+      confidence: high
+    - file: Gemfile
+      search: fastly
+      confidence: high
+    - file: package.json
+      search: fastly
+      confidence: high
+    - file: package.json
+      search: '@fastly/performance-observer-polyfill'
+      confidence: high
+    - file: package.json
+      search: fastly/fastly
+      confidence: high
+    - file: .env
+      search: FASTLY_
+      confidence: medium
+- name: gcp.appengine
+  category: infra
+  markers:
+    - file: package.json
+      search: '@google-cloud/appengine-admin'
+      confidence: high
+    - file: '*.tf'
+      search: google_app_engine_application
+      confidence: high
+    - file: Gemfile
+      search: appengine
+      confidence: high
+    - file: go.mod
+      search: cloud.google.com/go/appengine
+      confidence: high
+    - file: composer.json
+      search: google/appengine-php-sdk
+      confidence: high
+    - file: '.github/workflows/*.yml'
+      search: google-github-actions/deploy-appengine
+      confidence: medium
+- name: gcp.cloudrun
+  category: infra
+  markers:
+    - file: package.json
+      search: '@google-cloud/run'
+      confidence: high
+    - file: '*.tf'
+      search: google_cloud_run_v2_service
+      confidence: high
+    - file: Gemfile
+      search: google-cloud-run-v1
+      confidence: high
+    - file: Gemfile
+      search: google-cloud-run_v2
+      confidence: high
+    - file: go.mod
+      search: cloud.google.com/go/run
+      confidence: high
+    - file: composer.json
+      search: google/cloud-run
+      confidence: high
+    - file: '.github/workflows/*.yml'
+      search: google-github-actions/deploy-cloudrun
+      confidence: medium
+- name: gcp.functions
+  category: infra
+  markers:
+    - file: package.json
+      search: '@google-cloud/functions-framework'
+      confidence: high
+    - file: '*.tf'
+      search: google_cloudfunctions_function
+      confidence: high
+    - file: Gemfile
+      search: google-cloud-functions-v1
+      confidence: high
+    - file: Gemfile
+      search: functions_framework
+      confidence: high
+    - file: go.mod
+      search: cloud.google.com/go/functions
+      confidence: high
+    - file: composer.json
+      search: google/cloud-functions-framework
+      confidence: high
+    - file: composer.json
+      search: google/cloud-functions
+      confidence: high
+    - file: '.github/workflows/*.yml'
+      search: google-github-actions/deploy-cloud-functions
+      confidence: medium
+- name: gcp.gce
+  category: infra
+  markers:
+    - file: package.json
+      search: '@google-cloud/compute'
+      confidence: high
+    - file: '*.tf'
+      search: google_compute_instance
+      confidence: high
+    - file: Gemfile
+      search: google-cloud-compute
+      confidence: high
+    - file: go.mod
+      search: cloud.google.com/go/compute
+      confidence: high
+    - file: composer.json
+      search: google/cloud-compute
+      confidence: high
+    - file: '.github/workflows/*.yml'
+      search: google-github-actions/ssh-compute
+      confidence: medium
+- name: gcp.gke
+  category: infra
+  markers:
+    - file: '*.tf'
+      search: google_container_cluster
+      confidence: high
+    - file: '.github/workflows/*.yml'
+      search: google-github-actions/get-gke-credentials
+      confidence: medium
+- name: gcp.tasks
+  category: infra
+  markers:
+    - file: package.json
+      search: '@google-cloud/tasks'
+      confidence: high
+    - file: '*.tf'
+      search: google_cloud_tasks_queue
+      confidence: high
+    - file: Gemfile
+      search: google-cloud-tasks-v1
+      confidence: high
+    - file: go.mod
+      search: cloud.google.com/go/tasks
+      confidence: high
+    - file: composer.json
+      search: google/cloud-tasks
+      confidence: high
+- name: github.pages
+  category: infra
+  markers:
+    - file: _config.yml
+      search: ""
+      confidence: high
+    - file: _config.yaml
+      search: ""
+      confidence: high
+    - file: '.github/workflows/*.yml'
+      search: actions/upload-pages-artifact
+      confidence: medium
+    - file: '.github/workflows/*.yml'
+      search: actions/deploy-pages
+      confidence: medium
+    - file: '.github/workflows/*.yml'
+      search: peaceiris/actions-gh-pages
+      confidence: medium
+    - file: '.github/workflows/*.yml'
+      search: JamesIves/github-pages-deploy-action
+      confidence: medium
+- name: koyeb
+  category: infra
+  markers:
+    - file: .koyeb.yaml
+      search: ""
+      confidence: high
+    - file: Dockerfile.koyeb
+      search: ""
+      confidence: high
+    - file: package.json
+      search: koyeb-api-client
+      confidence: high
+- name: kubernetes
+  category: infra
+  markers:
+    - file: kustomization.yaml
+      search: ""
+      confidence: high
+    - file: '*.tf'
+      search: registry.terraform.io/hashicorp/kubernetes
+      confidence: medium
+    - file: Cargo.toml
+      search: k8s-openapi
+      confidence: high
+    - file: Gemfile
+      search: kubeclient
+      confidence: high
+    - file: package.json
+      search: '@kubernetes/client-node'
+      confidence: high
+    - file: composer.json
+      search: kubernetes/php-client
+      confidence: high
+    - file: '.github/workflows/*.yml'
+      search: azure/setup-kubectl
+      confidence: medium
+    - file: '.github/workflows/*.yml'
+      search: azure/k8s-set-context
+      confidence: medium
+    - file: '.github/workflows/*.yml'
+      search: azure/k8s-deploy
+      confidence: medium
+    - file: '.github/workflows/*.yml'
+      search: azure/k8s-create-secret
+      confidence: medium
+    - file: package.json
+      search: '@pulumi/kubernetes'
+      confidence: high
+    - file: requirements.txt
+      search: kubernetes
+      confidence: high
+- name: mongodbatlas
+  category: infra
+  markers:
+    - file: '*.tf'
+      search: registry.terraform.io/mongodb/mongodbatlas
+      confidence: medium
+    - file: package.json
+      search: '@pulumi/mongodbatlas'
+      confidence: high
+- name: ovh.dedicated
+  category: infra
+  markers:
+    - file: '*.tf'
+      search: ovh_dedicated_server_install_task
+      confidence: high
+    - file: '*.tf'
+      search: ovh_me_installation_template
+      confidence: high
+    - file: '*.tf'
+      search: ovh_dedicated_server_update
+      confidence: high
+- name: ovh.kubernetes
+  category: infra
+  markers:
+    - file: '*.tf'
+      search: ovh_cloud_project_kube
+      confidence: high
+- name: ovh.vps
+  category: infra
+  markers:
+    - file: '*.tf'
+      search: ovh_vps
+      confidence: high
+- name: platformsh
+  category: infra
+  markers:
+    - file: .platform.app.yaml
+      search: ""
+      confidence: high
+- name: qovery.cluster
+  category: infra
+  markers:
+    - file: '*.tf'
+      search: qovery_cluster
+      confidence: high
+- name: render
+  category: infra
+  markers:
+    - file: render.yaml
+      search: ""
+      confidence: high
+- name: replit
+  category: infra
+  markers:
+    - file: .replit
+      search: ""
+      confidence: high
+    - file: replit.nix
+      search: ""
+      confidence: high
+    - file: package.json
+      search: '@replit/connectors'
+      confidence: high
+- name: scaleway.container
+  category: infra
+  markers:
+    - file: '*.tf'
+      search: scaleway_container
+      confidence: high
+    - file: '*.tf'
+      search: scaleway_container_cron
+      confidence: high
+- name: scaleway.elasticmetal
+  category: infra
+  markers:
+    - file: '*.tf'
+      search: scaleway_baremetal_server
+      confidence: high
+- name: scaleway.function
+  category: infra
+  markers:
+    - file: '*.tf'
+      search: scaleway_function
+      confidence: high
+    - file: '*.tf'
+      search: scaleway_function_cron
+      confidence: high
+- name: scaleway.kubernetes
+  category: infra
+  markers:
+    - file: '*.tf'
+      search: scaleway_k8s_cluster
+      confidence: high
+- name: sitecore
+  category: infra
+  markers:
+    - file: package.json
+      search: '@sitecore-jss/sitecore-jss'
+      confidence: high
+- name: supabase.functions
+  category: infra
+  markers:
+    - file: package.json
+      search: '@supabase/functions-js'
+      confidence: high
+    - file: package.json
+      search: supabase/functions-php
+      confidence: high
+- name: tencentcloud
+  category: infra
+  markers:
+    - file: '*.tf'
+      search: registry.terraform.io/tencentcloudstack/tencentcloud
+      confidence: medium
+    - file: composer.json
+      search: encentcloud/tencentcloud-sdk-php
+      confidence: high
+    - file: requirements.txt
+      search: tencentcloud-sdk-python
+      confidence: high
+- name: vercel.edge
+  category: infra
+  markers:
+    - file: package.json
+      search: '@vercel/edge'
+      confidence: high
+    - file: package.json
+      search: '@vercel/edge-config'
+      confidence: high
+    - file: package.json
+      search: '@vercel/edge-functions-ui'
+      confidence: high
+    - file: package.json
+      search: '@edge-runtime/primitives'
+      confidence: high
+- name: vercel.functions
+  category: infra
+  markers:
+    - file: package.json
+      search: '@vercel/functions'
+      confidence: high
+    - file: package.json
+      search: '@vercel/og'
+      confidence: high
+- name: ansible
+  category: infra
+  markers:
+    - file: '.github/workflows/*.yml'
+      search: ansible/ansible-lint
+      confidence: medium
+    - file: '.github/workflows/*.yml'
+      search: ansible-community/ansible-test-gh-action
+      confidence: medium
+    - file: Dockerfile
+      search: pipelinecomponents/ansible-lint
+      confidence: medium
+    - file: Dockerfile
+      search: alpinelinux/ansible
+      confidence: medium
+- name: aws.cloudformation
+  category: infra
+  markers:
+    - file: package.json
+      search: '@aws-sdk/client-cloudformation'
+      confidence: high
+    - file: package.json
+      search: '@aws-cdk/aws-cloudformation'
+      confidence: high
+    - file: Cargo.toml
+      search: aws-sdk-cloudformation
+      confidence: high
+    - file: Gemfile
+      search: aws-sdk-cloudformation
+      confidence: high
+    - file: go.mod
+      search: github.com/aws/aws-sdk-go-v2/service/cloudformation
+      confidence: high
+    - file: '*.tf'
+      search: aws_cloudformation_stack
+      confidence: high
+    - file: '.github/workflows/*.yml'
+      search: aws-actions/aws-cloudformation-github-deploy
+      confidence: medium
+- name: chef
+  category: infra
+  markers:
+    - file: Dockerfile
+      search: chef/chef
+      confidence: medium
+- name: helm
+  category: infra
+  markers:
+    - file: Chart.yaml
+      search: ""
+      confidence: high
+    - file: '*.tf'
+      search: registry.terraform.io/hashicorp/helm
+      confidence: medium
+    - file: Gemfile
+      search: helm-rb
+      confidence: high
+    - file: '.github/workflows/*.yml'
+      search: azure/setup-helm
+      confidence: medium
+- name: pulumi
+  category: infra
+  markers:
+    - file: Pulumi.yaml
+      search: ""
+      confidence: high
+    - file: package.json
+      search: '@pulumi/pulumi'
+      confidence: high
+    - file: requirements.txt
+      search: pulumi
+      confidence: high
+    - file: go.mod
+      search: github.com/pulumi/pulumi/sdk/v3
+      confidence: high
+- name: terragrunt
+  category: infra
+  markers:
+    - file: terragrunt.hcl
+      search: ""
+      confidence: high
+    - file: terragrunt.hcl.json
+      search: ""
+      confidence: high
+- name: appsignal
+  category: infra
+  markers:
+    - file: package.json
+      search: appsignal
+      confidence: high
+    - file: Gemfile
+      search: appsignal
+      confidence: high
+    - file: requirements.txt
+      search: appsignal
+      confidence: high
+    - file: package.json
+      search: '@appsignal/nodejs'
+      confidence: high
+    - file: package.json
+      search: '@appsignal/javascript'
+      confidence: high
+    - file: package.json
+      search: '@appsignal/react'
+      confidence: high
+    - file: package.json
+      search: '@appsignal/angular'
+      confidence: high
+    - file: package.json
+      search: '@appsignal/vue'
+      confidence: high
+    - file: package.json
+      search: '@appsignal/ember'
+      confidence: high
+    - file: Dockerfile
+      search: appsignal/collector
+      confidence: medium
+- name: aws.cloudwatch
+  category: infra
+  markers:
+    - file: package.json
+      search: '@aws-cdk/aws-cloudwatch'
+      confidence: high
+    - file: package.json
+      search: '@aws-sdk/client-cloudwatch'
+      confidence: high
+    - file: Cargo.toml
+      search: aws-sdk-cloudwatch
+      confidence: high
+    - file: Gemfile
+      search: aws-sdk-cloudwatch
+      confidence: high
+    - file: go.mod
+      search: github.com/aws/aws-sdk-go-v2/service/cloudwatch
+      confidence: high
+    - file: '*.tf'
+      search: aws_cloudwatch_dashboard
+      confidence: high
+- name: betterstack
+  category: infra
+  markers:
+    - file: package.json
+      search: '@logtail/node'
+      confidence: high
+    - file: Gemfile
+      search: logtail-rails
+      confidence: high
+    - file: composer.json
+      search: logtail/monolog-logtail
+      confidence: high
+    - file: '*.tf'
+      search: registry.terraform.io/BetterStackHQ/better-uptime
+      confidence: medium
+    - file: '*.tf'
+      search: registry.terraform.io/BetterStackHQ/logtail
+      confidence: medium
+    - file: .env
+      search: LOGTAIL_
+      confidence: medium
+    - file: .env
+      search: BETTERSTACK_
+      confidence: medium
+- name: blackfire
+  category: infra
+  markers:
+    - file: composer.json
+      search: blackfire/php-sdk
+      confidence: high
+    - file: Dockerfile
+      search: blackfire/blackfire
+      confidence: medium
+    - file: .env
+      search: BLACKFIRE_
+      confidence: medium
+- name: bugsnag
+  category: infra
+  markers:
+    - file: package.json
+      search: '@bugsnag/js'
+      confidence: high
+    - file: package.json
+      search: '@bugsnag/node'
+      confidence: high
+    - file: package.json
+      search: '@bugsnag/react-native'
+      confidence: high
+    - file: requirements.txt
+      search: bugsnag
+      confidence: high
+    - file: composer.json
+      search: bugsnag/bugsnag
+      confidence: high
+    - file: composer.json
+      search: bugsnag/bugsnag-laravel
+      confidence: high
+    - file: Gemfile
+      search: bugsnag
+      confidence: high
+    - file: go.mod
+      search: github.com/bugsnag/bugsnag-go
+      confidence: high
+    - file: package.json
+      search: '@bugsnag/expo'
+      confidence: high
+    - file: .env
+      search: BUGSNAG_
+      confidence: medium
+- name: datadog
+  category: infra
+  markers:
+    - file: package.json
+      search: '@datadog/cli'
+      confidence: high
+    - file: package.json
+      search: dd-trace
+      confidence: high
+    - file: package.json
+      search: datadog-metrics
+      confidence: high
+    - file: package.json
+      search: '@datadog/datadog-api-client'
+      confidence: high
+    - file: package.json
+      search: '@pulumi/datadog'
+      confidence: high
+    - file: '*.tf'
+      search: registry.terraform.io/datadog/datadog
+      confidence: medium
+    - file: '*.tf'
+      search: datadog_metric_metadata
+      confidence: high
+    - file: Cargo.toml
+      search: ddtrace
+      confidence: high
+    - file: Cargo.toml
+      search: datadog-apm
+      confidence: high
+    - file: Gemfile
+      search: ddtrace
+      confidence: high
+    - file: Gemfile
+      search: datadog-lambda
+      confidence: high
+    - file: composer.json
+      search: datadog/php-datadogstatsd
+      confidence: high
+    - file: composer.json
+      search: datadog/dd-trace
+      confidence: high
+    - file: '.github/workflows/*.yml'
+      search: DataDog/synthetics-ci-github-action
+      confidence: medium
+    - file: '.github/workflows/*.yml'
+      search: datadog/agent-github-action
+      confidence: medium
+    - file: requirements.txt
+      search: datadog
+      confidence: high
+    - file: Dockerfile
+      search: datadog/agent
+      confidence: medium
+    - file: .env
+      search: DD_
+      confidence: medium
+- name: dynatrace
+  category: infra
+  markers:
+    - file: package.json
+      search: '@dynatrace/opentelemetry-core'
+      confidence: high
+    - file: .env
+      search: DYNATRACE_
+      confidence: medium
+- name: gcp.logging
+  category: infra
+  markers:
+    - file: package.json
+      search: '@google-cloud/logging'
+      confidence: high
+    - file: go.mod
+      search: cloud.google.com/go/logging
+      confidence: high
+    - file: Gemfile
+      search: google-cloud-logging
+      confidence: high
+    - file: Cargo.toml
+      search: google-cloud-logging
+      confidence: high
+    - file: composer.json
+      search: google/cloud-logging
+      confidence: high
+    - file: '*.tf'
+      search: google_logging_metric
+      confidence: high
+- name: honeybadger
+  category: infra
+  markers:
+    - file: package.json
+      search: '@honeybadger-io/js'
+      confidence: high
+    - file: package.json
+      search: honeybadger
+      confidence: high
+    - file: Gemfile
+      search: honeybadger
+      confidence: high
+    - file: requirements.txt
+      search: honeybadger
+      confidence: high
+    - file: go.mod
+      search: github.com/honeybadger-io/honeybadger-go
+      confidence: high
+    - file: composer.json
+      search: honeybadger-io/honeybadger-laravel
+      confidence: high
+    - file: composer.json
+      search: honeybadger-io/honeybadger-php
+      confidence: high
+    - file: .env
+      search: HONEYBADGER_
+      confidence: medium
+- name: hyperdx
+  category: infra
+  markers:
+    - file: package.json
+      search: '@hyperdx/browser'
+      confidence: high
+    - file: package.json
+      search: '@hyperdx/node-logger'
+      confidence: high
+    - file: package.json
+      search: '@hyperdx/node-opentelemetry'
+      confidence: high
+    - file: package.json
+      search: '@hyperdx/deno'
+      confidence: high
+    - file: package.json
+      search: '@hyperdx/otel-react-native'
+      confidence: high
+    - file: go.mod
+      search: github.com/hyperdxio/hyperdx-go
+      confidence: high
+- name: newrelic
+  category: infra
+  markers:
+    - file: package.json
+      search: newrelic
+      confidence: high
+    - file: '*.tf'
+      search: registry.terraform.io/newrelic/newrelic
+      confidence: medium
+    - file: Gemfile
+      search: newrelic_rpm
+      confidence: high
+    - file: composer.json
+      search: ekino/newrelic-bundle
+      confidence: high
+    - file: composer.json
+      search: intouch/newrelic
+      confidence: high
+    - file: package.json
+      search: '@pulumi/newrelic'
+      confidence: high
+    - file: .env
+      search: NEW_RELIC_
+      confidence: medium
+- name: onlineornot
+  category: infra
+  markers:
+    - file: package.json
+      search: 'onlineornot'
+      confidence: high
+- name: opentelemetry
+  category: infra
+  markers:
+    - file: package.json
+      search: '@opentelemetry/core'
+      confidence: high
+    - file: package.json
+      search: '@opentelemetry/api'
+      confidence: high
+    - file: package.json
+      search: '@opentelemetry/sdk-node'
+      confidence: high
+    - file: package.json
+      search: '@opentelemetry/semantic-conventions'
+      confidence: high
+    - file: package.json
+      search: '@sentry/opentelemetry-node'
+      confidence: high
+    - file: Dockerfile
+      search: otel/opentelemetry-collector-contrib
+      confidence: medium
+    - file: Dockerfile
+      search: otel/opentelemetry-collector
+      confidence: medium
+    - file: Dockerfile
+      search: otel/opentelemetry-operator
+      confidence: medium
+    - file: go.mod
+      search: go.opentelemetry.io/otel
+      confidence: high
+    - file: composer.json
+      search: open-telemetry/sdk
+      confidence: high
+    - file: requirements.txt
+      search: opentelemetry-distro
+      confidence: high
+    - file: Gemfile
+      search: opentelemetry-sdk
+      confidence: high
+    - file: Gemfile
+      search: sentry-opentelemetry
+      confidence: high
+    - file: Cargo.toml
+      search: opentelemetry
+      confidence: high
+    - file: '.github/workflows/*.yml'
+      search: plengauer/Thoth
+      confidence: medium
+    - file: go.mod
+      search: github.com/getsentry/sentry-go/otel
+      confidence: high
+    - file: .env
+      search: OTEL_
+      confidence: medium
+- name: papertrail
+  category: infra
+  markers:
+    - file: package.json
+      search: winston-papertrail
+      confidence: high
+    - file: package.json
+      search: pino-papertrail
+      confidence: high
+    - file: composer.json
+      search: stephanecoinon/papertrail
+      confidence: high
+    - file: Gemfile
+      search: papertrail
+      confidence: high
+    - file: go.mod
+      search: github.com/papertrail/go-tail/follower
+      confidence: high
+    - file: .env
+      search: PAPERTRAIL_
+      confidence: medium
+- name: pingdom
+  category: infra
+  markers:
+    - file: '*.tf'
+      search: registry.terraform.io/russellcardullo/pingdom
+      confidence: medium
+    - file: .env
+      search: PINGDOM_
+      confidence: medium
+- name: prometheus
+  category: infra
+  markers:
+    - file: package.json
+      search: prom-client
+      confidence: high
+    - file: package.json
+      search: prometheus-gc-stats
+      confidence: high
+    - file: Dockerfile
+      search: prom/prometheus
+      confidence: medium
+    - file: Dockerfile
+      search: bitnami/prometheus
+      confidence: medium
+    - file: Dockerfile
+      search: bitnami/prometheus-operator
+      confidence: medium
+    - file: Dockerfile
+      search: rancher/prometheus-auth
+      confidence: medium
+    - file: Dockerfile
+      search: ubuntu/prometheus
+      confidence: medium
+    - file: Dockerfile
+      search: newrelic/newrelic-prometheus-configurator
+      confidence: medium
+    - file: Dockerfile
+      search: nginx/nginx-prometheus-exporter
+      confidence: medium
+    - file: Dockerfile
+      search: newrelic/nri-prometheus
+      confidence: medium
+    - file: Dockerfile
+      search: grafana/mimir
+      confidence: medium
+    - file: Dockerfile
+      search: bitnami/nginx-exporter
+      confidence: medium
+    - file: Cargo.toml
+      search: prometheus
+      confidence: high
+    - file: composer.json
+      search: promphp/prometheus_client_php
+      confidence: high
+    - file: composer.json
+      search: artprima/prometheus-metrics-bundle
+      confidence: high
+    - file: Gemfile
+      search: prometheus-client
+      confidence: high
+    - file: Gemfile
+      search: prometheus
+      confidence: high
+    - file: Gemfile
+      search: prometheus_exporter
+      confidence: high
+    - file: Gemfile
+      search: prometheus-client-mmap
+      confidence: high
+    - file: Gemfile
+      search: fluent-plugin-prometheus
+      confidence: high
+    - file: go.mod
+      search: github.com/prometheus/client_golang/prometheus
+      confidence: high
+    - file: go.mod
+      search: github.com/go-kit/kit/metrics/prometheus
+      confidence: high
+    - file: go.mod
+      search: github.com/grpc-ecosystem/go-grpc-prometheus
+      confidence: high
+- name: rollbar
+  category: infra
+  markers:
+    - file: go.mod
+      search: github.com/rollbar/rollbar-go
+      confidence: high
+    - file: package.json
+      search: rollbar
+      confidence: high
+    - file: package.json
+      search: '@rollbar/react'
+      confidence: high
+    - file: package.json
+      search: rollbar-react-native
+      confidence: high
+    - file: composer.json
+      search: rollbar/rollbar
+      confidence: high
+    - file: composer.json
+      search: rollbar/rollbar-laravel
+      confidence: high
+    - file: composer.json
+      search: rollbar/rollbar-magento2
+      confidence: high
+    - file: composer.json
+      search: rollbar/rollbar-php-symfony-bundle
+      confidence: high
+    - file: composer.json
+      search: wpackagist-plugin/rollbar
+      confidence: high
+    - file: Gemfile
+      search: rollbar
+      confidence: high
+    - file: '.github/workflows/*.yml'
+      search: rollbar/github-deploy-action
+      confidence: medium
+    - file: '*.tf'
+      search: registry.terraform.io/rollbar/rollbar
+      confidence: medium
+    - file: .env
+      search: ROOLBAR_
+      confidence: medium
+- name: scoutapm
+  category: infra
+  markers:
+    - file: Gemfile
+      search: scout_apm
+      confidence: high
+    - file: composer.json
+      search: scoutapp/scout-apm-php
+      confidence: high
+    - file: composer.json
+      search: scoutapp/scout-apm-laravel
+      confidence: high
+    - file: package.json
+      search: scoutapp/scout-apm-laravel
+      confidence: high
+- name: sentry
+  category: infra
+  markers:
+    - file: Dockerfile
+      search: sentry
+      confidence: medium
+    - file: Dockerfile
+      search: getsentry/sentry
+      confidence: medium
+    - file: Dockerfile
+      search: getsentry/sentry-cli
+      confidence: medium
+    - file: Dockerfile
+      search: sentryintegrations/sentry-github-action-release
+      confidence: medium
+    - file: Dockerfile
+      search: daprio/sentry
+      confidence: medium
+    - file: Dockerfile
+      search: us.gcr.io/sentryio/sentry
+      confidence: medium
+    - file: package.json
+      search: '@sentry/browser'
+      confidence: high
+    - file: package.json
+      search: '@sentry/nextjs'
+      confidence: high
+    - file: package.json
+      search: '@sentry/core'
+      confidence: high
+    - file: package.json
+      search: '@sentry/node'
+      confidence: high
+    - file: package.json
+      search: '@sentry/react'
+      confidence: high
+    - file: package.json
+      search: '@sentry/react-native'
+      confidence: high
+    - file: package.json
+      search: '@sentry/replay'
+      confidence: high
+    - file: package.json
+      search: '@sentry/vercel-edge'
+      confidence: high
+    - file: package.json
+      search: '@sentry/minimal'
+      confidence: high
+    - file: package.json
+      search: '@sentry/integrations'
+      confidence: high
+    - file: package.json
+      search: '@sentry/nestjs'
+      confidence: high
+    - file: package.json
+      search: '@sentry/vue'
+      confidence: high
+    - file: package.json
+      search: '@sentry/serveless'
+      confidence: high
+    - file: package.json
+      search: '@sentry/electron'
+      confidence: high
+    - file: package.json
+      search: '@sentry/aws-serverless'
+      confidence: high
+    - file: package.json
+      search: '@sentry/remix'
+      confidence: high
+    - file: package.json
+      search: '@sentry/svelte'
+      confidence: high
+    - file: package.json
+      search: '@sentry/cloudflare'
+      confidence: high
+    - file: package.json
+      search: '@sentry/nuxt'
+      confidence: high
+    - file: package.json
+      search: '@sentry/bun'
+      confidence: high
+    - file: Cargo.toml
+      search: sentry
+      confidence: high
+    - file: Gemfile
+      search: sentry-ruby
+      confidence: high
+    - file: Gemfile
+      search: sentry-rails
+      confidence: high
+    - file: composer.json
+      search: sentry/sentry
+      confidence: high
+    - file: composer.json
+      search: sentry/sentry-symfony
+      confidence: high
+    - file: composer.json
+      search: sentry/sentry-laravel
+      confidence: high
+    - file: composer.json
+      search: sentry/sdk
+      confidence: high
+    - file: '.github/workflows/*.yml'
+      search: getsentry/action-release
+      confidence: medium
+    - file: go.mod
+      search: github.com/getsentry/sentry-go
+      confidence: high
+    - file: requirements.txt
+      search: sentry_sdk
+      confidence: high
+    - file: .env
+      search: SENTRY_
+      confidence: medium
+- name: signoz
+  category: infra
+  markers:
+    - file: Dockerfile
+      search: signoz/frontend
+      confidence: medium
+    - file: Dockerfile
+      search: signoz/alertmanager
+      confidence: medium
+    - file: Dockerfile
+      search: signoz/query-service
+      confidence: medium
+    - file: Dockerfile
+      search: signoz/signoz-otel-collector
+      confidence: medium
+    - file: Dockerfile
+      search: signoz/locust
+      confidence: medium
+    - file: .env
+      search: SIGNOZ_
+      confidence: medium
+- name: uptimekuma
+  category: infra
+  markers:
+    - file: Dockerfile
+      search: louislam/uptime-kuma
+      confidence: medium
+- name: zipkin
+  category: infra
+  markers:
+    - file: Dockerfile
+      search: openzipkin/zipkin
+      confidence: medium
+    - file: go.mod
+      search: github.com/openzipkin/zipkin-go
+      confidence: high
+    - file: go.mod
+      search: github.com/openzipkin-contrib/zipkin-go-opentracing
+      confidence: high
+    - file: go.mod
+      search: github.com/go-kit/kit/tracing/zipkin
+      confidence: high
+    - file: go.mod
+      search: go.opentelemetry.io/otel/exporters/zipkin
+      confidence: high
+    - file: go.mod
+      search: contrib.go.opencensus.io/exporter/zipkin
+      confidence: high
+    - file: package.json
+      search: zipkin
+      confidence: high
+    - file: package.json
+      search: zipkin-context-cls
+      confidence: high
+    - file: package.json
+      search: zipkin-transport-http
+      confidence: high
+    - file: package.json
+      search: '@opentelemetry/exporter-zipkin'
+      confidence: high
+    - file: Gemfile
+      search: zipkin-tracer
+      confidence: high
+    - file: composer.json
+      search: openzipkin/zipkin
+      confidence: high
+- name: gcp.dns
+  category: infra
+  markers:
+    - file: package.json
+      search: '@google-cloud/dns'
+      confidence: high
+    - file: '*.tf'
+      search: google_dns_record_set
+      confidence: high
+    - file: Gemfile
+      search: google-cloud-dns
+      confidence: high
+- name: aws.ses
+  category: infra
+  markers:
+    - file: package.json
+      search: '@aws-cdk/aws-ses'
+      confidence: high
+    - file: package.json
+      search: aws-ses-v2-local
+      confidence: high
+    - file: package.json
+      search: 'nodemailer-ses-transport'
+      confidence: high
+    - file: package.json
+      search: '@aws-sdk/client-ses'
+      confidence: high
+    - file: Cargo.toml
+      search: aws-sdk-ses
+      confidence: high
+    - file: Cargo.toml
+      search: aws-sdk-sesv2
+      confidence: high
+    - file: Gemfile
+      search: aws-ses
+      confidence: high
+    - file: Gemfile
+      search: aws-sdk-ses
+      confidence: high
+    - file: go.mod
+      search: github.com/aws/aws-sdk-go-v2/service/ses
+      confidence: high
+    - file: '*.tf'
+      search: aws_ses_queue
+      confidence: high
+    - file: composer.json
+      search: async-aws/ses
+      confidence: high
+- name: aws.sns
+  category: infra
+  markers:
+    - file: package.json
+      search: '@aws-cdk/aws-sns'
+      confidence: high
+    - file: package.json
+      search: '@aws-sdk/client-sns'
+      confidence: high
+    - file: Cargo.toml
+      search: aws-sdk-sns
+      confidence: high
+    - file: Gemfile
+      search: aws-sdk-sns
+      confidence: high
+    - file: go.mod
+      search: github.com/aws/aws-sdk-go-v2/service/sns
+      confidence: high
+    - file: '*.tf'
+      search: aws_sns_topic
+      confidence: high
+    - file: composer.json
+      search: aws/aws-php-sns-message-validator
+      confidence: high
+    - file: composer.json
+      search: async-aws/sns
+      confidence: high
+- name: beehiiv
+  category: infra
+  markers:
+    - file: package.json
+      search: '@beehiiv/sdk'
+      confidence: high
+    - file: .env
+      search: BEEHIIV_
+      confidence: medium
+- name: brevo
+  category: infra
+  markers:
+    - file: go.mod
+      search: github.com/getbrevo/brevo-go
+      confidence: high
+    - file: package.json
+      search: '@getbrevo/brevo'
+      confidence: high
+    - file: composer.json
+      search: getbrevo/brevo-php
+      confidence: high
+    - file: composer.json
+      search: sendinblue/api-v3-sdk
+      confidence: high
+    - file: Gemfile
+      search: sib-api-v3-sdk
+      confidence: high
+    - file: package.json
+      search: '@sendinblue/client'
+      confidence: high
+    - file: .env
+      search: BREVO_
+      confidence: medium
+- name: clicksend
+  category: infra
+  markers:
+    - file: package.json
+      search: clicksend
+      confidence: high
+    - file: .env
+      search: CLICKSEND_
+      confidence: medium
+- name: ifttt
+  category: infra
+  markers:
+    - file: .env
+      search: IFTTT
+      confidence: medium
+- name: mailchimp
+  category: infra
+  markers:
+    - file: package.json
+      search: '@mailchimp/mailchimp_marketing'
+      confidence: high
+    - file: package.json
+      search: '@mailchimp/mailchimp_transactional'
+      confidence: high
+    - file: Gemfile
+      search: MailchimpMarketing
+      confidence: high
+    - file: Gemfile
+      search: MailchimpTransactional
+      confidence: high
+    - file: composer.json
+      search: drewm/mailchimp-api
+      confidence: high
+    - file: composer.json
+      search: mailchimp/transactional
+      confidence: high
+    - file: composer.json
+      search: mailchimp/makerting
+      confidence: high
+    - file: '*.tf'
+      search: airbyte_source_mailchimp
+      confidence: high
+    - file: .env
+      search: MAILCHIMP_
+      confidence: medium
+- name: mailgun
+  category: infra
+  markers:
+    - file: package.json
+      search: mailgun.js
+      confidence: high
+    - file: package.json
+      search: 'nodemailer-mailgun-transport'
+      confidence: high
+    - file: composer.json
+      search: mailgun/mailgun-php
+      confidence: high
+    - file: Gemfile
+      search: mailgun-ruby
+      confidence: high
+    - file: go.mod
+      search: github.com/mailgun/mailgun-go/v4
+      confidence: high
+    - file: '*.tf'
+      search: airbyte_source_mailgun
+      confidence: high
+- name: mailjet
+  category: infra
+  markers:
+    - file: package.json
+      search: 'node-mailjet'
+      confidence: high
+    - file: Cargo.toml
+      search: mailjet-rs
+      confidence: high
+    - file: Gemfile
+      search: mailjet
+      confidence: high
+    - file: composer.json
+      search: mailjet/mailjet-apiv3-php
+      confidence: high
+    - file: composer.json
+      search: mailjet/laravel-mailjet
+      confidence: high
+    - file: .env
+      search: MAILJET_
+      confidence: medium
+- name: novu
+  category: infra
+  markers:
+    - file: package.json
+      search: '@novu/notification-center-vue'
+      confidence: high
+    - file: package.json
+      search: '@novu/notification-center'
+      confidence: high
+    - file: package.json
+      search: '@novu/notification-center-angular'
+      confidence: high
+    - file: package.json
+      search: '@novu/node'
+      confidence: high
+    - file: composer.json
+      search: unicodeveloper/novu
+      confidence: high
+    - file: composer.json
+      search: 'novu/novu-laravel'
+      confidence: high
+    - file: requirements.txt
+      search: 'novu'
+      confidence: high
+    - file: Gemfile
+      search: 'novu'
+      confidence: high
+    - file: go.mod
+      search: github.com/novuhq/go-novu
+      confidence: high
+    - file: Dockerfile
+      search: ghcr.io/novuhq/novu/api
+      confidence: medium
+    - file: Dockerfile
+      search: ghcr.io/novuhq/novu/ws
+      confidence: medium
+    - file: Dockerfile
+      search: ghcr.io/novuhq/novu/widget
+      confidence: medium
+    - file: Dockerfile
+      search: ghcr.io/novuhq/novu/web
+      confidence: medium
+- name: resend
+  category: infra
+  markers:
+    - file: package.json
+      search: resend
+      confidence: high
+    - file: composer.json
+      search: resend/resend-php
+      confidence: high
+    - file: composer.json
+      search: resend/resend-laravel
+      confidence: high
+    - file: requirements.txt
+      search: resend
+      confidence: high
+    - file: Gemfile
+      search: resend
+      confidence: high
+    - file: go.mod
+      search: github.com/resend/resend-go/v2
+      confidence: high
+    - file: Cargo.toml
+      search: resend-rs
+      confidence: high
+    - file: .env
+      search: RESEND_
+      confidence: medium
+- name: sendgrid
+  category: infra
+  markers:
+    - file: package.json
+      search: '@sendgrid/mail'
+      confidence: high
+    - file: package.json
+      search: 'nodemailer-sendgrid'
+      confidence: high
+    - file: package.json
+      search: 'nodemailer-sendgrid-transport'
+      confidence: high
+    - file: composer.json
+      search: sendgrid/sendgrid
+      confidence: high
+    - file: Gemfile
+      search: sendgrid-ruby
+      confidence: high
+    - file: Gemfile
+      search: sendgrid-rails
+      confidence: high
+    - file: Gemfile
+      search: sendgrid
+      confidence: high
+    - file: go.mod
+      search: github.com/sendgrid/sendgrid-go
+      confidence: high
+- name: twilio
+  category: infra
+  markers:
+    - file: package.json
+      search: twilio
+      confidence: high
+    - file: package.json
+      search: '@twilio/cli-core'
+      confidence: high
+    - file: composer.json
+      search: twilio/sdk
+      confidence: high
+    - file: '.github/workflows/*.yml'
+      search: twilio-labs/actions-sms
+      confidence: medium
+    - file: go.mod
+      search: github.com/twilio/twilio-go
+      confidence: high
+    - file: Gemfile
+      search: twilio-ruby
+      confidence: high
+    - file: '*.tf'
+      search: airbyte_source_twilio
+      confidence: high
+    - file: .env
+      search: TWILIO_
+      confidence: medium
+- name: zapier
+  category: infra
+  markers:
+    - file: package.json
+      search: zapier-platform-core
+      confidence: high
+    - file: package.json
+      search: zapier-platform-cli
+      confidence: high
+    - file: .env
+      search: ZAPIER_
+      confidence: medium
+- name: apache_kafka
+  category: infra
+  markers:
+    - file: Dockerfile
+      search: bitnami/kafka
+      confidence: medium
+    - file: Dockerfile
+      search: ubuntu/kafka
+      confidence: medium
+    - file: Dockerfile
+      search: bitnamicharts/kafka
+      confidence: medium
+    - file: '*.tf'
+      search: registry.terraform.io/confluentinc/confluent
+      confidence: medium
+    - file: composer.json
+      search: nmred/kafka-php
+      confidence: high
+    - file: composer.json
+      search: longlang/phpkafka
+      confidence: high
+    - file: package.json
+      search: kafkajs
+      confidence: high
+    - file: package.json
+      search: kafka-node
+      confidence: high
+    - file: package.json
+      search: kafkajs-snappy
+      confidence: high
+    - file: package.json
+      search: '@opentelemetry/instrumentation-kafkajs'
+      confidence: high
+    - file: Gemfile
+      search: ruby-kafka
+      confidence: high
+    - file: Gemfile
+      search: fluent-plugin-kafka
+      confidence: high
+    - file: Gemfile
+      search: logstash-output-kafka
+      confidence: high
+    - file: Gemfile
+      search: logstash-input-kafka
+      confidence: high
+- name: aws.kafka
+  category: infra
+  markers:
+    - file: package.json
+      search: '@pulumi/kafka'
+      confidence: high
+    - file: Gemfile
+      search: aws-sdk-kafka
+      confidence: high
+    - file: '*.tf'
+      search: aws_msk_cluster
+      confidence: high
+    - file: '*.tf'
+      search: aws_msk_configuration
+      confidence: high
+    - file: '*.tf'
+      search: aws_mskconnect_connector
+      confidence: high
+- name: aws.kinesis
+  category: infra
+  markers:
+    - file: package.json
+      search: '@aws-sdk/client-kinesis'
+      confidence: high
+    - file: package.json
+      search: '@aws-sdk/client-firehose'
+      confidence: high
+    - file: package.json
+      search: '@aws-cdk/aws-kinesis'
+      confidence: high
+    - file: package.json
+      search: '@aws-cdk/aws-firehose'
+      confidence: high
+    - file: Cargo.toml
+      search: aws-sdk-kinesis
+      confidence: high
+    - file: Cargo.toml
+      search: aws-sdk-firehose
+      confidence: high
+    - file: Gemfile
+      search: aws-sdk-kinesis
+      confidence: high
+    - file: Gemfile
+      search: aws-sdk-firehose
+      confidence: high
+    - file: go.mod
+      search: github.com/aws/aws-sdk-go-v2/service/kinesis
+      confidence: high
+    - file: go.mod
+      search: github.com/aws/aws-sdk-go-v2/service/firehose
+      confidence: high
+    - file: '*.tf'
+      search: aws_kinesis_stream
+      confidence: high
+- name: aws.mq
+  category: infra
+  markers:
+    - file: package.json
+      search: '@aws-cdk/aws-mq'
+      confidence: high
+    - file: package.json
+      search: '@aws-sdk/client-mq'
+      confidence: high
+    - file: Cargo.toml
+      search: aws-sdk-mq
+      confidence: high
+    - file: Gemfile
+      search: aws-sdk-mq
+      confidence: high
+    - file: go.mod
+      search: github.com/aws/aws-sdk-go-v2/service/mq
+      confidence: high
+    - file: '*.tf'
+      search: aws_mq_broker
+      confidence: high
+- name: aws.sqs
+  category: infra
+  markers:
+    - file: package.json
+      search: '@aws-cdk/aws-sqs'
+      confidence: high
+    - file: package.json
+      search: '@aws-sdk/client-sqs'
+      confidence: high
+    - file: Cargo.toml
+      search: aws-sdk-sqs
+      confidence: high
+    - file: Gemfile
+      search: aws-sdk-sqs
+      confidence: high
+    - file: go.mod
+      search: github.com/aws/aws-sdk-go-v2/service/sqs
+      confidence: high
+    - file: '*.tf'
+      search: aws_sqs_queue
+      confidence: high
+    - file: composer.json
+      search: async-aws/sqs
+      confidence: high
+    - file: '*.tf'
+      search: airbyte_source_amazon_sqs
+      confidence: high
+- name: celery
+  category: infra
+  markers:
+    - file: requirements.txt
+      search: celery
+      confidence: high
+- name: gcp.pubsub
+  category: infra
+  markers:
+    - file: package.json
+      search: '@google-cloud/pubsub'
+      confidence: high
+    - file: '*.tf'
+      search: google_pubsub_topic
+      confidence: high
+    - file: go.mod
+      search: cloud.google.com/go/pubsub
+      confidence: high
+    - file: Cargo.toml
+      search: google-cloud-pubsub
+      confidence: high
+    - file: Gemfile
+      search: google-cloud-pubsub
+      confidence: high
+    - file: composer.json
+      search: google/cloud-pubsub
+      confidence: high
+    - file: composer.json
+      search: gos/pubsub-router-bundle
+      confidence: high
+    - file: composer.json
+      search: petitpress/gps-messenger-bundle
+      confidence: high
+    - file: '*.tf'
+      search: airbyte_destination_pubsub
+      confidence: high
+- name: nats
+  category: infra
+  markers:
+    - file: Dockerfile
+      search: nats
+      confidence: medium
+    - file: Dockerfile
+      search: nats-streaming
+      confidence: medium
+    - file: Dockerfile
+      search: bitnami/nats
+      confidence: medium
+    - file: package.json
+      search: nats
+      confidence: high
+    - file: composer.json
+      search: repejota/nats
+      confidence: high
+    - file: Gemfile
+      search: nats-pure
+      confidence: high
+    - file: Gemfile
+      search: nats
+      confidence: high
+    - file: go.mod
+      search: github.com/nats-io/nats.go
+      confidence: high
+    - file: go.mod
+      search: github.com/nats-io/stan.go
+      confidence: high
+    - file: Cargo.toml
+      search: nats
+      confidence: high
+- name: rabbitmq
+  category: infra
+  markers:
+    - file: package.json
+      search: amqplib
+      confidence: high
+    - file: package.json
+      search: '@opentelemetry/instrumentation-amqplib'
+      confidence: high
+    - file: Dockerfile
+      search: 'rabbitmq:0.0.0'
+      confidence: medium
+    - file: Cargo.toml
+      search: rabbitmq-stream-client
+      confidence: high
+    - file: Gemfile
+      search: bunny
+      confidence: high
+    - file: composer.json
+      search: php-amqplib/php-amqplib
+      confidence: high
+    - file: package.json
+      search: '@pulumi/rabbitmq'
+      confidence: high
+    - file: requirements.txt
+      search: amqp
+      confidence: high
+    - file: .env
+      search: RABBITMQ_
+      confidence: medium
+- name: scaleway.mq
+  category: infra
+  markers:
+    - file: '*.tf'
+      search: scaleway_mnq_namespace
+      confidence: high
+    - file: '*.tf'
+      search: scaleway_mnq_queue
+      confidence: high
+- name: supabase.realtime
+  category: infra
+  markers:
+    - file: package.json
+      search: '@supabase/realtime-js'
+      confidence: high
+    - file: Dockerfile
+      search: bitnami/supabase-realtime
+      confidence: medium
+    - file: Dockerfile
+      search: supabase/realtime
+      confidence: medium
+- name: upstash.kafka
+  category: infra
+  markers:
+    - file: package.json
+      search: '@upstash/kafka'
+      confidence: high
+    - file: .env
+      search: UPSTASH_KAFKA_
+      confidence: medium
+- name: upstash.qstash
+  category: infra
+  markers:
+    - file: package.json
+      search: '@upstash/qstash'
+      confidence: high
+- name: apacheCordova
+  category: infra
+  markers:
+    - file: package.json
+      search: cordova
+      confidence: high
+    - file: package.json
+      search: cordova-android
+      confidence: high
+    - file: package.json
+      search: cordova-ios
+      confidence: high
+    - file: package.json
+      search: cordova-windows
+      confidence: high
+    - file: package.json
+      search: cordova-browser
+      confidence: high
+    - file: package.json
+      search: cordova-electron
+      confidence: high
+    - file: package.json
+      search: cordova-plugin-camera
+      confidence: high
+    - file: package.json
+      search: cordova-plugin-file
+      confidence: high
+    - file: package.json
+      search: '@types/cordova'
+      confidence: high
+- name: bunsh
+  category: infra
+  markers:
+    - file: bun.lock
+      search: ""
+      confidence: high
+- name: capacitorjs
+  category: infra
+  markers:
+    - file: capacitor.config.ts
+      search: ""
+      confidence: high
+    - file: package.json
+      search: '@capacitor/app'
+      confidence: high
+- name: electron
+  category: infra
+  markers:
+    - file: package.json
+      search: electron
+      confidence: high
+    - file: '.github/workflows/*.yml'
+      search: samuelmeuli/action-electron-builder
+      confidence: medium
+- name: atlassian.bitbucket
+  category: infra
+  markers:
+    - file: composer.json
+      search: bitbucket/client
+      confidence: high
+- name: base44
+  category: infra
+  markers:
+    - file: package.json
+      search: '@base44/sdk'
+      confidence: high
+- name: box
+  category: infra
+  markers:
+    - file: package.json
+      search: box-node-sdk
+      confidence: high
+    - file: requirements.txt
+      search: boxsdk
+      confidence: high
+    - file: composer.json
+      search: box/box-php-sdk
+      confidence: high
+- name: cloudinary
+  category: infra
+  markers:
+    - file: package.json
+      search: cloudinary
+      confidence: high
+    - file: requirements.txt
+      search: cloudinary
+      confidence: high
+    - file: composer.json
+      search: cloudinary/cloudinary_php
+      confidence: high
+    - file: Gemfile
+      search: cloudinary
+      confidence: high
+    - file: go.mod
+      search: github.com/cloudinary/cloudinary-go/v2
+      confidence: high
+    - file: .env
+      search: CLOUDINARY_
+      confidence: medium
+- name: docusign
+  category: infra
+  markers:
+    - file: package.json
+      search: docusign-esign
+      confidence: high
+    - file: Gemfile
+      search: docusign_esign
+      confidence: high
+    - file: composer.json
+      search: docusign/esign-client
+      confidence: high
+    - file: .env
+      search: DOCUSIGN_
+      confidence: medium
+- name: dropbox
+  category: infra
+  markers:
+    - file: composer.json
+      search: spatie/dropbox-api
+      confidence: high
+    - file: .env
+      search: DROPBOX_
+      confidence: medium
+- name: figma
+  category: infra
+  markers:
+    - file: package.json
+      search: '@figma/plugin-typings'
+      confidence: high
+    - file: .env
+      search: FIGMA_
+      confidence: medium
+- name: github
+  category: infra
+  markers:
+    - file: .github
+      search: ""
+      confidence: high
+    - file: package.json
+      search: octokit
+      confidence: high
+    - file: package.json
+      search: '@octokit/types'
+      confidence: high
+    - file: '*.tf'
+      search: registry.terraform.io/integrations/github
+      confidence: medium
+    - file: Gemfile
+      search: octokit
+      confidence: high
+    - file: composer.json
+      search: knplabs/github-api
+      confidence: high
+    - file: package.json
+      search: '@pulumi/github'
+      confidence: high
+    - file: requirements.txt
+      search: PyGithub
+      confidence: high
+    - file: '*.tf'
+      search: airbyte_source_github
+      confidence: high
+- name: hypertune
+  category: infra
+  markers:
+    - file: package.json
+      search: hypertune
+      confidence: high
+- name: lago
+  category: infra
+  markers:
+    - file: package.json
+      search: lago-javascript-client
+      confidence: high
+    - file: go.mod
+      search: github.com/getlago/lago-go-client
+      confidence: high
+    - file: Gemfile
+      search: lago-ruby-client
+      confidence: high
+    - file: requirements.txt
+      search: lago-python-client
+      confidence: high
+    - file: Dockerfile
+      search: getlago/front
+      confidence: medium
+    - file: Dockerfile
+      search: getlago/api
+      confidence: medium
+    - file: Dockerfile
+      search: getlago/lago-gotenberg
+      confidence: medium
+    - file: .env
+      search: LAGO_
+      confidence: medium
+- name: launchdarkly
+  category: infra
+  markers:
+    - file: package.json
+      search: launchdarkly-react-client-sdk
+      confidence: high
+    - file: package.json
+      search: '@launchdarkly/cloudflare-server-sdk'
+      confidence: high
+    - file: go.mod
+      search: github.com/launchdarkly/go-sdk-common/v3
+      confidence: high
+    - file: Gemfile
+      search: launchdarkly-server-sdk
+      confidence: high
+    - file: Gemfile
+      search: ldclient-rb
+      confidence: high
+    - file: Cargo.toml
+      search: launchdarkly-server-sdk
+      confidence: high
+    - file: '*.tf'
+      search: registry.terraform.io/launchdarkly/launchdarkly
+      confidence: medium
+    - file: composer.json
+      search: launchdarkly/server-sdk
+      confidence: high
+    - file: composer.json
+      search: launchdarkly/launchdarkly-php
+      confidence: high
+    - file: '.github/workflows/*.yml'
+      search: launchdarkly/find-code-references
+      confidence: medium
+    - file: .env
+      search: LAUNCHDARKLY_
+      confidence: medium
+    - file: .env
+      search: LAUNCH_DARKLY_
+      confidence: medium
+- name: logrocket
+  category: infra
+  markers:
+    - file: package.json
+      search: logrocket
+      confidence: high
+- name: lovable
+  category: infra
+  markers:
+    - file: package.json
+      search: lovable-tagger
+      confidence: high
+- name: metabase
+  category: infra
+  markers:
+    - file: package.json
+      search: '@metabase/embedding-sdk-react'
+      confidence: high
+    - file: Dockerfile
+      search: metabase/metabase
+      confidence: medium
+- name: optimizely
+  category: infra
+  markers:
+    - file: package.json
+      search: '@optimizely/optimizely-sdk'
+      confidence: high
+    - file: package.json
+      search: '@optimizely/react-sdk'
+      confidence: high
+    - file: package.json
+      search: '@optimizely/js-sdk-utils'
+      confidence: high
+    - file: package.json
+      search: '@optimizely/js-sdk-logging'
+      confidence: high
+    - file: package.json
+      search: '@optimizely/js-sdk-event-processor'
+      confidence: high
+    - file: Gemfile
+      search: optimizely-sdk
+      confidence: high
+    - file: Gemfile
+      search: optimizely
+      confidence: high
+    - file: Gemfile
+      search: optimizely_server_side
+      confidence: high
+    - file: composer.json
+      search: optimizely/optimizely-sdk
+      confidence: high
+    - file: '.github/workflows/*.yml'
+      search: optimizely/upload-custom-code-action
+      confidence: medium
+    - file: go.mod
+      search: github.com/optimizely/go-sdk
+      confidence: high
+    - file: .env
+      search: OPTIMIZELY_
+      confidence: medium
+- name: pagerduty
+  category: infra
+  markers:
+    - file: package.json
+      search: '@pagerduty/pdjs'
+      confidence: high
+    - file: '*.tf'
+      search: registry.terraform.io/PagerDuty/pagerduty
+      confidence: medium
+    - file: Cargo.toml
+      search: pagerduty-rs
+      confidence: high
+    - file: Gemfile
+      search: pagerduty
+      confidence: high
+    - file: composer.json
+      search: adilbaig/pagerduty
+      confidence: high
+    - file: package.json
+      search: '@pulumi/pagerduty'
+      confidence: high
+    - file: .env
+      search: PAGERDUTY_
+      confidence: medium
+- name: placekit
+  category: infra
+  markers:
+    - file: package.json
+      search: '@placekit/client-js'
+      confidence: high
+- name: postman
+  category: infra
+  markers:
+    - file: package.json
+      search: postman-collection
+      confidence: high
+    - file: package.json
+      search: postman-request
+      confidence: high
+    - file: package.json
+      search: newman
+      confidence: high
+- name: postmark
+  category: infra
+  markers:
+    - file: package.json
+      search: postmark
+      confidence: high
+    - file: package.json
+      search: postman-cli
+      confidence: high
+    - file: Gemfile
+      search: postmark-rails
+      confidence: high
+    - file: Gemfile
+      search: postmark
+      confidence: high
+    - file: composer.json
+      search: wildbit/postmark-php
+      confidence: high
+- name: prismacloud
+  category: infra
+  markers:
+    - file: '*.tf'
+      search: registry.terraform.io/PaloAltoNetworks/prismacloud
+      confidence: medium
+- name: sap
+  category: infra
+  markers:
+    - file: package.json
+      search: '@sap/hana-client'
+      confidence: high
+- name: sas
+  category: infra
+  markers:
+    - file: requirements.txt
+      search: sasviya
+      confidence: high
+- name: servicenow
+  category: infra
+  markers:
+    - file: Gemfile
+      search: servicenow-api
+      confidence: high
+- name: splitio
+  category: infra
+  markers:
+    - file: package.json
+      search: '@splitsoftware/splitio'
+      confidence: high
+    - file: go.mod
+      search: github.com/splitio/go-client/v6
+      confidence: high
+    - file: Gemfile
+      search: splitclient-rb
+      confidence: high
+- name: splunk
+  category: infra
+  markers:
+    - file: '*.tf'
+      search: registry.terraform.io/splunk/splunk
+      confidence: medium
+    - file: '*.tf'
+      search: registry.terraform.io/splunk/splunkconfig
+      confidence: medium
+    - file: .env
+      search: SPLUNK_
+      confidence: medium
+- name: spotify
+  category: infra
+  markers:
+    - file: package.json
+      search: spotify-web-api-node
+      confidence: high
+    - file: .env
+      search: SPOTIFY_
+      confidence: medium
+- name: tailscale
+  category: infra
+  markers:
+    - file: '.github/workflows/*.yml'
+      search: tailscale/github-action
+      confidence: medium
+    - file: '.github/workflows/*.yml'
+      search: tailscale/gitops-acl-action
+      confidence: medium
+    - file: package.json
+      search: '@pulumi/tailscale'
+      confidence: high
+- name: veriff
+  category: infra
+  markers:
+    - file: package.json
+      search: '@veriff/js-sdk'
+      confidence: high
+    - file: package.json
+      search: '@veriff/incontext-sdk'
+      confidence: high
+    - file: Gemfile
+      search: veriff
+      confidence: high
+- name: withorb
+  category: infra
+  markers:
+    - file: requirements.txt
+      search: orb-billing
+      confidence: high
+    - file: package.json
+      search: orb-billing
+      confidence: high
+    - file: go.mod
+      search: github.com/orbcorp/orb-go
+      confidence: high
+- name: wolframalpha
+  category: infra
+  markers:
+    - file: requirements.txt
+      search: wolframalpha
+      confidence: high
+    - file: .env
+      search: WOLFRAM_
+      confidence: medium
+- name: yousign
+  category: infra
+  markers:
+    - file: composer.json
+      search: androk/yousign-api
+      confidence: high
+- name: aws.cloudfront
+  category: infra
+  markers:
+    - file: package.json
+      search: '@aws-cdk/aws-cloudfront'
+      confidence: high
+    - file: package.json
+      search: '@aws-sdk/client-cloudfront'
+      confidence: high
+    - file: Cargo.toml
+      search: aws-sdk-cloudfront
+      confidence: high
+    - file: Gemfile
+      search: aws-sdk-cloudfront
+      confidence: high
+    - file: Gemfile
+      search: cloudfront-signer
+      confidence: high
+    - file: go.mod
+      search: github.com/aws/aws-sdk-go-v2/service/cloudfront
+      confidence: high
+    - file: '*.tf'
+      search: aws_cloudfront_function
+      confidence: high
+    - file: composer.json
+      search: dreamonkey/laravel-cloudfront-url-signer
+      confidence: high
+    - file: '.github/workflows/*.yml'
+      search: chetan/invalidate-cloudfront-action
+      confidence: medium
+    - file: .env
+      search: CLOUDFRONT_
+      confidence: medium
+- name: aws.ebs
+  category: infra
+  markers:
+    - file: package.json
+      search: '@aws-cdk/aws-ebs'
+      confidence: high
+    - file: package.json
+      search: '@aws-sdk/client-ebs'
+      confidence: high
+    - file: Cargo.toml
+      search: aws-sdk-ebs
+      confidence: high
+    - file: Gemfile
+      search: aws-sdk-ebs
+      confidence: high
+    - file: go.mod
+      search: github.com/aws/aws-sdk-go-v2/service/ebs
+      confidence: high
+    - file: '*.tf'
+      search: aws_ebs_volume
+      confidence: high
+- name: aws.ecr
+  category: infra
+  markers:
+    - file: package.json
+      search: '@aws-cdk/aws-ecr'
+      confidence: high
+    - file: package.json
+      search: '@aws-sdk/client-ecr'
+      confidence: high
+    - file: Cargo.toml
+      search: aws-sdk-ecr
+      confidence: high
+    - file: Gemfile
+      search: aws-sdk-ecr
+      confidence: high
+    - file: go.mod
+      search: github.com/aws/aws-sdk-go-v2/service/ecr
+      confidence: high
+    - file: '*.tf'
+      search: aws_ecr_repository
+      confidence: high
+    - file: '.github/workflows/*.yml'
+      search: aws-actions/amazon-ecr-login
+      confidence: medium
+- name: aws.efs
+  category: infra
+  markers:
+    - file: package.json
+      search: '@aws-cdk/aws-efs'
+      confidence: high
+    - file: package.json
+      search: '@aws-sdk/client-efs'
+      confidence: high
+    - file: Cargo.toml
+      search: aws-sdk-efs
+      confidence: high
+    - file: Gemfile
+      search: aws-sdk-efs
+      confidence: high
+    - file: go.mod
+      search: github.com/aws/aws-sdk-go-v2/service/efs
+      confidence: high
+    - file: '*.tf'
+      search: aws_efs_file_system
+      confidence: high
+- name: aws.glacier
+  category: infra
+  markers:
+    - file: package.json
+      search: '@aws-sdk/client-glacier'
+      confidence: high
+    - file: Cargo.toml
+      search: aws-sdk-glacier
+      confidence: high
+    - file: Gemfile
+      search: aws-sdk-glacier
+      confidence: high
+    - file: go.mod
+      search: github.com/aws/aws-sdk-go-v2/service/glacier
+      confidence: high
+    - file: '*.tf'
+      search: aws_glacier_vault
+      confidence: high
+- name: aws.s3
+  category: infra
+  markers:
+    - file: package.json
+      search: '@aws-sdk/client-s3'
+      confidence: high
+    - file: Dockerfile
+      search: adobe/s3mock
+      confidence: medium
+    - file: Cargo.toml
+      search: aws-sdk-s3
+      confidence: high
+    - file: Gemfile
+      search: aws-sdk-s3
+      confidence: high
+    - file: go.mod
+      search: github.com/aws/aws-sdk-go-v2/service/s3
+      confidence: high
+    - file: '*.tf'
+      search: aws_s3_bucket
+      confidence: high
+    - file: composer.json
+      search: async-aws/s3
+      confidence: high
+    - file: composer.json
+      search: async-aws/simple-s3
+      confidence: high
+    - file: '.github/workflows/*.yml'
+      search: jakejarvis/s3-sync-action
+      confidence: medium
+    - file: composer.json
+      search: league/flysystem-aws-s3-v3
+      confidence: high
+    - file: composer.json
+      search: league/flysystem-async-aws-s3
+      confidence: high
+    - file: '*.tf'
+      search: airbyte_destination_s3
+      confidence: high
+- name: azure.storage
+  category: infra
+  markers:
+    - file: '*.tf'
+      search: azurerm_hpc_cache
+      confidence: high
+    - file: '*.tf'
+      search: azurerm_storage_account
+      confidence: high
+    - file: package.json
+      search: '@azure/storage-blob'
+      confidence: high
+    - file: package.json
+      search: '@azure/storage-queue'
+      confidence: high
+    - file: package.json
+      search: '@azure/storage-file-share'
+      confidence: high
+    - file: package.json
+      search: '@azure/storage-file-datalake'
+      confidence: high
+    - file: Gemfile
+      search: azure-storage
+      confidence: high
+    - file: Gemfile
+      search: azure-storage-common
+      confidence: high
+    - file: Gemfile
+      search: azure-storage-blob
+      confidence: high
+    - file: Gemfile
+      search: azure-storage-table
+      confidence: high
+    - file: Gemfile
+      search: azure-storage-file
+      confidence: high
+    - file: Gemfile
+      search: azure-storage-queue
+      confidence: high
+    - file: Gemfile
+      search: azure_mgmt_storage
+      confidence: high
+    - file: Gemfile
+      search: fluent-plugin-azurestorage
+      confidence: high
+    - file: Gemfile
+      search: fluent-plugin-azurestorage-gen2
+      confidence: high
+    - file: Gemfile
+      search: logstash-input-azureblob
+      confidence: high
+    - file: composer.json
+      search: microsoft/azure-storage-common
+      confidence: high
+    - file: composer.json
+      search: microsoft/azure-storage-blob
+      confidence: high
+    - file: composer.json
+      search: microsoft/azure-storage-table
+      confidence: high
+    - file: composer.json
+      search: microsoft/azure-storage-file
+      confidence: high
+    - file: composer.json
+      search: microsoft/azure-storage-queue
+      confidence: high
+    - file: composer.json
+      search: matthewbdaly/laravel-azure-storage
+      confidence: high
+    - file: composer.json
+      search: league/flysystem-azure-blob-storage
+      confidence: high
+    - file: Cargo.toml
+      search: azure_storage
+      confidence: high
+    - file: Cargo.toml
+      search: azure_storage_queues
+      confidence: high
+    - file: Cargo.toml
+      search: azure_storage_blobs
+      confidence: high
+    - file: Cargo.toml
+      search: azure_storage_datalake
+      confidence: high
+    - file: '*.tf'
+      search: airbyte_destination_azure_blob_storage
+      confidence: high
+- name: cloudflare.r2
+  category: infra
+  markers:
+    - file: package.json
+      search: 'node-cloudflare-r2'
+      confidence: high
+    - file: '*.tf'
+      search: cloudflare_r2_bucket
+      confidence: high
+- name: gcp.artifactregistry
+  category: infra
+  markers:
+    - file: package.json
+      search: '@google-cloud/artifact-registry'
+      confidence: high
+    - file: package.json
+      search: google-artifactregistry-auth
+      confidence: high
+    - file: go.mod
+      search: cloud.google.com/go/artifactregistry
+      confidence: high
+    - file: Gemfile
+      search: google-cloud-artifact_registry
+      confidence: high
+    - file: '*.tf'
+      search: google_artifact_registry_repository
+      confidence: high
+- name: gcp.gcs
+  category: infra
+  markers:
+    - file: package.json
+      search: '@google-cloud/storage'
+      confidence: high
+    - file: '*.tf'
+      search: google_storage_bucket
+      confidence: high
+    - file: go.mod
+      search: cloud.google.com/go/storage
+      confidence: high
+    - file: Gemfile
+      search: google-cloud-storage
+      confidence: high
+    - file: Gemfile
+      search: google-apis-storage_v1
+      confidence: high
+    - file: Cargo.toml
+      search: google-cloud-storage
+      confidence: high
+    - file: composer.json
+      search: google/cloud-storage
+      confidence: high
+    - file: '.github/workflows/*.yml'
+      search: google-github-actions/upload-cloud-storage
+      confidence: medium
+    - file: composer.json
+      search: league/flysystem-google-cloud-storage
+      confidence: high
+    - file: requirements.txt
+      search: google-cloud-storage
+      confidence: high
+    - file: '*.tf'
+      search: airbyte_destination_gcs
+      confidence: high
+- name: ovh.storage
+  category: infra
+  markers:
+    - file: '*.tf'
+      search: ovh_cloud_project_region_storage_presign
+      confidence: high
+- name: scaleway.storage
+  category: infra
+  markers:
+    - file: '*.tf'
+      search: scaleway_object_bucket
+      confidence: high
+    - file: '*.tf'
+      search: scaleway_object_bucket_acl
+      confidence: high
+- name: supabase.storage
+  category: infra
+  markers:
+    - file: package.json
+      search: '@supabase/storage-js'
+      confidence: high
+    - file: Dockerfile
+      search: bitnami/supabase-storage
+      confidence: medium
+    - file: Dockerfile
+      search: supabase/storage-api
+      confidence: medium

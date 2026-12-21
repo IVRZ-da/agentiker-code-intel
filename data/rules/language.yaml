@@ -1,0 +1,355 @@
+- category: language
+  markers:
+  - confidence: high
+    file: tsconfig.json
+    search: ''
+  - confidence: high
+    file: package.json
+    search: '"typescript"'
+  - confidence: medium
+    file: '**/*.ts'
+    search: ''
+  name: typescript
+- category: language
+  markers:
+  - confidence: high
+    file: package.json
+    search: ''
+  name: javascript
+- category: language
+  markers:
+  - confidence: medium
+    file: '**/*.py'
+    search: ''
+  - confidence: medium
+    file: requirements.txt
+    search: ''
+  - confidence: medium
+    file: pyproject.toml
+    search: ''
+  - confidence: medium
+    file: setup.py
+    search: ''
+  name: python
+- category: language
+  markers:
+  - confidence: high
+    file: Cargo.toml
+    search: ''
+  - confidence: medium
+    file: '**/*.rs'
+    search: ''
+  name: rust
+- category: language
+  markers:
+  - confidence: high
+    file: go.mod
+    search: 'module '
+  name: go
+
+- name: ada
+  category: language
+  markers:
+    - file: '**/*.ada'
+      search: ""
+      confidence: medium
+    - file: '**/*.adb'
+      search: ""
+      confidence: medium
+    - file: '**/*.ads'
+      search: ""
+      confidence: medium
+- name: aspnet
+  category: language
+  markers:
+    - file: '**/*.asax'
+      search: ""
+      confidence: medium
+    - file: '**/*.ascx'
+      search: ""
+      confidence: medium
+    - file: '**/*.ashx'
+      search: ""
+      confidence: medium
+    - file: '**/*.asmx'
+      search: ""
+      confidence: medium
+    - file: '**/*.aspx'
+      search: ""
+      confidence: medium
+    - file: '**/*.axd'
+      search: ""
+      confidence: medium
+- name: bash
+  category: language
+  markers:
+    - file: '**/*.sh'
+      search: ""
+      confidence: medium
+- name: c
+  category: language
+  markers:
+    - file: '**/*.c'
+      search: ""
+      confidence: medium
+    - file: '**/*.h'
+      search: ""
+      confidence: medium
+    - file: '**/*.idc'
+      search: ""
+      confidence: medium
+- name: clojure
+  category: language
+  markers:
+    - file: '**/*.clj'
+      search: ""
+      confidence: medium
+- name: cobol
+  category: language
+  markers:
+    - file: '**/*.cob'
+      search: ""
+      confidence: medium
+    - file: '**/*.cbl'
+      search: ""
+      confidence: medium
+    - file: '**/*.ccp'
+      search: ""
+      confidence: medium
+    - file: '**/*.cobol'
+      search: ""
+      confidence: medium
+    - file: '**/*.cpy'
+      search: ""
+      confidence: medium
+- name: coffeescript
+  category: language
+  markers:
+    - file: '**/*.coffee'
+      search: ""
+      confidence: medium
+    - file: '**/*._coffee'
+      search: ""
+      confidence: medium
+    - file: '**/*.cake'
+      search: ""
+      confidence: medium
+    - file: '**/*.cjsx'
+      search: ""
+      confidence: medium
+    - file: '**/*.iced'
+      search: ""
+      confidence: medium
+- name: cplusplus
+  category: language
+  markers:
+    - file: '**/*.cpp'
+      search: ""
+      confidence: medium
+    - file: '**/*.c++'
+      search: ""
+      confidence: medium
+    - file: '**/*.cc'
+      search: ""
+      confidence: medium
+    - file: '**/*.cp'
+      search: ""
+      confidence: medium
+    - file: '**/*.cppm'
+      search: ""
+      confidence: medium
+    - file: '**/*.h++'
+      search: ""
+      confidence: medium
+    - file: '**/*.hh'
+      search: ""
+      confidence: medium
+    - file: '**/*.hpp'
+      search: ""
+      confidence: medium
+- name: csharp
+  category: language
+  markers:
+    - file: '**/*.cs'
+      search: ""
+      confidence: medium
+    - file: '**/*.cake'
+      search: ""
+      confidence: medium
+    - file: '**/*.csx'
+      search: ""
+      confidence: medium
+    - file: '**/*.linq'
+      search: ""
+      confidence: medium
+- name: css
+  category: language
+  markers:
+    - file: '**/*.css'
+      search: ""
+      confidence: medium
+- name: dart
+  category: language
+  markers:
+    - file: '**/*.dart'
+      search: ""
+      confidence: medium
+- name: elixir
+  category: language
+  markers:
+    - file: '**/*.ex'
+      search: ""
+      confidence: medium
+    - file: '**/*.exs'
+      search: ""
+      confidence: medium
+- name: glsl
+  category: language
+  markers:
+    - file: '**/*.glsl'
+      search: ""
+      confidence: medium
+- name: haskell
+  category: language
+  markers:
+    - file: '**/*.hs'
+      search: ""
+      confidence: medium
+- name: java
+  category: language
+  markers:
+    - file: '**/*.java'
+      search: ""
+      confidence: medium
+    - file: '**/*.jav'
+      search: ""
+      confidence: medium
+    - file: '**/*.jsh'
+      search: ""
+      confidence: medium
+- name: jsx
+  category: language
+  markers:
+    - file: '**/*.jsx'
+      search: ""
+      confidence: medium
+    - file: '**/*.tsx'
+      search: ""
+      confidence: medium
+- name: kotlin
+  category: language
+  markers:
+    - file: '**/*.kt'
+      search: ""
+      confidence: medium
+    - file: '**/*.ktm'
+      search: ""
+      confidence: medium
+    - file: '**/*.kts'
+      search: ""
+      confidence: medium
+- name: lua
+  category: language
+  markers:
+    - file: '**/*.lua'
+      search: ""
+      confidence: medium
+- name: matlab
+  category: language
+  markers:
+    - file: '**/*.matlab'
+      search: ""
+      confidence: medium
+    - file: '**/*.m'
+      search: ""
+      confidence: medium
+- name: objectivec
+  category: language
+  markers:
+    - file: '**/*.m'
+      search: ""
+      confidence: medium
+    - file: '**/*.mm'
+      search: ""
+      confidence: medium
+    - file: '**/*.h'
+      search: ""
+      confidence: medium
+- name: perl
+  category: language
+  markers:
+    - file: '**/*.pl'
+      search: ""
+      confidence: medium
+    - file: '**/*.al'
+      search: ""
+      confidence: medium
+    - file: '**/*.cgi'
+      search: ""
+      confidence: medium
+    - file: '**/*.fcgi'
+      search: ""
+      confidence: medium
+    - file: '**/*.perl'
+      search: ""
+      confidence: medium
+    - file: '**/*.ph'
+      search: ""
+      confidence: medium
+    - file: '**/*.plx'
+      search: ""
+      confidence: medium
+    - file: '**/*.pm'
+      search: ""
+      confidence: medium
+    - file: '**/*.psgi'
+      search: ""
+      confidence: medium
+    - file: '**/*.t'
+      search: ""
+      confidence: medium
+- name: r
+  category: language
+  markers:
+    - file: '**/*.r'
+      search: ""
+      confidence: medium
+    - file: '**/*.rd'
+      search: ""
+      confidence: medium
+    - file: '**/*.rsx'
+      search: ""
+      confidence: medium
+- name: scala
+  category: language
+  markers:
+    - file: '**/*.scala'
+      search: ""
+      confidence: medium
+- name: scss
+  category: language
+  markers:
+    - file: '**/*.scss'
+      search: ""
+      confidence: medium
+- name: swift
+  category: language
+  markers:
+    - file: '**/*.swift'
+      search: ""
+      confidence: medium
+- name: visualbasicnet
+  category: language
+  markers:
+    - file: '**/*.vb'
+      search: ""
+      confidence: medium
+    - file: '**/*.vbhtml'
+      search: ""
+      confidence: medium
+- name: vuejs
+  category: language
+  markers:
+    - file: '**/*.vue'
+      search: ""
+      confidence: medium

@@ -319,6 +319,14 @@ def _register_ast_tools(ctx) -> None:
         CODE_WORKSPACE_SUMMARY_SCHEMA,
         _handle_code_workspace_summary,
     )
+    from .tools.framework_op import (
+        CODE_FRAMEWORK_SCHEMA,
+        _handle_code_framework,
+    )
+    from .tools.ui_gap import (
+        CODE_UI_GAP_SCHEMA,
+        _handle_code_ui_gap,
+    )
 
     _AST_TOOL_REGISTRATIONS = [
         (CODE_SYMBOLS_SCHEMA, _handle_code_symbols),
@@ -350,6 +358,8 @@ def _register_ast_tools(ctx) -> None:
         (CODE_DIAGRAM_SYMBOL_SCHEMA, _handle_code_diagram_symbol),
         (CODE_DOCSTRING_GENERATE_SCHEMA, _handle_code_docstring_generate),
         (CODE_DEPENDENCY_RISK_SCHEMA, _handle_code_dependency_risk),
+        (CODE_FRAMEWORK_SCHEMA, _handle_code_framework),
+        (CODE_UI_GAP_SCHEMA, _handle_code_ui_gap),
         # Git tools
         (CODE_TODO_FINDER_SCHEMA, _handle_code_todo_finder),
         (CODE_MERGE_CONFLICT_FINDER_SCHEMA, _handle_code_merge_conflict_finder),

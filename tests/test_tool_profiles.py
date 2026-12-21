@@ -13,8 +13,8 @@ class TestToolProfiles:
     """Tests for the tool profile system."""
 
     def test_all_profile_has_all_tools(self):
-        """The 'all' profile contains all registered tools (70)."""
-        assert len(_TOOL_PROFILES["all"]) == 70, f"Expected 70, got {len(_TOOL_PROFILES['all'])}"
+        """The 'all' profile contains all registered tools (72)."""
+        assert len(_TOOL_PROFILES["all"]) == 72, f"Expected 72, got {len(_TOOL_PROFILES['all'])}"
 
     def test_core_profile_has_22_tools(self):
         """The 'core' profile has exactly 22 tools."""

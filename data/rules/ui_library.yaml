@@ -1,0 +1,291 @@
+# UI Libraries / CSS Frameworks
+
+- name: tailwindcss
+  category: ui_library
+  markers:
+    - file: tailwind.config.ts
+      search: ""
+      confidence: high
+    - file: tailwind.config.js
+      search: ""
+      confidence: high
+    - file: package.json
+      search: '"tailwindcss"'
+      confidence: high
+    - file: "**/*.css"
+      search: "@tailwind"
+      confidence: medium
+
+- name: shadcn-ui
+  category: ui_library
+  markers:
+    - file: components.json
+      search: ""
+      confidence: high
+    - file: package.json
+      search: '"shadcn-ui"'
+      confidence: high
+    - file: package.json
+      search: '"@radix-ui/react-"'
+      confidence: medium
+
+- name: "@medusajs/ui"
+  category: ui_library
+  markers:
+    - file: package.json
+      search: '"@medusajs/ui"'
+      confidence: high
+    - file: "**/admin/**/*.tsx"
+      search: "@medusajs/ui"
+      confidence: medium
+
+- name: bootstrap
+  category: ui_library
+  markers:
+    - file: package.json
+      search: '"bootstrap"'
+      confidence: high
+    - file: "**/*.html"
+      search: bootstrap.min.css
+      confidence: medium
+
+- name: antd
+  category: ui_library
+  markers:
+    - file: package.json
+      search: antd
+      confidence: high
+    - file: package.json
+      search: ant-design-vue
+      confidence: high
+- name: ariakitui
+  category: ui_library
+  markers:
+    - file: package.json
+      search: '@ariakit/react'
+      confidence: high
+- name: arkui
+  category: ui_library
+  markers:
+    - file: package.json
+      search: '@ark-ui/react'
+      confidence: high
+    - file: package.json
+      search: '@ark-ui/svelte'
+      confidence: high
+    - file: package.json
+      search: '@ark-ui/solid'
+      confidence: high
+    - file: package.json
+      search: '@ark-ui/vue'
+      confidence: high
+- name: baseui
+  category: ui_library
+  markers:
+    - file: package.json
+      search: '@base-ui-components/react'
+      confidence: high
+- name: chakraui
+  category: ui_library
+  markers:
+    - file: package.json
+      search: '@chakra-ui/react'
+      confidence: high
+- name: codemirror
+  category: ui_library
+  markers:
+    - file: package.json
+      search: codemirror
+      confidence: high
+    - file: package.json
+      search: '@codemirror/view'
+      confidence: high
+- name: d3js
+  category: ui_library
+  markers:
+    - file: package.json
+      search: d3
+      confidence: high
+    - file: package.json
+      search: d3-shape
+      confidence: high
+    - file: package.json
+      search: '@types/d3'
+      confidence: high
+    - file: package.json
+      search: '@types/d3-shape'
+      confidence: high
+- name: daisyui
+  category: ui_library
+  markers:
+    - file: package.json
+      search: daisyui
+      confidence: high
+- name: fluentui
+  category: ui_library
+  markers:
+    - file: package.json
+      search: '@fluentui/react'
+      confidence: high
+- name: gradio
+  category: ui_library
+  markers:
+    - file: requirements.txt
+      search: gradio
+      confidence: high
+- name: headlessui
+  category: ui_library
+  markers:
+    - file: package.json
+      search: '@headlessui/react'
+      confidence: high
+- name: heroui
+  category: ui_library
+  markers:
+    - file: package.json
+      search: '@heroui/react'
+      confidence: high
+- name: lexicaleditor
+  category: ui_library
+  markers:
+    - file: package.json
+      search: lexical
+      confidence: high
+- name: mantineui
+  category: ui_library
+  markers:
+    - file: package.json
+      search: '@mantine/core'
+      confidence: high
+- name: materialui
+  category: ui_library
+  markers:
+    - file: package.json
+      search: '@mui/material'
+      confidence: high
+    - file: package.json
+      search: '@mui/types'
+      confidence: high
+- name: monacoeditor
+  category: ui_library
+  markers:
+    - file: package.json
+      search: monaco-editor
+      confidence: high
+    - file: package.json
+      search: '@monaco-editor/loader'
+      confidence: high
+    - file: package.json
+      search: '@monaco-editor/react'
+      confidence: high
+- name: phaserjs
+  category: ui_library
+  markers:
+    - file: package.json
+      search: phaser
+      confidence: high
+- name: radixui
+  category: ui_library
+  markers:
+    - file: package.json
+      search: '@radix-ui/react-context'
+      confidence: high
+    - file: package.json
+      search: '@radix-ui/react-slot'
+      confidence: high
+    - file: package.json
+      search: '@radix-ui/react-label'
+      confidence: high
+    - file: package.json
+      search: radix-ui
+      confidence: high
+- name: reactrouterdom
+  category: ui_library
+  markers:
+    - file: package.json
+      search: react-router-dom
+      confidence: high
+    - file: package.json
+      search: react-router
+      confidence: high
+- name: refinedev
+  category: ui_library
+  markers:
+    - file: package.json
+      search: '@refinedev/core'
+      confidence: high
+    - file: package.json
+      search: '@refinedev/antd'
+      confidence: high
+    - file: package.json
+      search: '@refinedev/cli'
+      confidence: high
+- name: rekaui
+  category: ui_library
+  markers:
+    - file: package.json
+      search: reka-ui
+      confidence: high
+- name: remixrouter
+  category: ui_library
+  markers:
+    - file: package.json
+      search: '@remix-run/router'
+      confidence: high
+    - file: package.json
+      search: '@remix-run/react'
+      confidence: high
+- name: sandpackeditor
+  category: ui_library
+  markers:
+    - file: package.json
+      search: '@codesandbox/sandpack-react'
+      confidence: high
+- name: shadcn
+  category: ui_library
+  markers:
+    - file: package.json
+      search: shadcn-ui
+      confidence: high
+    - file: package.json
+      search: '@shadcn/ui'
+      confidence: high
+    - file: package.json
+      search: shadcn
+      confidence: high
+    - file: package.json
+      search: shadcn-nuxt
+      confidence: high
+    - file: package.json
+      search: shadcn-svelte
+      confidence: high
+    - file: package.json
+      search: shadcn-vue
+      confidence: high
+- name: shopify.hydrogen
+  category: ui_library
+  markers:
+    - file: package.json
+      search: '@shopify/hydrogen'
+      confidence: high
+- name: tailwind
+  category: ui_library
+  markers:
+    - file: tailwind.config.js
+      search: ""
+      confidence: high
+    - file: package.json
+      search: tailwindcss
+      confidence: high
+- name: tanstackrouter
+  category: ui_library
+  markers:
+    - file: package.json
+      search: '@tanstack/react-router'
+      confidence: high
+- name: tiptap
+  category: ui_library
+  markers:
+    - file: package.json
+      search: '@tiptap/react'
+      confidence: high

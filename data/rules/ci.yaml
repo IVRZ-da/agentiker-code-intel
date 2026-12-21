@@ -1,0 +1,376 @@
+# CI/CD-Plattformen
+
+- name: github-actions
+  category: ci
+  markers:
+    - file: .github/workflows/*.yml
+      search: "on:"
+      confidence: high
+    - file: .github/workflows/*.yaml
+      search: "on:"
+      confidence: high
+
+- name: forgejo-actions
+  category: ci
+  markers:
+    - file: .forgejo/workflows/*.yml
+      search: "on:"
+      confidence: high
+    - file: .forgejo/workflows/*.yaml
+      search: "on:"
+      confidence: high
+
+- name: appveyor
+  category: ci
+  markers:
+    - file: .appveyor.yml
+      search: ""
+      confidence: high
+    - file: .appveyor.yaml
+      search: ""
+      confidence: high
+- name: atlassian.bitbucketpipelines
+  category: ci
+  markers:
+    - file: bitbucket-pipeline.yml
+      search: ""
+      confidence: high
+- name: aws.codebuild
+  category: ci
+  markers:
+    - file: package.json
+      search: '@aws-sdk/client-codebuild'
+      confidence: high
+    - file: Cargo.toml
+      search: aws-sdk-codebuild
+      confidence: high
+    - file: Gemfile
+      search: aws-sdk-codebuild
+      confidence: high
+    - file: go.mod
+      search: github.com/aws/aws-sdk-go-v2/service/codebuild
+      confidence: high
+    - file: '*.tf'
+      search: aws_codebuild_project
+      confidence: high
+    - file: '.github/workflows/*.yml'
+      search: aws-actions/aws-codebuild-run-build
+      confidence: medium
+- name: aws.codepipeline
+  category: ci
+  markers:
+    - file: '.github/workflows/*.yml'
+      search: zulhfreelancer/aws-codepipeline-action
+      confidence: medium
+- name: azure.ci
+  category: ci
+  markers:
+    - file: azure-pipelines.yml
+      search: ""
+      confidence: high
+    - file: azure-pipelines.yaml
+      search: ""
+      confidence: high
+- name: browserstack
+  category: ci
+  markers:
+    - file: browserstack.json
+      search: ""
+      confidence: high
+    - file: browserstack.yml
+      search: ""
+      confidence: high
+    - file: package.json
+      search: browserstack
+      confidence: high
+    - file: Gemfile
+      search: browserstack-local
+      confidence: high
+- name: circleci
+  category: ci
+  markers:
+    - file: .circleci
+      search: ""
+      confidence: high
+    - file: circle.yml
+      search: ""
+      confidence: high
+    - file: circle.yaml
+      search: ""
+      confidence: high
+    - file: Gemfile
+      search: circleci
+      confidence: high
+    - file: '.github/workflows/*.yml'
+      search: CircleCI-Public/trigger-circleci-pipeline-action
+      confidence: medium
+- name: cirrusci
+  category: ci
+  markers:
+    - file: .cirrus.yml
+      search: ""
+      confidence: high
+    - file: .cirrus.yaml
+      search: ""
+      confidence: high
+- name: cloudbees.codeship
+  category: ci
+  markers:
+    - file: codeship-services.yml
+      search: ""
+      confidence: high
+- name: codeclimate
+  category: ci
+  markers:
+    - file: .codeclimate.yml
+      search: ""
+      confidence: high
+    - file: '.github/workflows/*.yml'
+      search: paambaati/codeclimate-action
+      confidence: medium
+    - file: '.github/workflows/*.yml'
+      search: remarkablemark/setup-codeclimate
+      confidence: medium
+- name: codecov
+  category: ci
+  markers:
+    - file: .codecov.yml
+      search: ""
+      confidence: high
+    - file: codecov.yml
+      search: ""
+      confidence: high
+    - file: '.github/workflows/*.yml'
+      search: codecov/codecov-action
+      confidence: medium
+- name: codesandboxci
+  category: ci
+  markers:
+    - file: .codesandbox/ci.json
+      search: ""
+      confidence: high
+- name: concourseci
+  category: ci
+  markers:
+    - file: concourse-ci
+      search: ""
+      confidence: high
+- name: coveralls
+  category: ci
+  markers:
+    - file: '.github/workflows/*.yml'
+      search: coverallsapp/github-action
+      confidence: medium
+    - file: package.json
+      search: 'node-coveralls'
+      confidence: high
+    - file: go.mod
+      search: goveralls
+      confidence: high
+    - file: package.json
+      search: php-coveralls
+      confidence: high
+    - file: Gemfile
+      search: coveralls
+      confidence: high
+    - file: Gemfile
+      search: coveralls_reborn
+      confidence: high
+- name: cypressci
+  category: ci
+  markers:
+    - file: 'cypress.config.*'
+      search: ""
+      confidence: high
+    - file: package.json
+      search: cypress
+      confidence: high
+    - file: package.json
+      search: gatsby-cypress
+      confidence: high
+    - file: Dockerfile
+      search: 'cypress:0.0.0'
+      confidence: medium
+    - file: Gemfile
+      search: cypress-on-rails
+      confidence: high
+    - file: '.github/workflows/*.yml'
+      search: cypress-io/github-action
+      confidence: medium
+- name: deepsource
+  category: ci
+  markers:
+    - file: .deepsource.toml
+      search: ""
+      confidence: high
+    - file: '.github/workflows/*.yml'
+      search: deepsourcelabs/test-coverage-action
+      confidence: medium
+- name: dependabot
+  category: ci
+  markers:
+    - file: '.github/dependabot.y*ml'
+      search: ""
+      confidence: high
+    - file: Gemfile
+      search: dependabot-common
+      confidence: high
+    - file: '.github/workflows/*.yml'
+      search: ahmadnassri/action-dependabot-auto-merge
+      confidence: medium
+- name: depotdev
+  category: ci
+  markers:
+    - file: depot.json
+      search: ""
+      confidence: high
+    - file: '.github/workflows/*.yml'
+      search: depot/setup-action
+      confidence: medium
+    - file: '.github/workflows/*.yml'
+      search: depot/build-push-action
+      confidence: medium
+- name: droneci
+  category: ci
+  markers:
+    - file: .drone.yml
+      search: ""
+      confidence: high
+    - file: Dockerfile
+      search: drone/drone
+      confidence: medium
+- name: gcp.cloudbuild
+  category: ci
+  markers:
+    - file: package.json
+      search: '@google-cloud/cloudbuild'
+      confidence: high
+    - file: '*.tf'
+      search: google_cloudbuild_trigger
+      confidence: high
+    - file: Gemfile
+      search: google-cloud-build-v1
+      confidence: high
+    - file: go.mod
+      search: cloud.google.com/go/cloudbuild
+      confidence: high
+    - file: composer.json
+      search: google/cloud-build
+      confidence: high
+    - file: requirements.txt
+      search: google-cloud-build
+      confidence: high
+- name: github.codeql
+  category: ci
+  markers:
+    - file: '.github/workflows/*.yml'
+      search: github/codeql-action/analyze
+      confidence: medium
+- name: gitlab.ci
+  category: ci
+  markers:
+    - file: .gitlab-ci.yml
+      search: ""
+      confidence: high
+    - file: .gitlab-ci.yaml
+      search: ""
+      confidence: high
+- name: jenkins
+  category: ci
+  markers:
+    - file: .jenkins
+      search: ""
+      confidence: high
+    - file: Dockerfile
+      search: 'jenkins-docker:0.0.0'
+      confidence: medium
+    - file: Gemfile
+      search: jenkins_api_client
+      confidence: high
+- name: nxcloud
+  category: ci
+  markers:
+    - file: package.json
+      search: nx-cloud
+      confidence: high
+- name: relativeci
+  category: ci
+  markers:
+    - file: relativeci.config.js
+      search: ""
+      confidence: high
+    - file: package.json
+      search: '@relative-ci/agent'
+      confidence: high
+    - file: '.github/workflows/*.yml'
+      search: relative-ci/agent-action
+      confidence: medium
+- name: renovate
+  category: ci
+  markers:
+    - file: .renovaterc.json
+      search: ""
+      confidence: high
+    - file: .renovaterc
+      search: ""
+      confidence: high
+    - file: renovate.json
+      search: ""
+      confidence: high
+    - file: renovate.json5
+      search: ""
+      confidence: high
+    - file: package.json
+      search: renovate
+      confidence: high
+- name: sonarcloud
+  category: ci
+  markers:
+    - file: '.github/workflows/*.yml'
+      search: SonarSource/sonarcloud-github-action
+      confidence: medium
+- name: sonarqube
+  category: ci
+  markers:
+    - file: .sonar-project.properties
+      search: ""
+      confidence: high
+    - file: Dockerfile
+      search: sonarqube
+      confidence: medium
+- name: styleci
+  category: ci
+  markers:
+    - file: .styleci.yml
+      search: ""
+      confidence: high
+    - file: .styleci.yaml
+      search: ""
+      confidence: high
+- name: teamcity
+  category: ci
+  markers:
+    - file: .teamcity
+      search: ""
+      confidence: high
+- name: travisci
+  category: ci
+  markers:
+    - file: .travis.yml
+      search: ""
+      confidence: high
+    - file: .travis.yaml
+      search: ""
+      confidence: high
+    - file: Gemfile
+      search: travis
+      confidence: high
+- name: trufflesecurity
+  category: ci
+  markers:
+    - file: Dockerfile
+      search: trufflesecurity/trufflehog
+      confidence: medium
+    - file: '.github/workflows/*.yml'
+      search: trufflesecurity/trufflehog
+      confidence: medium

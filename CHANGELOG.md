@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.6.151] — 2026-12-21
+
+Scout-Konsolidierung: die zwei echten Verluste der analysis-Domain sind portiert
+(alles andere war in code_intel schon vorhanden und wird in Scout gestrichen).
+
+- **`code_meta op=framework`** (`tools/framework_op.py`, `tools/framework_detect/`,
+  `data/rules/*.yaml`): Framework-/Tooling-Erkennung aus Scout `analysis_framework`
+  — 37 Code-Detektoren + YAML-Regeln, Confidence + Evidenz (auf 10 je Framework
+  gekappt, `evidence_total`), `fast` (nur High-Confidence) und `categories`-Filter.
+- **`code_review op=ui_gap`** (`tools/ui_gap.py`, `tools/ui_discovery.py`,
+  `tools/ui_mapping.py`): Coverage-Luecken Backend-Module gegen UI-Layer
+  (Next.js, Medusa Admin/API, Vite, Go-Handler); `output_format` text/json/mermaid.
+  Der plan_follow-Hook des Vorbilds ist nicht uebernommen (Plan = plan_create).
+- Schema-Budget gehalten: 72 Ops, eager 4.849 Tok (Budget 4.900). Dafuer
+  `op`-Beschreibung (x7 Dispatcher) und drei ueberlange Parameter-Beschreibungen
+  (severity, pattern_ids, framework) gekuerzt.
+- `_TOOL_PROFILES["all"]` um beide Tools erweitert; `tests/test_scout_port_ops.py`
+  (14 Tests incl. Port-Sauberkeit ohne scout-Importe).
+
 ## [0.6.150] — 2026-12-21
 
 Usage-Log: Firecrawl-MCP-Aufrufe (`mcp__firecrawl__*`, `mcp_firecrawl_*`) werden

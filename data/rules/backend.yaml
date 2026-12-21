@@ -1,0 +1,2671 @@
+- category: backend
+  markers:
+  - confidence: high
+    file: medusa-config.ts
+    search: defineConfig
+  - confidence: high
+    file: medusa-config.js
+    search: defineConfig
+  - confidence: high
+    file: medusa-config.ts
+    search: modules
+  - confidence: high
+    file: package.json
+    search: '"@medusajs/medusa"'
+  - confidence: medium
+    file: src/modules/*/index.ts
+    search: export default Module
+  - confidence: medium
+    file: src/admin/routes/**/page.tsx
+    search: '@medusajs/ui'
+  name: medusa-v2
+- category: backend
+  markers:
+  - confidence: high
+    file: package.json
+    search: '"express"'
+  name: express
+- category: backend
+  markers:
+  - confidence: high
+    file: package.json
+    search: '"fastify"'
+  name: fastify
+- category: backend
+  markers:
+  - confidence: medium
+    file: go.mod
+    search: chi
+  - confidence: high
+    file: '**/*.go'
+    search: chi.NewRouter
+  - confidence: high
+    file: '**/*.go'
+    search: chi.NewMux
+  name: go-chi
+- category: backend
+  markers:
+  - confidence: medium
+    file: go.mod
+    search: fiber
+  - confidence: high
+    file: '**/*.go'
+    search: fiber.New
+  name: go-fiber
+- category: backend
+  markers:
+  - confidence: high
+    file: requirements.txt
+    search: fastapi
+  - confidence: high
+    file: pyproject.toml
+    search: '"fastapi"'
+  - confidence: high
+    file: '**/*.py'
+    search: from fastapi import
+  name: fastapi
+- category: backend
+  markers:
+  - confidence: high
+    file: requirements.txt
+    search: django
+  - confidence: high
+    file: manage.py
+    search: django
+  - confidence: medium
+    file: '**/settings.py'
+    search: django
+  name: django
+
+- name: anthropic
+  category: backend
+  markers:
+    - file: package.json
+      search: '@anthropic-ai/sdk'
+      confidence: high
+    - file: package.json
+      search: '@ai-sdk/anthropic'
+      confidence: high
+    - file: package.json
+      search: '@langchain/anthropic'
+      confidence: high
+    - file: requirements.txt
+      search: anthropic
+      confidence: high
+    - file: go.mod
+      search: github.com/anthropics/anthropic-sdk-go
+      confidence: high
+    - file: package.json
+      search: genkitx-anthropic
+      confidence: high
+    - file: requirements.txt
+      search: langchain-anthropic
+      confidence: high
+    - file: .env
+      search: ANTHROPIC_
+      confidence: medium
+- name: aws.bedrock
+  category: backend
+  markers:
+    - file: package.json
+      search: '@aws-sdk/client-bedrock'
+      confidence: high
+    - file: package.json
+      search: '@aws-sdk/client-bedrock-runtime'
+      confidence: high
+    - file: package.json
+      search: '@aws-sdk/client-bedrock-agent-runtime'
+      confidence: high
+    - file: package.json
+      search: '@ai-sdk/amazon-bedrock'
+      confidence: high
+    - file: package.json
+      search: '@anthropic-ai/bedrock-sdk'
+      confidence: high
+- name: aws.comprehend
+  category: backend
+  markers:
+    - file: package.json
+      search: '@aws-sdk/client-comprehend'
+      confidence: high
+    - file: package.json
+      search: '@aws-sdk/client-comprehendmedical'
+      confidence: high
+- name: aws.polly
+  category: backend
+  markers:
+    - file: package.json
+      search: '@aws-sdk/client-polly'
+      confidence: high
+    - file: package.json
+      search: '@aws-cdk/aws-polly'
+      confidence: high
+    - file: Cargo.toml
+      search: aws-sdk-polly
+      confidence: high
+    - file: Gemfile
+      search: aws-sdk-polly
+      confidence: high
+    - file: go.mod
+      search: github.com/aws/aws-sdk-go-v2/service/polly
+      confidence: high
+- name: aws.rekognition
+  category: backend
+  markers:
+    - file: package.json
+      search: '@aws-sdk/client-rekognition'
+      confidence: high
+    - file: package.json
+      search: '@aws-cdk/aws-rekognition'
+      confidence: high
+    - file: Cargo.toml
+      search: aws-sdk-rekognition
+      confidence: high
+    - file: Gemfile
+      search: aws-sdk-rekognition
+      confidence: high
+    - file: go.mod
+      search: github.com/aws/aws-sdk-go-v2/service/rekognition
+      confidence: high
+- name: aws.sagemaker
+  category: backend
+  markers:
+    - file: package.json
+      search: '@aws-sdk/client-sagemaker'
+      confidence: high
+    - file: package.json
+      search: '@aws-cdk/aws-sagemaker'
+      confidence: high
+    - file: Cargo.toml
+      search: aws-sdk-sagemaker
+      confidence: high
+    - file: Gemfile
+      search: aws-sdk-sagemaker
+      confidence: high
+    - file: go.mod
+      search: github.com/aws/aws-sdk-go-v2/service/sagemaker
+      confidence: high
+    - file: '*.tf'
+      search: aws_sagemaker_app
+      confidence: high
+- name: aws.transcribe
+  category: backend
+  markers:
+    - file: package.json
+      search: '@aws-sdk/middleware-sdk-transcribe-streaming'
+      confidence: high
+    - file: package.json
+      search: '@aws-sdk/client-transcribe-streaming'
+      confidence: high
+    - file: package.json
+      search: '@aws-sdk/client-transcribe'
+      confidence: high
+- name: aws.translate
+  category: backend
+  markers:
+    - file: package.json
+      search: '@aws-sdk/client-translate'
+      confidence: high
+    - file: package.json
+      search: '@aws-cdk/aws-translate'
+      confidence: high
+    - file: Cargo.toml
+      search: aws-sdk-translate
+      confidence: high
+    - file: Gemfile
+      search: aws-sdk-translate
+      confidence: high
+    - file: go.mod
+      search: github.com/aws/aws-sdk-go-v2/service/translate
+      confidence: high
+- name: azure.openai
+  category: backend
+  markers:
+    - file: package.json
+      search: '@ai-sdk/azure'
+      confidence: high
+    - file: package.json
+      search: genkitx-azure-openai
+      confidence: high
+- name: cohereai
+  category: backend
+  markers:
+    - file: package.json
+      search: '@langchain/cohere'
+      confidence: high
+    - file: package.json
+      search: '@ai-sdk/cohere'
+      confidence: high
+    - file: package.json
+      search: '@llamaindex/cohere'
+      confidence: high
+    - file: package.json
+      search: cohere-ai
+      confidence: high
+    - file: requirements.txt
+      search: cohere
+      confidence: high
+    - file: go.mod
+      search: github.com/cohere-ai/cohere-go/v2
+      confidence: high
+    - file: .env
+      search: COHERE_
+      confidence: medium
+- name: deepseek
+  category: backend
+  markers:
+    - file: package.json
+      search: '@ai-sdk/deepsek'
+      confidence: high
+    - file: package.json
+      search: '@langchain/deepsek'
+      confidence: high
+    - file: package.json
+      search: n8n-nodes-deepseek
+      confidence: high
+    - file: requirements.txt
+      search: langchain-deepseek
+      confidence: high
+    - file: .env
+      search: DEEPSEEK_
+      confidence: medium
+- name: elevenlabs
+  category: backend
+  markers:
+    - file: requirements.txt
+      search: elevenlabs
+      confidence: high
+    - file: package.json
+      search: '@elevenlabs/react'
+      confidence: high
+    - file: package.json
+      search: '@elevenlabs/react-native'
+      confidence: high
+    - file: package.json
+      search: '@elevenlabs/client'
+      confidence: high
+    - file: .env
+      search: ELEVENLABS_
+      confidence: medium
+- name: gcp.aiplatform
+  category: backend
+  markers:
+    - file: package.json
+      search: '@google-cloud/aiplatform'
+      confidence: high
+    - file: '*.tf'
+      search: google_vertex_ai_dataset
+      confidence: high
+    - file: Gemfile
+      search: google-cloud-ai_platform-v1
+      confidence: high
+    - file: go.mod
+      search: cloud.google.com/go/aiplatform
+      confidence: high
+    - file: composer.json
+      search: google/cloud-ai-platform
+      confidence: high
+    - file: requirements.txt
+      search: google-cloud-aiplatform
+      confidence: high
+- name: gcp.dialogflow
+  category: backend
+  markers:
+    - file: package.json
+      search: '@google-cloud/dialogflow'
+      confidence: high
+    - file: '*.tf'
+      search: google_dialogflow_agent
+      confidence: high
+    - file: Gemfile
+      search: google-cloud-dialogflow-v1
+      confidence: high
+    - file: go.mod
+      search: cloud.google.com/go/dialogflow
+      confidence: high
+    - file: composer.json
+      search: google/cloud-dialogflow
+      confidence: high
+- name: gcp.language
+  category: backend
+  markers:
+    - file: package.json
+      search: '@google-cloud/language'
+      confidence: high
+    - file: Gemfile
+      search: google-cloud-language-v1
+      confidence: high
+    - file: go.mod
+      search: cloud.google.com/go/language
+      confidence: high
+    - file: composer.json
+      search: google/cloud-language
+      confidence: high
+- name: gcp.speech
+  category: backend
+  markers:
+    - file: package.json
+      search: '@google-cloud/speech'
+      confidence: high
+    - file: Gemfile
+      search: google-cloud-speech-v1
+      confidence: high
+    - file: go.mod
+      search: cloud.google.com/go/speech
+      confidence: high
+    - file: composer.json
+      search: google/cloud-speech
+      confidence: high
+    - file: requirements.txt
+      search: google-cloud-speech
+      confidence: high
+- name: gcp.translate
+  category: backend
+  markers:
+    - file: package.json
+      search: '@google-cloud/translate'
+      confidence: high
+    - file: package.json
+      search: google-translate-api-browser
+      confidence: high
+    - file: package.json
+      search: '@vitalets/google-translate-api'
+      confidence: high
+    - file: package.json
+      search: '@iamtraction/google-translate'
+      confidence: high
+    - file: Gemfile
+      search: google-cloud-translate-v1
+      confidence: high
+    - file: go.mod
+      search: cloud.google.com/go/translate
+      confidence: high
+    - file: composer.json
+      search: google/cloud-translate
+      confidence: high
+    - file: requirements.txt
+      search: google-cloud-translate
+      confidence: high
+- name: gcp.vertex
+  category: backend
+  markers:
+    - file: package.json
+      search: '@ai-sdk/google-vertex'
+      confidence: high
+    - file: package.json
+      search: '@google-cloud/vertexai'
+      confidence: high
+    - file: package.json
+      search: '@langchain/google-vertexai'
+      confidence: high
+    - file: requirements.txt
+      search: vertexai
+      confidence: high
+    - file: .env
+      search: VERTEX_AI
+      confidence: medium
+- name: gcp.vision
+  category: backend
+  markers:
+    - file: package.json
+      search: '@google-cloud/vision'
+      confidence: high
+    - file: Gemfile
+      search: google-cloud-vision-v1
+      confidence: high
+    - file: go.mod
+      search: cloud.google.com/go/vision
+      confidence: high
+    - file: composer.json
+      search: google/cloud-vision
+      confidence: high
+    - file: requirements.txt
+      search: google-cloud-vision
+      confidence: high
+- name: geminiai
+  category: backend
+  markers:
+    - file: requirements.txt
+      search: genai
+      confidence: high
+    - file: package.json
+      search: '@google/genai'
+      confidence: high
+    - file: package.json
+      search: gemini-ai
+      confidence: high
+    - file: requirements.txt
+      search: langchain-google-genai
+      confidence: high
+    - file: requirements.txt
+      search: google-generativeai
+      confidence: high
+    - file: .env
+      search: GEMINI_
+      confidence: medium
+- name: groq
+  category: backend
+  markers:
+    - file: package.json
+      search: '@langchain/groq'
+      confidence: high
+    - file: package.json
+      search: '@ai-sdk/groq'
+      confidence: high
+    - file: package.json
+      search: groq-sdk
+      confidence: high
+    - file: package.json
+      search: genkitx-groq
+      confidence: high
+    - file: requirements.txt
+      search: langchain-groq
+      confidence: high
+    - file: requirements.txt
+      search: groq
+      confidence: high
+    - file: .env
+      search: GROQ_
+      confidence: medium
+- name: huggingface
+  category: backend
+  markers:
+    - file: package.json
+      search: '@huggingface/inference'
+      confidence: high
+    - file: requirements.txt
+      search: langchain-huggingface
+      confidence: high
+    - file: requirements.txt
+      search: huggingface-hub
+      confidence: high
+    - file: .env
+      search: HUGGINGFACE_
+      confidence: medium
+- name: mistralai
+  category: backend
+  markers:
+    - file: package.json
+      search: '@ai-sdk/mistral'
+      confidence: high
+    - file: package.json
+      search: genkitx-mistral
+      confidence: high
+    - file: requirements.txt
+      search: mistralai
+      confidence: high
+    - file: package.json
+      search: '@mistralai/mistralai'
+      confidence: high
+    - file: go.mod
+      search: github.com/gage-technologies/mistral-go
+      confidence: high
+    - file: requirements.txt
+      search: langchain-mistralai
+      confidence: high
+    - file: .env
+      search: MISTRAL
+      confidence: medium
+- name: ollama
+  category: backend
+  markers:
+    - file: package.json
+      search: '@langchain/ollama'
+      confidence: high
+    - file: package.json
+      search: ollama-ai-provider
+      confidence: high
+    - file: package.json
+      search: genkitx-ollama
+      confidence: high
+    - file: package.json
+      search: ollama
+      confidence: high
+    - file: requirements.txt
+      search: langchain-ollama
+      confidence: high
+    - file: requirements.txt
+      search: ollama
+      confidence: high
+    - file: .env
+      search: OLLAMA_
+      confidence: medium
+- name: openai
+  category: backend
+  markers:
+    - file: package.json
+      search: openai
+      confidence: high
+    - file: package.json
+      search: '@ai-sdk/openai'
+      confidence: high
+    - file: composer.json
+      search: openai-php/client
+      confidence: high
+    - file: composer.json
+      search: openai-php/laravel
+      confidence: high
+    - file: package.json
+      search: gpt3-tokenizer
+      confidence: high
+    - file: package.json
+      search: chatgpt
+      confidence: high
+    - file: package.json
+      search: genkitx-openai
+      confidence: high
+    - file: requirements.txt
+      search: langchain-openai
+      confidence: high
+    - file: requirements.txt
+      search: openai
+      confidence: high
+    - file: .env
+      search: OPENAI_
+      confidence: medium
+- name: perplexityai
+  category: backend
+  markers:
+    - file: package.json
+      search: '@ai-sdk/perplexity'
+      confidence: high
+    - file: package.json
+      search: '@langchain/perplexity'
+      confidence: high
+    - file: package.json
+      search: '@watzon/n8n-nodes-perplexity'
+      confidence: high
+    - file: .env
+      search: PERPLEXITY_
+      confidence: medium
+- name: replicate
+  category: backend
+  markers:
+    - file: package.json
+      search: replicate
+      confidence: high
+    - file: requirements.txt
+      search: replicate
+      confidence: high
+    - file: .env
+      search: REPLICATE_
+      confidence: medium
+- name: vercel.ai
+  category: backend
+  markers:
+    - file: package.json
+      search: '@vercel/ai'
+      confidence: high
+- name: xai
+  category: backend
+  markers:
+    - file: package.json
+      search: '@ai-sdk/xai'
+      confidence: high
+    - file: requirements.txt
+      search: langchain-xai
+      confidence: high
+    - file: .env
+      search: XAI_
+      confidence: medium
+- name: adminer
+  category: backend
+  markers:
+    - file: Dockerfile
+      search: adminer
+      confidence: medium
+- name: apachetika
+  category: backend
+  markers:
+    - file: Dockerfile
+      search: apache/tika
+      confidence: medium
+    - file: requirements.txt
+      search: tika
+      confidence: high
+- name: caddy
+  category: backend
+  markers:
+    - file: .Caddyfile$
+      search: ""
+      confidence: high
+    - file: Dockerfile
+      search: 'caddy:0.0.0'
+      confidence: medium
+- name: consul
+  category: backend
+  markers:
+    - file: Dockerfile
+      search: consul
+      confidence: medium
+- name: discourse
+  category: backend
+  markers:
+    - file: Dockerfile
+      search: bitnami/discourse
+      confidence: medium
+    - file: Dockerfile
+      search: discourse/base
+      confidence: medium
+- name: grafana
+  category: backend
+  markers:
+    - file: Dockerfile
+      search: grafana/grafana-enterprise
+      confidence: medium
+    - file: Dockerfile
+      search: grafana/grafana-oss
+      confidence: medium
+    - file: Dockerfile
+      search: grafana/grafana
+      confidence: medium
+    - file: Dockerfile
+      search: grafana/agent
+      confidence: medium
+    - file: Dockerfile
+      search: grafana/tempo
+      confidence: medium
+    - file: Dockerfile
+      search: grafana/agent-operator
+      confidence: medium
+    - file: '*.tf'
+      search: registry.terraform.io/grafana/grafana
+      confidence: medium
+- name: haproxy
+  category: backend
+  markers:
+    - file: Dockerfile
+      search: haproxy
+      confidence: medium
+    - file: Dockerfile
+      search: haproxytech/haproxy-debian
+      confidence: medium
+    - file: Dockerfile
+      search: haproxytech/haproxy-alpine
+      confidence: medium
+    - file: Dockerfile
+      search: haproxytech/haproxy-ubuntu
+      confidence: medium
+    - file: Dockerfile
+      search: haproxytech/kubernetes-ingress
+      confidence: medium
+- name: httpd
+  category: backend
+  markers:
+    - file: httpd.conf
+      search: ""
+      confidence: high
+    - file: Dockerfile
+      search: 'httpd:0.0.0'
+      confidence: medium
+- name: kibana
+  category: backend
+  markers:
+    - file: Dockerfile
+      search: 'kibana:0.0.0'
+      confidence: medium
+    - file: .env
+      search: KIBANA_
+      confidence: medium
+- name: kong
+  category: backend
+  markers:
+    - file: kong.conf
+      search: ""
+      confidence: high
+    - file: Dockerfile
+      search: kong
+      confidence: medium
+- name: mongoexpress
+  category: backend
+  markers:
+    - file: Dockerfile
+      search: mongo-express
+      confidence: medium
+- name: postgrest
+  category: backend
+  markers:
+    - file: Dockerfile
+      search: postgrest/postgrest
+      confidence: medium
+- name: teamspeak
+  category: backend
+  markers:
+    - file: Dockerfile
+      search: teamspeak
+      confidence: medium
+- name: telegraf
+  category: backend
+  markers:
+    - file: Dockerfile
+      search: telegraf
+      confidence: medium
+- name: traefik
+  category: backend
+  markers:
+    - file: traefik.yml
+      search: ""
+      confidence: high
+    - file: traefik.yaml
+      search: ""
+      confidence: high
+    - file: traefik.toml
+      search: ""
+      confidence: high
+    - file: Dockerfile
+      search: traefik
+      confidence: medium
+- name: zookeeper
+  category: backend
+  markers:
+    - file: Dockerfile
+      search: 'zookeeper:0.0.0'
+      confidence: medium
+    - file: Cargo.toml
+      search: zookeeper
+      confidence: high
+    - file: Gemfile
+      search: zookeeper
+      confidence: high
+    - file: composer.json
+      search: sparkinfluence/zookeeper
+      confidence: high
+- name: auth0
+  category: backend
+  markers:
+    - file: package.json
+      search: auth0
+      confidence: high
+    - file: package.json
+      search: '@pulumi/auth0'
+      confidence: high
+    - file: package.json
+      search: '@auth0/auth0-react'
+      confidence: high
+    - file: '*.tf'
+      search: registry.terraform.io/auth0/auth0
+      confidence: medium
+    - file: Cargo.toml
+      search: auth0
+      confidence: high
+    - file: Gemfile
+      search: auth0
+      confidence: high
+    - file: Gemfile
+      search: omniauth-auth0
+      confidence: high
+    - file: composer.json
+      search: auth0/auth0-php
+      confidence: high
+    - file: composer.json
+      search: auth0/login
+      confidence: high
+    - file: .env
+      search: AUTH0_
+      confidence: medium
+- name: aws.cognito
+  category: backend
+  markers:
+    - file: go.mod
+      search: github.com/aws/aws-sdk-go-v2/service/cognitoidentityprovider
+      confidence: high
+    - file: package.json
+      search: '@aws-sdk/client-cognito-identity-provider'
+      confidence: high
+    - file: Gemfile
+      search: aws-sdk-cognitoidentityprovider
+      confidence: high
+- name: betterauth
+  category: backend
+  markers:
+    - file: package.json
+      search: better-auth
+      confidence: high
+    - file: package.json
+      search: '@better-auth/cli'
+      confidence: high
+    - file: .env
+      search: BETTER_AUTH_
+      confidence: medium
+- name: clerk
+  category: backend
+  markers:
+    - file: package.json
+      search: '@clerk/types'
+      confidence: high
+    - file: package.json
+      search: '@clerk/nextjs'
+      confidence: high
+    - file: package.json
+      search: '@clerk/clerk-react'
+      confidence: high
+    - file: package.json
+      search: '@clerk/clerk-js'
+      confidence: high
+    - file: package.json
+      search: '@clerk/express'
+      confidence: high
+    - file: package.json
+      search: '@clerk/fastify'
+      confidence: high
+    - file: package.json
+      search: '@clerk/tanstack-start'
+      confidence: high
+    - file: Gemfile
+      search: clerk-sdk-ruby
+      confidence: high
+    - file: requirements.txt
+      search: clerk-backend-api
+      confidence: high
+    - file: go.mod
+      search: github.com/clerk/clerk-sdk-go/v2
+      confidence: high
+    - file: .env
+      search: CLERK_
+      confidence: medium
+- name: frontegg
+  category: backend
+  markers:
+    - file: package.json
+      search: '@frontegg/js'
+      confidence: high
+    - file: requirements.txt
+      search: frontegg
+      confidence: high
+    - file: '*.tf'
+      search: registry.terraform.io/frontegg/frontegg
+      confidence: medium
+- name: fusionauth
+  category: backend
+  markers:
+    - file: package.json
+      search: '@fusionauth/typescript-client'
+      confidence: high
+    - file: go.mod
+      search: github.com/FusionAuth/go-client/pkg/fusionauth
+      confidence: high
+    - file: composer.json
+      search: fusionauth/fusionauth-client
+      confidence: high
+    - file: requirements.txt
+      search: fusionauth-client
+      confidence: high
+    - file: Gemfile
+      search: fusionauth_client
+      confidence: high
+- name: hanko
+  category: backend
+  markers:
+    - file: package.json
+      search: '@teamhanko/hanko-frontend-sdk'
+      confidence: high
+    - file: package.json
+      search: '@nuxtjs/hanko'
+      confidence: high
+- name: kinde
+  category: backend
+  markers:
+    - file: package.json
+      search: '@kinde-oss/kinde-typescript-sdk'
+      confidence: high
+    - file: requirements.txt
+      search: kinde-python-sdk
+      confidence: high
+    - file: Gemfile
+      search: kinde_sdk
+      confidence: high
+    - file: composer.json
+      search: kinde-oss/kinde-auth-php
+      confidence: high
+- name: logtoio
+  category: backend
+  markers:
+    - file: package.json
+      search: '@logto/js'
+      confidence: high
+    - file: go.mod
+      search: github.com/logto-io/go
+      confidence: high
+    - file: composer.json
+      search: logto/sdk
+      confidence: high
+    - file: requirements.txt
+      search: logto
+      confidence: high
+    - file: Gemfile
+      search: logto
+      confidence: high
+    - file: .env
+      search: LOGTO_
+      confidence: medium
+- name: okta
+  category: backend
+  markers:
+    - file: package.json
+      search: '@okta/okta-signin-widget'
+      confidence: high
+    - file: '*.tf'
+      search: registry.terraform.io/okta/okta
+      confidence: medium
+    - file: Cargo.toml
+      search: okta
+      confidence: high
+    - file: Gemfile
+      search: oktakit
+      confidence: high
+    - file: composer.json
+      search: socialiteproviders/okta
+      confidence: high
+    - file: package.json
+      search: '@pulumi/okta'
+      confidence: high
+    - file: .env
+      search: OKTA_
+      confidence: medium
+- name: orysh
+  category: backend
+  markers:
+    - file: package.json
+      search: '@ory/client'
+      confidence: high
+    - file: go.mod
+      search: github.com/ory/client-go
+      confidence: high
+    - file: composer.json
+      search: ory/client
+      confidence: high
+- name: propelauth
+  category: backend
+  markers:
+    - file: package.json
+      search: '@propelauth/node'
+      confidence: high
+    - file: requirements.txt
+      search: propelauth_fastapi
+      confidence: high
+    - file: Cargo.toml
+      search: propelauth
+      confidence: high
+    - file: go.mod
+      search: github.com/propelauth/propelauth-go
+      confidence: high
+- name: stytch
+  category: backend
+  markers:
+    - file: package.json
+      search: '@stytch/vanilla-js'
+      confidence: high
+    - file: package.json
+      search: stytch
+      confidence: high
+    - file: requirements.txt
+      search: stytch
+      confidence: high
+    - file: go.mod
+      search: github.com/stytchauth/stytch-go/v16
+      confidence: high
+    - file: Gemfile
+      search: stytch
+      confidence: high
+- name: supabase.auth
+  category: backend
+  markers:
+    - file: package.json
+      search: '@supabase/gotrue-js'
+      confidence: high
+    - file: Dockerfile
+      search: supabase/gotrue
+      confidence: medium
+- name: supertokens
+  category: backend
+  markers:
+    - file: package.json
+      search: supertokens-web-js
+      confidence: high
+    - file: package.json
+      search: supertokens-node
+      confidence: high
+    - file: go.mod
+      search: github.com/supertokens/supertokens-golang
+      confidence: high
+    - file: requirements.txt
+      search: supertokens_python
+      confidence: high
+    - file: package.json
+      search: supertokens-auth-react
+      confidence: high
+- name: workos
+  category: backend
+  markers:
+    - file: package.json
+      search: '@workos-inc/node'
+      confidence: high
+    - file: go.mod
+      search: github.com/workos/workos-go
+      confidence: high
+    - file: Gemfile
+      search: workos
+      confidence: high
+    - file: Gemfile
+      search: omniauth-workos
+      confidence: high
+    - file: Gemfile
+      search: ueberauth_workos
+      confidence: high
+    - file: requirements.txt
+      search: workos
+      confidence: high
+    - file: composer.json
+      search: workos/workos-php
+      confidence: high
+    - file: requirements.txt
+      search: django-workos
+      confidence: high
+    - file: .env
+      search: WORKOS_
+      confidence: medium
+- name: babel
+  category: backend
+  markers:
+    - file: package.json
+      search: '@babel/core'
+      confidence: high
+- name: esbuild
+  category: backend
+  markers:
+    - file: package.json
+      search: esbuild
+      confidence: high
+- name: nxjs
+  category: backend
+  markers:
+    - file: nx.json
+      search: ""
+      confidence: high
+    - file: package.json
+      search: nx
+      confidence: high
+- name: parceljs
+  category: backend
+  markers:
+    - file: package.json
+      search: parcel
+      confidence: high
+    - file: package.json
+      search: '@parcel/core'
+      confidence: high
+- name: rolldown
+  category: backend
+  markers:
+    - file: package.json
+      search: rolldown
+      confidence: high
+- name: rollup
+  category: backend
+  markers:
+    - file: package.json
+      search: rollup
+      confidence: high
+- name: rspack
+  category: backend
+  markers:
+    - file: rspack.config.js
+      search: ""
+      confidence: high
+    - file: package.json
+      search: rspack
+      confidence: high
+    - file: package.json
+      search: '@rspack/core'
+      confidence: high
+- name: swc
+  category: backend
+  markers:
+    - file: package.json
+      search: '@swc/core'
+      confidence: high
+- name: webpack
+  category: backend
+  markers:
+    - file: package.json
+      search: webpack
+      confidence: high
+- name: adobe.experiencemanager
+  category: backend
+  markers:
+    - file: package.json
+      search: aemsync
+      confidence: high
+    - file: .env
+      search: AEM_
+      confidence: medium
+- name: bigcommerce
+  category: backend
+  markers:
+    - file: composer.json
+      search: bigcommerce/api
+      confidence: high
+    - file: package.json
+      search: '@bigcommerce/checkout-sdk'
+      confidence: high
+    - file: '*.tf'
+      search: airbyte_source_bigcommerce
+      confidence: high
+- name: commercetools
+  category: backend
+  markers:
+    - file: package.json
+      search: '@commercetools/platform-sdk'
+      confidence: high
+    - file: package.json
+      search: '@commercetools/sdk-client-v2'
+      confidence: high
+    - file: package.json
+      search: '@commercetools/sdk-middleware-http'
+      confidence: high
+- name: contentful
+  category: backend
+  markers:
+    - file: composer.json
+      search: contentful/contentful
+      confidence: high
+    - file: composer.json
+      search: contentful/contentful-management
+      confidence: high
+    - file: package.json
+      search: contentful
+      confidence: high
+    - file: package.json
+      search: contentful-management
+      confidence: high
+    - file: .env
+      search: CONTENTFUL_
+      confidence: medium
+- name: datocms
+  category: backend
+  markers:
+    - file: package.json
+      search: datocms-structured-text-utils
+      confidence: high
+    - file: package.json
+      search: '@datocms/cma-client'
+      confidence: high
+    - file: package.json
+      search: '@datocms/cma-client-node'
+      confidence: high
+    - file: package.json
+      search: datocms-client
+      confidence: high
+    - file: package.json
+      search: '@datocms/cli'
+      confidence: high
+    - file: package.json
+      search: vue-datocms
+      confidence: high
+    - file: package.json
+      search: react-datocms
+      confidence: high
+    - file: package.json
+      search: datocms-react-ui
+      confidence: high
+    - file: package.json
+      search: datocms-plugin-sdk
+      confidence: high
+    - file: package.json
+      search: gatsby-source-datocms
+      confidence: high
+- name: drupal
+  category: backend
+  markers:
+    - file: Dockerfile
+      search: drupal
+      confidence: medium
+    - file: composer.json
+      search: drupal/core
+      confidence: high
+    - file: composer.json
+      search: drupal/core-recommended
+      confidence: high
+    - file: composer.json
+      search: drupal/drupal-extension
+      confidence: high
+    - file: composer.json
+      search: webflo/drupal-finder
+      confidence: high
+    - file: composer.json
+      search: mglaman/phpstan-drupal
+      confidence: high
+- name: ghost
+  category: backend
+  markers:
+    - file: Dockerfile
+      search: ghost
+      confidence: medium
+    - file: package.json
+      search: ghost-cli
+      confidence: high
+    - file: package.json
+      search: '@tryghost/content-api'
+      confidence: high
+    - file: .env
+      search: GHOST_
+      confidence: medium
+- name: gitbook
+  category: backend
+  markers:
+    - file: package.json
+      search: '@gitbook/api'
+      confidence: high
+- name: joomla
+  category: backend
+  markers:
+    - file: composer.json
+      search: joomla/application
+      confidence: high
+    - file: Dockerfile
+      search: joomla
+      confidence: medium
+- name: kentico
+  category: backend
+  markers:
+    - file: package.json
+      search: '@kentico/xperience-admin-components'
+      confidence: high
+    - file: package.json
+      search: kentico-kontent-nuxt-module
+      confidence: high
+    - file: package.json
+      search: '@kentico/gatsby-source-kontent'
+      confidence: high
+    - file: package.json
+      search: '@sonarsource/marketing-gatsby-transformer-kontent-graphql'
+      confidence: high
+    - file: Gemfile
+      search: delivery-sdk-ruby
+      confidence: high
+- name: magento
+  category: backend
+  markers:
+    - file: composer.json
+      search: magento/composer
+      confidence: high
+    - file: composer.json
+      search: fastly/magento2
+      confidence: high
+    - file: composer.json
+      search: smile/elasticsuite
+      confidence: high
+    - file: package.json
+      search: '@adobe/magento-storefront-events-sdk'
+      confidence: high
+- name: payloadcms
+  category: backend
+  markers:
+    - file: package.json
+      search: payload
+      confidence: high
+    - file: package.json
+      search: '@payload/plugin-seo'
+      confidence: high
+- name: prestashop
+  category: backend
+  markers:
+    - file: composer.json
+      search: prestashop/ps_facetedsearch
+      confidence: high
+    - file: composer.json
+      search: prestashop/ps_shoppingcart
+      confidence: high
+    - file: composer.json
+      search: prestashop/ps_currencyselector
+      confidence: high
+- name: sanity
+  category: backend
+  markers:
+    - file: package.json
+      search: sanity
+      confidence: high
+- name: shopify
+  category: backend
+  markers:
+    - file: package.json
+      search: '@shopify/shopify-api'
+      confidence: high
+    - file: package.json
+      search: '@shopify/cli'
+      confidence: high
+    - file: package.json
+      search: shopify-api-node
+      confidence: high
+    - file: composer.json
+      search: shopify/shopify-api
+      confidence: high
+    - file: composer.json
+      search: phpclassic/php-shopify
+      confidence: high
+    - file: Gemfile
+      search: shopify_api
+      confidence: high
+    - file: Gemfile
+      search: shopify_app
+      confidence: high
+    - file: Gemfile
+      search: shopify-cli
+      confidence: high
+- name: sitecore.xmlcloud
+  category: backend
+  markers:
+    - file: package.json
+      search: '@sitecore-jss/sitecore-jss-nextjs'
+      confidence: high
+- name: squarespace
+  category: backend
+  markers:
+    - file: package.json
+      search: '@squarespace/server'
+      confidence: high
+- name: storyblok
+  category: backend
+  markers:
+    - file: package.json
+      search: storyblok
+      confidence: high
+    - file: package.json
+      search: '@storyblok/react'
+      confidence: high
+    - file: composer.json
+      search: storyblok/php-content-api-client
+      confidence: high
+    - file: composer.json
+      search: storyblok/php-client
+      confidence: high
+    - file: requirements.txt
+      search: storyblok
+      confidence: high
+    - file: Gemfile
+      search: storyblok
+      confidence: high
+- name: strapi
+  category: backend
+  markers:
+    - file: package.json
+      search: strapi
+      confidence: high
+    - file: package.json
+      search: '@strapi/strapi'
+      confidence: high
+    - file: Dockerfile
+      search: 'strapi:0.0.0'
+      confidence: medium
+    - file: .env
+      search: STRAPI_
+      confidence: medium
+- name: webflow
+  category: backend
+  markers:
+    - file: package.json
+      search: webflow-api
+      confidence: high
+    - file: '*.tf'
+      search: airbyte_source_webflow
+      confidence: high
+    - file: .env
+      search: WEBFLOW_
+      confidence: medium
+- name: woocommerce
+  category: backend
+  markers:
+    - file: composer.json
+      search: automattic/woocommerce
+      confidence: high
+    - file: '*.tf'
+      search: airbyte_source_woocommerce
+      confidence: high
+    - file: .env
+      search: WOOCOMMERCE_
+      confidence: medium
+- name: wordpress
+  category: backend
+  markers:
+    - file: composer.json
+      search: wp-cli/wp-cli
+      confidence: high
+    - file: composer.json
+      search: roots/wordpress
+      confidence: high
+    - file: composer.json
+      search: johnpbloch/wordpress
+      confidence: high
+    - file: '.github/workflows/*.yml'
+      search: 10up/action-wordpress-plugin-deploy
+      confidence: medium
+    - file: Dockerfile
+      search: wordpress
+      confidence: medium
+    - file: package.json
+      search: gatsby-source-wordpress
+      confidence: high
+    - file: package.json
+      search: '@wordpress/block-editor'
+      confidence: high
+    - file: package.json
+      search: '@wordpress/data'
+      confidence: high
+    - file: package.json
+      search: '@wordpress/blocks'
+      confidence: high
+    - file: package.json
+      search: '@wordpress/api-fetch'
+      confidence: high
+    - file: package.json
+      search: '@wordpress/i18n'
+      confidence: high
+    - file: package.json
+      search: '@wordpress/hooks'
+      confidence: high
+    - file: .env
+      search: WP_
+      confidence: medium
+- name: apiplatform
+  category: backend
+  markers:
+    - file: composer.json
+      search: api-platform/core
+      confidence: high
+    - file: package.json
+      search: '@api-platform/client'
+      confidence: high
+- name: dioxus
+  category: backend
+  markers:
+    - file: Cargo.toml
+      search: dioxus
+      confidence: high
+    - file: Cargo.toml
+      search: dioxus-cli
+      confidence: high
+- name: laravel
+  category: backend
+  markers:
+    - file: artisan
+      search: ""
+      confidence: high
+    - file: composer.json
+      search: laravel/framework
+      confidence: high
+- name: meteorjs
+  category: backend
+  markers:
+    - file: .meteor
+      search: ""
+      confidence: high
+    - file: package.json
+      search: meteor
+      confidence: high
+    - file: package.json
+      search: meteor-node-stubs
+      confidence: high
+- name: nestjs
+  category: backend
+  markers:
+    - file: nest-cli.json
+      search: ""
+      confidence: high
+    - file: package.json
+      search: '@nestjs/cli'
+      confidence: high
+- name: rails
+  category: backend
+  markers:
+    - file: package.json
+      search: '@rails/actioncable'
+      confidence: high
+    - file: package.json
+      search: rails
+      confidence: high
+- name: redwoodjs
+  category: backend
+  markers:
+    - file: redwood.toml
+      search: ""
+      confidence: high
+    - file: package.json
+      search: '@vercel/redwood'
+      confidence: high
+    - file: package.json
+      search: '@redwoodjs/api-server'
+      confidence: high
+    - file: package.json
+      search: '@redwoodjs/telemetry'
+      confidence: high
+    - file: package.json
+      search: '@redwoodjs/auth'
+      confidence: high
+    - file: package.json
+      search: '@redwoodjs/api'
+      confidence: high
+    - file: package.json
+      search: '@redwoodjs/core'
+      confidence: high
+    - file: package.json
+      search: '@redwoodjs/web'
+      confidence: high
+    - file: package.json
+      search: '@defer/redwood'
+      confidence: high
+    - file: package.json
+      search: inngest-setup-redwoodjs
+      confidence: high
+- name: symfony
+  category: backend
+  markers:
+    - file: composer.json
+      search: symfony/symfony
+      confidence: high
+- name: tauri
+  category: backend
+  markers:
+    - file: tauri.conf.js
+      search: ""
+      confidence: high
+    - file: Cargo.toml
+      search: tauri
+      confidence: high
+    - file: package.json
+      search: '@tauri-apps'
+      confidence: high
+- name: yii2
+  category: backend
+  markers:
+    - file: composer.json
+      search: yiisoft/yii2
+      confidence: high
+- name: biomejs
+  category: backend
+  markers:
+    - file: biome.json
+      search: ""
+      confidence: high
+    - file: biome.jsonc
+      search: ""
+      confidence: high
+    - file: package.json
+      search: '@biomejs/biome'
+      confidence: high
+- name: eslint
+  category: backend
+  markers:
+    - file: .eslintrc
+      search: ""
+      confidence: high
+    - file: .eslintrc.cjs
+      search: ""
+      confidence: high
+    - file: .eslintrc.json
+      search: ""
+      confidence: high
+    - file: .eslintrc.js
+      search: ""
+      confidence: high
+    - file: eslint.config.js
+      search: ""
+      confidence: high
+    - file: eslint.config.cjs
+      search: ""
+      confidence: high
+    - file: eslint.config.mjs
+      search: ""
+      confidence: high
+    - file: package.json
+      search: eslint
+      confidence: high
+- name: golangcilint
+  category: backend
+  markers:
+    - file: .golangcit.yml
+      search: ""
+      confidence: high
+    - file: go.mod
+      search: github.com/golangci/golangci-lint
+      confidence: high
+    - file: '.github/workflows/*.yml'
+      search: golangci/golangci-lint-action
+      confidence: medium
+    - file: Dockerfile
+      search: golangci/golangci-lint
+      confidence: medium
+- name: oxlint
+  category: backend
+  markers:
+    - file: .oxlintrc.json
+      search: ""
+      confidence: high
+    - file: package.json
+      search: oxlint
+      confidence: high
+- name: phpstan
+  category: backend
+  markers:
+    - file: phpstan.neon
+      search: ""
+      confidence: high
+    - file: composer.json
+      search: phpstan/phpstan
+      confidence: high
+- name: prettier
+  category: backend
+  markers:
+    - file: .prettierrc
+      search: ""
+      confidence: high
+    - file: .prettierignore
+      search: ""
+      confidence: high
+    - file: package.json
+      search: prettier
+      confidence: high
+- name: rubocop
+  category: backend
+  markers:
+    - file: .rubocop.yml
+      search: ""
+      confidence: high
+- name: sonarlint
+  category: backend
+  markers:
+    - file: .sonarlint
+      search: ""
+      confidence: high
+- name: stylelint
+  category: backend
+  markers:
+    - file: .stylelint
+      search: ""
+      confidence: high
+    - file: .stylelintrc.cjs
+      search: ""
+      confidence: high
+    - file: .stylelintrc.json
+      search: ""
+      confidence: high
+    - file: .stylelintrc.js
+      search: ""
+      confidence: high
+- name: ultracite
+  category: backend
+  markers:
+    - file: package.json
+      search: ultracite
+      confidence: high
+- name: vale
+  category: backend
+  markers:
+    - file: .vale.ini
+      search: ""
+      confidence: high
+    - file: Dockerfile
+      search: jdkato/vale
+      confidence: medium
+    - file: '.github/workflows/*.yml'
+      search: errata-ai/vale-action
+      confidence: medium
+- name: azure.maps
+  category: backend
+  markers:
+    - file: package.json
+      search: '@azure/maps-control'
+      confidence: high
+    - file: package.json
+      search: bingmaps
+      confidence: high
+    - file: package.json
+      search: azure-maps-control
+      confidence: high
+    - file: package.json
+      search: '@azure-rest/maps-search'
+      confidence: high
+    - file: '*.tf'
+      search: azurerm_maps_account
+      confidence: high
+    - file: .env
+      search: AZURE_MAPS_
+      confidence: medium
+- name: gcp.maps
+  category: backend
+  markers:
+    - file: package.json
+      search: '@google-cloud/maps'
+      confidence: high
+    - file: package.json
+      search: '@googlemaps/places'
+      confidence: high
+    - file: Gemfile
+      search: google_maps_service
+      confidence: high
+    - file: go.mod
+      search: cloud.google.com/go/maps
+      confidence: high
+    - file: requirements.txt
+      search: google-maps-mapsplatformdatasets
+      confidence: high
+    - file: .env
+      search: GOOGLE_MAPS_
+      confidence: medium
+- name: heremaps
+  category: backend
+  markers:
+    - file: package.json
+      search: '@types/heremaps'
+      confidence: high
+    - file: .env
+      search: HERE_MAPS_
+      confidence: medium
+- name: mapbox
+  category: backend
+  markers:
+    - file: package.json
+      search: mapbox-gl
+      confidence: high
+    - file: package.json
+      search: '@mapbox/mapbox-sdk'
+      confidence: high
+    - file: package.json
+      search: '@mapbox/mapbox-gl-geocoder'
+      confidence: high
+    - file: Cargo.toml
+      search: mapboxgl
+      confidence: high
+    - file: Gemfile
+      search: mapbox-sdk
+      confidence: high
+    - file: Gemfile
+      search: mapbox-rails
+      confidence: high
+    - file: Gemfile
+      search: mapbox-gl-rails
+      confidence: high
+    - file: requirements.txt
+      search: mapbox-tilesets
+      confidence: high
+    - file: composer.json
+      search: geocoder-php/mapbox-provider
+      confidence: high
+    - file: .env
+      search: MAPBOX_
+      confidence: medium
+- name: dieselrs
+  category: backend
+  markers:
+    - file: Cargo.toml
+      search: diesel
+      confidence: high
+- name: doctrinephp
+  category: backend
+  markers:
+    - file: composer.json
+      search: doctrine/orm
+      confidence: high
+- name: drizzleorm
+  category: backend
+  markers:
+    - file: package.json
+      search: drizzle-orm
+      confidence: high
+- name: goent
+  category: backend
+  markers:
+    - file: go.mod
+      search: entgo.io/ent
+      confidence: high
+- name: gorm
+  category: backend
+  markers:
+    - file: go.mod
+      search: gorm.io/gorm
+      confidence: high
+- name: knex
+  category: backend
+  markers:
+    - file: package.json
+      search: knex
+      confidence: high
+- name: kysely
+  category: backend
+  markers:
+    - file: package.json
+      search: kysely
+      confidence: high
+- name: prisma
+  category: backend
+  markers:
+    - file: schema.prisma
+      search: ""
+      confidence: high
+    - file: package.json
+      search: prisma
+      confidence: high
+- name: sequelize
+  category: backend
+  markers:
+    - file: .sequelizerc
+      search: ""
+      confidence: high
+    - file: package.json
+      search: sequelize
+      confidence: high
+- name: sequelruby
+  category: backend
+  markers:
+    - file: Gemfile
+      search: sequel
+      confidence: high
+- name: sqlalchemy
+  category: backend
+  markers:
+    - file: requirements.txt
+      search: SQLAlchemy
+      confidence: high
+- name: typeorm
+  category: backend
+  markers:
+    - file: package.json
+      search: typeorm
+      confidence: high
+- name: adyen
+  category: backend
+  markers:
+    - file: package.json
+      search: '@adyen/adyen-web'
+      confidence: high
+    - file: package.json
+      search: '@adyen/api-library'
+      confidence: high
+    - file: package.json
+      search: '@adyen/react-native'
+      confidence: high
+    - file: composer.json
+      search: adyen/php-api-library
+      confidence: high
+    - file: composer.json
+      search: adyen/module-payment
+      confidence: high
+    - file: composer.json
+      search: adyen/php-webhook-module
+      confidence: high
+    - file: Gemfile
+      search: adyen
+      confidence: high
+    - file: Gemfile
+      search: adyen-ruby-api-library
+      confidence: high
+    - file: Gemfile
+      search: adyen-cse-ruby
+      confidence: high
+    - file: .env
+      search: ADYEN_
+      confidence: medium
+- name: chargebee
+  category: backend
+  markers:
+    - file: package.json
+      search: chargebee
+      confidence: high
+    - file: package.json
+      search: chargebee-typescript
+      confidence: high
+    - file: package.json
+      search: '@chargebee/mcp'
+      confidence: high
+    - file: requirements.txt
+      search: chargebee
+      confidence: high
+    - file: Gemfile
+      search: chargebee-ruby
+      confidence: high
+    - file: composer.json
+      search: chargebee/chargebee-php
+      confidence: high
+    - file: go.mod
+      search: github.com/chargebee/chargebee-go
+      confidence: high
+    - file: .env
+      search: CHARGEBEE_
+      confidence: medium
+- name: google.pay
+  category: backend
+  markers:
+    - file: package.json
+      search: '@types/googlepay'
+      confidence: high
+    - file: .env
+      search: GOOGLE_PAY_
+      confidence: medium
+    - file: .env
+      search: GPAY_
+      confidence: medium
+- name: intuit
+  category: backend
+  markers:
+    - file: .env
+      search: INTUIT_
+      confidence: medium
+- name: klarna
+  category: backend
+  markers:
+    - file: Gemfile
+      search: klarna_proxy
+      confidence: high
+    - file: Gemfile
+      search: klarna-checkout
+      confidence: high
+    - file: '*.tf'
+      search: airbyte_source_klarna
+      confidence: high
+    - file: .env
+      search: KLARNA_
+      confidence: medium
+- name: lemonsqueezy
+  category: backend
+  markers:
+    - file: package.json
+      search: lemonsqueezy.ts
+      confidence: high
+    - file: Gemfile
+      search: lemonsqueezy
+      confidence: high
+    - file: go.mod
+      search: github.com/NdoleStudio/lemonsqueezy-go
+      confidence: high
+    - file: composer.json
+      search: lemonsqueezy/laravel
+      confidence: high
+    - file: .env
+      search: LEMON_SQUEEZY_
+      confidence: medium
+    - file: .env
+      search: LEMONSQUEEZY_
+      confidence: medium
+- name: paddle
+  category: backend
+  markers:
+    - file: package.json
+      search: '@paddle/paddle-js'
+      confidence: high
+    - file: package.json
+      search: '@paddle/paddle-node-sdk'
+      confidence: high
+    - file: go.mod
+      search: github.com/PaddleHQ/paddle-go-sdk
+      confidence: high
+    - file: requirements.txt
+      search: paddle-python-sdk
+      confidence: high
+    - file: composer.json
+      search: paddlehq/paddle-php-sdk
+      confidence: high
+    - file: .env
+      search: PADDLE_
+      confidence: medium
+- name: paypal
+  category: backend
+  markers:
+    - file: package.json
+      search: '@paypal/paypal-js'
+      confidence: high
+    - file: package.json
+      search: paypal-rest-sdk
+      confidence: high
+    - file: composer.json
+      search: paypal/rest-api-sdk-php
+      confidence: high
+    - file: composer.json
+      search: srmklive/paypal
+      confidence: high
+    - file: composer.json
+      search: omnipay/paypal
+      confidence: high
+    - file: Gemfile
+      search: paypal
+      confidence: high
+    - file: Gemfile
+      search: paypal-sdk-rest
+      confidence: high
+    - file: Gemfile
+      search: paypal-express
+      confidence: high
+    - file: Gemfile
+      search: paypal-sdk-core
+      confidence: high
+    - file: Gemfile
+      search: paypal-sdk-merchant
+      confidence: high
+    - file: Gemfile
+      search: paypal-checkout-sdk
+      confidence: high
+    - file: Cargo.toml
+      search: paypal-rs
+      confidence: high
+    - file: go.mod
+      search: github.com/markbates/goth/providers/paypal
+      confidence: high
+    - file: .env
+      search: PAYPAL_
+      confidence: medium
+- name: paystack
+  category: backend
+  markers:
+    - file: package.json
+      search: '@paystack/inline-js'
+      confidence: high
+    - file: .env
+      search: PAYSTACK_
+      confidence: medium
+- name: polarsh
+  category: backend
+  markers:
+    - file: package.json
+      search: '@polar-sh/mcp'
+      confidence: high
+    - file: requirements.txt
+      search: polar-sdk
+      confidence: high
+    - file: composer.json
+      search: polar-sh/sdk
+      confidence: high
+    - file: go.mod
+      search: github.com/polarsource/polar-go
+      confidence: high
+    - file: .env
+      search: POLARSH_
+      confidence: medium
+- name: revenuecat
+  category: backend
+  markers:
+    - file: package.json
+      search: '@revenuecat/react-native-purchases'
+      confidence: high
+    - file: .env
+      search: REVENUECAT_
+      confidence: medium
+- name: squareup
+  category: backend
+  markers:
+    - file: composer.json
+      search: square/square
+      confidence: high
+    - file: .env
+      search: SQUARE_
+      confidence: medium
+- name: stripe
+  category: backend
+  markers:
+    - file: package.json
+      search: stripe
+      confidence: high
+    - file: composer.json
+      search: stripe/stripe-php
+      confidence: high
+    - file: composer.json
+      search: laravel/cashier
+      confidence: high
+    - file: composer.json
+      search: omnipay/stripe
+      confidence: high
+    - file: composer.json
+      search: cartalyst/stripe
+      confidence: high
+    - file: Gemfile
+      search: stripe
+      confidence: high
+    - file: Gemfile
+      search: stripe-rails
+      confidence: high
+    - file: Gemfile
+      search: stripe_event
+      confidence: high
+    - file: go.mod
+      search: github.com/stripe/stripe-go
+      confidence: high
+    - file: .env
+      search: STRIPE_
+      confidence: medium
+- name: useautumn
+  category: backend
+  markers:
+    - file: package.json
+      search: autumn-js
+      confidence: high
+    - file: .env
+      search: AUTUMN_
+      confidence: medium
+- name: zuora
+  category: backend
+  markers:
+    - file: package.json
+      search: zuora-sdk-js
+      confidence: high
+    - file: requirements.txt
+      search: zuora-sdk
+      confidence: high
+    - file: .env
+      search: ZUORA_
+      confidence: medium
+- name: aws.kms
+  category: backend
+  markers:
+    - file: package.json
+      search: '@aws-sdk/client-kms'
+      confidence: high
+    - file: package.json
+      search: '@aws-cdk/aws-kms'
+      confidence: high
+    - file: Cargo.toml
+      search: aws-sdk-kms
+      confidence: high
+    - file: Gemfile
+      search: aws-sdk-kms
+      confidence: high
+    - file: go.mod
+      search: github.com/aws/aws-sdk-go-v2/service/kms
+      confidence: high
+    - file: '*.tf'
+      search: aws_kms_alias
+      confidence: high
+- name: checkov
+  category: backend
+  markers:
+    - file: '.github/workflows/*.yml'
+      search: bridgecrewio/checkov-action
+      confidence: medium
+    - file: Dockerfile
+      search: bridgecrew/checkov
+      confidence: medium
+- name: datadome
+  category: backend
+  markers:
+    - file: package.json
+      search: '@datadome/fraud-sdk-node'
+      confidence: high
+    - file: package.json
+      search: '@datadome/node-module'
+      confidence: high
+    - file: package.json
+      search: '@datadome/react-native-datadome'
+      confidence: high
+    - file: package.json
+      search: '@datadome/datadome-react-native-navigation'
+      confidence: high
+    - file: requirements.txt
+      search: datadome-fraud-sdk-python
+      confidence: high
+    - file: composer.json
+      search: datadome/fraud-sdk-symfony
+      confidence: high
+    - file: composer.json
+      search: datadome/fraud-sdk-laravel
+      confidence: high
+    - file: Gemfile
+      search: datadome_fraud_sdk_ruby
+      confidence: high
+    - file: go.mod
+      search: github.com/datadome/fraud-sdk-go-package
+      confidence: high
+    - file: composer.json
+      search: DataDomeServiceProvider
+      confidence: high
+- name: gcp.kms
+  category: backend
+  markers:
+    - file: package.json
+      search: '@google-cloud/kms'
+      confidence: high
+    - file: '*.tf'
+      search: google_kms_crypto_key
+      confidence: high
+    - file: Gemfile
+      search: google-cloud-kms-v1
+      confidence: high
+    - file: go.mod
+      search: cloud.google.com/go/kms
+      confidence: high
+    - file: composer.json
+      search: google/cloud-kms
+      confidence: high
+- name: gitguardian
+  category: backend
+  markers:
+    - file: '.github/workflows/*.yml'
+      search: GitGuardian/ggshield-action
+      confidence: medium
+    - file: go.mod
+      search: github.com/Gaardsholt/go-gitguardian
+      confidence: high
+    - file: Dockerfile
+      search: gitguardian/ggshield
+      confidence: medium
+- name: infisical
+  category: backend
+  markers:
+    - file: .infisical.json
+      search: ""
+      confidence: high
+    - file: package.json
+      search: infisical
+      confidence: high
+    - file: Dockerfile
+      search: infisical/infisical
+      confidence: medium
+    - file: .env
+      search: INFISICAL_
+      confidence: medium
+- name: snyk
+  category: backend
+  markers:
+    - file: .snyk
+      search: ""
+      confidence: high
+    - file: package.json
+      search: snyk
+      confidence: high
+    - file: '*.tf'
+      search: registry.terraform.io/snyk-terraform-assets/snyk
+      confidence: medium
+    - file: '.github/workflows/*.yml'
+      search: snyk/actions/php
+      confidence: medium
+    - file: Dockerfile
+      search: snyk/snyk-cli
+      confidence: medium
+    - file: Dockerfile
+      search: snyk/broker
+      confidence: medium
+    - file: Dockerfile
+      search: snyk/kubernetes-monitor
+      confidence: medium
+    - file: Dockerfile
+      search: snyk/kubernetes-operator
+      confidence: medium
+    - file: Dockerfile
+      search: snyk/code-agent
+      confidence: medium
+    - file: Dockerfile
+      search: snyk/driftctl
+      confidence: medium
+    - file: .env
+      search: SNYK_
+      confidence: medium
+- name: sqreen
+  category: backend
+  markers:
+    - file: package.json
+      search: sqreen
+      confidence: high
+    - file: Gemfile
+      search: sqreen
+      confidence: high
+    - file: .env
+      search: SQREEN_
+      confidence: medium
+- name: wiz
+  category: backend
+  markers:
+    - file: '*.tf'
+      search: registry.terraform.io/AxtonGrams/wiz
+      confidence: medium
+    - file: .env
+      search: WIZ_
+      confidence: medium
+- name: adonisjs
+  category: backend
+  markers:
+    - file: package.json
+      search: adonisjs
+      confidence: high
+    - file: package.json
+      search: '@adonisjs/core'
+      confidence: high
+- name: apache_thrift
+  category: backend
+  markers:
+    - file: Dockerfile
+      search: apache/thrift
+      confidence: medium
+    - file: package.json
+      search: thrift
+      confidence: high
+    - file: go.mod
+      search: github.com/apache/thrift
+      confidence: high
+    - file: Cargo.toml
+      search: thrift
+      confidence: high
+    - file: Gemfile
+      search: thrift
+      confidence: high
+- name: atlasgo
+  category: backend
+  markers:
+    - file: schema.hcl
+      search: ""
+      confidence: high
+    - file: Dockerfile
+      search: arigaio/atlas
+      confidence: medium
+    - file: '.github/workflows/*.yml'
+      search: ariga/setup-atlas
+      confidence: medium
+    - file: '.github/workflows/*.yml'
+      search: ariga/atlas-action/migrate/lint
+      confidence: medium
+    - file: '.github/workflows/*.yml'
+      search: ariga/atlas-action/migrate/push
+      confidence: medium
+    - file: '.github/workflows/*.yml'
+      search: ariga/atlas-action/migrate/apply
+      confidence: medium
+    - file: '*.tf'
+      search: registry.terraform.io/ariga/atlas
+      confidence: medium
+- name: bytebase
+  category: backend
+  markers:
+    - file: Dockerfile
+      search: bytebase/bytebase
+      confidence: medium
+    - file: '.github/workflows/*.yml'
+      search: bytebase/sql-review-action
+      confidence: medium
+- name: effectjs
+  category: backend
+  markers:
+    - file: package.json
+      search: effect
+      confidence: high
+- name: elysiajs
+  category: backend
+  markers:
+    - file: package.json
+      search: elysia
+      confidence: high
+- name: flyway
+  category: backend
+  markers:
+    - file: Dockerfile
+      search: flyway/flyway
+      confidence: medium
+    - file: '.github/workflows/*.yml'
+      search: red-gate/flyway-hub-migration-test
+      confidence: medium
+    - file: '.github/workflows/*.yml'
+      search: joshuaavalon/flyway-action
+      confidence: medium
+- name: gitlab
+  category: backend
+  markers:
+    - file: '*.tf'
+      search: registry.terraform.io/gitlabhq/gitlab
+      confidence: medium
+    - file: Cargo.toml
+      search: gitlab
+      confidence: high
+    - file: Gemfile
+      search: gitlab
+      confidence: high
+    - file: composer.json
+      search: m4tthumphrey/php-gitlab-api
+      confidence: high
+    - file: package.json
+      search: '@pulumi/gitlab'
+      confidence: high
+    - file: '*.tf'
+      search: airbyte_source_gitlab
+      confidence: high
+    - file: requirements.txt
+      search: python-gitlab
+      confidence: high
+- name: goacmelego
+  category: backend
+  markers:
+    - file: .lego
+      search: ""
+      confidence: high
+    - file: Dockerfile
+      search: goacme/lego
+      confidence: medium
+    - file: go.mod
+      search: github.com/go-acme/lego/v4/cmd/lego
+      confidence: high
+- name: honojs
+  category: backend
+  markers:
+    - file: package.json
+      search: hono
+      confidence: high
+- name: koa
+  category: backend
+  markers:
+    - file: package.json
+      search: koa
+      confidence: high
+    - file: package.json
+      search: '@opentelemetry/instrumentation-koa'
+      confidence: high
+- name: liquibase
+  category: backend
+  markers:
+    - file: Dockerfile
+      search: liquibase/liquibase
+      confidence: medium
+    - file: Dockerfile
+      search: webdevops/liquibase
+      confidence: medium
+    - file: '.github/workflows/*.yml'
+      search: liquibase/liquibase-github-action
+      confidence: medium
+    - file: '.github/workflows/*.yml'
+      search: liquibase-github-actions/init-start-h2
+      confidence: medium
+    - file: '.github/workflows/*.yml'
+      search: liquibase-github-actions/update
+      confidence: medium
+- name: mailhog
+  category: backend
+  markers:
+    - file: go.mod
+      search: github.com/mailhog/MailHog
+      confidence: high
+    - file: Dockerfile
+      search: mailhog/mailhog
+      confidence: medium
+- name: mcp
+  category: backend
+  markers:
+    - file: package.json
+      search: '@modelcontextprotocol/sdk'
+      confidence: high
+    - file: requirements.txt
+      search: mcp
+      confidence: high
+    - file: Gemfile
+      search: mcp
+      confidence: high
+- name: openapi
+  category: backend
+  markers:
+    - file: openapi.yaml
+      search: ""
+      confidence: high
+    - file: openapi.json
+      search: ""
+      confidence: high
+    - file: openapi.yml
+      search: ""
+      confidence: high
+    - file: package.json
+      search: openapi-types
+      confidence: high
+    - file: package.json
+      search: openapi3-ts
+      confidence: high
+    - file: package.json
+      search: '@asteasolutions/zod-to-openapi'
+      confidence: high
+    - file: package.json
+      search: openapi-typescript
+      confidence: high
+    - file: package.json
+      search: '@apidevtools/swagger-parser'
+      confidence: high
+    - file: go.mod
+      search: github.com/go-openapi/runtime
+      confidence: high
+    - file: go.mod
+      search: github.com/go-openapi/swag
+      confidence: high
+    - file: composer.json
+      search: swagger-api/swagger-ui
+      confidence: high
+    - file: requirements.txt
+      search: openapi
+      confidence: high
+    - file: Gemfile
+      search: openapi_parser
+      confidence: high
+    - file: Cargo.toml
+      search: openapi
+      confidence: high
+- name: pytorch
+  category: backend
+  markers:
+    - file: requirements.txt
+      search: pytorch
+      confidence: high
+- name: reactemail
+  category: backend
+  markers:
+    - file: package.json
+      search: react-email
+      confidence: high
+- name: socketio
+  category: backend
+  markers:
+    - file: package.json
+      search: socket.io
+      confidence: high
+    - file: requirements.txt
+      search: python-socketio
+      confidence: high
+    - file: package.json
+      search: '@opentelemetry/instrumentation-socket.io'
+      confidence: high
+- name: tensorflow
+  category: backend
+  markers:
+    - file: Dockerfile
+      search: tensorflow/tensorflow
+      confidence: medium
+    - file: package.json
+      search: '@tensorflow/tfjs-core'
+      confidence: high
+    - file: package.json
+      search: '@tensorflow/tfjs'
+      confidence: high
+    - file: package.json
+      search: face-api.js
+      confidence: high
+    - file: go.mod
+      search: github.com/wamuir/graft/tensorflow
+      confidence: high
+    - file: requirements.txt
+      search: tensorflow
+      confidence: high
+- name: trpc
+  category: backend
+  markers:
+    - file: package.json
+      search: '@trpc/server'
+      confidence: high
+    - file: package.json
+      search: '@trpc/client'
+      confidence: high
+    - file: package.json
+      search: '@trpc/react-query'
+      confidence: high
+    - file: package.json
+      search: '@trpc/next'
+      confidence: high
+- name: twigphp
+  category: backend
+  markers:
+    - file: composer.json
+      search: twig/twig
+      confidence: high
+- name: arktype
+  category: backend
+  markers:
+    - file: package.json
+      search: arktype
+      confidence: high
+- name: joijs
+  category: backend
+  markers:
+    - file: package.json
+      search: joi
+      confidence: high
+- name: jsonschema
+  category: backend
+  markers:
+    - file: package.json
+      search: '@types/json-schema'
+      confidence: high
+    - file: package.json
+      search: json-schema
+      confidence: high
+    - file: package.json
+      search: jsonschema
+      confidence: high
+    - file: package.json
+      search: ajv
+      confidence: high
+    - file: composer.json
+      search: justinrainbow/json-schema
+      confidence: high
+    - file: composer.json
+      search: opis/json-schema
+      confidence: high
+    - file: go.mod
+      search: github.com/invopop/jsonschema
+      confidence: high
+    - file: requirements.txt
+      search: jsonschema
+      confidence: high
+    - file: Gemfile
+      search: json-schema
+      confidence: high
+    - file: Cargo.toml
+      search: jsonschema
+      confidence: high
+- name: superstruct
+  category: backend
+  markers:
+    - file: package.json
+      search: superstruct
+      confidence: high
+- name: typebox
+  category: backend
+  markers:
+    - file: package.json
+      search: '@sinclair/typebox'
+      confidence: high
+- name: valibot
+  category: backend
+  markers:
+    - file: package.json
+      search: valibot
+      confidence: high
+- name: zod
+  category: backend
+  markers:
+    - file: package.json
+      search: zod
+      confidence: high

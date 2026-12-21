@@ -1,0 +1,673 @@
+- category: frontend
+  markers:
+  - confidence: high
+    file: next.config.ts
+    search: ''
+  - confidence: high
+    file: next.config.mjs
+    search: ''
+  - confidence: high
+    file: next.config.js
+    search: ''
+  - confidence: high
+    file: package.json
+    search: '"next"'
+  - confidence: medium
+    file: app/**/page.tsx
+    search: export default
+  - confidence: medium
+    file: src/app/**/page.tsx
+    search: export default
+  name: nextjs
+- category: frontend
+  markers:
+  - confidence: high
+    file: package.json
+    search: '"react"'
+  - confidence: medium
+    file: '**/*.tsx'
+    search: from 'react'
+  - confidence: medium
+    file: '**/*.tsx'
+    search: from "react"
+  name: react
+- category: frontend
+  markers:
+  - confidence: high
+    file: package.json
+    search: '"vue"'
+  - confidence: medium
+    file: '**/*.vue'
+    search: <template>
+  name: vue
+- category: frontend
+  markers:
+  - confidence: high
+    file: package.json
+    search: '"svelte"'
+  - confidence: medium
+    file: '**/*.svelte'
+    search: <script
+  name: svelte
+- category: frontend
+  markers:
+  - confidence: high
+    file: vite.config.ts
+    search: ''
+  - confidence: high
+    file: vite.config.js
+    search: ''
+  - confidence: high
+    file: package.json
+    search: '"vite"'
+  name: vite
+
+- name: blitzjs
+  category: frontend
+  markers:
+    - file: package.json
+      search: blitz
+      confidence: high
+- name: nuxtjs
+  category: frontend
+  markers:
+    - file: nuxt.config.js
+      search: ""
+      confidence: high
+    - file: package.json
+      search: nuxt
+      confidence: high
+    - file: package.json
+      search: nuxt-edge
+      confidence: high
+    - file: package.json
+      search: nuxt3
+      confidence: high
+- name: remixrun
+  category: frontend
+  markers:
+    - file: package.json
+      search: '@remix-run/node'
+      confidence: high
+    - file: package.json
+      search: '@remix-run/serve'
+      confidence: high
+- name: remult
+  category: frontend
+  markers:
+    - file: package.json
+      search: remult
+      confidence: high
+- name: sveltekit
+  category: frontend
+  markers:
+    - file: package.json
+      search: '@sveltejs/kit'
+      confidence: high
+- name: tanstackstart
+  category: frontend
+  markers:
+    - file: package.json
+      search: '@tanstack/react-start'
+      confidence: high
+- name: wasp
+  category: frontend
+  markers:
+    - file: main.wasp
+      search: ""
+      confidence: high
+    - file: main.wasp.ts
+      search: ""
+      confidence: high
+- name: antdicons
+  category: frontend
+  markers:
+    - file: package.json
+      search: '@ant-design/icons'
+      confidence: high
+- name: bootstrapicons
+  category: frontend
+  markers:
+    - file: package.json
+      search: bootstrap-icons
+      confidence: high
+    - file: package.json
+      search: react-bootstrap-icons
+      confidence: high
+    - file: package.json
+      search: '@iconify-json/bi'
+      confidence: high
+    - file: package.json
+      search: svelte-bootstrap-icons
+      confidence: high
+- name: feathericons
+  category: frontend
+  markers:
+    - file: package.json
+      search: feather-icons
+      confidence: high
+    - file: package.json
+      search: react-feather
+      confidence: high
+    - file: package.json
+      search: react-native-feather
+      confidence: high
+- name: fontawesome
+  category: frontend
+  markers:
+    - file: package.json
+      search: '@fortawesome/react-fontawesome'
+      confidence: high
+    - file: package.json
+      search: '@fortawesome/vue-fontawesome'
+      confidence: high
+    - file: package.json
+      search: '@iconify-json/fa6-brands'
+      confidence: high
+    - file: package.json
+      search: '@iconify-json/fa6-regular'
+      confidence: high
+    - file: package.json
+      search: '@iconify-json/fa6-solid'
+      confidence: high
+    - file: package.json
+      search: '@iconify-json/fa'
+      confidence: high
+- name: heroicons
+  category: frontend
+  markers:
+    - file: package.json
+      search: '@heroicons/react'
+      confidence: high
+    - file: package.json
+      search: '@heroicons/vue'
+      confidence: high
+    - file: package.json
+      search: '@iconify-json/heroicons'
+      confidence: high
+- name: hugeicons
+  category: frontend
+  markers:
+    - file: package.json
+      search: '@hugeicons/react'
+      confidence: high
+    - file: package.json
+      search: '@hugeicons/vue'
+      confidence: high
+    - file: package.json
+      search: '@hugeicons/svelte'
+      confidence: high
+    - file: package.json
+      search: '@hugeicons/angular'
+      confidence: high
+    - file: package.json
+      search: '@hugeicons/react-native'
+      confidence: high
+    - file: package.json
+      search: '@hugeicons/core-free-icons'
+      confidence: high
+    - file: package.json
+      search: '@iconify-json/hugeicons'
+      confidence: high
+- name: ionicons
+  category: frontend
+  markers:
+    - file: package.json
+      search: ionicosn
+      confidence: high
+- name: lordicon
+  category: frontend
+  markers:
+    - file: package.json
+      search: '@lordicon/element'
+      confidence: high
+    - file: package.json
+      search: '@lordicon/react'
+      confidence: high
+    - file: package.json
+      search: '@lordicon/web'
+      confidence: high
+- name: lucideicons
+  category: frontend
+  markers:
+    - file: package.json
+      search: lucide-react
+      confidence: high
+    - file: package.json
+      search: lucide-svelte
+      confidence: high
+    - file: package.json
+      search: lucide-vue-next
+      confidence: high
+    - file: package.json
+      search: lucide-react-native
+      confidence: high
+    - file: package.json
+      search: '@iconify-json/lucide'
+      confidence: high
+    - file: package.json
+      search: '@lucide/svelte'
+      confidence: high
+    - file: package.json
+      search: lucide-angular
+      confidence: high
+- name: materialdesignicons
+  category: frontend
+  markers:
+    - file: package.json
+      search: '@iconify-json/mdi'
+      confidence: high
+- name: muiicons
+  category: frontend
+  markers:
+    - file: package.json
+      search: '@mui/icons-material'
+      confidence: high
+- name: phosphoreicons
+  category: frontend
+  markers:
+    - file: package.json
+      search: '@phosphor-icons/react'
+      confidence: high
+    - file: package.json
+      search: '@phosphor-icons/vue'
+      confidence: high
+    - file: package.json
+      search: '@phosphor-icons/webcomponents'
+      confidence: high
+    - file: package.json
+      search: '@phosphor-icons/web'
+      confidence: high
+    - file: package.json
+      search: '@iconify-json/ph'
+      confidence: high
+- name: radixicons
+  category: frontend
+  markers:
+    - file: package.json
+      search: '@radix-ui/react-icons'
+      confidence: high
+- name: reacticons
+  category: frontend
+  markers:
+    - file: package.json
+      search: react-icons
+      confidence: high
+- name: remixicons
+  category: frontend
+  markers:
+    - file: package.json
+      search: remixicon
+      confidence: high
+    - file: package.json
+      search: '@remixicon/react'
+      confidence: high
+    - file: package.json
+      search: '@remixicon/vue'
+      confidence: high
+    - file: package.json
+      search: '@iconify-json/ri'
+      confidence: high
+- name: simpleicons
+  category: frontend
+  markers:
+    - file: package.json
+      search: '@icons-pack/react-simple-icons'
+      confidence: high
+    - file: package.json
+      search: simple-icons
+      confidence: high
+    - file: package.json
+      search: '@iconify/json/simple-icons'
+      confidence: high
+- name: tablericons
+  category: frontend
+  markers:
+    - file: package.json
+      search: '@tabler/icons-react'
+      confidence: high
+    - file: package.json
+      search: '@tabler/icons'
+      confidence: high
+    - file: package.json
+      search: '@tabler/icons-vue'
+      confidence: high
+    - file: package.json
+      search: '@steeze-ui/tabler-icons'
+      confidence: high
+    - file: package.json
+      search: '@iconify-json/tabler'
+      confidence: high
+- name: assemble
+  category: frontend
+  markers:
+    - file: package.json
+      search: assemble
+      confidence: high
+- name: astro
+  category: frontend
+  markers:
+    - file: astro.config.mjs
+      search: ""
+      confidence: high
+    - file: package.json
+      search: astro
+      confidence: high
+- name: docsify
+  category: frontend
+  markers:
+    - file: package.json
+      search: docsify-cli
+      confidence: high
+- name: docusaurus
+  category: frontend
+  markers:
+    - file: docusaurus.config.js
+      search: ""
+      confidence: high
+    - file: package.json
+      search: '@docusaurus/core'
+      confidence: high
+    - file: package.json
+      search: docusaurus
+      confidence: high
+- name: eleventy
+  category: frontend
+  markers:
+    - file: .eleventy.js
+      search: ""
+      confidence: high
+    - file: eleventy.config.js
+      search: ""
+      confidence: high
+    - file: eleventy.config.cjs
+      search: ""
+      confidence: high
+    - file: package.json
+      search: '@11ty/eleventy'
+      confidence: high
+    - file: '.github/workflows/*.yml'
+      search: TartanLlama/actions-eleventy
+      confidence: medium
+- name: builtwithfern
+  category: frontend
+  markers:
+    - file: fern.config.json
+      search: ""
+      confidence: high
+- name: fumadocs
+  category: frontend
+  markers:
+    - file: package.json
+      search: fumadocs-ui
+      confidence: high
+    - file: package.json
+      search: fumadocs-code
+      confidence: high
+    - file: package.json
+      search: fumadocs-mdx
+      confidence: high
+- name: gatsby
+  category: frontend
+  markers:
+    - file: gatsby-config.js
+      search: ""
+      confidence: high
+    - file: gatsby-config.ts
+      search: ""
+      confidence: high
+    - file: package.json
+      search: gatsby
+      confidence: high
+    - file: package.json
+      search: gatsby-cli
+      confidence: high
+    - file: package.json
+      search: gatsby-core-utils
+      confidence: high
+    - file: package.json
+      search: '@gatsbyjs/reach-router'
+      confidence: high
+    - file: package.json
+      search: '@netlify/plugin-gatsby'
+      confidence: high
+    - file: package.json
+      search: '@vercel/gatsby-plugin-vercel-builder'
+      confidence: high
+    - file: package.json
+      search: '@vercel/gatsby-plugin-vercel-analytics'
+      confidence: high
+    - file: '.github/workflows/*.yml'
+      search: enriikke/gatsby-gh-pages-action
+      confidence: medium
+    - file: '.github/workflows/*.yml'
+      search: jzweifel/gatsby-cli-github-action
+      confidence: medium
+    - file: '.github/workflows/*.yml'
+      search: jonelantha/gatsby-s3-action
+      confidence: medium
+- name: gridsome
+  category: frontend
+  markers:
+    - file: gridsome.config.js
+      search: ""
+      confidence: high
+    - file: package.json
+      search: gridsome
+      confidence: high
+- name: hexojs
+  category: frontend
+  markers:
+    - file: package.json
+      search: hexo
+      confidence: high
+- name: hugo
+  category: frontend
+  markers:
+    - file: hugo.toml
+      search: ""
+      confidence: high
+    - file: Dockerfile
+      search: betterweb/hugo
+      confidence: medium
+    - file: Dockerfile
+      search: hugomods/hugo
+      confidence: medium
+    - file: Dockerfile
+      search: klakegg/hugo
+      confidence: medium
+    - file: '.github/workflows/*.yml'
+      search: peaceiris/actions-hugo
+      confidence: medium
+    - file: package.json
+      search: hugo-lunr-indexer
+      confidence: high
+    - file: package.json
+      search: hugo-extended
+      confidence: high
+- name: jekyll
+  category: frontend
+  markers:
+    - file: .jekyll-cache
+      search: ""
+      confidence: high
+    - file: '.github/workflows/*.yml'
+      search: jeffreytse/jekyll-deploy-action
+      confidence: medium
+    - file: Gemfile
+      search: jekyll
+      confidence: high
+- name: mintlify
+  category: frontend
+  markers:
+    - file: mint.json
+      search: ""
+      confidence: high
+    - file: package.json
+      search: mintlify
+      confidence: high
+- name: mkdocs
+  category: frontend
+  markers:
+    - file: mkdocs.yml
+      search: ""
+      confidence: high
+    - file: requirements.txt
+      search: mkdocs
+      confidence: high
+    - file: Dockerfile
+      search: squidfunk/mkdocs-material
+      confidence: medium
+- name: readthedocs
+  category: frontend
+  markers:
+    - file: .readthedocs.yml
+      search: ""
+      confidence: high
+    - file: Dockerfile
+      search: readthedocs/build
+      confidence: medium
+- name: slatedocs
+  category: frontend
+  markers:
+    - file: Dockerfile
+      search: slatedocs/slate
+      confidence: medium
+- name: vitepress
+  category: frontend
+  markers:
+    - file: .vitepress
+      search: ""
+      confidence: high
+    - file: package.json
+      search: vitepress
+      confidence: high
+- name: vuepress
+  category: frontend
+  markers:
+    - file: .vuepress
+      search: ""
+      confidence: high
+    - file: package.json
+      search: vuepress
+      confidence: high
+    - file: package.json
+      search: '@vuepress/core'
+      confidence: high
+- name: alpinejs
+  category: frontend
+  markers:
+    - file: package.json
+      search: alpinejs
+      confidence: high
+- name: angular
+  category: frontend
+  markers:
+    - file: angular.json
+      search: ""
+      confidence: high
+    - file: package.json
+      search: angular
+      confidence: high
+    - file: package.json
+      search: '@angular/forms'
+      confidence: high
+- name: emberjs
+  category: frontend
+  markers:
+    - file: ember-cli-build.js
+      search: ""
+      confidence: high
+    - file: package.json
+      search: ember-cli
+      confidence: high
+    - file: package.json
+      search: ember
+      confidence: high
+    - file: package.json
+      search: ember-data
+      confidence: high
+    - file: package.json
+      search: ember-source
+      confidence: high
+- name: expojs
+  category: frontend
+  markers:
+    - file: package.json
+      search: expo
+      confidence: high
+- name: htmx
+  category: frontend
+  markers:
+    - file: package.json
+      search: htmx.org
+      confidence: high
+- name: infernojs
+  category: frontend
+  markers:
+    - file: package.json
+      search: inferno
+      confidence: high
+- name: ionic
+  category: frontend
+  markers:
+    - file: package.json
+      search: '@ionic/core'
+      confidence: high
+- name: litjs
+  category: frontend
+  markers:
+    - file: package.json
+      search: lit
+      confidence: high
+- name: mithriljs
+  category: frontend
+  markers:
+    - file: package.json
+      search: mithril
+      confidence: high
+- name: preactjs
+  category: frontend
+  markers:
+    - file: package.json
+      search: preact
+      confidence: high
+- name: qwikjs
+  category: frontend
+  markers:
+    - file: package.json
+      search: builder.io/qwik
+      confidence: high
+- name: solidjs
+  category: frontend
+  markers:
+    - file: package.json
+      search: solid-js
+      confidence: high
+- name: stenciljs
+  category: frontend
+  markers:
+    - file: package.json
+      search: '@stencil/core'
+      confidence: high
+- name: sveltejs
+  category: frontend
+  markers:
+    - file: svelte.config.js
+      search: ""
+      confidence: high
+    - file: package.json
+      search: svelte
+      confidence: high
+- name: umijs
+  category: frontend
+  markers:
+    - file: .umirc.ts
+      search: ""
+      confidence: high
+    - file: package.json
+      search: umi
+      confidence: high
+    - file: package.json
+      search: '@umijs/route-utils'
+      confidence: high

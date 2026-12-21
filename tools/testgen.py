@@ -479,10 +479,7 @@ CODE_GENERATE_TESTS_SCHEMA = {
             "framework": {
                 "type": "string",
                 "enum": ["auto", "pytest", "vitest", "jest", "go-test"],
-                "description": (
-                    "Test framework to use.  'auto' (default) detects from "
-                    "file extension: .py → pytest, .ts/.tsx → vitest, .go → go-test."
-                ),
+                "description": "Test framework (default auto, from extension)",
                 "default": "auto",
             },
             "language": {
