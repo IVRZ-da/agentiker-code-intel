@@ -89,9 +89,9 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 <!-- README_AUTO -->
 
-[![Version](https://img.shields.io/badge/version-0.6.152-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-5763%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-11-orange.svg)]()
+[![Version](https://img.shields.io/badge/version-0.6.153-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-5763%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-11-orange.svg)]()
 
-**Version:** 0.6.152
+**Version:** 0.6.153
 
 **Tests:** 5763 tests
 
@@ -186,11 +186,26 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 ### Recent Changelog
 
-## [0.6.152] — 2026-12-21
+## [0.6.153] — 2026-12-21
 
-Adoption A+B+C (Analyse: code_*-Anteil 2,45 % aller Calls, 87 % davon
-code_search; 49 % der Sessions mit Source-Patches ohne einen code_*-Call):
+Adoption Ops + Guard (Empfehlungen aus `references/adoption-analyse-2026-12-21.md`):
 
+- **Intent-Trigger fuer 12 Ops ohne Trigger** (`hooks._INTENT_OPS`):
+  `search_by_error`, `implementations`, `type_definition`, `signatures`,
+  `git_diff_file`, `timeline`, `merge_conflict_finder`, `dependency_risk`,
+  `docstring_generate`, `generate_tests`, `graph_query`; `cycle_detector` und
+  `pr_impact` in bestehenden Zeilen ergaenzt. Jeder Op vorher live geprobt
+  (ok mit den genannten Pflicht-Argumenten). Max-4-Eintraege und 2800-Zeichen-
+  Hint-Budget unveraendert. Tests: `tests/test_intent_ops_space.py`.
+- **Guard-Block nennt den fallbezogenen Aufruf**: `_guard_concrete_call()` +
+  `_guard_source_path()` setzen Pfad (und plain Suchbegriff) aus dem Kommando
+  ein — `grep -n foo src/app.py` → `code_search op="search" query="foo"
+  path="src/app.py"`, sonst `code_search op="overview" path="…"`; Glob bzw.
+  unaufloesbarer Pfad → alte Platzhalter-Meldung. Tests:
+  `tests/test_guard_concrete_call.py`.
+- **Test-Flake behoben**: conftest importiert `toolsets` vor dem
+  `_HERMES_CORE_TOOLS`-Snapshot (xdist-Worker ohne frueheren Import liess
+  `code_search` eager zurueck; `test_subagent_hint` rot im Volllauf, solo gruen).
 
 <!-- END README_AUTO -->
 
