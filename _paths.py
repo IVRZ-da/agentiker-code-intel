@@ -20,6 +20,7 @@ from __future__ import annotations
 import os
 import re
 from pathlib import Path
+from typing import Any
 
 __all__ = [
     "plugin_data_dir",
@@ -28,6 +29,7 @@ __all__ = [
     "BUNDLE_FILE_RE",
     "is_generated_file",
     "iter_source_files",
+    "resolve_session_relative_path",
 ]
 
 PLUGIN_SLUG = "agentiker-code-intel"
@@ -159,3 +161,45 @@ def plugin_data_dir(*parts: str) -> Path:
 def cache_dir() -> Path:
     """Verzeichnis für persistente AST-/File-Caches (pro Profil)."""
     return plugin_data_dir("cache")
+
+
+def resolve_session_relative_path(raw: Any, session_id: Any = None) -> str:
+    """Relativen ``path`` gegen die Session-cwd aufloesen (0.6.152, Adoption B1).
+
+    Der Gateway-Prozess laeuft mit cwd ``~/.hermes``; Tool-Aufrufe nennen aber
+    oft projektrelative Pfade (``src/auth.ts``). Vorher galt nur das Prozess-cwd
+    — gemessen 30 Tage: ~30 ``Path not found`` auf relative Pfade. Reihenfolge:
+
+      1. leer / nicht-string / absolut / ``~``-Praefix -> unveraendert,
+      2. existiert relativ zum Prozess-cwd -> unveraendert (altes Verhalten),
+      3. existiert relativ zur Session-cwd (``sessions.cwd`` in state.db) ->
+         dieser absolute Pfad,
+      4. sonst unveraendert (die Fehlermeldung nennt Kandidaten).
+    """
+    if not isinstance(raw, str) or not raw.strip() or os.path.isabs(raw):
+        return raw if isinstance(raw, str) else ""
+    if raw.startswith("~"):
+        return raw
+    try:
+        if os.path.exists(raw):
+            return raw
+    except OSError:
+        pass
+    sid = str(session_id or "")
+    if not sid:
+        return raw
+    try:
+        from .hooks import _session_cwd
+
+        cwd = _session_cwd(sid)
+    except Exception:  # noqa: BLE001 — Aufloesung darf nie brechen
+        return raw
+    if not cwd:
+        return raw
+    candidate = os.path.abspath(os.path.join(cwd, raw))
+    try:
+        if os.path.exists(candidate):
+            return candidate
+    except OSError:
+        pass
+    return raw

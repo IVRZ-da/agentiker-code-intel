@@ -1132,6 +1132,16 @@ def _make_handler(group: str, ops: list[str], catalog: dict[str, dict[str, Any]]
                 hint=_group_help(group, ops),
             )
 
+        # 0.6.152 (Adoption B1): relatives ``path`` gegen die Session-cwd aufloesen,
+        # bevor Pflicht-/Existenz-Checks das Prozess-cwd (~/.hermes) anwenden.
+        # Vorher: "Path not found: src/auth.ts" (30 Tage ~30 Faelle) → Rueckfall cat.
+        if isinstance(payload.get("path"), str) and payload["path"].strip():
+            from ._paths import resolve_session_relative_path
+
+            _abs = resolve_session_relative_path(payload["path"], payload.get("session_id"))
+            if _abs and _abs != payload["path"]:
+                payload["path"] = _abs
+
         tool_name = f"code_{op}"
         tool = catalog.get(tool_name)
         if tool is None or tool.get("handler") is None:
