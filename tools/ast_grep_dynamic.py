@@ -27,6 +27,7 @@ import logging
 import os
 import re
 import subprocess
+import time
 from typing import Any, Dict, List, Optional, Tuple
 
 from .ast_grep_languages import discover_packs, get_pack, pack_error
@@ -36,7 +37,9 @@ logger = logging.getLogger(__name__)
 _TRUST_FLAG_SINCE = (0, 50, 0)
 
 _registered: set[str] = set()
-_registration_failures: set[str] = set()
+_REGISTRATION_RETRY_TTL = 300.0
+_RegistrationFingerprint = Tuple[Optional[int], Optional[int], Optional[int]]
+_registration_failures: Dict[str, Tuple[float, _RegistrationFingerprint]] = {}
 _CliCacheKey = Tuple[str, Optional[int]]
 _cli_versions: Dict[_CliCacheKey, Optional[Tuple[int, int, int]]] = {}
 _cli_features: Dict[_CliCacheKey, bool] = {}
@@ -57,18 +60,39 @@ def dynamic_language_unavailable_reason(language: str) -> Optional[str]:
     return pack_error(spec)
 
 
+def _pack_fingerprint(spec: Any) -> _RegistrationFingerprint:
+    """mtime-Fingerabdruck von Manifest, Library und Config."""
+    parts: List[Optional[int]] = []
+    for path in (spec.manifest_path, spec.library_path, spec.config_path):
+        try:
+            parts.append(path.stat().st_mtime_ns)
+        except OSError:
+            parts.append(None)
+    return (parts[0], parts[1], parts[2])
+
+
 def ensure_dynamic_languages(sg_module: Any) -> None:
     """Registriert alle verfuegbaren Packs in der Python-API (idempotent)."""
     specs, errors = discover_packs()
     for err in errors:
         logger.warning("ast-grep: Language-Pack uebersprungen: %s", err)
     for language, spec in specs.items():
-        if language in _registered or language in _registration_failures:
+        if language in _registered:
             continue
         problem = pack_error(spec)
         if problem:
             logger.debug("ast-grep: dynamische Sprache %s nicht verfuegbar: %s", language, problem)
             continue
+        fingerprint = _pack_fingerprint(spec)
+        failed = _registration_failures.get(language)
+        if failed is not None:
+            failed_at, failed_fp = failed
+            if (
+                failed_fp == fingerprint
+                and (time.monotonic() - failed_at) < _REGISTRATION_RETRY_TTL
+            ):
+                continue
+            _registration_failures.pop(language, None)
         entry: Dict[str, Any] = {
             "library_path": str(spec.library_path),
             "extensions": list(spec.extensions),
@@ -78,11 +102,12 @@ def ensure_dynamic_languages(sg_module: Any) -> None:
         try:
             sg_module.register_dynamic_language({language: entry})
         except Exception as exc:  # noqa: BLE001 — Bibliothek wirft beliebig
-            _registration_failures.add(language)
+            _registration_failures[language] = (time.monotonic(), fingerprint)
             logger.warning(
                 "ast-grep: dynamische Sprache %s nicht registrierbar: %s", language, exc
             )
             continue
+        _registration_failures.pop(language, None)
         _registered.add(language)
 
 

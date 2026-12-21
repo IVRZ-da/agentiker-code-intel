@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 from pathlib import Path
 
 import pytest
@@ -139,3 +140,62 @@ def test_custom_language_cli_args_use_manifest_config(monkeypatch, _isolate):
     monkeypatch.setattr(agd, "_cli_version", lambda _p: (0, 44, 0))
     args44 = agd.custom_language_cli_args(str(exe), "demo")
     assert args44 == ["-c", str(pack / "sgconfig.yml")]
+
+
+def test_failed_registration_retries_on_mtime_change(monkeypatch, _isolate):
+    from code_intel.tools import ast_grep_dynamic as agd
+
+    root = _isolate / "packs"
+    pack = _write_pack(root, "demo")
+    monkeypatch.setenv("CODE_INTEL_AST_GREP_LANGUAGE_DIRS", str(root))
+    attempts = []
+
+    class FlakySg:
+        @staticmethod
+        def register_dynamic_language(mapping):
+            attempts.append(mapping)
+            if len(attempts) == 1:
+                raise RuntimeError("library temporarily locked")
+
+    agd.ensure_dynamic_languages(FlakySg)
+    assert len(attempts) == 1
+    agd.ensure_dynamic_languages(FlakySg)
+    assert len(attempts) == 1, "unveraenderter Pack darf nicht sofort neu probiert werden"
+
+    lib = pack / "demo.so"
+    stat = lib.stat()
+    os.utime(lib, ns=(stat.st_atime_ns, stat.st_mtime_ns + 1_000_000_000))
+    agd.ensure_dynamic_languages(FlakySg)
+    assert len(attempts) == 2, "mtime-Aenderung muss Retry ausloesen"
+    assert "demo" not in agd._registration_failures
+    agd.ensure_dynamic_languages(FlakySg)
+    assert len(attempts) == 2
+
+
+def test_failed_registration_retries_after_ttl(monkeypatch, _isolate):
+    from code_intel.tools import ast_grep_dynamic as agd
+
+    root = _isolate / "packs"
+    _write_pack(root, "demo")
+    monkeypatch.setenv("CODE_INTEL_AST_GREP_LANGUAGE_DIRS", str(root))
+    attempts = []
+
+    class FlakySg:
+        @staticmethod
+        def register_dynamic_language(mapping):
+            attempts.append(mapping)
+            if len(attempts) == 1:
+                raise RuntimeError("temporary failure")
+
+    agd.ensure_dynamic_languages(FlakySg)
+    assert len(attempts) == 1
+    agd.ensure_dynamic_languages(FlakySg)
+    assert len(attempts) == 1
+    failure = agd._registration_failures["demo"]
+    agd._registration_failures["demo"] = (
+        failure[0] - agd._REGISTRATION_RETRY_TTL - 1.0,
+        failure[1],
+    )
+    agd.ensure_dynamic_languages(FlakySg)
+    assert len(attempts) == 2, "TTL-Ablauf muss Retry ausloesen"
+    assert "demo" not in agd._registration_failures
