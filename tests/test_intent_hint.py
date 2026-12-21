@@ -322,3 +322,60 @@ class TestIntentOps:
         hint = _code_intent_hint(_msg("analysiere src/auth.ts und umbenennen die Funktion"))
         assert "Passende Ops zur Frage" in hint
         assert "code_edit op=rename" in hint
+
+
+class TestEagerCodeSearch:
+    """0.6.152: code_search steht direkt im Tool-Set — kein Bridge-Block dafuer."""
+
+    def test_eager_set_aus_host_liste(self, monkeypatch):
+        import types
+
+        from code_intel.hooks import _tool_search_eager_dispatchers
+
+        fake = types.ModuleType("toolsets")
+        fake._HERMES_CORE_TOOLS = ["terminal", "code_search"]
+        monkeypatch.setitem(sys.modules, "toolsets", fake)
+        assert _tool_search_eager_dispatchers() == {"code_search"}
+
+    def test_ohne_host_modul_bleibt_deferred(self, monkeypatch):
+        from code_intel.hooks import _tool_search_eager_dispatchers
+
+        monkeypatch.setitem(sys.modules, "toolsets", None)
+        assert _tool_search_eager_dispatchers() == set()
+
+    def test_hint_nutzt_direkten_aufruf_fuer_code_search(self, monkeypatch):
+        import types
+
+        fake = types.ModuleType("toolsets")
+        fake._HERMES_CORE_TOOLS = ["code_search"]
+        monkeypatch.setitem(sys.modules, "toolsets", fake)
+
+        hint = _build_intent_hint(["src/auth.ts"])
+        assert 'code_search(op="overview", path="src/auth.ts")' in hint
+        assert '"name":"code_search"' not in hint
+        assert "Direkt im Tool-Set: code_search" in hint
+        blocks = re.findall(r"tool_call\((\{.*?\})\)", hint)
+        assert len(blocks) == 7, f"6 uebrige Dispatcher + review/git erwartet, {len(blocks)}"
+        for raw in blocks:
+            call = json.loads(raw)["calls"][0]
+            assert call["name"] != "code_search"
+            assert call["name"].startswith("code_")
+
+    def test_sektion_nennt_code_search_direkt_wenn_eager(self, monkeypatch):
+        import types
+
+        from code_intel import _register_steering_section
+
+        fake = types.ModuleType("toolsets")
+        fake._HERMES_CORE_TOOLS = ["code_search"]
+        monkeypatch.setitem(sys.modules, "toolsets", fake)
+        captured = {}
+
+        class _Ctx:
+            def register_system_prompt_section(self, section_id, text):
+                captured["text"] = text
+
+        _register_steering_section(_Ctx())
+        text = captured["text"]
+        assert "`code_search` is a direct tool" in text
+        assert '"name":"code_lsp"' in text

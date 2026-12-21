@@ -87,6 +87,31 @@ def _tool_search_defers_code_tools() -> bool:
         return True
 
 
+def _tool_search_eager_dispatchers() -> set[str]:
+    """Dispatcher, die der Host direkt im Tool-Set fuehrt (nicht deferred).
+
+    ``__init__._mark_tools_eager`` traegt ``EAGER_TOOLS`` in
+    ``toolsets._HERMES_CORE_TOOLS`` ein; der Host macht nur diese Tools eager.
+    Ein direkter Aufruftext fuer ein deferred Tool und ein Bridge-Block fuer ein
+    direkt gelistetes Tool sind beide falsch (die Bridge lehnt direkt gelistete
+    Tools ab: "is a directly-listed tool, not a deferred one"). Deshalb wird die
+    echte Host-Liste gelesen; fehlt sie, gilt konservativ "alles deferred".
+    """
+    try:
+        from . import EAGER_TOOLS
+    except Exception:  # noqa: BLE001
+        return set()
+    try:
+        import toolsets  # type: ignore[import-not-found]
+
+        core = getattr(toolsets, "_HERMES_CORE_TOOLS", None)
+        if isinstance(core, (list, tuple, set, frozenset)):
+            return {name for name in EAGER_TOOLS if name in core}
+    except Exception:  # noqa: BLE001 — kein Host-Modul: Bild wie vor 0.6.152
+        pass
+    return set()
+
+
 def _git_root_status(path: str) -> tuple[bool, str]:
     """(ok, repo_root) fuer den Pfad — nur bei absoluten Pfaden pruefbar.
 
@@ -213,6 +238,23 @@ def _build_intent_hint(paths: list[str], ops_hint: str = "") -> str:
         payload = {"calls": [{"name": tool, "arguments": args}]}
         return "  tool_call(" + json.dumps(payload, ensure_ascii=False, separators=(",", ":")) + ")"
 
+    eager = _tool_search_eager_dispatchers()
+
+    def call_line(tool: str, args: dict) -> str:
+        """Direkt (eager) als Aufrufzeile, sonst kopierfertiger Bridge-Block.
+
+        Die Bridge lehnt direkt gelistete Tools ab ("is a directly-listed
+        tool, not a deferred one") — ein Bridge-Block fuer code_search waere
+        also ein Fehlversuch, sobald die Markierung greift.
+        """
+        if tool in eager:
+            kv = ", ".join(
+                f'{k}={"true" if v is True else "false" if v is False else json.dumps(v, ensure_ascii=False)}'
+                for k, v in args.items()
+            )
+            return f"  {tool}({kv})"
+        return bridge(tool, args)
+
     diagnostics_note = (
         "diagnostics: echte LSP-Antwort nur, wo der Server textDocument/diagnostic kann — "
         "TS/JS: tsc --noEmit, wenn tsconfig da; sonst AST-Heuristik (keine Fakten)."
@@ -245,29 +287,40 @@ def _build_intent_hint(paths: list[str], ops_hint: str = "") -> str:
         return "\n".join(lines) + extra
 
     blocks = [
-        bridge("code_search", {"op": "overview", "path": path}),
-        bridge("code_lsp", {"op": "diagnostics", "path": path}),
-        bridge("code_lsp", {"op": "references", "path": path, "line": 1}),
-        bridge("code_graph", {"op": "callers", "path": path, "symbol": "<sym>"}),
-        bridge("code_edit", {"op": "rename", "path": path, "symbol": "<sym>",
-                             "new_name": "<neu>", "dry_run": True}),
-        bridge("code_meta", {"op": "workspace_symbols", "path": path, "query": "<sym>"}),
+        call_line("code_search", {"op": "overview", "path": path}),
+        call_line("code_lsp", {"op": "diagnostics", "path": path}),
+        call_line("code_lsp", {"op": "references", "path": path, "line": 1}),
+        call_line("code_graph", {"op": "callers", "path": path, "symbol": "<sym>"}),
+        call_line("code_edit", {"op": "rename", "path": path, "symbol": "<sym>",
+                                "new_name": "<neu>", "dry_run": True}),
+        call_line("code_meta", {"op": "workspace_symbols", "path": path, "query": "<sym>"}),
     ]
     tail: list[str] = []
     if ops_line:
         tail.append(f"Ops je Dispatcher (ohne help/batch): {ops_line}")
     if git_ok:
-        blocks.append(bridge("code_review", {"op": "diff_analysis", "path": diff_path}))
-        blocks.append(bridge("code_git", {"op": "git_blame", "path": path, "line": 1}))
+        blocks.append(call_line("code_review", {"op": "diff_analysis", "path": diff_path}))
+        blocks.append(call_line("code_git", {"op": "git_blame", "path": path, "line": 1}))
     else:
         tail.append(no_git_note)
     tail.append(diagnostics_note)
     if ops_hint:
         tail.append(ops_hint)
     tail.append("read_file nur Zeilenbereiche; nicht auf grep ausweichen.")
+    if eager:
+        head = (
+            "## code_intel (Code-Frage)\n"
+            "Direkt im Tool-Set: " + ", ".join(sorted(eager))
+            + " — direkt aufrufen (kein tool_call).\n"
+            "Uebrige Dispatcher deferred (tool_search aktiv) — kopierfertige Bridge-Aufrufe:\n"
+        )
+    else:
+        head = (
+            "## code_intel (Code-Frage)\n"
+            "Dispatcher deferred (tool_search aktiv) — kopierfertige Bridge-Aufrufe:\n"
+        )
     return (
-        "## code_intel (Code-Frage)\n"
-        "Dispatcher deferred (tool_search aktiv) — kopierfertige Bridge-Aufrufe:\n"
+        head
         + "\n".join(blocks) + "\n"
         + "\n".join(tail)
         + extra
@@ -591,8 +644,8 @@ _STEERING_NAMESPACED = (
     "## Code Intelligence (code_intel) — use before read_file/grep/patch\n"
     "Seven dispatchers, each with an `op` argument (AST/LSP-based, no false positives). "
     "Output is JSON unless `format=\"panel\"`.\n"
-    "When the dispatchers are not in the tool set, `tool_search` defers them — "
-    "call one in a step:\n"
+    "`code_search` is a direct tool (call it without `tool_call`). The other six are "
+    "deferred while `tool_search` is active — call one in a step:\n"
     '  tool_call({"calls":[{"name":"code_lsp","arguments":{"op":"references","path":"…","line":N}}]})\n'
     "- `code_search op=overview` — 'what is in this file' for ~300 chars instead of a "
     "full read_file; `op=symbols|search|capsule|todo_finder|explain` for the rest\n"

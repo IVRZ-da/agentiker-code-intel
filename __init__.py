@@ -487,15 +487,35 @@ def _register_steering_section(ctx) -> None:  # noqa: F821
 
     ops_line = _ops_uebersicht()
     standing_facts = Path(__file__).resolve().parent / "references" / "standing-facts.md"
+    try:
+        from .hooks import _tool_search_eager_dispatchers
+
+        eager = _tool_search_eager_dispatchers()
+    except Exception:  # noqa: BLE001 — Sektion darf nie brechen
+        eager = set()
+    if "code_search" in eager:
+        # Seit 0.6.152: code_search ist eager (EAGER_TOOLS in _HERMES_CORE_TOOLS).
+        intro = (
+            "`code_search` is a direct tool — call it like any listed tool "
+            "(code_search(op=\"overview\", path=\"…\")). The other six are deferred while "
+            "`tool_search` is active — call one in a step: "
+            "tool_call({\"calls\":[{\"name\":\"code_lsp\",\"arguments\":"
+            "{\"op\":\"references\",\"path\":\"…\",\"line\":N}}]}). Output is compact JSON "
+            "(pass `format=\"panel\"` for the human view).\n"
+        )
+    else:
+        intro = (
+            "while `tool_search` is active they are deferred — call one in a step: "
+            "tool_call({\"calls\":[{\"name\":\"code_search\",\"arguments\":"
+            "{\"op\":\"overview\",\"path\":\"…\"}}]}). Output is compact JSON (pass "
+            "`format=\"panel\"` for the human view).\n"
+        )
     text = (
         "## Code intelligence (agentiker-code-intel)\n"
         "For any question about the code in this workspace, reach for the code_* "
-        "dispatchers before read_file/search_files/terminal grep. Each takes `op`; "
-        "while `tool_search` is active they are deferred — call one in a step: "
-        "tool_call({\"calls\":[{\"name\":\"code_search\",\"arguments\":"
-        "{\"op\":\"overview\",\"path\":\"…\"}}]}). Output is compact JSON (pass "
-        "`format=\"panel\"` for the human view).\n"
-        "- Understand a file: `code_search op=overview` (~300 chars) or `op=capsule` "
+        "dispatchers before read_file/search_files/terminal grep. Each takes `op`. "
+        + intro
+        + "- Understand a file: `code_search op=overview` (~300 chars) or `op=capsule` "
         "(signature + top references) — not read_file.\n"
         "- Find/navigate: `code_search op=search|symbols`, `code_lsp "
         "op=definition|references|hover` — AST/LSP, no false positives from comments.\n"

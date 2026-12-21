@@ -217,9 +217,13 @@ class TestPreLlmCall:
         logging.disable(logging.CRITICAL)
         try:
             with patch.object(init_mod, "code_tools", _mock_code_tools(0), create=True):
-                from code_intel.__init__ import register
+                # Eager-Markierung neutralisieren: hier wird der Hook getestet, nicht
+                # register(); ohne das appendet register() code_search an die echte
+                # toolsets-Liste und der Hint wechselt im selben Test auf Direktaufruf.
+                with patch.object(init_mod, "_mark_tools_eager"):
+                    from code_intel.__init__ import register
 
-                register(Ctx())
+                    register(Ctx())
         finally:
             logging.disable(logging.NOTSET)
 

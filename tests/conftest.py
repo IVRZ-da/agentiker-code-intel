@@ -421,9 +421,27 @@ def _xdist_isolation_reset() -> None:
     except Exception:
         pass  # Module not imported yet
 
+    # Host-Core-Liste: register() appendet EAGER_TOOLS (code_search) an die echte
+    # toolsets-Liste, sobald das Host-Modul importierbar ist. Ohne diesen Reset
+    # sieht der naechste Test einen eager code_search und erwartet die Bridge-Form
+    # (0.6.152, Fehlschlag in test_plugin_init::TestPreLlmCall).
+    _core_toolsets = sys.modules.get("toolsets")
+    _core_snapshot = None
+    if _core_toolsets is not None:
+        _core_list = getattr(_core_toolsets, "_HERMES_CORE_TOOLS", None)
+        if isinstance(_core_list, list):
+            _core_snapshot = list(_core_list)
+
     yield
 
     # Post-test cleanup (ensures state doesn't leak into next xdist cycle)
+    if _core_snapshot is not None and _core_toolsets is not None:
+        try:
+            _core_ref = getattr(_core_toolsets, "_HERMES_CORE_TOOLS", None)
+            if isinstance(_core_ref, list):
+                _core_ref[:] = _core_snapshot
+        except Exception:
+            pass
     for _k, _m in _mod_snapshot.items():
         if sys.modules.get(_k) is not _m:
             sys.modules[_k] = _m
