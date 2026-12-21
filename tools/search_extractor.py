@@ -91,7 +91,25 @@ _CODE_SEARCH_PRESETS = {
     },
     "lets": {
         "rust": "(let_declaration) @let",
-        "rattle": "(let_declaration) @let",
+        "rattle": "(let_declaration) @let\n(let_expression) @let",
+    },
+    "definitions": {
+        "rattle": (
+            "(function_item name: (identifier) @name) @def\n"
+            "(function_signature_item name: (identifier) @name) @def\n"
+            "(struct_item name: (type_identifier) @name) @def\n"
+            "(enum_item name: (type_identifier) @name) @def\n"
+            "(union_item name: (type_identifier) @name) @def\n"
+            "(trait_item name: (type_identifier) @name) @def\n"
+            "(const_item name: (identifier) @name) @def\n"
+            "(static_item name: (identifier) @name) @def\n"
+            "(type_item name: (type_identifier) @name) @def\n"
+            "(ghost_item name: (identifier) @name) @def\n"
+            "(enum_variant name: (identifier) @name) @def\n"
+            "(field_declaration name: (field_identifier) @name) @def\n"
+            "(associated_type name: (type_identifier) @name) @def\n"
+            "(macro_definition name: (identifier) @name) @def"
+        ),
     },
     "contracts": {
         "rattle": "(contract_clause) @contract",
@@ -129,6 +147,7 @@ _PRESET_ALIASES = {
     "methods": "member_calls",
     "returns": "return_stmts",
     "assigns": "assignments",
+    "defs": "definitions",
 }
 
 

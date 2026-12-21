@@ -662,7 +662,17 @@ _FALLBACK_QUERIES = {
     "tsx": "(function_declaration name: (identifier) @name) @def",
     "go": "(function_declaration name: (identifier) @name) @def",
     "rust": "(function_item name: (identifier) @name) @def",
-    "rattle": "(function_item name: (identifier) @name) @def",
+    "rattle": (
+        "(function_item name: (identifier) @name) @def\n"
+        "(function_signature_item name: (identifier) @name) @def\n"
+        "(ghost_item name: (identifier) @name) @def\n"
+        "(const_item name: (identifier) @name) @def\n"
+        "(static_item name: (identifier) @name) @def\n"
+        "(type_item name: (type_identifier) @name) @def\n"
+        "(enum_variant name: (identifier) @name) @def\n"
+        "(field_declaration name: (field_identifier) @name) @def\n"
+        "(associated_type name: (type_identifier) @name) @def"
+    ),
     "java": "(method_declaration name: (identifier) @name) @def",
 }
 
@@ -803,11 +813,14 @@ def _extract_functions_from_file(
 
 _DEFINITION_NODE_TYPES = frozenset({
     "function_definition", "function_declaration", "function_item",
+    "function_signature_item",
     "method_definition", "method_declaration", "method_signature",
     "class_definition", "class_declaration", "class_specifier",
     "type_declaration", "type_alias_declaration", "type_spec",
     "struct_item", "enum_item", "trait_item", "interface_declaration",
-    "const_item", "contract_declaration",
+    "const_item", "contract_declaration", "static_item", "union_item",
+    "macro_definition", "ghost_item", "enum_variant", "field_declaration",
+    "associated_type",
 })
 
 

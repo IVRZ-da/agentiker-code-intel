@@ -633,6 +633,26 @@ _SYMBOL_QUERIES = {
         (macro_definition
             name: (identifier) @name
         ) @def
+
+        (function_signature_item
+            name: (identifier) @name
+        ) @def
+
+        (ghost_item
+            name: (identifier) @name
+        ) @def
+
+        (enum_variant
+            name: (identifier) @name
+        ) @def
+
+        (field_declaration
+            name: (field_identifier) @name
+        ) @def
+
+        (associated_type
+            name: (type_identifier) @name
+        ) @def
     """,
     "go": """
         ; Functions

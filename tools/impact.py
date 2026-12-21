@@ -960,7 +960,17 @@ def _find_functions_in_file(file_path: str) -> list:
         "tsx": "(function_declaration name: (identifier) @name) @def\n(method_definition name: (property_identifier) @name) @def",
         "go": "(function_declaration name: (identifier) @name) @def\n(method_declaration name: (field_identifier) @name) @def",
         "rust": "(function_item name: (identifier) @name) @def",
-        "rattle": "(function_item name: (identifier) @name) @def",
+        "rattle": (
+            "(function_item name: (identifier) @name) @def\n"
+            "(function_signature_item name: (identifier) @name) @def\n"
+            "(ghost_item name: (identifier) @name) @def\n"
+            "(const_item name: (identifier) @name) @def\n"
+            "(static_item name: (identifier) @name) @def\n"
+            "(type_item name: (type_identifier) @name) @def\n"
+            "(enum_variant name: (identifier) @name) @def\n"
+            "(field_declaration name: (field_identifier) @name) @def\n"
+            "(associated_type name: (type_identifier) @name) @def"
+        ),
     }
 
     qs = fn_queries.get(lang_key)
