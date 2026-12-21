@@ -140,8 +140,8 @@ _INTENT_OPS: list[tuple[re.Pattern, str, str]] = [
      "references (path, line=N)"),
     (re.compile(r"(?i)\bblame\b|wer hat .*(ge(ä|ae)ndert|eingebaut)|historie"), "code_git",
      "git_blame (path, line=N)"),
-    (re.compile(r"(?i)\breview\b|review_assistant|pr(ü|ue)fen|gegen main"), "code_review",
-     "review_assistant | diff_analysis (path=<repo>)"),
+    (re.compile(r"(?i)\breview\b|review_assistant|pr(ü|ue)fen|gegen main|\bpr\b|pull.?request"),
+     "code_review", "review_assistant | diff_analysis | pr_impact (path=<repo>)"),
     (re.compile(r"(?i)impact|auswirkung|blast|was bricht|folgen"), "code_graph",
      "impact (path, symbol)"),
     (re.compile(r"(?i)aufrufer|callers|wer ruft"), "code_graph", "callers (path, symbol)"),
@@ -152,10 +152,36 @@ _INTENT_OPS: list[tuple[re.Pattern, str, str]] = [
     (re.compile(r"(?i)duplikat|duplicate"), "code_review", "duplicates"),
     (re.compile(r"(?i)tests? (f(ü|ue)r|zu)|testabdeckung"), "code_review", "tests_for_symbol"),
     (re.compile(r"(?i)\bzykl|cycle|abh(ä|ae)ngigkeitsgraph|diagramm"), "code_graph",
-     "dependency_graph (format=tree|mermaid)"),
+     "cycle_detector | dependency_graph (format=tree|mermaid)"),
     (re.compile(r"(?i)\breindex\b|\bindex\b"), "code_meta", "index"),
     (re.compile(r"(?i)workspace|alle symbole"), "code_meta", "workspace_symbols"),
     (re.compile(r"(?i)dead ?code|ungenutzt|toter? code"), "code_review", "unused_finder"),
+    # 0.6.153 (Adoption): Konzepte aus der Ops-Matrix, die bis 0.6.152 gar keinen
+    # Trigger hatten (28 von 72 Ops mit 0 Calls in 30 Tagen). Jeder Op hier wurde
+    # zuerst live geprobt (ok-Antwort mit den genannten Pflicht-Argumenten).
+    (re.compile(r"(?i)stack.?trace|traceback|fehler ?(behandl|abgefangen|werfen)|fehlertyp|"
+                r"error.?typ|wirft .*(error|exception)|raise|except|exceptions?"),
+     "code_search", 'search_by_error error="<ErrorName>" (path)'),
+    (re.compile(r"(?i)implementier|interface|abc\b"), "code_lsp",
+     "implementations (path, line=N)"),
+    (re.compile(r"(?i)type_definition|typedefinition|welcher typ|typ ?von|typen? von"), "code_lsp",
+     "type_definition (path, line=N)"),
+    (re.compile(r"(?i)signatur|welche parameter|parameter ?von|argumente ?von"), "code_lsp",
+     "signatures (path, line=N)"),
+    (re.compile(r"(?i)was hat sich ge(ä|ae)ndert|uncommittet|unstaged|\bstaged\b|git diff|"
+                r"diff (der|dieser|von)|(ä|ae)nderungen an"), "code_git",
+     "git_diff_file (path)"),
+    (re.compile(r"(?i)verlauf|entwicklung|wann (wurde|kam|entstand)|seit wann"), "code_git",
+     "timeline (path, line=N)"),
+    (re.compile(r"(?i)merge.?konflikt|konfliktmarker|<<<<<<<"), "code_git", "merge_conflict_finder (path)"),
+    (re.compile(r"(?i)abh(ä|ae)ngigkeitsrisiko|dependency.?risk|importrisiko|risikoscore|"
+                r"wie riskant"), "code_meta", "dependency_risk (path)"),
+    (re.compile(r"(?i)docstring|doku.?string|dokumentationskommentar"), "code_meta",
+     "docstring_generate (path, line=N)"),
+    (re.compile(r"(?i)test.?ger(ü|ue)st|tests? (schreiben|generieren)|test.?scaffold"), "code_meta",
+     "generate_tests (path, line=N)"),
+    (re.compile(r"(?i)graph.?query|wissensgraph|knowledge.?graph"), "code_graph",
+     "graph_query (path, query=<…>)"),
 ]
 
 
