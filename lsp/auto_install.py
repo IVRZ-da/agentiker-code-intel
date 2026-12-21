@@ -92,6 +92,13 @@ _LSP_INSTALL_MAP: dict[str, dict] = {
         "package_manager": "none",
         "hint": "rattle-lsp installieren: scripts/install-local.sh aus https://github.com/IVRZ-da/rattle-lsp (Launcher ~/.local/bin/rattle-lsp)",
     },
+    "antt": {
+        # AnTT-Beweispruefer aus anthropics/rattle (antt/), kein PyPI-Paket ->
+        # kein Auto-Install, nur Hinweis.
+        "install": False,
+        "package_manager": "none",
+        "hint": "antt installieren: cargo build --release -p antt -p antt-core in anthropics/rattle/antt (Toolchain nightly-2026-08-15), Launcher ~/.local/bin/antt",
+    },
 }
 
 # Thread-Local: einmal installierte Server nicht nochmal probieren

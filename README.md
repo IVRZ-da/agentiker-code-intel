@@ -89,9 +89,9 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 <!-- README_AUTO -->
 
-[![Version](https://img.shields.io/badge/version-0.6.147-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-5670%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-11-orange.svg)]()
+[![Version](https://img.shields.io/badge/version-0.6.148-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-5670%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-11-orange.svg)]()
 
-**Version:** 0.6.147
+**Version:** 0.6.148
 
 **Tests:** 5670 tests
 
@@ -184,21 +184,23 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 ### Recent Changelog
 
-## [0.6.147] — 2026-12-21
+## [0.6.148] — 2026-12-21
 
-Plugin-Identitaet/Memory: kuratierte Standing-Facts im Repo, Verweis in Steering-Sektion,
-Skill portabel ueber ctx.register_skill registriert.
+AnTT: Sprache `antt` (`.antt`, AnTT-Proofs/Specs) ueber den echten AnTT-LSP (`antt lsp`,
+Upstream anthropics/rattle/antt) — echte Typ-/Scope-Diagnostics statt Syntax-Raten.
 
-- `references/standing-facts.md` (neu): kuratierte Plugin-Memory (Pfade, Gates, Env-Fallen,
-  Prompt-Budgets, offene Risiken); oben in `skills/SKILL.md` verlinkt.
-- `__init__.py` `_register_steering_section`: eine Zeile Verweis auf
-  `references/standing-facts.md` (Sektion 2.549 Zeichen, Limit 4.000); Test
-  `tests/test_runtime_visibility.py::test_steering_points_to_standing_facts`.
-- `__init__.py` `_register_bundled_skill`: registriert `skills/SKILL.md` via
-  `ctx.register_skill("agentiker-code-intel", ...)` (plugin:skill, portabel, unabhaengig
-  von `skills.external_dirs`); aeltere Hermes-Versionen ohne API werden nur geloggt.
-  Tests: `tests/test_plugin_skill_registration.py`, angepasster
-  `tests/test_plugin_init.py::test_bundled_skill_registered_via_ctx`.
+- `lsp/bridge/server.py`: `_LANGUAGE_SERVERS["antt"]` = `antt lsp`, language_id `antt`
+- `lsp/bridge/pool.py`: `_detect_language_for_lsp()` `.antt` -> `antt` (Gatekeeper)
+- `lsp/auto_install.py`: `_LSP_INSTALL_MAP["antt"]` (install False + Build-Hinweis)
+- EXT-Karten in `code_tools.py`, `_import_graph.py`, `tools/base.py`, `tools/language.py`
+- Befund: `antt lsp` kann kein Pull-Diagnostics (`textDocument/diagnostic` -> -32601);
+  es pusht `textDocument/publishDiagnostics` (Bridge-Cache, genutzt von `code_lsp
+  op=diagnostics`). Ohne `antt-project.json` pusht es `NoModule` (Hinweis auf Scratch-Rezept
+  `Lib.antt` + `{"name": "scratch", "src": "."}`).
+- Tests: `tests/test_antt_language.py` (EXT-Karten, Gatekeeper, Registry, Hint) und
+  `tests/test_antt_lsp_integration.py` (Bridge gegen echtes `antt lsp`: Push-Diagnostics,
+  `Scope`-Fehler fuer `undefiniert`, leere Diagnostics fuer gueltige Datei, `NoModule`
+  ohne Projektdatei, CLI-Fixture accept/reject) + `tests/fixtures/antt_project/`.
 
 <!-- END README_AUTO -->
 

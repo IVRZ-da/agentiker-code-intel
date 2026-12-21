@@ -293,6 +293,7 @@ def _detect_language_for_lsp(file_path: str) -> Optional[str]:
         # Rust, Go, Java, C/C++ (waren fälschlich nicht gemappt — LSP wurde nie probiert)
         ".rs": "rust",
         ".rt": "rattle",
+        ".antt": "antt",
         ".go": "go",
         ".java": "java",
         ".c": "c",

@@ -1,0 +1,4 @@
+from std.Nat use ℕ, zero
+
+good : ℕ
+good = zero

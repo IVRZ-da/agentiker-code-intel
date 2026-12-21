@@ -161,6 +161,11 @@ _LANGUAGE_SERVERS: Dict[str, List[Dict[str, Any]]] = {
         # Install: scripts/install-local.sh -> launcher ~/.local/bin/rattle-lsp.
         {"command": "rattle-lsp", "args": ["--stdio"], "language_id": "rattle"},
     ],
+    "antt": [
+        # antt lsp — LSP des AnTT-Beweispruefers (Upstream: anthropics/rattle, antt/).
+        # Echte Typ-/Goal-Diagnostics ueber stdio. Launcher ~/.local/bin/antt.
+        {"command": "antt", "args": ["lsp"], "language_id": "antt"},
+    ],
     "go": [
         # gopls — official Go LSP (go install golang.org/x/tools/gopls@latest)
         {"command": "gopls", "args": [], "language_id": "go"},

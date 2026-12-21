@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.6.148] — 2026-12-21
+
+AnTT: Sprache `antt` (`.antt`, AnTT-Proofs/Specs) ueber den echten AnTT-LSP (`antt lsp`,
+Upstream anthropics/rattle/antt) — echte Typ-/Scope-Diagnostics statt Syntax-Raten.
+
+- `lsp/bridge/server.py`: `_LANGUAGE_SERVERS["antt"]` = `antt lsp`, language_id `antt`
+- `lsp/bridge/pool.py`: `_detect_language_for_lsp()` `.antt` -> `antt` (Gatekeeper)
+- `lsp/auto_install.py`: `_LSP_INSTALL_MAP["antt"]` (install False + Build-Hinweis)
+- EXT-Karten in `code_tools.py`, `_import_graph.py`, `tools/base.py`, `tools/language.py`
+- Befund: `antt lsp` kann kein Pull-Diagnostics (`textDocument/diagnostic` -> -32601);
+  es pusht `textDocument/publishDiagnostics` (Bridge-Cache, genutzt von `code_lsp
+  op=diagnostics`). Ohne `antt-project.json` pusht es `NoModule` (Hinweis auf Scratch-Rezept
+  `Lib.antt` + `{"name": "scratch", "src": "."}`).
+- Tests: `tests/test_antt_language.py` (EXT-Karten, Gatekeeper, Registry, Hint) und
+  `tests/test_antt_lsp_integration.py` (Bridge gegen echtes `antt lsp`: Push-Diagnostics,
+  `Scope`-Fehler fuer `undefiniert`, leere Diagnostics fuer gueltige Datei, `NoModule`
+  ohne Projektdatei, CLI-Fixture accept/reject) + `tests/fixtures/antt_project/`.
+
 ## [0.6.147] — 2026-12-21
 
 Plugin-Identitaet/Memory: kuratierte Standing-Facts im Repo, Verweis in Steering-Sektion,
