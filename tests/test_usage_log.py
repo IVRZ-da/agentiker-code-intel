@@ -76,6 +76,27 @@ def test_shares_the_log_with_scout(logfile):
     assert usage.log_path() == logfile
 
 
+def test_firecrawl_mcp_calls_are_logged_with_their_own_plugin(logfile):
+    """Firecrawl-MCP laeuft durch denselben Hook — plugin ist nicht code_intel."""
+    usage.on_post_tool_call(tool_name="mcp__firecrawl__firecrawl_search",
+                            arguments={"query": "x"}, session_id="s7")
+    usage.on_post_tool_call(tool_name="mcp_firecrawl_firecrawl_scrape",
+                            arguments={"url": "https://example.com"})
+    rows = _rows(logfile)
+    assert [r["plugin"] for r in rows] == ["firecrawl", "firecrawl"]
+    assert rows[0]["tool"] == "mcp__firecrawl__firecrawl_search"
+    assert rows[0]["session_id"] == "s7"
+
+
+def test_plugin_of_maps_the_three_sources(logfile):
+    assert usage.plugin_of("code_search") == "code_intel"
+    assert usage.plugin_of("mcp__firecrawl__firecrawl_map") == "firecrawl"
+    assert usage.plugin_of("firecrawl_search") == "firecrawl"
+    assert usage.plugin_of("read_file") is None
+    assert usage.is_firecrawl_tool("mcp__firecrawl__firecrawl_extract")
+    assert not usage.is_firecrawl_tool("code_search")
+
+
 # ─── 2. Steering-Text (eager Dispatcher: kein tool_call-Umweg mehr) ────────
 
 def test_steering_matches_the_real_tool_surface():

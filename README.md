@@ -89,11 +89,11 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 <!-- README_AUTO -->
 
-[![Version](https://img.shields.io/badge/version-0.6.149-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-5670%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-11-orange.svg)]()
+[![Version](https://img.shields.io/badge/version-0.6.150-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-5672%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-11-orange.svg)]()
 
-**Version:** 0.6.149
+**Version:** 0.6.150
 
-**Tests:** 5670 tests
+**Tests:** 5672 tests
 
 **Tools (70):**
 
@@ -184,21 +184,16 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 ### Recent Changelog
 
-## [0.6.149] — 2026-12-21
+## [0.6.150] — 2026-12-21
 
-Review-Fixes zur 0.6.147 (Peer-Review): Skill-Registrierung warnen statt still,
-SKILL.md-Verweis korrekt relativ zur Plugin-Wurzel, Tests schaerfer.
+Usage-Log: Firecrawl-MCP-Aufrufe (`mcp__firecrawl__*`, `mcp_firecrawl_*`) werden
+ueber denselben post_tool_call-Hook mitgeschrieben — `plugin="firecrawl"`, Tool-Name
+roh, `op=null`. Vorher fehlte die Recherche-Nutzung im Usage-Log komplett.
 
-- `__init__.py` `_register_bundled_skill`: prueft `callable(getattr(ctx, "register_skill"))`
-  vorab; fehlende API, fehlende SKILL.md und Fehler werden als WARNING geloggt (nicht mehr
-  debug/stumm); YAML-Block-Skalare (`|`, `>`) werden nicht als Description uebernommen.
-- `skills/SKILL.md`: Verweis auf `../references/standing-facts.md` (Datei liegt in der
-  Plugin-Wurzel neben `skills/`).
-- `references/standing-facts.md`: Stand 0.6.148, Sektionslaenge 2.549, Hinweis auf
-  register_skill-Voraussetzung und entfernten external_dirs-Eintrag.
-- Tests: `test_steering_points_to_standing_facts` prueft, dass der verwiesene Pfad
-  existiert; `test_bundled_skill_missing_api_does_not_raise` prueft die Warnung (caplog);
-  `test_bundled_skill_registered_via_ctx` vergleicht `path.parts[-2:]`.
+- `usage.py`: `_FIRECRAWL_PREFIXES`, `is_firecrawl_tool()`, `plugin_of()`
+  (`code_intel` | `firecrawl` | None); `on_post_tool_call` schreibt `plugin_of(name)`.
+- Tests: `test_firecrawl_mcp_calls_are_logged_with_their_own_plugin`,
+  `test_plugin_of_maps_the_three_sources`.
 
 <!-- END README_AUTO -->
 

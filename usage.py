@@ -1,7 +1,9 @@
-"""Nutzungs-Messung: eine JSONL-Zeile pro code_intel-Aufruf.
+"""Nutzungs-Messung: eine JSONL-Zeile pro code_intel- oder Firecrawl-Aufruf.
 
 Gegenstück zu ``scout/shared/usage.py`` — dieselbe Datei, dasselbe Format, damit
-eine Auswertung beide Plugins in einem Durchlauf zählt.
+eine Auswertung alle Plugins in einem Durchlauf zählt. Firecrawl-MCP-Aufrufe
+(``mcp__firecrawl__*``) kommen über denselben post_tool_call-Hook an und stehen
+mit ``plugin="firecrawl"`` in der Datei.
 
 Pfad: ``~/.hermes/logs/plugin-usage.jsonl`` (überschreibbar via ``PLUGIN_USAGE_LOG``).
 Die Datei ist append-only, Zeilen < 4 KiB; `O_APPEND` ist atomar, kein Locking nötig.
@@ -23,6 +25,10 @@ _DEFAULT_LOG = Path.home() / ".hermes" / "logs" / "plugin-usage.jsonl"
 
 # Die sieben Dispatcher und die 70 Legacy-Einzel-Tools teilen sich das Präfix.
 _TOOL_PREFIX = "code_"
+# Firecrawl-MCP-Aufrufe laufen durch denselben post_tool_call-Hook. Sie werden
+# mitgeloggt (plugin="firecrawl"), damit die Adoption-Auswertung auch die
+# Recherche-Nutzung sieht — vorher fehlte sie im Usage-Log komplett.
+_FIRECRAWL_PREFIXES = ("mcp__firecrawl", "mcp_firecrawl", "firecrawl_")
 
 
 def log_path() -> Path:
@@ -33,6 +39,20 @@ def log_path() -> Path:
 def is_code_intel_tool(name: str) -> bool:
     """True für die sieben Dispatcher und die Legacy-Einzelnamen."""
     return name.startswith(_TOOL_PREFIX)
+
+
+def is_firecrawl_tool(name: str) -> bool:
+    """True für Firecrawl-MCP-Tools (``mcp__firecrawl__*`` und Altformen)."""
+    return name.startswith(_FIRECRAWL_PREFIXES)
+
+
+def plugin_of(name: str) -> str | None:
+    """Plugin-Label für die Log-Zeile: ``code_intel``, ``firecrawl`` oder None."""
+    if name.startswith(_TOOL_PREFIX):
+        return "code_intel"
+    if name.startswith(_FIRECRAWL_PREFIXES):
+        return "firecrawl"
+    return None
 
 
 #: Schluessel, unter denen der Host die Tool-Argumente uebergibt. ``args`` ist
@@ -84,12 +104,13 @@ def _is_error(kwargs: dict[str, Any]) -> bool:
 def on_post_tool_call(**kwargs: Any) -> None:
     """Schreibt eine Messzeile für jeden code_intel-Aufruf; bricht nie einen Turn."""
     name = str(kwargs.get("tool_name") or "")
-    if not is_code_intel_tool(name):
+    plugin = plugin_of(name)
+    if plugin is None:
         return
     try:
         record = {
             "ts": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-            "plugin": "code_intel",
+            "plugin": plugin,
             "tool": name,
             "op": _op_of(kwargs),
             "session_id": kwargs.get("session_id"),

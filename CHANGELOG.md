@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.6.150] — 2026-12-21
+
+Usage-Log: Firecrawl-MCP-Aufrufe (`mcp__firecrawl__*`, `mcp_firecrawl_*`) werden
+ueber denselben post_tool_call-Hook mitgeschrieben — `plugin="firecrawl"`, Tool-Name
+roh, `op=null`. Vorher fehlte die Recherche-Nutzung im Usage-Log komplett.
+
+- `usage.py`: `_FIRECRAWL_PREFIXES`, `is_firecrawl_tool()`, `plugin_of()`
+  (`code_intel` | `firecrawl` | None); `on_post_tool_call` schreibt `plugin_of(name)`.
+- Tests: `test_firecrawl_mcp_calls_are_logged_with_their_own_plugin`,
+  `test_plugin_of_maps_the_three_sources`.
+
 ## [0.6.149] — 2026-12-21
 
 Review-Fixes zur 0.6.147 (Peer-Review): Skill-Registrierung warnen statt still,
