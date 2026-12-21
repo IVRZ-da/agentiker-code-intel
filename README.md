@@ -89,9 +89,9 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 <!-- README_AUTO -->
 
-[![Version](https://img.shields.io/badge/version-0.6.154-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-6960%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-11-orange.svg)]()
+[![Version](https://img.shields.io/badge/version-0.6.155-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-6960%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-11-orange.svg)]()
 
-**Version:** 0.6.154
+**Version:** 0.6.155
 
 **Tests:** 6960 tests
 
@@ -186,11 +186,18 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 ### Recent Changelog
 
-## [0.6.154] — 2026-12-21
+## [0.6.155] — 2026-12-21
 
-Phase 2 der Scout-Konsolidierung: die bughunt-Domain ist als **8. Dispatcher
-`bughunt`** in code_intel integriert (aus agentiker-scout 0.6.72 uebernommen).
+Release-Abschluss der Scout-Konsolidierung (Phase 2):
 
+- bughunt-Skill und Referenzen vollstaendig im Plugin: `skills/references/bughunt.md`,
+  Legacy-Rundenberichte unter `references/bughunt-legacy/`; Verweise in
+  `skills/SKILL.md` ergaenzt.
+- Store-Migration: bughunt-Daten von `plugin-data/agentiker-scout/bughunt/`
+  nach `plugin-data/agentiker-code-intel/bughunt/` kopiert (100 Sessions,
+  1 `custom_patterns.json`, 20 Exports; Lock-Dateien nicht uebernommen).
+- Scout-Plugin deaktiviert und Live-Verzeichnis archiviert; `bughunt` laeuft
+  live als code_intel-Dispatcher (8. Namespace).
 
 <!-- END README_AUTO -->
 

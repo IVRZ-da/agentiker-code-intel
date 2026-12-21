@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.6.155] — 2026-12-21
+
+Release-Abschluss der Scout-Konsolidierung (Phase 2):
+
+- bughunt-Skill und Referenzen vollstaendig im Plugin: `skills/references/bughunt.md`,
+  Legacy-Rundenberichte unter `references/bughunt-legacy/`; Verweise in
+  `skills/SKILL.md` ergaenzt.
+- Store-Migration: bughunt-Daten von `plugin-data/agentiker-scout/bughunt/`
+  nach `plugin-data/agentiker-code-intel/bughunt/` kopiert (100 Sessions,
+  1 `custom_patterns.json`, 20 Exports; Lock-Dateien nicht uebernommen).
+- Scout-Plugin deaktiviert und Live-Verzeichnis archiviert; `bughunt` laeuft
+  live als code_intel-Dispatcher (8. Namespace).
+
 ## [0.6.154] — 2026-12-21
 
 Phase 2 der Scout-Konsolidierung: die bughunt-Domain ist als **8. Dispatcher

@@ -1336,3 +1336,10 @@ Namenskollision suchen.
 Die fruehere Scout-Domain lebt als 8. Dispatcher `bughunt` in code_intel (14 Ops,
 67 Patterns, Hooks post_tool_call/pre_llm_call/on_session_finalize, Store unter
 `plugin-data/agentiker-code-intel/bughunt/`, Tests `tests/test_bughunt/`).
+
+- Vollstaendiger Betriebsleitfaden (Scans, Triage, Verify, Fix-Pipeline,
+  Fallstricke): `references/bughunt.md` (via `skill_view`
+  `file_path="references/bughunt.md"`).
+- Merge-Entscheidungen/Schema: `../references/bughunt-merge-plan.md`.
+- Historische Rundenberichte und alte Scout-Doku (Archiv, nicht aktives
+  Skill-Bundle): `../references/bughunt-legacy/`.
