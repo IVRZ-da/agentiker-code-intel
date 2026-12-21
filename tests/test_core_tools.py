@@ -1133,12 +1133,14 @@ class TestCodeSymbolsToolEdgeCasesDeep:
 class TestCodeSearchEdgeCasesDeep:
     """Cover _code_search_single_file error paths."""
 
-    def test_search_invalid_query_returns_error(self, tmp_path):
-        """Invalid tree-sitter query returns error message."""
+    def test_search_invalid_query_falls_back_to_text(self, tmp_path):
+        """0.6.152: ungueltige tree-sitter-Query → Textsuche mit tree_sitter_error."""
         f = tmp_path / "test.py"
         f.write_text("x = 1\n")
         result = json.loads(code_search_tool(str(f), query="(()) invalid! @@"))
-        assert "error" in result
+        assert "error" not in result
+        assert result.get("mode") == "text-fallback"
+        assert "tree_sitter_error" in result
 
     def test_search_no_grammar_lang(self, tmp_path):
         """Language without parser returns error."""

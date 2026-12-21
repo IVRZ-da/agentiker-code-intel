@@ -89,11 +89,11 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 <!-- README_AUTO -->
 
-[![Version](https://img.shields.io/badge/version-0.6.151-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-5721%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-11-orange.svg)]()
+[![Version](https://img.shields.io/badge/version-0.6.151-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-5723%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-11-orange.svg)]()
 
 **Version:** 0.6.151
 
-**Tests:** 5721 tests
+**Tests:** 5723 tests
 
 **Tools (72):**
 

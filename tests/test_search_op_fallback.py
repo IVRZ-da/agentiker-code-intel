@@ -114,16 +114,34 @@ def test_real_tree_sitter_query_still_works(tmp_path):
     assert res["match_count"] >= 1
 
 
-def test_broken_ts_pattern_still_errors_with_guidance(tmp_path):
-    """Kaputte Klammer-Syntax bleibt ein Fehler — aber mit Ausweg im Text."""
+def test_broken_ts_pattern_falls_back_to_text_search(tmp_path):
+    """0.6.152: kaputte Klammer-Syntax ist kein Fehler mehr — Textsuche + Fehlerfeld.
+
+    Vorher: status error + "Check the pattern syntax … use search_files" —
+    die Meldung warb fuer das Konkurrenz-Tool (38 Faelle in 30 Tagen).
+    """
     target = tmp_path / "a.py"
     target.write_text(FIXTURE)
 
     res = _as_dict(se.code_search_tool(path=str(target), query="(call @c"))
 
-    text = json.dumps(res, ensure_ascii=False)
-    assert "error" in text.lower() or res.get("status") == "error", res
-    assert "als Text gesucht" in text
+    assert res.get("status") == "ok", res
+    assert res["mode"] == "text-fallback"
+    assert "tree_sitter_error" in res, "Kompilierfehler muss sichtbar bleiben"
+    assert "als Text gesucht" in res.get("note", "")
+    assert "search_files" not in json.dumps(res, ensure_ascii=False)
+
+
+def test_paren_query_finds_substring(tmp_path):
+    """Der haeufige Fall: der Agent tippt "detect_language(" statt ohne Klammer."""
+    target = tmp_path / "a.py"
+    target.write_text(FIXTURE)
+
+    res = _as_dict(se.code_search_tool(path=str(target), query="detect_language("))
+
+    assert res.get("status") == "ok", res
+    assert res["mode"] == "text-fallback"
+    assert res["match_count"] == 2  # def + call
 
 
 # ===========================================================================
@@ -152,3 +170,12 @@ def test_directory_identifier_query(tmp_path):
     assert res.get("status") == "ok", res
     assert res["mode"] == "identifier-fallback"
     assert res["match_count"] >= 3
+
+
+def test_directory_broken_ts_pattern_falls_back(tmp_path):
+    """0.6.152: auch im Verzeichnis ist ein Kompilierfehler kein Sackgassen-Fehler."""
+    (tmp_path / "a.py").write_text(FIXTURE)
+    res = _as_dict(se.code_search_tool(path=str(tmp_path), query="(call @c"))
+    assert res.get("status") == "ok", res
+    assert res["mode"] == "text-fallback"
+    assert "tree_sitter_error" in res

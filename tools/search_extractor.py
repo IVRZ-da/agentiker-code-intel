@@ -320,17 +320,18 @@ def _code_search_single_file(
         # Ein Bezeichner ist kein tree-sitter-Pattern. Auf einer EINZELNEN
         # Datei war das bis 0.6.70 eine Sackgasse ("Invalid tree-sitter
         # query") — genau der Aufruf, den der Intent-Hint mit path=<datei>
-        # bewirbt. Deshalb derselbe Fallback wie im Verzeichnis-Zweig.
+        # bewirbt. Seit 0.6.152 auch fuer Queries mit ( oder @ (z. B. "foo("):
+        # ein Kompilierfehler ist keine Antwort, die Textsuche schon.
         ident = (query or "").strip()
-        if ident and not _looks_like_ts_query(ident):
+        if ident:
             return _identifier_search_in_file(
                 target, ident, max_results, _raw, lang_key,
                 literal=not _is_plain_identifier(ident),
+                tree_sitter_error=str(e),
             )
         return fmt_err(
-            f"Invalid tree-sitter query: {e}. Fuer einen Symbolnamen in dieser "
-            f'Datei: op="symbols" path="{target}" pattern="{ident[:40]}". '
-            "Ohne Klammern und ohne @ wird die Anfrage als Text gesucht."
+            f"Invalid tree-sitter query: {e}. "
+            f'Fuer einen Symbolnamen in dieser Datei: op="symbols" path="{target}".'
         )
 
     qc = QueryCursor(ts_query)
@@ -390,6 +391,7 @@ def _identifier_search_in_file(
     _raw: bool,
     language: Optional[str] = None,
     literal: bool = False,
+    tree_sitter_error: Optional[str] = None,
 ) -> str:
     """Wortsuche in EINER Datei — Fallback fuer ``op=search`` auf einer Datei.
 
@@ -427,6 +429,11 @@ def _identifier_search_in_file(
         "truncated": len(hits) >= limit,
         "results": hits,
     }
+    if tree_sitter_error:
+        # Die Query KAM als tree-sitter-Pattern, war aber kaputt (z. B. "(call @c").
+        # Frueher endete das als Fehler mit "use search_files" — jetzt Textsuche
+        # plus sichtbarer Kompilierfehler, damit das Modell die Query korrigieren kann.
+        data["tree_sitter_error"] = str(tree_sitter_error)[:200]
     return json.dumps(data) if _raw else fmt_ok(data)
 
 
@@ -437,6 +444,7 @@ def _identifier_search(
     _raw: bool,
     language: Optional[str] = None,
     literal: bool = False,
+    tree_sitter_error: Optional[str] = None,
 ) -> str:
     """Wortsuche nach einem Bezeichner — Fallback fuer ``op=search``.
 
@@ -504,6 +512,8 @@ def _identifier_search(
         "scan_truncated": bool(scan_stats.get("truncated")),
         "results": hits,
     }
+    if tree_sitter_error:
+        data["tree_sitter_error"] = str(tree_sitter_error)[:200]
     if scan_stats.get("truncated"):
         data["scan_reason"] = scan_stats.get("reason")
         data["scan_hint"] = (
@@ -604,18 +614,19 @@ def _code_search_directory(
         #
         # 0.6.70: Ein Bezeichner ist kein tree-sitter-Pattern. Statt einer
         # Belehrung die Wortsuche — 'wo ist X?' ist der haeufigste Aufruf.
+        # 0.6.152: auch bei ( oder @ im Query (Kompilierfehler) als Text suchen
+        # — vorher empfahl die Fehlermeldung woertlich search_files.
         ident = (query or "").strip()
-        if ident and not _looks_like_ts_query(ident):
+        if ident:
             return _identifier_search(
                 target, ident, max_results, _raw, language,
                 literal=not _is_plain_identifier(ident),
+                tree_sitter_error=query_errors[0] if query_errors else None,
             )
         return fmt_err(
             "code_search: query rejected by tree-sitter — "
             + query_errors[0]
-            + ". Check the pattern syntax (op=help shows presets). "
-            "Ohne Klammern und ohne @ wird die Anfrage als Text gesucht: "
-            'code_search op="search" query="<text>" path=<datei|verzeichnis>.'
+            + ". Fuer einen Symbolnamen: code_search op=\"symbols\" path=<datei|verzeichnis>."
         )
 
     if not results:

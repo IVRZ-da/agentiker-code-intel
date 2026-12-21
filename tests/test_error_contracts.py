@@ -62,12 +62,13 @@ class TestInvalidQuery:
 
         return code_search_tool
 
-    def test_invalid_tree_sitter_query_is_an_error(self, tool, tmp_path):
-        """`query` ist die echte tree-sitter-Query — Tippfehler dort ist ein Fehler."""
+    def test_invalid_tree_sitter_query_falls_back_to_text(self, tool, tmp_path):
+        """0.6.152: kaputte Query sucht als Text und meldet den Kompilierfehler im Feld."""
         (tmp_path / "a.py").write_text("alpha = 1\n", "utf-8")
         data = _payload(tool(str(tmp_path), query="def f([a-z", max_results=10))
-        assert data["status"] == "error"
-        assert "tree-sitter" in data["error"]
+        assert data["status"] == "ok"
+        assert data.get("mode") == "text-fallback"
+        assert "tree_sitter_error" in data
 
     def test_pattern_mode_explains_that_it_is_not_a_regex(self, tool, tmp_path):
         """R8-16 richtig gestellt: `pattern` ist Substring, kein Regex.

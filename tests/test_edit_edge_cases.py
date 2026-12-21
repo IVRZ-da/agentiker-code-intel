@@ -86,12 +86,12 @@ class TestCodeSearchDirectoryEdgeCases:
         assert "files_scanned" in result
 
     def test_directory_handles_bad_query(self, tmp_path):
-        """Bad query in directory mode is skipped per-file."""
+        """Bad query in directory mode: Textsuche + tree_sitter_error (0.6.152)."""
         (tmp_path / "test.py").write_text("x = 1\n")
         result = json.loads(code_search_tool(str(tmp_path), query="(()) invalid @@"))
-        # Ungueltige Query = Fehler, kein leeres Ergebnis (Welle 2, R8-16).
-        assert result["status"] == "error"
-        assert "tree-sitter" in result["error"]
+        assert result["status"] == "ok"
+        assert result.get("mode") == "text-fallback"
+        assert "tree_sitter_error" in result
 
     def test_directory_with_multiple_file_types(self, tmp_path):
         """Directory with multiple file types scans all supported ones."""
