@@ -1,7 +1,7 @@
 """Bug-Hunt Pattern Library — Functions (Daten in data/patterns_data.py)."""
 from typing import Optional
 
-from code_intel.bughunt.data.patterns_data import (
+from .data.patterns_data import (
     ALL_PATTERNS,
     PATTERNS_BY_CATEGORY,
     PATTERNS_BY_ID,
@@ -23,7 +23,7 @@ def resolve_preset(preset_name: str) -> list[str]:
     Ohne den Aufruf war `PRESETS` auf einer frischen Instanz leer und die
     Funktion meldete „Unbekanntes Preset ... Verfuegbar: " (leere Liste).
     """
-    from code_intel.bughunt.data import patterns_data
+    from .data import patterns_data
 
     patterns_data._ensure_loaded()
     preset = PRESETS.get(preset_name)
@@ -59,7 +59,7 @@ def _ensure_patterns_loaded() -> None:
     lieferten `list_presets`, `list_categories` und `get_pattern` leere
     Ergebnisse, obwohl `resolve_preset('all')` 67 Patterns fand.
     """
-    from code_intel.bughunt.data import patterns_data
+    from .data import patterns_data
 
     patterns_data._ensure_loaded()
 

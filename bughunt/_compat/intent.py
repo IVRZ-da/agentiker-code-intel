@@ -92,7 +92,7 @@ def _bridge_preamble(domain: str, op: str, extra: str = "") -> str:
 def _hint(domain: str, op: str, args: str, beschreibung: str) -> str:
     """Eine Tool-Zeile in der Form, die im aktuellen Modus tatsaechlich existiert."""
     try:
-        from code_intel.namespaces import DOMAIN_PREFIXES, namespaces_enabled
+        from ...namespaces import DOMAIN_PREFIXES, namespaces_enabled
 
         if namespaces_enabled():
             call = f'{domain}(op="{op}"' + (f", {args}" if args else "") + ")"
@@ -145,7 +145,7 @@ def _build_contexts() -> dict[str, str]:
     # Dispatcher-Namen — im Legacy-Modus existiert der nicht, dort also kein Block.
     deferred = _tool_search_active()
     try:
-        from code_intel.namespaces import namespaces_enabled
+        from ...namespaces import namespaces_enabled
 
         dispatch_names = namespaces_enabled()
     except Exception:  # Import defekt: Legacy-Form ist der sichere Default
@@ -198,7 +198,7 @@ def _contexts_for_mode() -> dict[str, str]:
     """
     global _CONTEXT_CACHE, _CONTEXT_MODE
     try:
-        from code_intel.namespaces import namespaces_enabled
+        from ...namespaces import namespaces_enabled
 
         enabled = namespaces_enabled()
     except Exception:  # Import defekt: Legacy-Form ist die sicherere Annahme
@@ -314,7 +314,7 @@ def _last_user_message(kwargs: dict[str, Any]) -> str:
 def _bughunt_session_context() -> str | None:
     """Dynamischer Bug-Hunt-Session-Block (nur bei aktiver/letzter Session)."""
     try:
-        from code_intel.bughunt import bughunt_hooks
+        from .. import bughunt_hooks
 
         return bughunt_hooks.session_context()
     except Exception as e:  # Plugin-Teil nicht ladbar -> Intent-Kontext bleibt

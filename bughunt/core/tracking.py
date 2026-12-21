@@ -11,8 +11,8 @@ import re
 import time
 from typing import Optional
 
-from code_intel.bughunt._compat._fmt import fmt_err, fmt_ok
-from code_intel.bughunt.core.model import BugHuntSession
+from .._compat._fmt import fmt_err, fmt_ok
+from .model import BugHuntSession
 
 logger = logging.getLogger(__name__)
 
@@ -117,7 +117,7 @@ def generate_markdown_report(session: BugHuntSession,
     ``group_by="status"``-Report gezeigt — sonst widerspricht das Dokument der
     eigenen Triage.
     """
-    from code_intel.bughunt.core.model import CLOSED_FINDING_STATUSES, severity_buckets
+    from .model import CLOSED_FINDING_STATUSES, severity_buckets
 
     open_findings = [f for f in session.findings
                      if f.get("status") not in CLOSED_FINDING_STATUSES]
@@ -154,7 +154,7 @@ def generate_markdown_report(session: BugHuntSession,
             lines.append(f"- {icons.get(sev, '⚪')} **{sev}:** {counts[sev]}")
     lines.append("")
 
-    from code_intel.bughunt.core.model import FINDING_CATEGORIES, FINDING_STATUSES
+    from .model import FINDING_CATEGORIES, FINDING_STATUSES
 
     if group_by == "severity":
         for sev in sev_keys:

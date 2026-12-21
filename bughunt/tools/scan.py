@@ -113,7 +113,7 @@ def _resolve_scan_patterns(pattern_ids: list, preset_name: str, fw_list: list, c
     fw_profile = None
     if not fw_list and not explicit_selection:
         try:
-            from code_intel.tools.framework_detect.loader import FrameworkDetector
+            from ...tools.framework_detect.loader import FrameworkDetector
             detector = FrameworkDetector(scan_path)
             fw_profile = detector.detect_fast().to_dict()
             fw_frameworks = fw_profile.get("frameworks", {})
@@ -215,7 +215,7 @@ def _tree_too_large(root: str, max_files: int, deadline: float,
     # galt damit als zu gross, obwohl grep diese Verzeichnisse ausschliesst und
     # nur ein paar hundert Quelldateien sieht. Dieselben Filter wie der Lauf.
     try:
-        from code_intel.bughunt._compat.scan_paths import is_excluded_dir, is_excluded_file
+        from .._compat.scan_paths import is_excluded_dir, is_excluded_file
     except ImportError:  # pragma: no cover — importlib-Pfad
         def is_excluded_dir(_name: str) -> bool:
             return False
@@ -267,7 +267,7 @@ def _final_severity(candidate: dict) -> tuple[str, str]:
     reason = "fixture" if severity != raw else ""
     if _looks_like_command_injection(candidate):
         try:
-            from code_intel.bughunt.bughunt_hooks import _verify_command_injection
+            from ..bughunt_hooks import _verify_command_injection
             if not _verify_command_injection(candidate):
                 severity = "P3"
                 reason = "gegenprobe"
@@ -356,7 +356,7 @@ def _add_auto_findings(session, scan_result: dict, core,
         if isinstance(_f, dict):
             known_index.setdefault(_index_key(_f), []).append(_f)
     try:
-        from code_intel.bughunt.core.model import is_same_finding
+        from ..core.model import is_same_finding
     except ImportError:  # pragma: no cover — importlib-Fallback
         is_same_finding = None
     # R14-04: der Cap lief in Kandidatenreihenfolge — Testrauschen (C011)
@@ -574,7 +574,7 @@ def _apply_scan_filters(scan_result: dict, session, core, scan_path: str,
     root_in_fixture = bool(scan_path) and _is_fixture_file(os.path.join(scan_path, "probe.py"))
     skip_tests = (not filters.get("include_tests")) and not root_in_fixture
     try:
-        from code_intel.bughunt._compat.grep_batch import _glob_match
+        from .._compat.grep_batch import _glob_match
     except ImportError:  # pragma: no cover — defekte Installation
         _glob_match = None
 

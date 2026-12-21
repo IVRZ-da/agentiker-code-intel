@@ -72,7 +72,7 @@ def _tool_aliases() -> dict[str, tuple[str, str]]:
     if _ALIAS_CACHE is None:
         table: dict[str, tuple[str, str]] = {}
         try:
-            from code_intel.bughunt._compat.tool_alias import TOOL_ALIASES
+            from .tool_alias import TOOL_ALIASES
 
             table = TOOL_ALIASES
         except Exception:  # noqa: BLE001 — ohne Tabelle bleibt alles beim Alten

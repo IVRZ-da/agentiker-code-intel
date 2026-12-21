@@ -1,5 +1,5 @@
 """Bug-Hunt Core — Re-Export Facade."""
-from code_intel.bughunt.core.model import (  # noqa: F401
+from .core.model import (  # noqa: F401
     CUSTOM_PATTERNS_FILE,
     CUSTOM_PREFIX,
     DATA_DIR,
@@ -17,7 +17,7 @@ from code_intel.bughunt.core.model import (  # noqa: F401
     Finding,
     normalize_severity,
 )
-from code_intel.bughunt.core.patterns import (  # noqa: F401
+from .core.patterns import (  # noqa: F401
     ALL_PATTERNS,
     PATTERNS_BY_CATEGORY,
     PATTERNS_BY_ID,
@@ -38,7 +38,7 @@ from code_intel.bughunt.core.patterns import (  # noqa: F401
     load_custom_patterns,
     save_custom_pattern,
 )
-from code_intel.bughunt.core.persistence import (  # noqa: F401
+from .core.persistence import (  # noqa: F401
     _atomic_write_json,
     _ensure_dirs,
     cleanup_old_sessions,
@@ -47,7 +47,7 @@ from code_intel.bughunt.core.persistence import (  # noqa: F401
     load_session,
     save_session,
 )
-from code_intel.bughunt.core.tracking import (  # noqa: F401
+from .core.tracking import (  # noqa: F401
     BugHuntTracker,
     _err,
     _finding_md,

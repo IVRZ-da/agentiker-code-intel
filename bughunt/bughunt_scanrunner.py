@@ -15,8 +15,8 @@ import logging
 import re
 from typing import Any
 
-from code_intel.bughunt._compat.grep_batch import grep_batch  # C15: eine Kopie
-from code_intel.bughunt._compat.regex_scan import regex_batch
+from ._compat.grep_batch import grep_batch  # C15: eine Kopie
+from ._compat.regex_scan import regex_batch
 
 logger = logging.getLogger(__name__)
 
@@ -42,7 +42,7 @@ def run_grep_scan(scan_query: str, scan_file_glob: str,
     Returns:
         Liste von Dicts mit ``file``, ``line``, ``match``.
     """
-    from code_intel.bughunt._compat.grep_batch import grep_batch  # C15: eine Kopie
+    from ._compat.grep_batch import grep_batch  # C15: eine Kopie
 
     # Der fruehere Sonderweg (Glob ohne Pfadanteil -> "**/<glob>") ist mit
     # 0.6.20 in die Engine gewandert: ein Muster ohne "/" matcht dort gegen den
@@ -154,7 +154,7 @@ def is_mcp_devtools_available() -> bool:
         True wenn mcp_chrome_devtools Tools registriert sind.
     """
     try:
-        from code_intel.bughunt._compat.registry import registry
+        from ._compat.registry import registry
         return registry.get_entry("mcp_chrome_devtools_list_console_messages") is not None
     except (ImportError, AttributeError):
         return False
@@ -319,7 +319,7 @@ def _run_code_intel_scan(scan_type: str, scan_path: str) -> dict:
         kwargs["op"] = op
 
     try:
-        from code_intel.bughunt._compat.registry import hermes_has_tool, registry
+        from ._compat.registry import hermes_has_tool, registry
     except (ImportError, AttributeError) as exc:
         return {"findings": [], "tool_status": f"registry nicht verfügbar: {exc}"}
 

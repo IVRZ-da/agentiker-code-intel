@@ -13,7 +13,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterator, Optional
 
-from code_intel.bughunt.core.model import (
+from .model import (
     MAX_SESSIONS,
     SESSION_TTL_DAYS,
     SESSIONS_DIR,

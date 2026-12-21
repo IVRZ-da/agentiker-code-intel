@@ -152,7 +152,7 @@ def registry_is_available() -> Callable[[str], bool]:
 
     def _available(tool_name: str) -> bool:
         try:
-            from code_intel.bughunt._compat.registry import hermes_has_tool, registry
+            from .registry import hermes_has_tool, registry
 
             if registry.get_entry(tool_name) is not None:
                 return True

@@ -50,8 +50,8 @@ def _run_tool(name: str, inject_format: bool = True, **kwargs: Any) -> Any:
     beschuldigt. ``_parallel_dispatch`` startet diese Funktion deshalb in
     seinem eigenen Executor, ``_call_tool`` in einem Einzel-Thread.
     """
-    from code_intel.bughunt._compat.registry import registry
-    from code_intel.bughunt._compat.tool_alias import registry_is_available, resolve_tool_call
+    from .registry import registry
+    from .tool_alias import registry_is_available, resolve_tool_call
 
     # code_intel 0.6.25: alte Einzelnamen auf die Namespace-Dispatcher
     # umschreiben (code_security_scan -> code_review/op=security_scan).
@@ -122,7 +122,7 @@ def _retry_for_json_support(tool_name: str, args: dict[str, Any], result: Any,
     if not wants_json:
         return result
 
-    from code_intel.bughunt._compat.registry import registry
+    from .registry import registry
 
     if "unexpected keyword argument" in str(result):
         retry_args = {k: v for k, v in args.items() if k != "format"}
@@ -167,8 +167,8 @@ def _call_tool_direct(name: str, watchdog_timeout: int = _DEFAULT_TOOL_TIMEOUT,
     gehoert an das Tool.
     """
     try:
-        from code_intel.bughunt._compat.registry import registry
-        from code_intel.bughunt._compat.tool_alias import registry_is_available, resolve_tool_call
+        from .registry import registry
+        from .tool_alias import registry_is_available, resolve_tool_call
 
         tool_name, args = resolve_tool_call(name, kwargs, registry_is_available())
         wants_json = "format" not in args and "_raw" not in args

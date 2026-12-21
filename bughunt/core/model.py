@@ -18,7 +18,7 @@ logger = logging.getLogger(__name__)
 
 PLUGIN_DIR = Path(__file__).parent.parent
 
-from code_intel.bughunt._compat import paths as _paths  # noqa: E402
+from .._compat import paths as _paths  # noqa: E402
 
 DATA_DIR = _paths.DATA_ROOT
 SESSIONS_DIR = _paths.SESSIONS_DIR

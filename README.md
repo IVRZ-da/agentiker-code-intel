@@ -89,11 +89,11 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 <!-- README_AUTO -->
 
-[![Version](https://img.shields.io/badge/version-0.6.155-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-6960%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-11-orange.svg)]()
+[![Version](https://img.shields.io/badge/version-0.6.156-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-6961%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-11-orange.svg)]()
 
-**Version:** 0.6.155
+**Version:** 0.6.156
 
-**Tests:** 6960 tests
+**Tests:** 6961 tests
 
 **Tools (72):**
 
@@ -186,18 +186,15 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 ### Recent Changelog
 
-## [0.6.155] — 2026-12-21
+## [0.6.156] — 2026-12-21
 
-Release-Abschluss der Scout-Konsolidierung (Phase 2):
-
-- bughunt-Skill und Referenzen vollstaendig im Plugin: `skills/references/bughunt.md`,
-  Legacy-Rundenberichte unter `references/bughunt-legacy/`; Verweise in
-  `skills/SKILL.md` ergaenzt.
-- Store-Migration: bughunt-Daten von `plugin-data/agentiker-scout/bughunt/`
-  nach `plugin-data/agentiker-code-intel/bughunt/` kopiert (100 Sessions,
-  1 `custom_patterns.json`, 20 Exports; Lock-Dateien nicht uebernommen).
-- Scout-Plugin deaktiviert und Live-Verzeichnis archiviert; `bughunt` laeuft
-  live als code_intel-Dispatcher (8. Namespace).
+- Fix: bughunt importierte absolut `code_intel.*`; live laedt Hermes das Plugin
+  unter eigenem Paketnamen, daher schlugen bughunt-Hooks und alle 14 Handler
+  mit `No module named 'code_intel'` fehl (Live-Dispatcher fehlte). Imports
+  sind jetzt relativ; `_register_bughunt` schreibt das `handler_module` aus
+  `tool_schemas.json` auf `__name__` um; dynamische Loader in `tools/base.py`
+  nutzen den echten Paketnamen. Regressionstest laedt das Plugin unter fremdem
+  Paketnamen und prueft 14 registrierte Handler.
 
 <!-- END README_AUTO -->
 

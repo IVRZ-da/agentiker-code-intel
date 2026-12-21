@@ -14,9 +14,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Iterator, Optional
 
-from code_intel.bughunt import bughunt_patterns as bp
-from code_intel.bughunt._compat import paths as _paths
-from code_intel.bughunt.core.model import (
+from .. import bughunt_patterns as bp
+from .._compat import paths as _paths
+from .model import (
     CUSTOM_PATTERNS_FILE,
     CUSTOM_PREFIX,
     MAX_CUSTOM_PATTERNS,
@@ -24,7 +24,7 @@ from code_intel.bughunt.core.model import (
 )
 
 try:  # gemeinsame Klasse — Aufrufer behandeln beide Stores gleich
-    from code_intel.bughunt._compat.patterns import PatternStoreCorrupt
+    from .._compat.patterns import PatternStoreCorrupt
 except ImportError:  # pragma: no cover - Top-Level-Import im Testlauf
     class PatternStoreCorrupt(RuntimeError):
         """Custom-Pattern-Datei ist nicht lesbar oder strukturell kaputt."""
@@ -617,7 +617,7 @@ def init_patterns() -> None:
     """
     # Ensure patterns_data lazy-loaded from JSON
     try:
-        from code_intel.bughunt.data.patterns_data import _ensure_loaded as _pd_load
+        from ..data.patterns_data import _ensure_loaded as _pd_load
         _pd_load()
     except ImportError:
         try:
@@ -629,7 +629,7 @@ def init_patterns() -> None:
             logger.warning("Pattern-Daten nicht geladen: %s", exc)
 
     try:
-        from code_intel.bughunt import bughunt_patterns as bp2
+        from .. import bughunt_patterns as bp2
     except ImportError:
         import bughunt_patterns as bp2  # pytest (top-level Import)
 

@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.6.156] — 2026-12-21
+
+- Fix: bughunt importierte absolut `code_intel.*`; live laedt Hermes das Plugin
+  unter eigenem Paketnamen, daher schlugen bughunt-Hooks und alle 14 Handler
+  mit `No module named 'code_intel'` fehl (Live-Dispatcher fehlte). Imports
+  sind jetzt relativ; `_register_bughunt` schreibt das `handler_module` aus
+  `tool_schemas.json` auf `__name__` um; dynamische Loader in `tools/base.py`
+  nutzen den echten Paketnamen. Regressionstest laedt das Plugin unter fremdem
+  Paketnamen und prueft 14 registrierte Handler.
+
 ## [0.6.155] — 2026-12-21
 
 Release-Abschluss der Scout-Konsolidierung (Phase 2):

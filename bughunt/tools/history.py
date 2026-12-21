@@ -19,7 +19,7 @@ def bug_hunt_history(args: dict, **kwargs) -> str:
         session = core.load_session(session_id)
         if not session:
             try:
-                from code_intel.bughunt.core.persistence import session_load_error
+                from ..core.persistence import session_load_error
 
                 reason = session_load_error(session_id)
             except Exception:

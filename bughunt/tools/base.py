@@ -28,7 +28,7 @@ def short_arg(value: Any, limit: int = 64) -> str:
 
 # Import shared tool dispatch (scout/shared/tool_call.py)
 try:
-    from code_intel.bughunt._compat.tool_call import _call_tool
+    from .._compat.tool_call import _call_tool
 except ImportError:
     # Fallback: _call_tool definieren (falls shared/tool_call nicht verfügbar)
     def _call_tool(name: str, **kwargs):
@@ -39,6 +39,7 @@ except ImportError:
 # Lazy-load bughunt_core via importlib (avoid relative import issues in tool dispatch)
 _CORE_MODULE = None
 _PLUGIN_DIR = Path(__file__).resolve().parent.parent
+_BUGHUNT_PKG = (__package__ or "code_intel.bughunt.tools").rsplit(".", 1)[0]
 
 
 def _get_core():
@@ -53,7 +54,7 @@ def _get_core():
 
     # 1) Normal relative import — uses sys.modules cache → Singleton
     try:
-        from code_intel.bughunt import bughunt_core as core_mod
+        from .. import bughunt_core as core_mod
         core_mod.init_patterns()  # idempotent — befüllt PATTERNS_BY_ID
         _CORE_MODULE = core_mod
         return _CORE_MODULE
@@ -75,13 +76,13 @@ def _get_core():
         _CORE_MODULE.init_patterns()
         return _CORE_MODULE
 
-    spec = importlib.util.spec_from_file_location('code_intel.bughunt.bughunt_core', core_path)
+    spec = importlib.util.spec_from_file_location(f"{_BUGHUNT_PKG}.bughunt_core", core_path)
     if spec is None or spec.loader is None:
         raise ImportError(f"Cannot load bughunt_core from {core_path}")
     mod = importlib.util.module_from_spec(spec)
-    sys.modules['code_intel.bughunt.bughunt_core'] = mod
+    sys.modules[f"{_BUGHUNT_PKG}.bughunt_core"] = mod
     spec.loader.exec_module(mod)
-    mod.init_patterns()  # jetzt sicher: __package__='code_intel.bughunt'
+    mod.init_patterns()  # jetzt sicher: __package__=_BUGHUNT_PKG
     # Auch unter bare-name registrieren — für monkeypatch.setattr("bughunt_core.xxx", mock)
     # in Tests. Sonst patchen Tests eine andere Instanz als die Handler verwenden.
     if 'bughunt_core' not in sys.modules:
@@ -100,7 +101,7 @@ def _get_fix_mod():
     if _FIX_MODULE is not None:
         return _FIX_MODULE
     try:
-        from code_intel.bughunt import bughunt_fix as fix_mod
+        from .. import bughunt_fix as fix_mod
         _FIX_MODULE = fix_mod
         return _FIX_MODULE
     except (ImportError, AttributeError, ValueError) as e:
@@ -110,11 +111,12 @@ def _get_fix_mod():
         _FIX_MODULE = sys.modules["bughunt_fix"]
         return _FIX_MODULE
     fix_path = _PLUGIN_DIR / "bughunt_fix.py"
-    spec = importlib.util.spec_from_file_location("bughunt_fix", fix_path)
+    fix_name = f"{_BUGHUNT_PKG}.bughunt_fix"
+    spec = importlib.util.spec_from_file_location(fix_name, fix_path)
     if spec is None or spec.loader is None:
         raise ImportError(f"Cannot load bughunt_fix from {fix_path}")
     mod = importlib.util.module_from_spec(spec)
-    sys.modules["bughunt_fix"] = mod
+    sys.modules[fix_name] = mod
     spec.loader.exec_module(mod)
     _FIX_MODULE = mod
     return _FIX_MODULE
@@ -137,7 +139,7 @@ def _try_create_bughunt_plan(project: str, session_id: str,
         dict with plan status, or None if plan_follow unavailable.
     """
     try:
-        from code_intel.bughunt._compat.registry import registry
+        from .._compat.registry import registry
         entry = registry.get_entry("plan_create")
         if entry is None:
             return None

@@ -486,7 +486,14 @@ def _register_bughunt(target) -> None:
         try:
             name = entry["name"]
             schema = entry.get("schema") or {}
-            handler_module = entry.get("handler_module") or "code_intel.bughunt.bughunt_tools"
+            raw_handler_module = entry.get("handler_module") or "code_intel.bughunt.bughunt_tools"
+            # Schema-JSON nennt die Paketwurzel historisch "code_intel". Live laedt
+            # Hermes das Plugin unter seinem eigenen Paketnamen — daher auf __name__
+            # umschreiben, sonst "No module named 'code_intel'" (0.6.155).
+            if raw_handler_module == "code_intel" or raw_handler_module.startswith("code_intel."):
+                handler_module = __name__ + raw_handler_module[len("code_intel"):]
+            else:
+                handler_module = raw_handler_module
             handler_name = entry.get("handler_name") or name
             mod = importlib.import_module(handler_module)
             handler = _wrap_bughunt_response_format(getattr(mod, handler_name))

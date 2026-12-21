@@ -32,7 +32,7 @@ import unicodedata
 from pathlib import Path
 from typing import Any
 
-from code_intel.bughunt._compat import paths as _paths
+from .._compat import paths as _paths
 
 logger = logging.getLogger(__name__)
 

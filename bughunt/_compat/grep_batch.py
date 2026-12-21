@@ -18,7 +18,7 @@ import subprocess
 import time
 from functools import lru_cache
 
-from code_intel.bughunt._compat.scan_paths import (
+from .scan_paths import (
     build_exclude_flags,
     is_excluded_dir,
     is_excluded_file,
@@ -760,7 +760,7 @@ def grep_batch(
         # C-04: PCRE-Muster laufen ueber die Python-Engine — dieselbe, die
         # ``scan_type="regex"`` benutzt. Der Aufrufer bekommt damit Treffer
         # statt einer stillen 0 und im Fehlerfall `invalid_pattern`.
-        from code_intel.bughunt._compat.regex_scan import regex_batch
+        from .regex_scan import regex_batch
         logger.debug("grep batch: %d PCRE-Patterns via regex_batch", len(pcre))
         # R20-C3: die Restzeit des Gesamtbudgets, gedeckelt auf das
         # Aufruf-Budget. Vorher bekam PCRE das volle Restbudget (bis 240 s)

@@ -276,7 +276,7 @@ def persist_outcome(written: dict[str, bool]) -> str:
     Rueckgabe ``""``, wenn keine Domain geschrieben wurde: dann gibt es
     keinen Teilerfolg zu melden (ein leerer Session-Lauf ist kein Fehler).
     """
-    from code_intel.bughunt._compat import _fmt
+    from . import _fmt
 
     ok = [domain for domain in DOMAINS if written.get(domain)]
     failed = [domain for domain in DOMAINS if not written.get(domain)]
@@ -344,7 +344,7 @@ def _get_bughunt_session() -> Optional[dict]:
 
 def _get_bughunt_session_obj() -> Any:
     try:
-        from code_intel.bughunt.bughunt_core import list_sessions, load_session
+        from ..bughunt_core import list_sessions, load_session
 
         # R9-40: der Tracker ist prozessweit und bei parallelen Hermes-Sessions
         # beliebig — die juengste offene Session auf der Platte ist eindeutig.
@@ -378,7 +378,7 @@ def persist_bughunt(store: Any = None, session: Any = None) -> bool:
     # Schreiben und in try/except (sie darf die Persistenz nicht kippen).
     if session_obj:
         try:
-            from code_intel.bughunt.bughunt_hooks import _auto_deduce_patterns
+            from ..bughunt_hooks import _auto_deduce_patterns
             _auto_deduce_patterns(session_obj)
         except Exception as exc:  # noqa: BLE001
             logger.debug("scout.memory: Muster-Ableitung fehlgeschlagen: %s", exc)

@@ -23,7 +23,7 @@ import re
 import time
 from pathlib import Path
 
-from code_intel.bughunt._compat.scan_paths import iter_source_files
+from .scan_paths import iter_source_files
 
 logger = logging.getLogger(__name__)
 
@@ -159,7 +159,7 @@ def regex_batch(
     """
     results: dict[str, list[dict]] = {}
     usable: list[tuple[dict, re.Pattern]] = []
-    from code_intel.bughunt._compat.grep_batch import _glob_is_valid
+    from .grep_batch import _glob_is_valid
 
     for pattern in patterns:
         pattern_id = pattern.get("pattern_id") or pattern.get("id") or ""
@@ -370,6 +370,6 @@ def _glob_matcher(file_glob: str, root: str = ""):
     """
     if not file_glob:
         return None
-    from code_intel.bughunt._compat.grep_batch import _glob_match
+    from .grep_batch import _glob_match
 
     return lambda path: _glob_match(str(path), root or ".", file_glob)

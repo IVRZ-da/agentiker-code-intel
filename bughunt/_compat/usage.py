@@ -37,7 +37,7 @@ def _default_log() -> Path:
     Pfad wird deshalb zur Laufzeit aus :mod:`code_intel.bughunt._compat.paths` abgeleitet,
     das ``HERMES_HOME`` bereits respektiert.
     """
-    from code_intel.bughunt._compat.paths import _hermes_home
+    from .paths import _hermes_home
 
     return _hermes_home() / "logs" / "plugin-usage.jsonl"
 

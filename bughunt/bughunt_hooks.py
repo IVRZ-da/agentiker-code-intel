@@ -18,7 +18,7 @@ from collections import Counter
 from pathlib import Path
 from typing import Any, List, Optional
 
-from code_intel.bughunt._compat.result import is_error_result as _is_error_result
+from ._compat.result import is_error_result as _is_error_result
 
 logger = logging.getLogger(__name__)
 
@@ -815,7 +815,7 @@ def _pattern_key(name, scan_query, scan_file_glob) -> str:
 
 def _pattern_content_keys() -> set[str]:
     """Alle vorhandenen Pattern-Keys — einmal geladen, nicht pro Finding."""
-    from code_intel.bughunt._compat.patterns import list_all_patterns
+    from ._compat.patterns import list_all_patterns
 
     try:
         patterns = list_all_patterns()
@@ -842,7 +842,7 @@ def _auto_deduce_patterns(session) -> List[str]:
     Returns:
         Liste der gespeicherten Pattern-IDs
     """
-    from code_intel.bughunt._compat.patterns import PatternStoreCorrupt, save_pattern
+    from ._compat.patterns import PatternStoreCorrupt, save_pattern
 
     created_patterns = []
     # R15-30: save_pattern kann seit R13/R14 neben ValueError auch

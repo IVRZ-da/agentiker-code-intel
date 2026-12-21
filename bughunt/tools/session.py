@@ -24,7 +24,7 @@ def _session_load_reason(session_id: str) -> str:
     eine unlesbare Datei sichtbar bleibt, statt als "nicht gefunden" zu gelten.
     """
     try:
-        from code_intel.bughunt.core.persistence import session_load_error
+        from ..core.persistence import session_load_error
         return session_load_error(session_id) or ""
     except Exception:  # pragma: no cover — Core-Fassade ohne den Helfer
         logger.debug("session_load_error nicht verfuegbar", exc_info=True)
@@ -197,7 +197,7 @@ def _filter_error(core: Any, args: dict) -> Optional[str]:
             # Sammelfilter der Liste: "closed" deckt alle abgeschlossenen
             # Status (get_findings wertet ihn speziell aus), "all" hebt auf.
             try:
-                from code_intel.bughunt.core.model import CLOSED_FINDING_STATUSES
+                from ..core.model import CLOSED_FINDING_STATUSES
 
                 allowed += [str(s) for s in CLOSED_FINDING_STATUSES]
             except Exception:  # pragma: no cover - aeltere Core-Staende
@@ -296,7 +296,7 @@ def bug_hunt_finding(args: dict, **kwargs) -> str:
     survivor_ids = {f.get("id") for f in session.findings if isinstance(f, dict)}
     if finding_id not in survivor_ids:
         try:
-            from code_intel.bughunt.core.model import is_same_finding
+            from ..core.model import is_same_finding
         except ImportError:  # pragma: no cover — Fallback im Tool-Dispatch
             is_same_finding = None
         twin = None
@@ -383,7 +383,7 @@ def bug_hunt_list(args: dict, **kwargs) -> str:
     # R7-16: list zaehlte alle Filtertreffer, stats/report/close nur die offenen —
     # dieselbe Session hatte je nach Tool verschiedene Summen. counts_by_severity
     # ist jetzt ebenfalls "offen"; der Gesamtstand steht in *_all.
-    from code_intel.bughunt.core.model import CLOSED_FINDING_STATUSES
+    from ..core.model import CLOSED_FINDING_STATUSES
     sev_keys = ["P0", "P1", "P2", "P3", "INFO"]
     for f in findings:
         if not isinstance(f, dict):
@@ -424,7 +424,7 @@ def bug_hunt_delete(args: dict, **kwargs) -> str:
             "status": "error",
         }, ensure_ascii=False)
     reason = _session_load_reason(session_id)
-    from code_intel.bughunt.core.persistence import delete_session_with_reason
+    from ..core.persistence import delete_session_with_reason
     deleted, refusal = delete_session_with_reason(session_id)
 
     if not deleted:
@@ -463,7 +463,7 @@ def bug_hunt_close(args: dict, **kwargs) -> str:
     persisted = False
     backend_off = False
     try:
-        from code_intel.bughunt._compat import memory as _scout_memory
+        from .._compat import memory as _scout_memory
         backend_off = _scout_memory.backend() == "off"
         persisted = _scout_memory.persist_bughunt(session=session)
     except Exception as exc:  # noqa: BLE001 — Persistenz darf close nicht kippen
@@ -481,7 +481,7 @@ def bug_hunt_close(args: dict, **kwargs) -> str:
     # als offen, der Report dagegen alles ausserhalb von
     # CLOSED_FINDING_STATUSES — ein nicht-kanonischer Status galt so je nach
     # Feld als offen oder geschlossen.
-    from code_intel.bughunt.core.model import CLOSED_FINDING_STATUSES
+    from ..core.model import CLOSED_FINDING_STATUSES
     open_ids = [f.get("id") for f in session.findings
                 if f.get("status") not in CLOSED_FINDING_STATUSES]
     closed_count = len(session.findings) - len(open_ids)
@@ -758,7 +758,7 @@ def bug_hunt_report(args: dict, **kwargs) -> str:
     # R5-13: Markdown nutzte findings_count(only_open=True), der JSON-Zweig
     # (Default!) zaehlte alle — derselbe Report nannte zwei Zahlen. Jetzt gilt
     # in beiden Zweigen derselbe Filter; die Gesamtzahlen stehen getrennt.
-    from code_intel.bughunt.core.model import CLOSED_FINDING_STATUSES
+    from ..core.model import CLOSED_FINDING_STATUSES
     open_total = sum(1 for f in session.findings
                      if f.get("status") not in CLOSED_FINDING_STATUSES)
     return base._ok({
@@ -799,7 +799,7 @@ def bug_hunt_export(args: dict, **kwargs) -> str:
         # kostet dann keinen 200-kB-Report.
         from pathlib import Path
 
-        from code_intel.bughunt._compat import paths as _paths
+        from .._compat import paths as _paths
 
         try:
             root = _paths.EXPORTS_DIR.resolve()
@@ -853,7 +853,7 @@ def bug_hunt_stats(args: dict, **kwargs) -> str:
     findings = session.findings
     # R4-12: by_severity/by_category beziehen sich auf die offenen Funde,
     # by_status zeigt weiter alle.
-    from code_intel.bughunt.core.model import CLOSED_FINDING_STATUSES
+    from ..core.model import CLOSED_FINDING_STATUSES
     open_findings = [f for f in findings if f.get("status") not in CLOSED_FINDING_STATUSES]
     by_severity = session.findings_count(only_open=True)
     by_category = {}
