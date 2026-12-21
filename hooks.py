@@ -575,6 +575,35 @@ def _pre_llm_call_inject_context(**kwargs: Any) -> Optional[str]:
         return None
 
 
+def _has_code_intent(text: str) -> bool:
+    """True, wenn der Text nach einer Code-Frage aussieht.
+
+    Keyword-Treffer (``_CODE_INTENT_RE``) oder Dateipfad + Analyseverb.
+    """
+    if not text:
+        return False
+    if _CODE_INTENT_RE.search(text):
+        return True
+    return bool(_find_file_references(text) and _ANALYSIS_INTENT_RE.search(text))
+
+
+def _previous_user_text(kwargs: dict, current: str) -> Optional[str]:
+    """Letzte User-Nachricht vor *current* aus ``conversation_history``.
+
+    Vergleich ueber den Text statt ueber einen Index: je nach Hermes-Version
+    enthaelt die History die aktuelle Nachricht oder nicht.
+    """
+    hist = kwargs.get("conversation_history")
+    if not isinstance(hist, list):
+        return None
+    for m in reversed(hist):
+        if isinstance(m, dict) and m.get("role") == "user":
+            content = m.get("content")
+            if isinstance(content, str) and content != current:
+                return content
+    return None
+
+
 def _code_intent_hint(kwargs: dict) -> Optional[str]:
     """Kopierfertiger Hinweis fuer eine Code-Frage im Haupt-Agenten.
 
@@ -589,17 +618,30 @@ def _code_intent_hint(kwargs: dict) -> Optional[str]:
     haeufigsten Fall. Ergebnis: 11 Injektionen in 30 Tagen gegen 36 des
     Konkurrenten. Jetzt wird der Pfad stattdessen in den fertigen Aufruf
     eingesetzt.
+
+    0.6.152 (Adoption C): die 4000-Zeichen-Grenze fiel — 41 % der Code-Intent-
+    Nachrichten (274 von 674 in 30 Tagen) waren laenger (Logpaste + Frage) und
+    genau dort fehlte der Hinweis. Kurze Folge-Nachrichten ("weiter", "mach")
+    erben den Intent der vorherigen User-Nachricht.
     """
     if kwargs.get("parent_session_id"):
         return None
     msg = _last_user_text(kwargs)
-    if not msg or len(msg) > 4000:
+    if not msg:
         return None
     paths = _find_file_references(msg)
-    if not _CODE_INTENT_RE.search(msg) and not (
-        paths and _ANALYSIS_INTENT_RE.search(msg)
-    ):
-        return None
+    intent_text = msg
+    if not _has_code_intent(msg):
+        # Folge-Turn einer Code-Session: nur kurze Nachrichten erben den
+        # Intent (lange Nachrichten ohne Signal bleiben stumm — der Hint
+        # kostet ~600 Tokens pro Turn).
+        if len(msg) > 400:
+            return None
+        prev = _previous_user_text(kwargs, msg)
+        if not prev or not _has_code_intent(prev):
+            return None
+        intent_text = prev
+        paths = paths or _find_file_references(prev)
     # Absolute Pfade muessen existieren, sonst zeigt der Hinweis ins Leere
     # ("Path not found"). Relative Pfade bleiben stehen: sie werden erst im
     # Projektkontext des Tools aufgeloest, nicht im cwd des Hooks.
@@ -607,7 +649,7 @@ def _code_intent_hint(kwargs: dict) -> Optional[str]:
         p for p in paths
         if not os.path.isabs(p) or _resolve_file_path(p) is not None
     ]
-    return _build_intent_hint(usable, _intent_ops_hinweis(msg))
+    return _build_intent_hint(usable, _intent_ops_hinweis(intent_text))
 
 
 def on_pre_llm_call(**kwargs: Any) -> Optional[str]:

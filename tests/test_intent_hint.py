@@ -86,8 +86,11 @@ class TestSilent:
             _msg("analysiere src/auth.ts", parent_session_id="parent-1")
         ) is None
 
-    def test_zu_lange_nachricht(self):
-        assert _code_intent_hint(_msg("x" * 4001 + " src/auth.ts")) is None
+    def test_zu_lange_nachricht_traegt_den_hint_jetzt(self):
+        """0.6.152 (C): 41 % der Code-Intent-Nachrichten waren > 4000 Zeichen."""
+        hint = _code_intent_hint(_msg("x" * 4001 + " src/auth.ts"))
+        assert hint
+        assert "src/auth.ts" in hint
 
     def test_grenze_4000_zeichen(self):
         msg = "x" * (4000 - len(" src/auth.ts")) + " src/auth.ts"
@@ -379,3 +382,49 @@ class TestEagerCodeSearch:
         text = captured["text"]
         assert "`code_search` is a direct tool" in text
         assert '"name":"code_lsp"' in text
+
+
+class TestFolgeTurnIntent:
+    """0.6.152 (C): kurze Folge-Nachrichten erben den Code-Intent der Vor-Nachricht."""
+
+    HISTORY = [
+        {"role": "user", "content": "analysiere src/auth.ts"},
+        {"role": "assistant", "content": "ok"},
+        {"role": "user", "content": "weiter"},
+    ]
+
+    def test_kurze_folgenachricht_erbt_intent(self):
+        hint = _code_intent_hint({
+            "user_message": "weiter",
+            "conversation_history": self.HISTORY,
+        })
+        assert hint, "Hinweis fehlt im Folge-Turn"
+        assert "src/auth.ts" in hint
+
+    def test_ohne_vorherigen_code_intent_kein_hint(self):
+        hint = _code_intent_hint({
+            "user_message": "weiter",
+            "conversation_history": [
+                {"role": "user", "content": "wie beantrage ich Grundsicherungsgeld?"},
+                {"role": "user", "content": "weiter"},
+            ],
+        })
+        assert hint is None
+
+    def test_lange_folgenachricht_ohne_signal_bleibt_stumm(self):
+        hint = _code_intent_hint({
+            "user_message": "y" * 401,
+            "conversation_history": self.HISTORY[:-1] + [{"role": "user", "content": "y" * 401}],
+        })
+        assert hint is None
+
+    def test_kurze_folgenachricht_mit_eigenem_pfad_nutzt_diesen(self):
+        hint = _code_intent_hint({
+            "user_message": "schau noch in lib/x.ts",
+            "conversation_history": [
+                {"role": "user", "content": "analysiere src/auth.ts"},
+                {"role": "user", "content": "schau noch in lib/x.ts"},
+            ],
+        })
+        assert hint
+        assert "lib/x.ts" in hint
