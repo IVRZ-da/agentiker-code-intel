@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import re
 import time
 from typing import Any, Optional
 
@@ -472,7 +473,10 @@ def _register_steering_section(ctx) -> None:  # noqa: F821
     der Text landet im System-Prompt jeder neuen Session und nennt die
     Dispatcher, ohne fremde Tools anzufassen.
     """
+    from pathlib import Path
+
     ops_line = _ops_uebersicht()
+    standing_facts = Path(__file__).resolve().parent / "references" / "standing-facts.md"
     text = (
         "## Code intelligence (agentiker-code-intel)\n"
         "For any question about the code in this workspace, reach for the code_* "
@@ -490,6 +494,8 @@ def _register_steering_section(ctx) -> None:  # noqa: F821
         "- Structural rewrites: `code_edit op=rename|refactor|replace_body`, dry_run=true "
         "first.\n"
         "read_file remains correct for exact line ranges and non-code files.\n"
+        f"- Working on the plugin itself: read {standing_facts} first "
+        "(standing facts: gates, env pitfalls).\n"
         # Deutsche Suchbegriffe: `tool_search` indexiert nur die Tool-Beschreibungen,
         # und die sind am Schema-Budget (4.898/4.900 Tokens) ausgereizt — ein
         # deutscher Satz pro Dispatcher kostet ~50 Tokens und reisst das Gate.
@@ -580,6 +586,37 @@ def _ensure_deps() -> None:
         )
 
 
+def _register_bundled_skill(ctx) -> None:  # noqa: F821
+    """Registriert ``skills/SKILL.md`` als plugin-eigenen Skill (``plugin:skill``).
+
+    ``ctx.register_skill`` (hermes_cli/plugins_content.py) macht die Doku
+    portabel: read-only, Namespace aus dem Manifest-Namen, gelistet in
+    ``skills_list`` und ``<available_skills>``. Aeltere Hermes-Versionen ohne
+    die API werden nur geloggt — wie bei der Steering-Sektion.
+    """
+    from pathlib import Path
+
+    skill_md = Path(__file__).resolve().parent / "skills" / "SKILL.md"
+    if not skill_md.is_file():
+        return
+    description = "agentiker-code-intel — Plugin-Maintenance: Struktur, Gates, Env-Fallen"
+    try:
+        head = skill_md.read_text(encoding="utf-8", errors="replace")[:4000]
+        m = re.search(r"^description:\s*\"?(.+?)\"?\s*$", head, re.M)
+        if m and m.group(1).strip():
+            description = m.group(1).strip()
+    except OSError:
+        pass
+    try:
+        ctx.register_skill("agentiker-code-intel", skill_md, description=description)
+    except AttributeError as exc:
+        logging.getLogger("agentiker_code_intel").debug(
+            "Skill nicht registriert (Hermes-API fehlt): %s", exc)
+    except Exception as exc:  # noqa: BLE001 — Skill-Registrierung darf den Load nie brechen
+        logging.getLogger("agentiker_code_intel").warning(
+            "Skill-Registrierung fehlgeschlagen: %s", exc)
+
+
 def register(ctx: PluginContext) -> None:  # noqa: F821
     """Plugin entry point: register skills, commands, toolsets, hooks, and steering."""
     _ensure_deps()
@@ -589,4 +626,5 @@ def register(ctx: PluginContext) -> None:  # noqa: F821
 
     _register_command_and_hooks(ctx)
     _register_steering_section(ctx)
+    _register_bundled_skill(ctx)
     _register_lsp_and_cache(ctx)

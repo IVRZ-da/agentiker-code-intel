@@ -304,15 +304,22 @@ class TestRegister:
 
         assert not hasattr(init_mod, "toolsets")
 
-    def test_skill_not_registered_via_ctx(self):
-        """Das Plugin registriert keine Skills mehr ueber ctx (external_dirs statt register_skill).
+    def test_bundled_skill_registered_via_ctx(self):
+        """Das Plugin registriert seinen Skill ueber ctx.register_skill (plugin:skill).
 
-        Gilt unabhaengig davon, ob eine SKILL.md auf Platte liegt: der alte
-        register_skill-Pfad ist entfallen, der Skill kommt ueber config.yaml.
+        Portabel, unabhaengig von skills.external_dirs in der Profil-Config;
+        der Namespace kommt aus dem Manifest-Namen.
         """
-        for skill_exists in (False, True):
-            snap = _run_register(skill_exists=skill_exists)
-            assert not snap["ctx"].register_skill.called
+        from pathlib import Path
+
+        snap = _run_register()
+        calls = snap["ctx"].register_skill.call_args_list
+        assert len(calls) == 1, "genau eine Skill-Registrierung pro register()"
+        name = calls[0][0][0]
+        path = calls[0][0][1]
+        assert name == "agentiker-code-intel"
+        assert str(path).endswith("skills/SKILL.md")
+        assert Path(path).is_file(), f"registrierte SKILL.md fehlt: {path}"
 
     def test_steering_text_not_duplicated_on_second_call(self):
         """Zweiter register()-Aufruf schickt denselben Text — keine aufaddierten Hints."""

@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.6.147] — 2026-12-21
+
+Plugin-Identitaet/Memory: kuratierte Standing-Facts im Repo, Verweis in Steering-Sektion,
+Skill portabel ueber ctx.register_skill registriert.
+
+- `references/standing-facts.md` (neu): kuratierte Plugin-Memory (Pfade, Gates, Env-Fallen,
+  Prompt-Budgets, offene Risiken); oben in `skills/SKILL.md` verlinkt.
+- `__init__.py` `_register_steering_section`: eine Zeile Verweis auf
+  `references/standing-facts.md` (Sektion 2.549 Zeichen, Limit 4.000); Test
+  `tests/test_runtime_visibility.py::test_steering_points_to_standing_facts`.
+- `__init__.py` `_register_bundled_skill`: registriert `skills/SKILL.md` via
+  `ctx.register_skill("agentiker-code-intel", ...)` (plugin:skill, portabel, unabhaengig
+  von `skills.external_dirs`); aeltere Hermes-Versionen ohne API werden nur geloggt.
+  Tests: `tests/test_plugin_skill_registration.py`, angepasster
+  `tests/test_plugin_init.py::test_bundled_skill_registered_via_ctx`.
+
 ## [0.6.146] — 2026-12-20
 
 Adoption: Intent-Hint nennt alle sieben Dispatcher mit Op-Liste und code_meta-Bridge;

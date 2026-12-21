@@ -89,11 +89,11 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 <!-- README_AUTO -->
 
-[![Version](https://img.shields.io/badge/version-0.6.146-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-5656%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-10-orange.svg)]()
+[![Version](https://img.shields.io/badge/version-0.6.147-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-5670%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-11-orange.svg)]()
 
-**Version:** 0.6.146
+**Version:** 0.6.147
 
-**Tests:** 5656 tests
+**Tests:** 5670 tests
 
 **Tools (70):**
 
@@ -107,7 +107,7 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 | `edit` | 10 | AST-based code editing: replace_body, safe_delete, insert |
 | `lsp` | 25 | LSP integration: definition, references, diagnostics, completion |
 
-**Supported Languages:** c, cpp, go, java, javascript, python, rattle, rust, tsx, typescript
+**Supported Languages:** antt, c, cpp, go, java, javascript, python, rattle, rust, tsx, typescript
 
 | Tool | Description |
 |------|-------------|
@@ -184,12 +184,21 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 ### Recent Changelog
 
-## [0.6.146] — 2026-12-20
+## [0.6.147] — 2026-12-21
 
-Adoption: Intent-Hint nennt alle sieben Dispatcher mit Op-Liste und code_meta-Bridge;
-Guard loest relative Pfade ueber die Session-cwd auf und liefert den Overview-Payload
-auch bei Pfaden mit Leerzeichen.
+Plugin-Identitaet/Memory: kuratierte Standing-Facts im Repo, Verweis in Steering-Sektion,
+Skill portabel ueber ctx.register_skill registriert.
 
+- `references/standing-facts.md` (neu): kuratierte Plugin-Memory (Pfade, Gates, Env-Fallen,
+  Prompt-Budgets, offene Risiken); oben in `skills/SKILL.md` verlinkt.
+- `__init__.py` `_register_steering_section`: eine Zeile Verweis auf
+  `references/standing-facts.md` (Sektion 2.549 Zeichen, Limit 4.000); Test
+  `tests/test_runtime_visibility.py::test_steering_points_to_standing_facts`.
+- `__init__.py` `_register_bundled_skill`: registriert `skills/SKILL.md` via
+  `ctx.register_skill("agentiker-code-intel", ...)` (plugin:skill, portabel, unabhaengig
+  von `skills.external_dirs`); aeltere Hermes-Versionen ohne API werden nur geloggt.
+  Tests: `tests/test_plugin_skill_registration.py`, angepasster
+  `tests/test_plugin_init.py::test_bundled_skill_registered_via_ctx`.
 
 <!-- END README_AUTO -->
 

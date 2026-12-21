@@ -6,6 +6,9 @@ version: 0.6.59
 
 # Code-Intel Plugin Maintenance Patterns
 
+> **Kuratierte Plugin-Memory (Stand, Gates, Env-Fallen): `references/standing-facts.md`** —
+> bei Plugin-Arbeit zuerst lesen.
+
 > **Dateipfade in aelteren Patterns (2, 33, 35) beschreiben die Struktur VOR dem
 > Subpackage-Split (v0.3.0).** Aktuell gilt:
 > - `code_tools.py` (Monolith, bleibt) + `tools/*.py` (Analyse/Edit/Git/Custom)

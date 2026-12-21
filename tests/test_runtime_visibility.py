@@ -54,6 +54,16 @@ def test_steering_registered_as_system_prompt_section():
         assert name in content, f"Steering-Text nennt {name} nicht"
 
 
+def test_steering_points_to_standing_facts():
+    """Die Sektion verweist auf die kuratierte Plugin-Memory und bleibt im Budget."""
+    ctx = _SteeringRecorder()
+    _register_steering_section(ctx)
+
+    _, content = ctx.sections[0]
+    assert "standing-facts.md" in content
+    assert len(content) <= 4000, f"Sektion {len(content)} Zeichen > 4000"
+
+
 def test_steering_survives_missing_api():
     """Ältere Hermes-Version ohne register_system_prompt_section darf nicht crashen."""
 
