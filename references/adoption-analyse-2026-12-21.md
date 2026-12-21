@@ -153,3 +153,23 @@ Einordnung (welche Ops ueberhaupt Agenten-Nutzen haben):
   vs `diff_analysis` — letzteres 60 % Fehler). Zielgroesse realistisch:
   48–50 von 72 (ohne die 7 Editor-Ops und ohne `action` = kein erwarteter
   Bug); nicht 72/72.
+
+## Umsetzungsstand 0.6.153 (21.12.2026)
+
+- **Ops-Empfehlung umgesetzt**: `hooks._INTENT_OPS` um die fehlenden Konzepte
+  erweitert (search_by_error, implementations, type_definition, signatures,
+  git_diff_file, timeline, merge_conflict_finder, dependency_risk,
+  docstring_generate, generate_tests, graph_query; cycle_detector und
+  pr_impact in bestehenden Zeilen). Jeder Op vorher live geprobt (erste
+  Fehlerquoten-Probe: alle ok mit den genannten Pflicht-Argumenten).
+  `tests/test_intent_ops_space.py`.
+- **D (Guard) umgesetzt**: Blockmeldung nennt den fallbezogenen Aufruf mit
+  echtem Pfad/Suchbegriff (`_guard_concrete_call`, `_guard_source_path`);
+  Glob/unaufloesbar -> alte Platzhalterform. Die Guard-Verhaltensaenderung
+  (Option b/c: terminal-Guard einschraenken, Umgehung nicht belohnen) ist
+  offen — sie braucht eine eigene Messung. `tests/test_guard_concrete_call.py`.
+- **E offen**: deutsche Aliase in der Steering-Sektion wurden noch nicht um
+  die Null-Ops erweitert; tool_search bleibt lexikalisch (6 deferred
+  code_intel-Tools nach Eager code_search).
+- Nebenfund behoben: xdist-Flake in `tests/conftest.py` (toolsets-Import vor
+  dem `_HERMES_CORE_TOOLS`-Snapshot).
