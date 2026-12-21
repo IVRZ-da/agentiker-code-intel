@@ -252,10 +252,9 @@ def code_symbols_tool(
     # Single file
     lang_key = detect_language(str(target), language)
     if lang_key is None:
-        return fmt_err(
-            f"Unsupported language for '{path}'. "
-            f"Supported extensions: {', '.join(sorted(set(_EXT_TO_LANG.values())))}"
-        )
+        from .path_hints import unsupported_language_error
+
+        return fmt_err(unsupported_language_error(path, set(_EXT_TO_LANG.values())))
     # R26-15: Ein expliziter Override, den keine Query kennt ('py' statt 'python'),
     # lieferte bisher still eine leere Symbol-Liste mit "No symbols found".
     if _setup_query(lang_key) is None:

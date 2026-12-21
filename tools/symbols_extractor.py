@@ -332,9 +332,11 @@ def code_symbols_tool(
     # Single file
     lang_key = detect_language(str(target), language)
     if lang_key is None:
-        return fmt_err(f"Unsupported language for '{path}'. "
-                f"Supported extensions: {', '.join(sorted(set(_EXT_TO_LANG.values())))}"
-            )
+        from .path_hints import unsupported_language_error
+
+        return fmt_err(
+            unsupported_language_error(path, set(_EXT_TO_LANG.values()))
+        )
 
     _stats: dict = {}
     symbols, total_lines, skip_reason = _symbols_extract_single(

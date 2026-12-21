@@ -297,9 +297,11 @@ def _code_search_single_file(
     """Run code_search on a single file."""
     lang_key = detect_language(str(target), language)
     if lang_key is None:
-        return fmt_err(f"Unsupported language for '{target}'. "
-                f"Supported: {', '.join(sorted(set(_EXT_TO_LANG.values())))}"
-            )
+        from .path_hints import unsupported_language_error
+
+        return fmt_err(
+            unsupported_language_error(target, set(_EXT_TO_LANG.values()))
+        )
 
     query_str = _resolve_query(query, preset, pattern, lang_key, str(target))
     if _looks_like_error_payload(query_str):

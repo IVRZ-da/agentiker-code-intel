@@ -144,3 +144,22 @@ def path_error(path: str, bases: Sequence[str] | None = None) -> str:
             "nutzen, um die Struktur zu sehen."
         )
     return msg
+
+
+def unsupported_language_error(path: object, supported: Iterable[str] = ()) -> str:
+    """Fehlermeldung fuer Nicht-Quell-Dateien, die den richtigen Weg nennt.
+
+    0.6.152 (Adoption B4): code_search/code_symbols auf README.md/JSON liefen in
+    "Unsupported language … Supported: c, cpp, …" — eine Sackgasse, die den
+    Rueckfall auf cat/read_file provoziert. Die Meldung nennt read_file jetzt
+    ausdruecklich.
+    """
+    listing = ", ".join(sorted({str(s) for s in supported if s})) if supported else ""
+    msg = f"Unsupported language for '{path}'."
+    if listing:
+        msg += f" Supported: {listing}."
+    msg += (
+        " For non-source files (README.md, JSON, YAML, logs) use read_file;"
+        " the code_* parser only reads source code."
+    )
+    return msg

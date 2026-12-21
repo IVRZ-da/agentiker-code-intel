@@ -284,7 +284,9 @@ def code_capsule_tool(
 
     # 1. Symbol metadata via direkte Extraktion
     if lang is None:
-        return fmt_err(f"Unsupported language for '{path}'")
+        from .path_hints import unsupported_language_error
+
+        return fmt_err(unsupported_language_error(path))
     _symbols, _ = _symbols_extract_single(target, lang, None, None, True, None)
     matched = _capsule_find_symbol(_symbols, line)
 

@@ -356,11 +356,10 @@ def code_overview_tool(
     if lang_key is None:
         # R18-01: vorher fmt_ok — die Antwort trug status=ok UND ein error-Feld,
         # sodass Clients die nicht analysierbare Datei fuer erfolgreich hielten.
+        from .path_hints import unsupported_language_error
+
         return fmt_err(
-            (
-                f"Unsupported language. "
-                f"Supported: {', '.join(sorted(set(_EXT_TO_LANG.values())))}"
-            ),
+            unsupported_language_error(path, set(_EXT_TO_LANG.values())),
         )
 
     # R37-07: ``is_too_large`` beantwortete auch FIFO/Socket/Device mit True und
