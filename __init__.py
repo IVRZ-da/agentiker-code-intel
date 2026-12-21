@@ -634,6 +634,62 @@ def _register_bundled_skill(ctx) -> None:  # noqa: F821
         logger.warning("Skill-Registrierung fehlgeschlagen: %s", exc)
 
 
+# Hot-Path der Adoption: nur code_search steht direkt im Tool-Set, der Rest bleibt deferred.
+EAGER_TOOLS = ("code_search",)
+
+
+def _mark_tools_eager() -> None:
+    """Traegt die Hot-Path-Tools in Hermes' Core-Liste ein (macht sie eager).
+
+    ``tools/tool_search.py::is_deferrable_tool_name()`` behaelt ein Tool nur
+    dann eager, wenn es in ``toolsets._HERMES_CORE_TOOLS`` steht. Plugin-Tools
+    stehen dort nie — ohne diesen Eintrag ist ``code_search`` ausschliesslich
+    ueber die Bridge (``tool_call``) erreichbar. Gemessen (30 Tage, state.db):
+    code_search ist 1842 von 2123 code_*-Calls (87 %); Schema 3.282 Zeichen
+    ≈ 841 Tokens pro Turn. Die sechs uebrigen Dispatcher bleiben deferred.
+    Messung: ``scripts/tool_schema_audit.py .``.
+
+    Fail-open: Aendert eine kuenftige Hermes-Version die Interna, bleibt es
+    beim bisherigen Deferral — kein Crash, kein Startabbruch. Die
+    Toolset-Bundles der Plattformen sind beim Import bereits gebaut und
+    werden durch den Append nicht veraendert.
+    """
+    try:
+        import os
+
+        if os.environ.get("HERMES_PLUGIN_HOST_PROCESS") == "1":
+            # Im Plugin-Host laeuft eine eigene Kopie der Core-Module: der Append erreicht
+            # Hermes nie. Klar sagen statt still wirkungslos.
+            logging.getLogger("agentiker_code_intel").warning(
+                "code_intel: die eager-Markierung wirkt im Plugin-Host nicht "
+                "(plugins.isolation: host) — %s bleibt dort nur ueber die Tool-Bridge erreichbar",
+                ", ".join(EAGER_TOOLS),
+            )
+            return
+        import toolsets  # type: ignore[import-not-found]
+
+        core = getattr(toolsets, "_HERMES_CORE_TOOLS", None)
+        if not isinstance(core, list):
+            # Kein Attribut-Rebind: ``hermes plugins validate`` verbietet
+            # ``toolsets._HERMES_CORE_TOOLS = ...`` (no core override). Ein
+            # Methodenaufruf auf der Host-Liste ist erlaubt; andere Typen
+            # bleiben unangetastet (fail-open).
+            logging.getLogger("agentiker_code_intel").warning(
+                "code_intel: _HERMES_CORE_TOOLS ist %s statt list — Tools bleiben deferred",
+                type(core).__name__,
+            )
+            return
+        added = [name for name in EAGER_TOOLS if name not in core]
+        core.extend(added)
+        logging.getLogger("agentiker_code_intel").info(
+            "code_intel: %d tools eager (%s)", len(added), ", ".join(added) or "keine"
+        )
+    except Exception as e:  # pragma: no cover - nur bei Hermes-Interna-Aenderung
+        logging.getLogger("agentiker_code_intel").warning(
+            "code_intel: eager-Markierung fehlgeschlagen (Tools bleiben deferred): %s", e
+        )
+
+
 def register(ctx: PluginContext) -> None:  # noqa: F821
     """Plugin entry point: register skills, commands, toolsets, hooks, and steering."""
     _ensure_deps()
@@ -641,6 +697,7 @@ def register(ctx: PluginContext) -> None:  # noqa: F821
         PluginContext,  # noqa: F811, F401 — lazy import, nur in Hermes-Runtime
     )
 
+    _mark_tools_eager()
     _register_command_and_hooks(ctx)
     _register_steering_section(ctx)
     _register_bundled_skill(ctx)

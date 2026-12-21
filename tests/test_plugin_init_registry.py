@@ -368,11 +368,23 @@ class TestNoCoreRebinds:
         """(c) ist entfallen: der Preset-Append wurde im Review abgelehnt.
 
         Frueher hat das Plugin ``toolsets.TOOLSETS["hermes-acp"]`` und
-        ``["hermes-api-server"]`` direkt befuellt.  Der Quelltext darf weder
-        die Preset-Namen noch das Host-Modul ``TOOLSETS`` nennen.
+        ``["hermes-api-server"]`` direkt befuellt.  Der Quelltext darf die
+        Preset-Namen und den Bundle-Dict ``TOOLSETS`` nicht nennen.
         """
         src = self._source()
         assert "hermes-acp" not in src, "(c) ist zurueck"
         assert "hermes-api-server" not in src, "(c) ist zurueck"
         assert "TOOLSETS" not in src, "(c) ist zurueck"
-        assert "import toolsets" not in src, "(c) ist zurueck"
+
+    def test_toolset_import_only_for_eager_mark(self):
+        """Seit 0.6.152 importiert register() ``toolsets`` nur fuer die eager-Markierung.
+
+        Erlaubt ist der Append an die Core-Liste (Methodenaufruf ``extend``);
+        ein Attribut-Rebind (``toolsets._HERMES_CORE_TOOLS = ...``) bleibt rot
+        (Validate-Gate: no core override).
+        """
+        src = self._source()
+        assert "import toolsets" in src, "eager-Markierung braucht den Host-Import"
+        assert "toolsets._HERMES_CORE_TOOLS =" not in src, "Attribut-Rebind ist verboten"
+        assert "toolsets._HERMES_CORE_TOOLS.append" not in src
+        assert ".extend(added)" in src
