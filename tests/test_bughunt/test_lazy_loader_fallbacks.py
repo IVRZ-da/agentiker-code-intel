@@ -42,7 +42,7 @@ class TestGetCore:
         real_import = builtins.__import__
 
         def blocker(name, *args, **kwargs):
-            if name == "code_intel.bughunt" and args and args[2] and "bughunt_core" in args[2]:
+            if args and len(args) > 2 and args[2] and "bughunt_core" in args[2]:
                 raise ImportError("blockiert")
             if name.endswith("bughunt_core"):
                 raise ImportError("blockiert")
@@ -61,12 +61,15 @@ class TestGetCore:
         real_import = builtins.__import__
 
         def blocker(name, *args, **kwargs):
-            if "bughunt_core" in name or name == "code_intel.bughunt":
+            if (args and len(args) > 2 and args[2] and "bughunt_core" in args[2]):
+                raise ImportError("blockiert")
+            if "bughunt_core" in name:
                 raise ImportError("blockiert")
             return real_import(name, *args, **kwargs)
 
         monkeypatch.setattr(builtins, "__import__", blocker)
         monkeypatch.delitem(sys.modules, "bughunt_core", raising=False)
+        monkeypatch.delitem(sys.modules, "code_intel.bughunt.bughunt_core", raising=False)
         monkeypatch.setattr(
             "importlib.util.spec_from_file_location", lambda *a, **k: None
         )
@@ -87,12 +90,15 @@ class TestGetFixMod:
         real_import = builtins.__import__
 
         def blocker(name, *args, **kwargs):
+            if (args and len(args) > 2 and args[2] and "bughunt_fix" in args[2]):
+                raise ImportError("blockiert")
             if "bughunt_fix" in name or name == "code_intel.bughunt":
                 raise ImportError("blockiert")
             return real_import(name, *args, **kwargs)
 
         monkeypatch.setattr(builtins, "__import__", blocker)
         monkeypatch.delitem(sys.modules, "bughunt_fix", raising=False)
+        monkeypatch.delitem(sys.modules, "code_intel.bughunt.bughunt_fix", raising=False)
         monkeypatch.setattr(
             "importlib.util.spec_from_file_location", lambda *a, **k: None
         )
