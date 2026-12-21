@@ -7,6 +7,7 @@ der Profil-Config.
 
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 
 from code_intel import _register_bundled_skill
@@ -32,13 +33,16 @@ def test_bundled_skill_registered_with_existing_file():
     assert "agentiker-code-intel" in description
 
 
-def test_bundled_skill_missing_api_does_not_raise():
-    """Aeltere Hermes-Version ohne register_skill: nur Log, kein raise."""
+def test_bundled_skill_missing_api_does_not_raise(caplog):
+    """Aeltere Hermes-Version ohne register_skill: Warnung, kein raise."""
 
     class _OldCtx:
         pass
 
-    _register_bundled_skill(_OldCtx())  # kein raise
+    with caplog.at_level(logging.WARNING, logger="agentiker_code_intel"):
+        _register_bundled_skill(_OldCtx())  # kein raise
+
+    assert any("register_skill" in rec.getMessage() for rec in caplog.records)
 
 
 def test_bundled_skill_registration_error_is_swallowed():

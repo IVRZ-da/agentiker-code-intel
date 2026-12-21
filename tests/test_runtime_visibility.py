@@ -56,12 +56,18 @@ def test_steering_registered_as_system_prompt_section():
 
 def test_steering_points_to_standing_facts():
     """Die Sektion verweist auf die kuratierte Plugin-Memory und bleibt im Budget."""
+    import re
+    from pathlib import Path
+
     ctx = _SteeringRecorder()
     _register_steering_section(ctx)
 
     _, content = ctx.sections[0]
     assert "standing-facts.md" in content
     assert len(content) <= 4000, f"Sektion {len(content)} Zeichen > 4000"
+    match = re.search(r"(/\S+standing-facts\.md)", content)
+    assert match, "absoluter Pfad zur standing-facts.md fehlt im Steering-Text"
+    assert Path(match.group(1)).is_file(), f"verwiesener Pfad existiert nicht: {match.group(1)}"
 
 
 def test_steering_survives_missing_api():

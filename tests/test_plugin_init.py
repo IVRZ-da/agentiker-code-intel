@@ -318,7 +318,7 @@ class TestRegister:
         name = calls[0][0][0]
         path = calls[0][0][1]
         assert name == "agentiker-code-intel"
-        assert str(path).endswith("skills/SKILL.md")
+        assert path.parts[-2:] == ("skills", "SKILL.md")
         assert Path(path).is_file(), f"registrierte SKILL.md fehlt: {path}"
 
     def test_steering_text_not_duplicated_on_second_call(self):

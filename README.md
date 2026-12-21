@@ -89,9 +89,9 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 <!-- README_AUTO -->
 
-[![Version](https://img.shields.io/badge/version-0.6.148-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-5670%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-11-orange.svg)]()
+[![Version](https://img.shields.io/badge/version-0.6.149-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-5670%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-11-orange.svg)]()
 
-**Version:** 0.6.148
+**Version:** 0.6.149
 
 **Tests:** 5670 tests
 
@@ -184,23 +184,21 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 ### Recent Changelog
 
-## [0.6.148] — 2026-12-21
+## [0.6.149] — 2026-12-21
 
-AnTT: Sprache `antt` (`.antt`, AnTT-Proofs/Specs) ueber den echten AnTT-LSP (`antt lsp`,
-Upstream anthropics/rattle/antt) — echte Typ-/Scope-Diagnostics statt Syntax-Raten.
+Review-Fixes zur 0.6.147 (Peer-Review): Skill-Registrierung warnen statt still,
+SKILL.md-Verweis korrekt relativ zur Plugin-Wurzel, Tests schaerfer.
 
-- `lsp/bridge/server.py`: `_LANGUAGE_SERVERS["antt"]` = `antt lsp`, language_id `antt`
-- `lsp/bridge/pool.py`: `_detect_language_for_lsp()` `.antt` -> `antt` (Gatekeeper)
-- `lsp/auto_install.py`: `_LSP_INSTALL_MAP["antt"]` (install False + Build-Hinweis)
-- EXT-Karten in `code_tools.py`, `_import_graph.py`, `tools/base.py`, `tools/language.py`
-- Befund: `antt lsp` kann kein Pull-Diagnostics (`textDocument/diagnostic` -> -32601);
-  es pusht `textDocument/publishDiagnostics` (Bridge-Cache, genutzt von `code_lsp
-  op=diagnostics`). Ohne `antt-project.json` pusht es `NoModule` (Hinweis auf Scratch-Rezept
-  `Lib.antt` + `{"name": "scratch", "src": "."}`).
-- Tests: `tests/test_antt_language.py` (EXT-Karten, Gatekeeper, Registry, Hint) und
-  `tests/test_antt_lsp_integration.py` (Bridge gegen echtes `antt lsp`: Push-Diagnostics,
-  `Scope`-Fehler fuer `undefiniert`, leere Diagnostics fuer gueltige Datei, `NoModule`
-  ohne Projektdatei, CLI-Fixture accept/reject) + `tests/fixtures/antt_project/`.
+- `__init__.py` `_register_bundled_skill`: prueft `callable(getattr(ctx, "register_skill"))`
+  vorab; fehlende API, fehlende SKILL.md und Fehler werden als WARNING geloggt (nicht mehr
+  debug/stumm); YAML-Block-Skalare (`|`, `>`) werden nicht als Description uebernommen.
+- `skills/SKILL.md`: Verweis auf `../references/standing-facts.md` (Datei liegt in der
+  Plugin-Wurzel neben `skills/`).
+- `references/standing-facts.md`: Stand 0.6.148, Sektionslaenge 2.549, Hinweis auf
+  register_skill-Voraussetzung und entfernten external_dirs-Eintrag.
+- Tests: `test_steering_points_to_standing_facts` prueft, dass der verwiesene Pfad
+  existiert; `test_bundled_skill_missing_api_does_not_raise` prueft die Warnung (caplog);
+  `test_bundled_skill_registered_via_ctx` vergleicht `path.parts[-2:]`.
 
 <!-- END README_AUTO -->
 

@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.6.149] — 2026-12-21
+
+Review-Fixes zur 0.6.147 (Peer-Review): Skill-Registrierung warnen statt still,
+SKILL.md-Verweis korrekt relativ zur Plugin-Wurzel, Tests schaerfer.
+
+- `__init__.py` `_register_bundled_skill`: prueft `callable(getattr(ctx, "register_skill"))`
+  vorab; fehlende API, fehlende SKILL.md und Fehler werden als WARNING geloggt (nicht mehr
+  debug/stumm); YAML-Block-Skalare (`|`, `>`) werden nicht als Description uebernommen.
+- `skills/SKILL.md`: Verweis auf `../references/standing-facts.md` (Datei liegt in der
+  Plugin-Wurzel neben `skills/`).
+- `references/standing-facts.md`: Stand 0.6.148, Sektionslaenge 2.549, Hinweis auf
+  register_skill-Voraussetzung und entfernten external_dirs-Eintrag.
+- Tests: `test_steering_points_to_standing_facts` prueft, dass der verwiesene Pfad
+  existiert; `test_bundled_skill_missing_api_does_not_raise` prueft die Warnung (caplog);
+  `test_bundled_skill_registered_via_ctx` vergleicht `path.parts[-2:]`.
+
 ## [0.6.148] — 2026-12-21
 
 AnTT: Sprache `antt` (`.antt`, AnTT-Proofs/Specs) ueber den echten AnTT-LSP (`antt lsp`,

@@ -1,6 +1,6 @@
 # code_intel — Standing Facts (kuratierte Plugin-Memory)
 
-Gilt beim Bauen, Testen und Releasen dieses Plugins. Stand 2026-12-21, v0.6.146.
+Gilt beim Bauen, Testen und Releasen dieses Plugins. Stand 2026-12-21, v0.6.148.
 Ergaenzt skills/SKILL.md (Patterns) und references/*.md (Bug-Hunt-Berichte).
 
 ## Pfade
@@ -8,7 +8,7 @@ Ergaenzt skills/SKILL.md (Patterns) und references/*.md (Bug-Hunt-Berichte).
 - Live: `/home/jo/.hermes/plugins/code_intel` — Deploy-Ziel, keine Arbeitskopie
 - Deploy: `~/.hermes/bin/plugin-deploy code_intel` (Workshop -> Lab -> Live + Control-Socket-Reload)
 - Daten: `~/.hermes/plugin-data/agentiker-code-intel/{cache,code_graph}`; Nutzungslog `~/.hermes/logs/plugin-usage.jsonl`; Graph-Index `~/.hermes/code_graph/code_intel.db`
-- Agenten-Doku: `skills/SKILL.md` + `skills/references/`; tiefe Referenzen: `references/*.md` (126 Dateien)
+- Agenten-Doku: `skills/SKILL.md` + `skills/references/`; tiefe Referenzen: `references/*.md` (Bug-Hunt-Berichte)
 
 ## Gates vor Commit/Release
 - Pre-Commit: 15 Checks ueber `.githooks` (`git config core.hooksPath .githooks`), blocking 7-14
@@ -30,9 +30,9 @@ Ergaenzt skills/SKILL.md (Patterns) und references/*.md (Bug-Hunt-Berichte).
 - `cap_output` deckelt Antworten auf 8 KB und kann sie durch `{truncated,bytes,hint,keys}` ersetzen (nicht als leeres Ergebnis werten)
 
 ## Prompt-Flaechen (Budgets)
-- Steering-Sektion `code-intel` via `ctx.register_system_prompt_section("code-intel", text)`: max 4.000 Zeichen pro Sektion, alle Plugin-Sektionen 8.000 / 32; aktuell ca. 2.405 Zeichen
-- Skill `skills/SKILL.md`: sichtbar ueber `config.yaml skills.external_dirs` (installationsspezifisch, nicht portabel); `ctx.register_skill()` registriert sie als `agentiker-code-intel:agentiker-code-intel` (ab 0.6.147) und nimmt sie in skills_list + `<available_skills>` auf
-- Hat beides einen Eintrag, entstehen zwei Skill-Zeilen (general:agentiker-code-intel UND agentiker-code-intel:agentiker-code-intel) — external_dirs-Eintrag dann entfernen
+- Steering-Sektion `code-intel` via `ctx.register_system_prompt_section("code-intel", text)`: max 4.000 Zeichen pro Sektion, alle Plugin-Sektionen 8.000 / 32; aktuell 2.549 Zeichen
+- Skill `skills/SKILL.md`: per `ctx.register_skill()` als `agentiker-code-intel:agentiker-code-intel` registriert (seit 0.6.147) und damit in skills_list + `<available_skills>`; braucht eine Hermes-Runtime mit `register_skill` (fehlt die API, wird gewarnt und der Skill bleibt unsichtbar)
+- Der frühere `config.yaml`-Eintrag `skills.external_dirs` für code_intel ist entfernt — sonst stünde der Skill doppelt im Index (`general:agentiker-code-intel` UND `agentiker-code-intel:agentiker-code-intel`)
 
 ## Offene Punkte / Risiken
 - Schema-Budget ist am Limit; deutsche Tool-Suchbegriffe stehen deshalb in der Prompt-Sektion, nicht in den Schemas

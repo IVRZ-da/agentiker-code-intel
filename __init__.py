@@ -591,30 +591,37 @@ def _register_bundled_skill(ctx) -> None:  # noqa: F821
 
     ``ctx.register_skill`` (hermes_cli/plugins_content.py) macht die Doku
     portabel: read-only, Namespace aus dem Manifest-Namen, gelistet in
-    ``skills_list`` und ``<available_skills>``. Aeltere Hermes-Versionen ohne
-    die API werden nur geloggt — wie bei der Steering-Sektion.
+    ``skills_list`` und ``<available_skills>``. Fehlt die API (aeltere
+    Hermes-Version), wird das als Warnung geloggt — der Skill ist dann nicht
+    sichtbar (der externe ``skills.external_dirs``-Eintrag ist seit 0.6.147
+    bewusst entfernt, sonst gaebe es zwei Eintraege).
     """
     from pathlib import Path
 
+    logger = logging.getLogger("agentiker_code_intel")
     skill_md = Path(__file__).resolve().parent / "skills" / "SKILL.md"
     if not skill_md.is_file():
+        logger.warning("Skill-Datei fehlt, nichts registriert: %s", skill_md)
         return
     description = "agentiker-code-intel — Plugin-Maintenance: Struktur, Gates, Env-Fallen"
     try:
         head = skill_md.read_text(encoding="utf-8", errors="replace")[:4000]
         m = re.search(r"^description:\s*\"?(.+?)\"?\s*$", head, re.M)
-        if m and m.group(1).strip():
-            description = m.group(1).strip()
+        parsed = m.group(1).strip() if m else ""
+        # YAML-Block-Skalare (|, >) sind mehrzeilig — Regex ist dafuer kein Parser.
+        if parsed and parsed not in ("|", ">", "|-", ">-", "|+", ">+"):
+            description = parsed
     except OSError:
         pass
+    register_skill = getattr(ctx, "register_skill", None)
+    if not callable(register_skill):
+        logger.warning(
+            "Skill nicht registriert: ctx.register_skill fehlt (Hermes-Version zu alt?)")
+        return
     try:
-        ctx.register_skill("agentiker-code-intel", skill_md, description=description)
-    except AttributeError as exc:
-        logging.getLogger("agentiker_code_intel").debug(
-            "Skill nicht registriert (Hermes-API fehlt): %s", exc)
+        register_skill("agentiker-code-intel", skill_md, description=description)
     except Exception as exc:  # noqa: BLE001 — Skill-Registrierung darf den Load nie brechen
-        logging.getLogger("agentiker_code_intel").warning(
-            "Skill-Registrierung fehlgeschlagen: %s", exc)
+        logger.warning("Skill-Registrierung fehlgeschlagen: %s", exc)
 
 
 def register(ctx: PluginContext) -> None:  # noqa: F821
