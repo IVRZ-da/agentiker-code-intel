@@ -75,6 +75,16 @@ Beide Routen liegen hinter der Dashboard-Auth (Cookie).
 - Nach dem Deploy: `GET /api/dashboard/plugins/rescan` (mit Cookie) oder Dashboard-Neustart,
   sonst bleibt der Tab im Discovery-Cache unsichtbar. Die API-Route wird beim ersten
   Request hot-gemountet.
+- **Dashboard-Prozess neu starten, nicht nur das Plugin reloaden**: `plugin_api.py` wird
+  beim Mount einmal in den Dashboard-Prozess importiert und bleibt bis zum Neustart
+  geladen (alte Validierungsregeln/Version). `hermes-dashboard` neu starten, wenn sich
+  das Backend geaendert hat.
+- **`plugin-deploy` parkt den Vorgaenger-Tree seit 2026-12-22 unter
+  `~/.hermes/plugin-backups/<name>.prev`**, nicht mehr als `.<name>.prev` im plugins-root:
+  die Dashboard-Discovery (`_discover_dashboard_plugins`, `os.scandir` ohne Filter) liest
+  Dot-Dirs mit, ein `.<name>.prev/dashboard/manifest.json` sortiert vor `<name>` und
+  ueberschattet den Live-Tab (Alter Stand, alte Version). Staging liegt aus demselben
+  Grund in `plugin-backups/`.
 
 ## Verifikation
 
