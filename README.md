@@ -89,9 +89,9 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 <!-- README_AUTO -->
 
-[![Version](https://img.shields.io/badge/version-0.6.156-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-7005%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-11-orange.svg)]()
+[![Version](https://img.shields.io/badge/version-0.6.157-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-7005%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-11-orange.svg)]()
 
-**Version:** 0.6.156
+**Version:** 0.6.157
 
 **Tests:** 7005 tests
 
@@ -186,15 +186,12 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 ### Recent Changelog
 
-## [0.6.156] — 2026-12-21
+## [0.6.157] — 2026-12-22
 
-- Fix: bughunt importierte absolut `code_intel.*`; live laedt Hermes das Plugin
-  unter eigenem Paketnamen, daher schlugen bughunt-Hooks und alle 14 Handler
-  mit `No module named 'code_intel'` fehl (Live-Dispatcher fehlte). Imports
-  sind jetzt relativ; `_register_bughunt` schreibt das `handler_module` aus
-  `tool_schemas.json` auf `__name__` um; dynamische Loader in `tools/base.py`
-  nutzen den echten Paketnamen. Regressionstest laedt das Plugin unter fremdem
-  Paketnamen und prueft 14 registrierte Handler.
+Adoption 0.6.154-Arbeiten (Guard-Einschraenkung, origin=guard, tool_search-Aliase);
+Versionsnummer ist 0.6.157, weil 0.6.154–0.6.156 parallel fuer bughunt vergeben
+wurden. Analyse: `references/adoption-guard-aliases-2026-12-21.md`.
+
 
 <!-- END README_AUTO -->
 

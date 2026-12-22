@@ -1,6 +1,6 @@
 # code_intel — Standing Facts (kuratierte Plugin-Memory)
 
-Gilt beim Bauen, Testen und Releasen dieses Plugins. Stand 2026-12-21, v0.6.153.
+Gilt beim Bauen, Testen und Releasen dieses Plugins. Stand 2026-12-22, v0.6.157.
 Ergaenzt skills/SKILL.md (Patterns) und references/*.md (Bug-Hunt-Berichte).
 
 ## Pfade

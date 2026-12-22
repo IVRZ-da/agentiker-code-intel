@@ -1,5 +1,37 @@
 # Changelog
 
+## [0.6.157] — 2026-12-22
+
+Adoption 0.6.154-Arbeiten (Guard-Einschraenkung, origin=guard, tool_search-Aliase);
+Versionsnummer ist 0.6.157, weil 0.6.154–0.6.156 parallel fuer bughunt vergeben
+wurden. Analyse: `references/adoption-guard-aliases-2026-12-21.md`.
+
+- **terminal-Guard blockt nur noch ersetzbare Faelle**: `_grep_unit_replaceable()`
+  blockt genau einen grep mit plain-Bezeichner-Muster ohne Regex-/
+  Selektionsflags (-E/-e/-v/-c/-l/-L/-o/-q/-f/-m/-P, --invert-match/...,
+  Klammer-Suchworte) und ohne Transformation im Pipe-Verbund; `_range_read_only()`
+  laesst `sed -n 'a,bp'`, `head -N`, `tail -N` frei (== read_file(offset, limit)),
+  blockt weiter cat/awk/nl/less und sed ohne -n. Messung 30 d: 1.411 Blocks
+  (518 Bereichsleser, 566 Regex-/Filter-greps) -> erwartet ~318. Tests:
+  `tests/test_guard_scope.py` neu; `test_grep_guard`, `test_pre_tool_call_guard`,
+  `test_bughunt_r26_*`, `test_guard_read_file`, `test_guard_concrete_call`
+  auf die neue Regel umgestellt.
+- **Guard-Ersatz als `origin="guard"` gezaehlt**: `usage.record_guard_served()`
+  schreibt eine JSONL-Zeile nur bei tatsaechlich geliefertem Payload (grep-,
+  search_files-, read_file-Guard). `code_intel_adoption.py` weist
+  `guard_served` (served/by_op/sessions) getrennt aus — nicht in den code_*-
+  Calls. Tests: `test_usage_log`, `test_guard_concrete_call`; conftest setzt
+  `PLUGIN_USAGE_LOG` auf eine Testdatei.
+- **Deutsche tool_search-Aliase in der Steering-Sektion**: je Dispatcher
+  deutsche Stichworte + englische Tool-/Op-Namen in Klammern (inkl. 0.6.153-
+  Null-Op-Konzepte: Implementierungen, Signatur/Typ, Zyklen, Timeline/Diff,
+  Merge-Konflikt, Abhaengigkeitsrisiko, Tests erzeugen, Docstring,
+  Fehler/Stacktrace). Sektion 2.566 -> 3.299 Zeichen (Budget 3.400 im Test).
+- **Testisolation**: `tests/test_bughunt/test_z_custom_patterns.py` legte
+  obsolete Scout-`sys.modules`-Shims ab -> unter xdist 10 rote bughunt-Tests
+  (leeres bughunt_patterns, Dublette bughunt._compat); Fixture laedt nur noch
+  bughunt_core.
+
 ## [0.6.156] — 2026-12-21
 
 - Fix: bughunt importierte absolut `code_intel.*`; live laedt Hermes das Plugin
