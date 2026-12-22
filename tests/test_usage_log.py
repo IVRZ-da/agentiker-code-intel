@@ -76,6 +76,17 @@ def test_shares_the_log_with_scout(logfile):
     assert usage.log_path() == logfile
 
 
+def test_guard_served_line_has_origin(logfile):
+    """Guard-Ersatzleistung: eigene Zeile mit origin=guard, getrennt zaehlbar."""
+    usage.record_guard_served("code_search", "overview", "s9")
+    (row,) = _rows(logfile)
+    assert row["origin"] == "guard"
+    assert row["plugin"] == "code_intel"
+    assert (row["tool"], row["op"], row["session_id"]) == ("code_search", "overview", "s9")
+    assert row["error"] is False and row["status"] == "ok"
+    assert row["ts"]
+
+
 def test_firecrawl_mcp_calls_are_logged_with_their_own_plugin(logfile):
     """Firecrawl-MCP laeuft durch denselben Hook — plugin ist nicht code_intel."""
     usage.on_post_tool_call(tool_name="mcp__firecrawl__firecrawl_search",

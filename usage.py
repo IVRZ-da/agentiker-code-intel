@@ -101,6 +101,36 @@ def _is_error(kwargs: dict[str, Any]) -> bool:
 
 
 
+def record_guard_served(
+    tool: str, op: str | None, session_id: Any = None
+) -> None:
+    """Guard-Ersatzleistung als ``origin="guard"`` in die Nutzungsmessung schreiben.
+
+    Der Guard liefert das code_*-Ergebnis direkt in der Blockmeldung aus — das
+    laeuft nicht durch ``post_tool_call`` und fehlte in der Zaehlung. Eigene
+    Zeile statt Umdeutung: ``code_intel_adoption.py`` weist ``origin="guard"``
+    getrennt als ``guard_served`` aus und zaehlt es NICHT in die code_*-Calls
+    (state.db), damit die Quote nicht aufgeblaeht wird.
+    """
+    try:
+        record = {
+            "ts": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            "plugin": "code_intel",
+            "tool": tool,
+            "op": op,
+            "session_id": session_id,
+            "error": False,
+            "status": "ok",
+            "origin": "guard",
+        }
+        path = log_path()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("a", encoding="utf-8") as fh:
+            fh.write(json.dumps(record, ensure_ascii=False) + "\n")
+    except Exception:  # noqa: BLE001 — Messung darf nie einen Turn brechen
+        pass
+
+
 def on_post_tool_call(**kwargs: Any) -> None:
     """Schreibt eine Messzeile für jeden code_intel-Aufruf; bricht nie einen Turn."""
     name = str(kwargs.get("tool_name") or "")

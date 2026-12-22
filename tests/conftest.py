@@ -14,12 +14,22 @@ import json
 import os
 import pathlib
 import sys
+import tempfile
 import types
 import warnings
 from typing import Any
 from unittest.mock import MagicMock
 
 import pytest
+
+# 0.6.154: Der Guard loggt gelieferte Ersatzleistungen als origin=guard in
+# plugin-usage.jsonl. Testlaeufe (viele Guard-Tests mit Payload) duerfen die
+# Produktions-Messung nicht fuellen -> eigene Datei je Lauf, bevor ein Test
+# hooks/usage importiert.
+os.environ.setdefault(
+    "PLUGIN_USAGE_LOG",
+    os.path.join(tempfile.gettempdir(), f"code_intel_test_usage_{os.getpid()}.jsonl"),
+)
 
 
 # ─── R36-04: Plugin-Root ueber Markierung statt Elternindex ────────────────

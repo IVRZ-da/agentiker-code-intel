@@ -8,6 +8,7 @@ Jetzt setzt der Guard den Pfad (und den Suchbegriff) aus dem Kommando ein.
 
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import tempfile
@@ -94,6 +95,23 @@ def test_fehlender_pfad_ohne_konkrete_zeile(workdir):
     )
     assert out and out["action"] == "block"
     assert "Konkret fuer diesen Aufruf" not in out["message"]
+
+
+def test_guard_payload_wird_als_origin_guard_geloggt(src, tmp_path, monkeypatch):
+    """0.6.154: gelieferter Ersatz-Payload schreibt eine origin=guard-Zeile."""
+    log = tmp_path / "usage.jsonl"
+    monkeypatch.setenv("PLUGIN_USAGE_LOG", str(log))
+    out = on_grep_guard(
+        tool_name="terminal",
+        args={"command": f"grep -n foo {src}"},
+        session_id="s1",
+    )
+    assert out and out["action"] == "block"
+    rows = [json.loads(x) for x in log.read_text(encoding="utf-8").splitlines()]
+    assert rows and rows[-1]["origin"] == "guard"
+    assert (rows[-1]["tool"], rows[-1]["op"], rows[-1]["session_id"]) == (
+        "code_search", "search", "s1",
+    )
 
 
 def test_helper_ohne_pfad_leer():

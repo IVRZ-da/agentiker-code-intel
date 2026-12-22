@@ -935,6 +935,7 @@ def _read_file_guard(kwargs: dict) -> Optional[dict]:
     payload = _overview_payload(resolved, raw_path)
     if payload:
         message = message + "\n\n" + payload
+        _record_guard_usage("overview", kwargs)
     return {"action": "block", "message": message}
 
 
@@ -1024,6 +1025,7 @@ def _search_files_guard(kwargs: dict) -> Optional[dict]:
     payload = _search_replacement(resolved, pattern)
     if payload:
         message = message + "\n\n" + payload
+        _record_guard_usage("search", kwargs)
     return {"action": "block", "message": message}
 
 
@@ -1516,6 +1518,20 @@ def _guard_source_path(command: str) -> str:
     return m.group(1) if m else ""
 
 
+def _record_guard_usage(op: str, kwargs: Optional[dict]) -> None:
+    """Ersatzleistung als ``origin="guard"`` loggen (0.6.154).
+
+    Nur aufrufen, wenn der Payload wirklich ausgeliefert wurde — ein Block ohne
+    Ergebnis ist keine Nutzung von code_intel.
+    """
+    try:
+        from .usage import record_guard_served
+
+        record_guard_served("code_search", op, (kwargs or {}).get("session_id"))
+    except Exception:  # noqa: BLE001 — Messung darf nie einen Turn brechen
+        pass
+
+
 def _guard_concrete_call(command: str, kwargs: dict | None) -> str:
     """Fallbezogene Aufrufzeile mit echtem Pfad (und Suchbegriff) oder ``""``.
 
@@ -1599,4 +1615,7 @@ def on_grep_guard(**kwargs: Any) -> Optional[dict]:
     payload = _replacement_payload(command, kwargs)
     if payload:
         message = message + "\n\n" + payload
+        _record_guard_usage(
+            "search" if 'op="search"' in concrete else "overview", kwargs
+        )
     return {"action": "block", "message": message}
