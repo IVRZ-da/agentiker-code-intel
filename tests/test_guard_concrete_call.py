@@ -63,15 +63,12 @@ def test_grep_mit_gequotetem_pfad(src):
     assert 'query="foo"' in out["message"]
 
 
-def test_grep_regex_muster_faellt_auf_overview(src):
+def test_grep_regex_muster_bleibt_frei(src):
+    """0.6.154: Regex ist nicht ersetzbar (code_search search: 0 Treffer)."""
     out = on_grep_guard(
         tool_name="terminal", args={"command": f'grep -n "def foo|return" {src}'}
     )
-    assert out and out["action"] == "block"
-    msg = out["message"]
-    konkret = msg.split("Konkret fuer diesen Aufruf:", 1)[1]
-    assert f'code_search op="overview" path="{src}"' in konkret
-    assert 'query=' not in konkret
+    assert out is None
 
 
 def test_lesekommando_nennt_overview_pfad(src):

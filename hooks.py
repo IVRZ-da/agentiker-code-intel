@@ -1193,6 +1193,109 @@ def _split_segments(command: str, split_pipes: bool = True) -> list[str]:
     return [s for s in segs if s.strip()]
 
 
+# 0.6.154: Der terminal-Guard blockt nur noch, was code_* ersetzen kann.
+# Gemessen (30 d, 1.411 Blocks): 518 von 586 Lese-Blocks sind Zeilenbereiche
+# (sed -n 'a,bp' 231, head -N 135, tail -N 152) — genau read_file(offset,limit),
+# das der read_file-Guard ausdruecklich erlaubt; und 566 von 775 grep-Blocks
+# sind Regex-/Selektionsabfragen, die code_search op=search nicht liefert
+# (der search_files-Guard laesst Regex aus demselben Grund frei).
+_GREP_INVOCATION_RE = re.compile(
+    r"\b(?:grep|egrep|fgrep|rg|ripgrep)\b"
+    r"(?P<flags>(?:\s+--?[\w-]+(?:=\S+)?)*)\s+"
+    r"(?:\"(?P<dq>[^\"\n]+)\"|'(?P<sq>[^'\n]+)'|(?P<bare>(?!-)[^\s|;'\"]+))"
+)
+# Flags, die regex-/selektionsbasiert sind: code_search op=search liefert das
+# Ergebnis nicht (Pattern wird als Text behandelt, kein -v/-c/-l/-o/-m).
+_GREP_SELECT_SHORT = frozenset("EevclLoqfmP")
+_GREP_SELECT_LONG = frozenset({
+    "--extended-regexp", "--invert-match", "--count", "--files-with-matches",
+    "--files-without-match", "--only-matching", "--quiet", "--silent",
+    "--file", "--regexp", "--max-count", "--perl-regexp",
+})
+# Transformationen im selben Pipe-Verbund: das Ergebnis waere nicht dasselbe.
+_GREP_TRANSFORM = re.compile(
+    r"\b(awk|sed|sort|uniq|cut|tr|jq|perl|python3?|node)\b"
+)
+
+
+def _quote_mask(text: str) -> list[bool]:
+    """True je Zeichen, das in Anfuehrungszeichen steht (inkl. der Quotes)."""
+    mask = [False] * len(text)
+    quote: Optional[str] = None
+    i = 0
+    while i < len(text):
+        ch = text[i]
+        if quote:
+            mask[i] = True
+            if ch == "\\" and quote == '"' and i + 1 < len(text):
+                mask[i + 1] = True
+                i += 2
+                continue
+            if ch == quote:
+                quote = None
+            i += 1
+            continue
+        if ch in "\"'":
+            quote = ch
+            mask[i] = True
+        i += 1
+    return mask
+
+
+def _grep_unit_replaceable(unit: str) -> bool:
+    """True, wenn der grep-Aufruf im Pipe-Verbund durch code_search ersetzbar ist.
+
+    Nur genau ein grep, Muster = plain-Bezeichner (``_PLAIN_IDENT``), keine
+    Regex-/Selektionsflags und keine Weiterverarbeitung im selben Verbund.
+    Alles andere (Regex, ``-v``/``-c``/``-l``/``-o``/``-q``/``-m``/``-E``/``-f``,
+    Pipes mit awk/sed/sort/...) bleibt frei.
+    """
+    mask = _quote_mask(unit)
+    invocations = [m for m in _GREP_INVOCATION_RE.finditer(unit) if not mask[m.start()]]
+    if len(invocations) != 1:
+        return False
+    if _GREP_TRANSFORM.search(_strip_quoted(unit).lower()):
+        return False
+    m = invocations[0]
+    pattern = m.group("dq") or m.group("sq") or m.group("bare") or ""
+    if not _PLAIN_IDENT.match(pattern):
+        return False
+    for tok in (m.group("flags") or "").split():
+        if tok.startswith("--"):
+            if tok.split("=", 1)[0] in _GREP_SELECT_LONG:
+                return False
+        elif tok.startswith("-") and len(tok) > 1:
+            if any(ch in _GREP_SELECT_SHORT for ch in tok[1:]):
+                return False
+    return True
+
+
+_RANGE_READ_WORDS = frozenset({"head", "tail", "sed"})
+
+
+def _range_read_only(raw_seg: str) -> bool:
+    """True, wenn das Segment nur einen Zeilenbereich liest.
+
+    ``sed -n '1,80p'``, ``head -50`` und ``tail -n 20`` sind dieselbe Operation
+    wie ``read_file(offset, limit)``. ``cat``/``awk``/``nl``/``less`` und
+    ``sed`` ohne ``-n``+Bereich bleiben blockiert (Ganzdatei-Dump).
+    """
+    stripped_low = _strip_quoted(raw_seg).lower()
+    words = re.findall(
+        r"\b(?:cat|bat|less|more|nl|head|tail|sed|awk|tac|strings)\b",
+        stripped_low,
+    )
+    if not words or any(w not in _RANGE_READ_WORDS for w in words):
+        return False
+    if "sed" in words:
+        # sed braucht -n und ein Bereichsmuster ('1,80p' / '5p') im Original.
+        if not re.search(r"\bsed\b[^;|&]*\s-n\b", stripped_low):
+            return False
+        if not re.search(r"\d+(?:,\d+)?p\b", raw_seg):
+            return False
+    return True
+
+
 def classify_terminal_command(command: str) -> str:
     """``block`` | ``allow`` — warum eine Shell-Zeile durchgelassen wird.
 
@@ -1230,6 +1333,10 @@ def classify_terminal_command(command: str) -> str:
         for unit in _split_segments(command, split_pipes=False):
             unit_stripped = _strip_quoted(unit).lower()
             if not _GREP.search(unit_stripped):
+                continue
+            # 0.6.154: geblockt wird nur der ersetzbare Fall (plain-Bezeichner,
+            # keine Regex-/Selektionsflags). Regex-/Filter-greps bleiben frei.
+            if not _grep_unit_replaceable(unit):
                 continue
             # R10-18: "find . -name '*.py' | xargs grep foo" — die Source-Endung
             # steht in Anfuehrungszeichen und wird von _strip_quoted entfernt,
@@ -1270,6 +1377,7 @@ def classify_terminal_command(command: str) -> str:
         re.search(r"\bfor\s+\w+\s+in\b", low)
         and _READ_CMD.search(low)
         and _SRC_EXT.search(command.lower())
+        and not _range_read_only(command)
     ):
         return "block"
 
@@ -1296,11 +1404,19 @@ def classify_terminal_command(command: str) -> str:
             continue
         if _SED_EDIT.search(low_seg) or _REDIRECT_OUT.search(low_seg):
             continue
+        # 0.6.154: Zeilenbereich (sed -n 'a,bp', head -N, tail -N) ist
+        # read_file(offset, limit) — kein Ganzdatei-Dump, bleibt frei.
+        if _range_read_only(raw_seg):
+            continue
         if _SRC_PATH_RE.search(raw_seg) or _SRC_EXT.search(low_seg):
             return "block"
     # `find … -name '*.ts' | xargs cat` — Endung steht im Quote, cat laeuft
     # ausserhalb. Gleiche Regel wie im grep-Zweig (R10-18).
-    if re.search(r"\b(find|xargs|parallel)\b", low) and _SRC_EXT.search(command.lower()):
+    if (
+        re.search(r"\b(find|xargs|parallel)\b", low)
+        and _SRC_EXT.search(command.lower())
+        and not _range_read_only(command)
+    ):
         return "block"
     return "allow"
 

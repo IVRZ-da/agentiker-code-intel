@@ -75,7 +75,10 @@ class TestSedInPlace:
     def test_lese_sed_blockt_weiter(self):
         from code_intel.hooks import classify_terminal_command as c
 
-        assert c("sed -n 1,5p src/app.py") == "block"
+        # sed ohne -n druckt die ganze Datei (Ganzdatei-Dump) -> blockt.
+        assert c("sed 's/x/y/' src/app.py") == "block"
+        # Bereich mit -n == read_file(offset, limit) -> frei (0.6.154).
+        assert c("sed -n 1,5p src/app.py") == "allow"
 
 
 class TestPayloadCut:

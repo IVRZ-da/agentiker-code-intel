@@ -29,11 +29,14 @@ class TestBlocked:
     """Source-Code grep MUSS blockiert werden."""
 
     @pytest.mark.parametrize("command", [
-        "grep -n 'def build_catalog' namespaces.py",
-        "cd /home/jo/agentic-shop && grep -rn 'func main' .",
+        # 0.6.154: geblockt wird nur der plain-Bezeichner-Fall; Textmuster mit
+        # Leerzeichen ('def build_catalog') sind fuer code_search search nicht
+        # ersetzbar (0 Treffer) und bleiben frei.
+        "grep -n build_catalog namespaces.py",
+        "cd /home/jo/agentic-shop && grep -rn main .",
         "cat src/app.ts | grep -A3 'useState'",
-        "rg 'class Foo' src/components/Button.tsx",
-        "cd /home/jo/ivory-green-poc && rg 'export default' --glob '*.jsx'",
+        "rg Foo src/components/Button.tsx",
+        "cd /home/jo/ivory-green-poc && rg export --glob '*.jsx'",
         # R23-03: Praefix vor dem Lese-Kommando darf den Guard nicht umgehen.
         "sudo cat src/app.ts",
         "time cat src/app.py",
@@ -43,7 +46,7 @@ class TestBlocked:
         "exec cat src/app.sql",
         "{ cat src/app.py; }",
         # R23-04: ein Redirect in einem anderen Segment gibt die Zeile nicht frei.
-        "cat /tmp/x.log > /dev/null; head -50 src/main.ts",
+        "cat /tmp/x.log > /dev/null; cat src/main.ts",
         "cat /tmp/a.log >/dev/null && cat src/app.py",
     ])
     def test_source_grep_blocks(self, hooks, command):
@@ -88,6 +91,9 @@ class TestAllowed:
         "cat README.md",
         "head -20 CHANGELOG.md",
         "uv pip list 2>/dev/null | tail -5",
+        # 0.6.154: Zeilenbereich / Regex-grep sind nicht ersetzbar und frei.
+        "head -50 src/main.ts",
+        "grep -E 'error|warn' src/app.py",
         # R23-02: Trenner im Programmtext eines -c-Aufrufs sind keine Segmente.
         "python3 -c \"import os; print('a; cat b.py')\"",
         "python3 -c \"print('x && cat y.py')\"",

@@ -58,12 +58,12 @@ class TestGitGrep:
     def test_git_grep_ohne_pfad(self):
         from code_intel.hooks import classify_terminal_command as c
 
-        assert c("git grep -n 'def '") == "block"
+        assert c("git grep -n hooks") == "block"
 
     def test_git_grep_mit_glob(self):
         from code_intel.hooks import classify_terminal_command as c
 
-        assert c("git grep -n 'def ' -- '*.py'") == "block"
+        assert c("git grep -n hooks -- '*.py'") == "block"
 
     def test_git_log_grep_flag_bleibt_erlaubt(self):
         # --grep ist ein Commit-Filter, kein Code-Scan

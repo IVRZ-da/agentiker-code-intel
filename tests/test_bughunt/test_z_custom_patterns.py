@@ -7,7 +7,6 @@ Testet: save_custom_pattern, load_custom_patterns, delete_custom_pattern,
 
 import importlib.util
 import sys
-import types
 from pathlib import Path
 
 import pytest
@@ -16,68 +15,24 @@ import pytest
 
 @pytest.fixture(scope="function")
 def core(tmp_path):
-    """bughunt_core Modul laden — mit isoliertem DATA_DIR pro Test."""
-    # Sicherstellen dass _fmt gemockt ist
-    if "_fmt" not in sys.modules:
-        fmt = types.ModuleType("_fmt")
-        fmt.fmt_ok = lambda d, **kw: str(d)
-        fmt.fmt_err = lambda m, **kw: str(m)
-        sys.modules["_fmt"] = fmt
+    """bughunt_core Modul laden — mit isoliertem DATA_DIR pro Test.
 
-    # scout + bughunt namespace shims
-    scout_root = Path(__file__).parent.parent.parent
-    if "scout" not in sys.modules:
-        sp = types.ModuleType("scout")
-        sp.__path__ = [str(scout_root)]
-        sys.modules["scout"] = sp
-
-    # bughunt package
-    bughunt_dir = scout_root / "bughunt"
-    if "bughunt" not in sys.modules:
-        pkg = types.ModuleType("bughunt")
-        pkg.__path__ = [str(bughunt_dir)]
-        sys.modules["bughunt"] = pkg
-        sys.modules["bughunt._fmt"] = sys.modules.get("_fmt", types.ModuleType("_fmt"))
-
-    # code_intel.bughunt namespace + core submodules
-    if "code_intel.bughunt" not in sys.modules:
-        bp = types.ModuleType("code_intel.bughunt")
-        bp.__path__ = [str(bughunt_dir)]
-        sys.modules["code_intel.bughunt"] = bp
-    if "code_intel.bughunt.core" not in sys.modules:
-        core_dir = bughunt_dir / "core"
-        cm = types.ModuleType("code_intel.bughunt.core")
-        cm.__path__ = [str(core_dir)]
-        sys.modules["code_intel.bughunt.core"] = cm
-        for sub_name in ["model", "patterns", "persistence", "tracking"]:
-            sub_path = core_dir / f"{sub_name}.py"
-            sub_mod_name = f"code_intel.bughunt.core.{sub_name}"
-            sub_spec = importlib.util.spec_from_file_location(sub_mod_name, sub_path)
-            sub_mod = importlib.util.module_from_spec(sub_spec)
-            sub_mod.__package__ = "code_intel.bughunt.core"
-            sys.modules[sub_mod_name] = sub_mod
-            sub_spec.loader.exec_module(sub_mod)
-            setattr(cm, sub_name, sub_mod)
-
-    # bughunt_patterns Shim (wird von core/patterns.py importiert)
-    if "code_intel.bughunt.bughunt_patterns" not in sys.modules:
-        bp_mod = types.ModuleType("code_intel.bughunt.bughunt_patterns")
-        # Minimal shim für die Funktionen, die core/patterns.py braucht
-        bp_mod.PATTERNS_BY_ID = {}
-        bp_mod.PATTERNS_BY_CATEGORY = {}
-        bp_mod.ALL_PATTERNS = []
-        from code_intel.bughunt.data.patterns_data import BugPattern
-        bp_mod.BugPattern = BugPattern
-        sys.modules["code_intel.bughunt.bughunt_patterns"] = bp_mod
-
-    mod_name = f"bughunt.bughunt_core.{tmp_path.name}"
+    Die frueheren sys.modules-Shims (fake ``scout``-, ``bughunt``- und
+    ``_fmt``-Module) stammen aus der Scout-Zeit und schaedigen den Rest der
+    Suite: unter xdist blieb danach ein leeres ``bughunt_patterns`` im
+    Modulcache (Built-ins fehlten -> TestInitPatternsMerge rot) und ein
+    Dublettenpaket ``bughunt._compat`` (test_pattern_fixtures rot). Die
+    conftest richtet die Aliase bereits ein — hier wird nur der Kern geladen.
+    """
+    bughunt_dir = Path(__file__).resolve().parent.parent.parent / "bughunt"
+    mod_name = f"code_intel.bughunt.bughunt_core.t_{abs(hash(str(tmp_path)))}"
     if mod_name in sys.modules:
         return sys.modules[mod_name]
 
     source = bughunt_dir / "bughunt_core.py"
     spec = importlib.util.spec_from_file_location(mod_name, source)
     mod = importlib.util.module_from_spec(spec)
-    mod.__package__ = "bughunt"
+    mod.__package__ = "code_intel.bughunt"
     sys.modules[mod_name] = mod
     spec.loader.exec_module(mod)
 

@@ -17,11 +17,11 @@ from code_intel.hooks import classify_terminal_command, on_grep_guard  # noqa: E
 
 class TestBlocked:
     @pytest.mark.parametrize("command", [
-        "grep -n 'def run' app.py",
+        "grep -n run app.py",
         'grep -rn "Config" src/',
         "rg NEEDLE .",
         "cd /repo && grep -i import main.py",
-        "python3 - <<'PY'\nprint(1)\nPY\ngrep -c x tools/batch.py",
+        "python3 - <<'PY'\nprint(1)\nPY\ngrep -n x tools/batch.py",
     ])
     def test_source_grep_is_blocked(self, command):
         assert classify_terminal_command(command) == "block"
@@ -62,9 +62,6 @@ class TestReadCommands:
     @pytest.mark.parametrize("command", [
         "cat src/app.tsx",
         "cat ./lib/store.py",
-        "sed -n '1,120p' src/auth/microsoft.ts",
-        "head -50 app/main.py",
-        "tail -n 20 internal/sync.go",
         "awk '{print $1}' tools/batch.py",
         "nl -ba hooks.py",
         "cd /repo && less src/index.js",
@@ -87,6 +84,10 @@ class TestReadCommands:
         "git diff src/app.ts",
         # Build/Test-Kontext
         "npm test 2>&1 | tail -20",
+        # 0.6.154: Zeilenbereich == read_file(offset, limit) — bleibt frei
+        "sed -n '1,120p' src/auth/microsoft.ts",
+        "head -50 app/main.py",
+        "tail -20 internal/sync.go",
     ])
     def test_non_source_read_is_allowed(self, command):
         assert classify_terminal_command(command) == "allow"

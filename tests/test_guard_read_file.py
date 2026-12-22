@@ -270,7 +270,7 @@ def test_terminal_guard_unaffected(hooks):
     sein.
     """
     verdict = hooks.on_grep_guard(
-        tool_name="terminal", args={"command": "grep -n 'def f1' src/app.py"}
+        tool_name="terminal", args={"command": "grep -n f1 src/app.py"}
     )
 
     assert verdict is not None and verdict["action"] == "block"
