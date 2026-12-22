@@ -1,5 +1,31 @@
 # Changelog
 
+## [0.6.158] — 2026-12-22
+
+Einstellungen fuer code_intel: `config_schema` im Manifest (B), Settings-Resolver und
+Dashboard-Tab "Code Intel" (C). Plan: `codeintel-dashboard-settings`.
+
+- **Settings-Registry + Resolver** (`_settings.py`): `grep_guard`, `read_file_guard`,
+  `search_files_guard`, `log_level`, `backup_dir`; Precedence Umgebungsvariable >
+  `plugins.entries.agentiker-code-intel.settings` in config.yaml > Default. config.yaml
+  per `yaml.safe_load` mit Cache auf (Pfad, mtime_ns, size); kaputtes YAML oder falscher
+  Typ -> Default (Resolver wirft nie). `plugin.yaml` deklariert `config_schema`
+  deckungsgleich (Test `test_plugin_yaml_config_schema_matches_registry`).
+- **Guards/Logging/Backup** lesen ueber `_settings` (hooks.py, _logging.py, _offsets.py);
+  Env gewinnt weiter, bestehende Guard-Tests unveraendert gruen. `log_level` wirkt erst
+  nach Neustart (Logger beim Import) — im Tab als "Neustart noetig" markiert.
+- **Dashboard-Backend** `dashboard/plugin_api.py`: GET `/api/plugins/agentiker-code-intel/status`
+  (Settings + Quelle env|config|default, Version, Namespaces-Modus, Tool-Profil, Usage
+  7 Tage aus plugin-usage.jsonl mit mtime-Cache, `origin=guard` getrennt), PUT `/settings`
+  (Whitelist, Typpruefung, alles-oder-nichts, schreibt via
+  `hermes_cli.plugins_state.save_plugin_setting`; 400/403/503). Kein eigener YAML-Writer.
+- **Dashboard-Tab** `dashboard/manifest.json` + `dashboard/app.js`: Manifest-Name
+  `agentiker-code-intel` (= Eintrag in `plugins.enabled`, noetig fuer den API-Mount),
+  `app.js` statt `dist/` (plugin-deploy schliesst `dist` aus). 3 Guard-Schalter
+  ("wirkt sofort"), Log-Level-Select ("Neustart noetig"), Backup-Verzeichnis, Status-Karte.
+- Tests: `test_settings_resolver.py` (26), `test_settings_wiring.py` (11),
+  `test_dashboard_api.py` (11), `test_dashboard_ui.py` (2, node-Stub-SDK).
+
 ## [0.6.157] — 2026-12-22
 
 Adoption 0.6.154-Arbeiten (Guard-Einschraenkung, origin=guard, tool_search-Aliase);
