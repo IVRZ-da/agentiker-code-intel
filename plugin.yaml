@@ -24,6 +24,31 @@ python_dependencies:
   - "tree-sitter-java==0.23.5"
   - "rich>=13.0,<15"
   - "PyYAML>=6.0,<7"
+# Einstellungen (Settings-Hub + Dashboard-Tab "Code Intel"). Quelle der Wahrheit im
+# Code ist _settings.SETTINGS; tests/test_settings_resolver.py prueft, dass beide
+# Listen (Keys, Typen, Defaults) gleich bleiben. Ablage der Werte:
+#   plugins.entries.agentiker-code-intel.settings.<key> in config.yaml
+# Precedence: Umgebungsvariable (CODE_INTEL_*) > config.yaml > Default.
+config_schema:
+  grep_guard:
+    type: bool
+    default: true
+    description: "Blockt `terminal | grep` auf Source-Code und verweist auf code_search. Master-Schalter: aus = read_file- und search_files-Guard sind mit aus."
+  read_file_guard:
+    type: bool
+    default: true
+    description: "Blockt Voll-Reads von Source-Dateien ueber 120 Zeilen ohne offset/limit und liefert die Uebersicht gleich mit."
+  search_files_guard:
+    type: bool
+    default: true
+    description: "Blockt die Suche nach einem nackten Bezeichner auf Source-Pfaden (Regex-Suchen bleiben frei) und liefert code_search-Treffer mit."
+  log_level:
+    type: str
+    default: "WARNING"
+    description: "Log-Level des Plugins. Der Logger wird beim Import erzeugt — Aenderung wirkt erst nach Neustart von Gateway/Dashboard."
+  backup_dir:
+    type: str
+    description: "Zielverzeichnis fuer Backups vor Refactorings. Leer = ~/.hermes/cache/scratch/code_intel_backups."
 # Deklarierte Faehigkeiten fuer den Hermes-Plugin-Katalog (`hermes plugins validate`).
 # Der Validator vergleicht `provides_*` mit dem, was register() tatsaechlich registriert:
 #   undeclared  (registriert, aber nicht deklariert) -> harter Fehler
