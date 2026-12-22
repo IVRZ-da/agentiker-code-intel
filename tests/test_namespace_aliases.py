@@ -74,9 +74,14 @@ def test_steering_maps_german_term_to_dispatcher(steering_text, german, tool):
 
 
 def test_steering_says_search_by_dispatcher_name(steering_text):
-    """Ohne diesen Satz sucht das Modell weiter auf Deutsch und findet nichts."""
+    """Ohne diesen Satz sucht das Modell weiter auf Deutsch und findet nichts.
+
+    0.6.154: tool_search indexiert nur die englischen Tool-Beschreibungen —
+    der Hinweis nennt jetzt die englischen Tool-/Op-Namen (z. B. code_graph
+    callers), nicht nur den Dispatcher-Namen.
+    """
     assert "tool_search" in steering_text
-    assert "Dispatcher-Namen" in steering_text
+    assert "englische Tool-/Op-Namen" in steering_text
 
 
 def test_steering_keeps_the_english_core_rules(steering_text):

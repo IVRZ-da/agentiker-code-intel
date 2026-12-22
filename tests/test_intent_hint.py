@@ -254,6 +254,53 @@ class TestSteeringSection:
         assert "tool_call(" in text
         assert '"name":"code_search"' in text
 
+    def test_deutsche_aliase_mit_englischen_suchworten(self):
+        """0.6.154: tool_search ist lexikalisch (6 deferred, 0/7 dt. Treffer).
+
+        Die Sektion (kein Schema-Budget) nennt je Dispatcher deutsche Stichworte
+        mit den englischen Tool-/Op-Namen in Klammern, damit das Modell den
+        Query richtig formuliert.
+        """
+        from code_intel import _register_steering_section
+
+        captured = {}
+
+        class _Ctx:
+            def register_system_prompt_section(self, section_id, text):
+                captured["text"] = text
+
+        _register_steering_section(_Ctx())
+        text = captured["text"]
+        deutsch = text.split("Deutsch ->", 1)[1]
+        for wort in (
+            "reference", "definition", "diagnostics", "signature", "type",
+            "implementations", "callers", "callees", "impact", "dependency",
+            "cycle", "rename", "refactor", "replace_body", "blame", "timeline",
+            "git_diff_file", "merge_conflict_finder", "review_assistant",
+            "diff_analysis", "security_scan", "duplicates", "index",
+            "workspace_symbols", "dependency_risk", "generate_tests",
+            "docstring_generate", "overview", "symbols", "search_by_error",
+        ):
+            assert wort in deutsch, wort
+        for tool in ("code_lsp", "code_graph", "code_edit", "code_git",
+                     "code_review", "code_meta", "code_search"):
+            assert f"`{tool}`" in deutsch, tool
+        assert "englische Tool-/Op-Namen suchen" in deutsch
+
+    def test_sektion_bleibt_unter_dem_zeichenbudget(self):
+        """Sektion steht in jedem System-Prompt — Budget 3.400 Zeichen (0.6.154)."""
+        from code_intel import _register_steering_section
+
+        captured = {}
+
+        class _Ctx:
+            def register_system_prompt_section(self, section_id, text):
+                captured["text"] = text
+
+        _register_steering_section(_Ctx())
+        text = captured["text"]
+        assert len(text) <= 3400, f"Sektion {len(text)} Zeichen > 3400"
+
 
 class TestOpsUebersicht:
     def test_kaputte_gruppen_liefern_leere_zeile(self, monkeypatch):

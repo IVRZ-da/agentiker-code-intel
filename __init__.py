@@ -637,13 +637,22 @@ def _register_steering_section(ctx) -> None:  # noqa: F821
         # Modell sucht danach mit dem *Namen*, was immer trifft. Gemessen:
         # 7 von 7 deutschen Anfragen lieferten 0 Treffer, weil das seltenste
         # Query-Wort in keiner Beschreibung stand.
-        "Deutsch -> Dispatcher: Referenzen / wer benutzt das / Definition / "
-        "Diagnose = `code_lsp`; Auswirkung / Aufrufer / Abhaengigkeiten = "
-        "`code_graph`; umbenennen / ersetzen / Refactoring = `code_edit`; "
-        "blame / Historie / wer hat das geaendert = `code_git`; Pruefung / "
-        "Review = `code_review`; Index / Metriken = `code_meta`; wo ist X / "
-        "Uebersicht / Symbole = `code_search`. Bei `tool_search` den "
-        "Dispatcher-Namen suchen, nicht die deutsche Formulierung.\n"
+        "Deutsch -> Dispatcher (tool_search-Suchworte in Klammern): Referenzen / "
+        "wer benutzt das / Definition / Signatur / Typ / Interface / Diagnose = "
+        "`code_lsp` (reference, definition, diagnostics, signature, type, "
+        "implementations); Auswirkung / Aufrufer / Abhaengigkeiten / Zyklen = "
+        "`code_graph` (callers, callees, impact, dependency, cycle); umbenennen / "
+        "ersetzen / Refactoring = `code_edit` (rename, refactor, replace_body); "
+        "blame / Historie / wer hat das geaendert / seit wann / Diff / "
+        "Merge-Konflikt = `code_git` (blame, timeline, git_diff_file, "
+        "merge_conflict_finder); Pruefung / Review / Sicherheit / Duplikate = "
+        "`code_review` (review_assistant, diff_analysis, security_scan, "
+        "duplicates); Index / Metriken / Abhaengigkeitsrisiko / Tests erzeugen / "
+        "Docstring = `code_meta` (index, workspace_symbols, dependency_risk, "
+        "generate_tests, docstring_generate); wo ist X / Uebersicht / Symbole / "
+        "Fehler/Stacktrace = `code_search` (overview, symbols, search, "
+        "search_by_error). Bei `tool_search` englische Tool-/Op-Namen suchen "
+        "(z. B. \"code_graph callers\"), nicht die deutsche Formulierung.\n"
         + (f"Ops je Dispatcher (ohne help/batch): {ops_line}\n" if ops_line else "")
     )
     try:
