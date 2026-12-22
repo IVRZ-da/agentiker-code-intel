@@ -93,3 +93,15 @@ Tool-Beschreibungen; der Fix gehoert in die Sektion (kein Schema-Budget):
 - Budget: Gesamtsektion ≤ 3.400 Zeichen (aktuell 2.566; +834 Reserve), im
   Test verankert; alle sieben Dispatcher und die wichtigsten Null-Ops aus
   `references/adoption-analyse-2026-12-21.md` muessen vorkommen.
+
+## Umsetzung und Deploy 0.6.157
+
+- Release 0.6.157 (nicht 0.6.154 — 0.6.154–0.156 sind von der bughunt-Session
+  belegt): VERSION/plugin.yaml/pyproject, CHANGELOG-Eintrag, README.
+- Commits: 227e561 (Guard-Einschraenkung + test_z-Shims), a8ff531 (origin=guard
+  in usage + adoption-Skript), b8f8ed1 (Steering-Aliase), 4187a34 (Release).
+- Deploy: `plugin-deploy code_intel` von 0.6.156 auf 0.6.157 @ 4187a347
+  (8 Tools, 8 Hooks, 8 Tools erreichbar, swap ok). Neue Sektion/Guard-Regeln/
+  Logging greifen ab der naechsten Session; Nachmessung nach 7 Tagen:
+  `python3 ~/.hermes/scripts/code_intel_adoption.py --last 7` (guard_blocks →
+  guard_served.served, tool_search-Queries mit Treffern pruefen).
