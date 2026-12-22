@@ -860,7 +860,9 @@ _GUARD_MESSAGE = (
 
 
 def _guard_enabled() -> bool:
-    return os.environ.get(_ENV_GUARD, "1").strip().lower() not in ("0", "false", "off", "no")
+    from ._settings import get_setting
+
+    return bool(get_setting("grep_guard"))
 
 
 # ---------------------------------------------------------------------------
@@ -887,9 +889,9 @@ _READ_FILE_GUARD_MESSAGE = (
 
 
 def _read_file_guard_enabled() -> bool:
-    return _guard_enabled() and os.environ.get(
-        _ENV_READ_FILE_GUARD, "1"
-    ).strip().lower() not in ("0", "false", "off", "no")
+    from ._settings import get_setting
+
+    return _guard_enabled() and bool(get_setting("read_file_guard"))
 
 
 def _count_lines(path: str, limit: int) -> int:
@@ -959,9 +961,9 @@ _SEARCH_FILES_GUARD_MESSAGE = (
 
 
 def _search_files_guard_enabled() -> bool:
-    return _guard_enabled() and os.environ.get(
-        _ENV_SEARCH_FILES_GUARD, "1"
-    ).strip().lower() not in ("0", "false", "off", "no")
+    from ._settings import get_setting
+
+    return _guard_enabled() and bool(get_setting("search_files_guard"))
 
 
 def _dir_has_source(path: str) -> bool:

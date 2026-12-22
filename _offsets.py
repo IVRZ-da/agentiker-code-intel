@@ -31,6 +31,7 @@ from pathlib import Path
 from typing import Optional, Tuple
 
 from ._limits import MAX_FILE_BYTES, file_problem
+from ._settings import get_setting
 
 #: PEP 263: ``# -*- coding: latin-1 -*-`` in Zeile 1/2.
 _CODING_COOKIE = re.compile(rb"^[ \t\f]*#.*?coding[:=][ \t]*([-\w.]+)")
@@ -313,7 +314,7 @@ def backup_file(path, data: Optional[bytes] = None) -> Optional[str]:
         target = Path(path)
         payload = data if data is not None else target.read_bytes()
         root = Path(
-            os.environ.get("CODE_INTEL_BACKUP_DIR")
+            get_setting("backup_dir")
             or (Path.home() / ".hermes" / "cache" / "scratch" / "code_intel_backups")
         )
         root.mkdir(parents=True, exist_ok=True)

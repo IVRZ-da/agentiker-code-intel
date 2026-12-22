@@ -10,7 +10,6 @@ when multiple modules write to ``sys.stderr`` concurrently.
 """
 
 import logging
-import os
 from pathlib import Path
 
 _shared_handler = None
@@ -51,7 +50,9 @@ def setup_logger(name: str) -> logging.Logger:
     root logger.
     """
     logger = logging.getLogger(name)
-    level_name = os.environ.get("CODE_INTEL_LOG_LEVEL", "WARNING").upper()
+    from ._settings import get_setting
+
+    level_name = str(get_setting("log_level") or "WARNING").upper()
     logger.setLevel(getattr(logging, level_name, logging.WARNING))
     logger.propagate = False
     logger.handlers.clear()
