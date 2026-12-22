@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any, Iterator, Optional
 
 from .model import (
+    CLOSED_FINDING_STATUSES,
     MAX_SESSIONS,
     SESSION_TTL_DAYS,
     SESSIONS_DIR,
@@ -1042,13 +1043,44 @@ def _remove_session_file(path: Path,
         return False
 
 
+def _session_has_open_findings(path: Path) -> bool:
+    """True, wenn die Session-Datei offene Findings traegt (oder unlesbar ist).
+
+    Der Aufraeumer darf keine Arbeit wegwerfen: eine Session mit unerledigten
+    Findings bleibt stehen, auch wenn sie alt oder ueberzaehlig ist. Eine
+    kaputte Datei wird ebenfalls geschont — sie ist ueber ``op=delete`` gezielt
+    entfernbar, nicht durch einen Count-Sweep.
+    """
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return True
+    if not isinstance(data, dict):
+        return False
+    findings = data.get("findings")
+    if not isinstance(findings, list):
+        return False
+    for finding in findings:
+        if not isinstance(finding, dict):
+            continue
+        if str(finding.get("status") or "open") not in CLOSED_FINDING_STATUSES:
+            return True
+    return False
+
+
 def cleanup_old_sessions(max_sessions: int = MAX_SESSIONS,
-                         max_age_days: int = SESSION_TTL_DAYS) -> int:
+                         max_age_days: int = SESSION_TTL_DAYS,
+                         report: Optional[dict] = None) -> int:
     """Remove old session files beyond limits.
+
+    Sessions mit offenen Findings und unlesbare Dateien werden nie
+    aufgeraeumt — weder per Alter noch per Anzahl. ``report`` (optional)
+    sammelt die IDs: ``{"deleted": [...], "protected": [...]}``.
 
     Args:
         max_sessions: Maximum session files to keep (newest first).
         max_age_days: Maximum age in days for any session file.
+        report: Optionales dict, das die geloeschten und geschuetzten IDs erhaelt.
 
     Returns:
         Number of deleted session files — Temp-Reste werden nicht
@@ -1061,15 +1093,26 @@ def cleanup_old_sessions(max_sessions: int = MAX_SESSIONS,
     cutoff = now - (max_age_days * 86400)
     deleted = 0
     tmp_removed = 0
+    deleted_ids: list[str] = []
+    protected: list[str] = []
+
+    def _remove(f: Path, mtime: float) -> bool:
+        if _session_has_open_findings(f):
+            protected.append(f.stem)
+            return False
+        if _remove_session_file(f, mtime):
+            deleted_ids.append(f.stem)
+            return True
+        return False
 
     # Remove by age
     for f, mtime in _sessions_by_mtime():
-        if mtime < cutoff and _remove_session_file(f, mtime):
+        if mtime < cutoff and _remove(f, mtime):
             deleted += 1
 
     # Remove by count (keep newest max_sessions)
     for f, _mtime in _sessions_by_mtime()[max_sessions:]:
-        if _remove_session_file(f, _mtime):
+        if _remove(f, _mtime):
             deleted += 1
 
     # S1-04: verwaiste mkstemp-Reste. Sie entstehen, wenn ein Prozess zwischen
@@ -1089,7 +1132,13 @@ def cleanup_old_sessions(max_sessions: int = MAX_SESSIONS,
                 logger.warning("Verwaisten Temp-Rest nicht geloescht (%s): %s", tmp.name, exc)
 
     after = len(list(SESSIONS_DIR.glob("*.json")))
+    if report is not None:
+        report["deleted"] = deleted_ids
+        report["protected"] = protected
     if deleted or tmp_removed:
         logger.debug("cleanup_old_sessions: %d Session(s), %d Temp-Rest(e) entfernt "
                      "(%d \u2192 %d)", deleted, tmp_removed, before, after)
+    if protected:
+        logger.info("cleanup_old_sessions: %d Session(s) mit offenen Findings geschont",
+                    len(protected))
     return deleted

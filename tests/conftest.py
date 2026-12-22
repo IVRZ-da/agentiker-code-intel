@@ -31,6 +31,21 @@ os.environ.setdefault(
     os.path.join(tempfile.gettempdir(), f"code_intel_test_usage_{os.getpid()}.jsonl"),
 )
 
+# Bughunt-Datenwurzel je xdist-Worker (0.6.160): tests/test_bughunt/conftest.py
+# setzt SCOUT_DATA_DIR per setdefault — der Controller importiert das Conftest
+# zuerst und gibt seinen Wert an alle Worker weiter, die sich dann eine
+# Temp-Datenwurzel teilen. Folge: test_hooks zaehlt offene Sessions fremder
+# Testdateien ("Offene Sessions: 3" statt 2). Der Worker-Name steckt in
+# PYTEST_XDIST_WORKER; ohne xdist bleibt es beim bisherigen Pfad.
+_xdist_worker = os.environ.get("PYTEST_XDIST_WORKER")
+if _xdist_worker:
+    _bh_data_dir = os.path.join(
+        tempfile.gettempdir(), f"bughunt-testdata-{_xdist_worker}-{os.getpid()}"
+    )
+    os.makedirs(_bh_data_dir, exist_ok=True)
+    os.environ["SCOUT_DATA_DIR"] = _bh_data_dir
+    os.environ["BUGHUNT_DATA_DIR"] = _bh_data_dir
+
 
 # ─── R36-04: Plugin-Root ueber Markierung statt Elternindex ────────────────
 # Die Tests setzten frueher sys.path.insert(0, parents[2]). Das gilt nur in

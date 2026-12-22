@@ -161,10 +161,9 @@ def session_context() -> str | None:
         if len(open_sessions) > 5:
             lines.append(f"    … {len(open_sessions) - 5} weitere")
         lines.append(
-            "  Ohne session_id nimmt das Tool die zuletzt gestartete Session — bei "
-            "parallelen Sessions die falsche."
+            "  session_id ist Pflicht — bughunt(op=\"history\", project=...) nennt die "
+            "Sessions, bughunt(op=\"list\", session_id=...) holt die Findings."
         )
-        lines.append('  Nutze bughunt(op="list") für Details.')
     else:
         cached = _get_cached("recent_sessions")
         if cached:

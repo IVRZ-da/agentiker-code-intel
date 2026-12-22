@@ -1,5 +1,29 @@
 # Changelog
 
+## [0.6.160] — 2026-12-22
+
+Bughunt-Subsystem Welle 1 (Analyse: references/bughunt-subsystem-analyse-2026-12-22.md).
+
+- **Dispatcher-Hilfe fuer bughunt** (`namespaces.py`): `op=help`, `op=help query=<op>` und der
+  Hint bei fehlendem Pflichtfeld kommen fuer die bughunt-Gruppe aus `bughunt/data/tool_schemas.json`
+  statt aus `op_meta` (das nur die code_*-Ops kennt). Vorher zeigte `op=help`
+  "op=export tier 3 required: path", `op=help query=export` die code_meta-Hilfe und `op=list`
+  ohne session_id den Text "unbekannter op 'list'". Pflicht-/Optionalfelder und Beispiel werden
+  jetzt aus dem Schema abgeleitet (`_schema_help`, `_schema_op_meta`, `_op_help`).
+- **session_context** (`bughunt/bughunt_hooks.py`): die falsche Aussage "Ohne session_id nimmt
+  das Tool die zuletzt gestartete Session" ist entfernt — session_id ist bei allen bughunt-Ops
+  Pflicht; der Block nennt jetzt `op=history` zur Auswahl.
+- **Relativer Scan-Pfad** (`bughunt/tools/scan.py`): `path="tests"` wird gegen `session.project`
+  aufgeloest statt gegen das Prozess-cwd (~/.hermes) — vorher "Scan-Pfad existiert nicht: tests".
+- **Cleanup schuetzt offene Findings** (`bughunt/core/persistence.py`): `cleanup_old_sessions`
+  loescht keine Session mit offenen Findings und keine unlesbare Datei mehr (Alter und Anzahl);
+  optionaler `report` sammelt `deleted`/`protected`. `op=start` nennt beides in der Antwort
+  unter `cleanup`.
+- **Test-Isolation**: xdist-Worker bekommen je eine eigene Bughunt-Datenwurzel
+  (`tests/conftest.py`) — vorher teilten sich alle Worker die des Controllers (Flake in
+  `test_hooks`: "Offene Sessions: 3" statt 2). Neue Datei
+  `tests/test_bughunt/test_r54_welle1.py` (12 Faelle).
+
 ## [0.6.159] — 2026-12-22
 
 Nachbesserungen aus dem Clean-Context-Review zu 0.6.158 (1 high, 5 medium, 9 low).

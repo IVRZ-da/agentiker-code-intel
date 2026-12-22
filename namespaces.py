@@ -353,14 +353,99 @@ def _help_payload(text: str) -> str:
     return json.dumps({"status": "ok", "help": text}, ensure_ascii=False)
 
 
-def _group_help(group: str, ops: list[str]) -> str:
+def _schema_op_meta(
+    catalog: dict[str, dict[str, Any]], group: str, op: str
+) -> dict[str, Any]:
+    """Pflicht-/Optional-Felder einer Op direkt aus dem registrierten Schema.
+
+    ``op_meta`` beschreibt nur die ``code_*``-Gruppen. Fuer bughunt lieferte
+    ``op_meta.get(op)`` bei Namensgleichheit fremde Daten (``export`` ->
+    code_meta) oder gar nichts (``list``) — Pflichtfelder kamen damit aus der
+    falschen Op.
+    """
+    tool = catalog.get(_op_tool_name(group, op)) or {}
+    schema = tool.get("schema") or {}
+    params = schema.get("parameters") or {}
+    props = params.get("properties") or {}
+    required = [str(r) for r in (params.get("required") or [])]
+    optional = [k for k in props if k not in required and k != "op"]
+    return {
+        "description": str(schema.get("description") or ""),
+        "required": required,
+        "optional": optional,
+        "props": props,
+    }
+
+
+def _schema_example(op: str, props: dict[str, Any], required: list[str]) -> dict[str, Any]:
+    """Minimales Beispiel aus den Pflichtfeldern des Schemas."""
+    example: dict[str, Any] = {"op": op}
+    for key in required:
+        spec = props.get(key) or {}
+        if spec.get("enum"):
+            example[key] = spec["enum"][0]
+        elif spec.get("type") == "array":
+            example[key] = ["..."]
+        elif spec.get("type") == "boolean":
+            example[key] = True
+        elif spec.get("type") in ("integer", "number"):
+            example[key] = spec.get("default", 1)
+        else:
+            example[key] = "<wert>"
+    return example
+
+
+def _schema_help(catalog: dict[str, dict[str, Any]], group: str, op: str) -> str:
+    """Kurztext fuer ``op=help query=<op>`` einer Gruppe ohne ``op_meta``-Tabelle."""
+    if not catalog.get(_op_tool_name(group, op)):
+        return f"unbekannter op {op!r} in Gruppe {group}."
+    meta = _schema_op_meta(catalog, group, op)
+    caps = op_meta.caps_for(op)
+    lines = [
+        f"op={op}  (tool {group})",
+        f"  required: {', '.join(meta['required']) or '-'}",
+        f"  optional: {', '.join(meta['optional']) or '-'}",
+        f"  example:  {_schema_example(op, meta['props'], meta['required'])}",
+    ]
+    desc = " ".join(meta["description"].split())
+    if desc:
+        lines.append(f"  what:     {desc[:300]}")
+    lines.append(
+        f"  limits:   max_items={caps.get('max_items')}, max_tokens={caps.get('max_tokens')}"
+    )
+    return "\n".join(lines)
+
+
+def _op_help(group: str, op: str, catalog: dict[str, dict[str, Any]]) -> str:
+    """Op-Hilfe je Gruppe: code aus ``op_meta``, alle anderen aus dem Schema."""
+    if group == "bughunt":
+        return _schema_help(catalog, group, op)
+    return op_meta.help_text(op)
+
+
+def _group_help(
+    group: str,
+    ops: list[str],
+    catalog: dict[str, dict[str, Any]] | None = None,
+) -> str:
     """Kompakte Uebersicht einer Gruppe fuer ``op=help`` (ohne Beispiel-Rauschen)."""
     lines = [f"{group}: {len(ops)} ops — op=help query=<op> zeigt Pflichtfelder, Beispiel und Caps."]
-    lines.append(
-        '  op=batch  {ops: [{"op": "overview"}, {"op": "symbols"}], path: "..."} — '
-        "mehrere Ops dieser Gruppe in einem Call"
-    )
+    if group == "bughunt":
+        lines.append(
+            '  op=batch  {ops: [{"op": "list"}, {"op": "stats"}], session_id: "..."} — '
+            "mehrere Ops dieser Gruppe in einem Call"
+        )
+    else:
+        lines.append(
+            '  op=batch  {ops: [{"op": "overview"}, {"op": "symbols"}], path: "..."} — '
+            "mehrere Ops dieser Gruppe in einem Call"
+        )
     for op in ops:
+        if group == "bughunt":
+            meta = _schema_op_meta(catalog or {}, group, op)
+            req = ", ".join(meta["required"]) or "-"
+            lines.append(f"  op={op}  required: {req}")
+            continue
         meta = op_meta.get(op)
         if meta is None:  # pragma: no cover - vom Konsistenztest abgedeckt
             lines.append(f"  op={op}")
@@ -1024,7 +1109,7 @@ def _make_handler(group: str, ops: list[str], catalog: dict[str, dict[str, Any]]
             if not isinstance(subs, list) or not subs:
                 return _error(
                     f"{group}: 'batch' requires ops=[{{'op': 'name', ...}}, …]",
-                    hint=_group_help(group, ops),
+                    hint=_group_help(group, ops, catalog),
                 )
             base = {k: v for k, v in payload.items() if v is not None}
             results: list[dict[str, Any]] = []
@@ -1148,23 +1233,23 @@ def _make_handler(group: str, ops: list[str], catalog: dict[str, dict[str, Any]]
                 payload.get("query") or payload.get("symbol") or payload.get("op_name") or ""
             ).strip()
             if target and target in ops:
-                return _help_payload(op_meta.help_text(target))
+                return _help_payload(_op_help(group, target, catalog))
             if target:
                 return _error(
                     f"{group}: op '{target}' is not in this group ({len(ops)} ops).",
-                    hint=_group_help(group, ops),
+                    hint=_group_help(group, ops, catalog),
                 )
-            return _help_payload(_group_help(group, ops))
+            return _help_payload(_group_help(group, ops, catalog))
 
         if not op:
             return _error(
                 f"{group}: 'op' is required. One of: {', '.join(list(ops) + ['batch'])}",
-                hint=_group_help(group, ops),
+                hint=_group_help(group, ops, catalog),
             )
         if op not in ops:
             return _error(
                 f"{group}: unknown op '{op}'. One of: {', '.join(list(ops) + ['batch'])}",
-                hint=_group_help(group, ops),
+                hint=_group_help(group, ops, catalog),
             )
 
         # 0.6.152 (Adoption B1): relatives ``path`` gegen die Session-cwd aufloesen,
@@ -1207,7 +1292,7 @@ def _make_handler(group: str, ops: list[str], catalog: dict[str, dict[str, Any]]
             return _error(
                 f"{group}: op '{op}' requires {', '.join(missing)} (got: {got}). "
                 f"Fertig: {_example_call(group, op, payload, missing, props)}",
-                hint=op_meta.help_text(op),
+                hint=_op_help(group, op, catalog),
             )
 
         # R12-03/R12-04: Typ und Enum vor dem Handler pruefen. Vorher kam ein
@@ -1215,11 +1300,11 @@ def _make_handler(group: str, ops: list[str], catalog: dict[str, dict[str, Any]]
         # Python-Interna (">' not supported between 'str' and 'int'").
         problem = _validate_params(op, payload, group_props)
         if problem:
-            return _error(f"{group}: {problem}", hint=op_meta.help_text(op))
+            return _error(f"{group}: {problem}", hint=_op_help(group, op, catalog))
 
         _depth_err = _depth_problem(op, payload)
         if _depth_err:
-            return _error(f"{group}: {_depth_err}", hint=op_meta.help_text(op))
+            return _error(f"{group}: {_depth_err}", hint=_op_help(group, op, catalog))
 
         # R45-C-10: ``path=""`` wurde von ``Path("").resolve()`` still zum
         # Arbeitsverzeichnis — gemessen 47 bis 147 Dateien und bis 186 KB Payload
@@ -1259,7 +1344,7 @@ def _make_handler(group: str, ops: list[str], catalog: dict[str, dict[str, Any]]
                 return _error(
                     f"{group}: op '{op}' needs a 1-based line (got {raw_line!r}) — "
                     "code_search op=\"symbols\" lists them.",
-                    hint=op_meta.help_text(op),
+                    hint=_op_help(group, op, catalog),
                 )
 
         # R45-C-07: die Obergrenze fehlte bei code_graph op=callers/impact —

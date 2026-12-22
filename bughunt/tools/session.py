@@ -108,10 +108,26 @@ def bug_hunt_start(args: dict, **kwargs) -> str:
     # R9-18: der Aufraeumer hatte keinen Aufrufer; der Bestand wuchs unbegrenzt
     # (20+ offene Sessions in der Live-Datenbank). Laeuft nach dem Speichern,
     # die neue Datei ist die juengste und damit geschuetzt.
+    # Welle 1 (0.6.160): was entfernt bzw. wegen offener Findings geschont
+    # wurde, steht in der Antwort — vorher nur logger.debug.
+    cleanup_report: dict = {}
     try:
-        core.cleanup_old_sessions()
+        core.cleanup_old_sessions(report=cleanup_report)
+    except TypeError:  # pragma: no cover — aeltere Core-Fassade ohne report
+        try:
+            core.cleanup_old_sessions()
+        except Exception as e:  # noqa: BLE001
+            logger.debug("cleanup_old_sessions: %s", e)
     except Exception as e:  # noqa: BLE001 — Aufraeumen darf den Start nie blockieren
         logger.debug("cleanup_old_sessions: %s", e)
+
+    cleanup_info: dict = {}
+    if cleanup_report.get("deleted"):
+        cleanup_info["removed_sessions"] = cleanup_report["deleted"][:10]
+        cleanup_info["removed_count"] = len(cleanup_report["deleted"])
+    if cleanup_report.get("protected"):
+        cleanup_info["kept_open_findings"] = cleanup_report["protected"][:10]
+        cleanup_info["kept_count"] = len(cleanup_report["protected"])
 
     # Optional: plan_follow integration (silent skip if not loaded)
     plan_result = base._try_create_bughunt_plan(project, session.session_id, scope)
@@ -128,6 +144,7 @@ def bug_hunt_start(args: dict, **kwargs) -> str:
         "session_id": session.session_id, "project": project, "scope": scope,
         "focus_areas": focus_areas, "session_status": "open", "findings_count": 0,
         **plan_info,
+        **({"cleanup": cleanup_info} if cleanup_info else {}),
         **({"warning": project_warning} if project_warning else {}),
         "instruction": (
             "Möchtest du automatische Scans ausführen? Rufe bughunt(op='scan', "

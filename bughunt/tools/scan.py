@@ -665,6 +665,30 @@ def _apply_scan_filters(scan_result: dict, session, core, scan_path: str,
     return stats
 
 
+def _resolve_scan_path(scan_path: str, session) -> str:
+    """Relativen Scan-Pfad gegen das Session-Projekt aufloesen.
+
+    ``bughunt(op='scan', path='tests')`` lief bisher relativ zum Prozess-cwd
+    (im Gateway ``~/.hermes``) und endete in "Scan-Pfad existiert nicht: tests",
+    obwohl die Session ihr Projekt kennt. Reihenfolge: Session-Projekt (wenn
+    der Kandidat existiert), sonst der Rohwert wie bisher.
+    """
+    if not scan_path or os.path.isabs(scan_path):
+        return scan_path
+    base = str(getattr(session, "project", "") or "").strip()
+    if not base:
+        return scan_path
+    try:
+        candidate = os.path.normpath(
+            os.path.join(os.path.expanduser(base), scan_path)
+        )
+    except (OSError, ValueError):  # pragma: no cover - exotische Pfade
+        return scan_path
+    if candidate != scan_path and os.path.exists(candidate):
+        return candidate
+    return scan_path
+
+
 def bug_hunt_scan(args: dict, **kwargs) -> str:
     """Run automated scans using pattern library.
 
@@ -698,6 +722,8 @@ def bug_hunt_scan(args: dict, **kwargs) -> str:
         return base._err("patterns oder preset erforderlich")
     scan_path = str(args.get("path") or session.project or "").strip()
     scan_path = os.path.expanduser(scan_path)
+    # Relativer path gehoert zur Session, nicht zum Prozess-cwd (~/.hermes).
+    scan_path = _resolve_scan_path(scan_path, session)
     if not scan_path:
         return base._err("Scan-Pfad ist leer (weder path noch session.project gesetzt)")
     auto_add = args.get("auto_add_findings", True)
