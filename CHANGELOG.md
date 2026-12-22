@@ -1,5 +1,29 @@
 # Changelog
 
+## [0.6.161] — 2026-12-22
+
+Op-Entdeckbarkeit nach der Adoptionsanalyse (Runden 1–3, 22.12.).
+
+- **op-Feld nennt den help-Pfad** (`namespaces.py`): die Schema-Beschreibung des `op`-Felds
+  sagte nur "invalid params are reported"; jetzt: `op=help [query=<op>] shows required fields
+  and an example.` Die Hilfe selbst (Pflichtfelder, Beispiel, returns, next, limits) war schon
+  da, wurde in 30 d aber nur 11x gerufen — sie stand nicht im Schema.
+- **Kern-Op-Saetze in den Gruppen-Descriptions** (`namespaces.py`): je Dispatcher eine Zeile
+  mit Sinn und Pflichtangaben der taeglichen Ops (search/symbols/overview/capsule ·
+  diagnostics/references/definition · callers/impact · rename/replace_body · diff_analysis ·
+  git_blame · index/workspace_symbols). Gleichzeitig fiel die redundante `Ops: ...`-Liste aus
+  der registrierten Description (das Enum steht im Schema) — Netto 6.588 Tok (Gate 6.600),
+  code_edit 979 (Gate 1.000).
+- **Falscher Dispatcher in der Gruppenhilfe** (`_foreign_group_hints`): `op=help` nennt jetzt
+  "andere Gruppe (op nur dort): references, diagnostics, hover ... -> code_lsp · callers ... ->
+  code_graph ..." (30 d: code_search op=references/diagnostics, code_graph op=type_hierarchy).
+- **Heuristik-Ergebnisse als degradiert** (`lsp/heuristics.py`, `lsp/tools_handler.py`):
+  `method: ast_heuristic` (diagnostics) und `method: ast_fallback` (workspace_symbols) tragen
+  jetzt `degraded: true`; diagnostics zusaetzlich `hint`: 0 diagnostics heisst "nicht geprueft",
+  nicht "sauber".
+- Tests: +6 in `tests/test_namespaces.py`, `tests/test_ast_fallbacks.py`,
+  `tests/test_workspace_symbols_fallback.py`.
+
 ## [0.6.160] — 2026-12-22
 
 Bughunt-Subsystem Welle 1 (Analyse: references/bughunt-subsystem-analyse-2026-12-22.md).

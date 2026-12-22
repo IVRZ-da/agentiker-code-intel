@@ -672,6 +672,13 @@ def _format_diagnostics_result(
     payload: dict = {
         "path": file_path,
         "method": "ast_heuristic",
+        # Befund Runde 3: 0 diagnostics aus der Heuristik sah wie "geprueft und
+        # sauber" aus. degradiert + Hinweis machen die Grenze maschinenlesbar.
+        "degraded": True,
+        "hint": (
+            "AST heuristic only (no LSP): 0 diagnostics means 'not checked', "
+            "not 'clean'."
+        ),
         "diagnostic_count": len(diagnostics),
         "errors": len([d for d in diagnostics if d.get("severity", 1) == 1]),
         "warnings": len([d for d in diagnostics if d.get("severity", 2) == 2]),

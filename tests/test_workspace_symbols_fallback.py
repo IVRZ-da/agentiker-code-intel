@@ -8,6 +8,7 @@ Scan-Limits und den Fallback-Zweig ab.
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -172,6 +173,21 @@ class TestToolFallbackBranch:
 
         assert "ast_fallback" in out
         assert "alpha_one" in out
+
+    def test_fallback_result_is_marked_degraded(self, project: Path):
+        target = project / "pkg" / "mod.py"
+        fake_bridge = MagicMock()
+        fake_bridge.ensure_initialized.return_value = True
+        fake_bridge.command = "pylsp"
+        fake_bridge.root_uri = f"file://{project}"
+        fake_bridge.workspace_symbol.return_value = []
+
+        with self._patch_manager(fake_bridge):
+            out = code_workspace_symbols_tool(query="alpha_one", path=str(target))
+
+        payload = json.loads(out)
+        assert payload["method"] == "ast_fallback"
+        assert payload["degraded"] is True
 
     def test_lsp_result_keeps_lsp_method(self, project: Path):
         target = project / "pkg" / "mod.py"

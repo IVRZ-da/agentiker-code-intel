@@ -246,6 +246,16 @@ class TestHelp:
         assert "example:" in out and "'op': 'symbols'" in out
         assert "limits:" in out and "max_tokens=1500" in out
 
+    def test_help_routes_foreign_ops_to_their_group(self, catalog):
+        # 30 d: code_search op=references/diagnostics und code_graph
+        # op=type_hierarchy kamen an. Der Host validiert das Enum vor dem
+        # Handler — die Gruppenhilfe ist der Ort fuer die Zielgruppe.
+        search_help = self._handler(catalog, "code_search")({"op": "help"})
+        assert "references" in search_help and "code_lsp" in search_help
+        assert "callers" in search_help and "code_graph" in search_help
+        graph_help = self._handler(catalog, "code_graph")({"op": "help"})
+        assert "type_hierarchy" in graph_help and "code_lsp" in graph_help
+
     def test_help_accepts_symbol_as_target_carrier(self, catalog):
         out = self._handler(catalog, "code_lsp")({"op": "help", "symbol": "definition"})
         assert "op=definition" in out and "required:" in out
@@ -275,6 +285,38 @@ class TestHelp:
     def test_schema_description_mentions_help(self, catalog):
         specs = {spec["name"]: spec for spec in ns.build_tool_specs(catalog)}
         assert "op=help query=<op>" in specs["code_search"]["description"]
+
+    def test_op_field_description_mentions_help(self, catalog):
+        # Der help-Pfad muss auch dort stehen, wo das Schema das op-Feld
+        # beschreibt — das Tool-Ops-Fenster liest tool_describe, nicht den Text.
+        specs = {spec["name"]: spec for spec in ns.build_tool_specs(catalog)}
+        for name, spec in specs.items():
+            desc = spec["schema"]["parameters"]["properties"]["op"]["description"]
+            assert "op=help" in desc, name
+
+    def test_group_descriptions_explain_core_ops(self, catalog):
+        # Die Op-Namen allein sagen dem Modell nichts. Fuer die taeglichen Ops
+        # muss ein Satz dabeistehen (was, mit welchen Pflichtangaben).
+        specs = {s["name"]: s for s in ns.build_tool_specs(catalog)}
+        expect = {
+            "code_search": ("search:", "symbols:", "overview:", "capsule:"),
+            "code_lsp": ("diagnostics:", "references:", "definition:"),
+            "code_graph": ("callers:", "impact:"),
+            "code_edit": ("rename:", "replace_body:"),
+            "code_review": ("diff_analysis:",),
+            "code_git": ("git_blame:",),
+            "code_meta": ("index:", "workspace_symbols:"),
+        }
+        for name, needles in expect.items():
+            desc = specs[name]["schema"]["description"]
+            for needle in needles:
+                assert needle in desc, f"{name}: {needle} fehlt in der Description"
+
+    def test_description_does_not_duplicate_the_op_enum(self, catalog):
+        # Das Enum steht im Schema; die Description-Wiederholung kostete Budget,
+        # das die Kern-Op-Saetze brauchen (6600-Token-Gate).
+        for spec in ns.build_tool_specs(catalog):
+            assert "Ops: " not in spec["description"], spec["name"]
 
     def test_help_is_part_of_the_op_enum(self, catalog):
         # 0.6.40 bewarb op=help in jeder Description, das Enum enthielt es aber

@@ -51,7 +51,9 @@ GROUPS: dict[str, dict[str, Any]] = {
         "description": (
             "Search and understand code: AST search, symbol indexes, overviews, "
             "capsules. Start here for 'where is X / what does this file contain'. "
-            "Prefer over terminal grep."
+            "Prefer over terminal grep. "
+            "search: grep replacement · symbols: file defs · overview: file map · "
+            "capsule: sig + references."
         ),
         "ops": ["search", "symbols", "overview", "query", "search_by_error", "todo_finder", "capsule", "explain"],
     },
@@ -59,7 +61,9 @@ GROUPS: dict[str, dict[str, Any]] = {
         "description": (
             "Language-server navigation and refactoring primitives: definition, "
             "references, hover, diagnostics, document symbols, completion, type "
-            "hierarchy, plus prepare_rename and linked_editing."
+            "hierarchy, plus prepare_rename and linked_editing. "
+            "diagnostics: errors for a file · references: who uses this symbol "
+            "· definition: where defined."
         ),
         "ops": [
             "definition",
@@ -88,7 +92,9 @@ GROUPS: dict[str, dict[str, Any]] = {
         "description": (
             "Structure and impact analysis: callers/callees, call hierarchy, blast "
             "radius, impact, dependency graphs, import cycles, hot paths, complexity "
-            "and metrics. Use before changing a symbol."
+            "and metrics. Use before changing a symbol. "
+            "callers: who calls it (path+symbol|line) · "
+            "impact: what breaks if changed."
         ),
         "ops": [
             "callers",
@@ -108,7 +114,9 @@ GROUPS: dict[str, dict[str, Any]] = {
     "code_edit": {
         "description": (
             "AST-aware writes: refactor, rename, replace_body, insert/move/delete, "
-            "format, migration. dry_run=True first."
+            "format, migration. dry_run=True first. "
+            "rename: symbol rename (path+symbol+new_name) · "
+            "replace_body: swap a function body."
         ),
         "ops": [
             "refactor",
@@ -128,7 +136,9 @@ GROUPS: dict[str, dict[str, Any]] = {
         "description": (
             "Review and quality gates: code review between git refs, diff analysis, "
             "PR impact, security scan, unused code, duplicates, tests covering a "
-            "symbol, UI coverage gaps."
+            "symbol, UI coverage gaps. "
+            "diff_analysis: review a diff · unused_finder: dead code · "
+            "tests_for_symbol: tests covering a symbol."
         ),
         "ops": [
             "review_assistant",
@@ -144,7 +154,9 @@ GROUPS: dict[str, dict[str, Any]] = {
     "code_git": {
         "description": (
             "Repository history: blame (line or file), uncommitted diffs, per-symbol "
-            "history, merge-conflict markers, symbol timeline."
+            "history, merge-conflict markers, symbol timeline. "
+            "git_blame: who last touched a line · "
+            "git_log_symbol: symbol history."
         ),
         "ops": ["git_blame", "git_diff_file", "git_log_symbol", "merge_conflict_finder", "timeline"],
     },
@@ -152,7 +164,9 @@ GROUPS: dict[str, dict[str, Any]] = {
         "description": (
             "Meta and generation: build/refresh the project index, export a project "
             "overview, dependency risk, framework detection, workspace symbols/summary, "
-            "docstring and test generation."
+            "docstring and test generation. "
+            "index: build the project index · workspace_symbols: find a symbol "
+            "across the workspace."
         ),
         "ops": [
             "index",
@@ -452,7 +466,36 @@ def _group_help(
             continue
         req = ", ".join(meta.required) or "-"
         lines.append(f"  op={op}  tier {meta.tier}  required: {req}")
+    hints = _foreign_group_hints(group, ops)
+    if hints:
+        lines.append(f"  andere Gruppe (op nur dort): {hints}")
     return "\n".join(lines)
+
+
+#: Op-Namen, bei denen das Modell die falsche Gruppe ruft oder die leicht zu
+#: verwechseln sind (30 d: code_search op=references/diagnostics, code_graph
+#: op=type_hierarchy). Der Host validiert das Enum vor dem Handler; die
+#: Gruppenhilfe ist der Ort fuer den Hinweis.
+_CROSS_GROUP_HINT_OPS = frozenset({
+    "definition", "references", "hover", "diagnostics", "type_hierarchy",
+    "callers", "callees", "impact", "workspace_symbols", "rename",
+    "replace_body", "git_blame", "diff_analysis", "unused_finder",
+})
+
+
+def _foreign_group_hints(group: str, ops: list[str]) -> str:
+    own = set(ops)
+    parts: list[str] = []
+    for other, cfg in GROUPS.items():
+        if other == group:
+            continue
+        names = [
+            op for op in cfg.get("ops", [])
+            if op in _CROSS_GROUP_HINT_OPS and op not in own
+        ]
+        if names:
+            parts.append(f"{', '.join(names)} -> {other}")
+    return " \u00b7 ".join(parts)
 
 
 def _compact_result(result: Any) -> Any:
@@ -1434,7 +1477,10 @@ def build_tool_specs(catalog: dict[str, dict[str, Any]]) -> list[dict[str, Any]]
                 # (R10-14). `ops` steht bewusst nur in op=help: ein Property pro
                 # Gruppe kostete ~80 Tokens gegen ein Budget von 25.
                 "enum": ["help", "batch", *ops],
-                "description": "Operation to run; invalid params are reported on error.",
+                "description": (
+                    "Operation to run; invalid params are reported. "
+                    "op=help [query=<op>] shows required fields and an example."
+                ),
             }
         }
         properties.update(_param_meta(catalog, ops, group))
@@ -1449,9 +1495,10 @@ def build_tool_specs(catalog: dict[str, dict[str, Any]]) -> list[dict[str, Any]]
         # deklariert (dependency_graph: mermaid|tree) — deshalb hier nichts
         # überschreiben.
 
+        # Die Ops stehen im Enum; die fruehere Ops-Liste hier war redundant und
+        # kostete Budget, das die Kern-Op-Saetze in der Description brauchen.
         description = (
             cfg["description"]
-            + f" Ops: {', '.join(ops)}."
             + " op=help query=<op> shows required fields and an example."
         )
         # Kein Hinweistext fuer Gruppen mit op-eigenem `format`: das Op-Schema

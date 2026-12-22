@@ -106,11 +106,11 @@ Details, API und Deploy-Fallen: `references/dashboard-einstellungen.md`.
 
 <!-- README_AUTO -->
 
-[![Version](https://img.shields.io/badge/version-0.6.160-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-7074%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-11-orange.svg)]()
+[![Version](https://img.shields.io/badge/version-0.6.161-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-7080%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-11-orange.svg)]()
 
-**Version:** 0.6.160
+**Version:** 0.6.161
 
-**Tests:** 7074 tests
+**Tests:** 7080 tests
 
 **Tools (72):**
 
@@ -203,9 +203,9 @@ Details, API und Deploy-Fallen: `references/dashboard-einstellungen.md`.
 
 ### Recent Changelog
 
-## [0.6.160] — 2026-12-22
+## [0.6.161] — 2026-12-22
 
-Bughunt-Subsystem Welle 1 (Analyse: references/bughunt-subsystem-analyse-2026-12-22.md).
+Op-Entdeckbarkeit nach der Adoptionsanalyse (Runden 1–3, 22.12.).
 
 
 <!-- END README_AUTO -->

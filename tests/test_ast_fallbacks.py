@@ -100,6 +100,16 @@ class TestAstFallbackDiagnostics:
         result = json.loads(_ast_fallback_diagnostics("/nonexistent.py", "python"))
         assert "warning" in result
 
+    def test_heuristic_result_is_marked_degraded(self, tmp_path):
+        # Befund Runde 3: method=ast_heuristic mit 0 diagnostics sah aus wie
+        # "geprueft und sauber". Das Ergebnis muss maschinenlesbar degradiert sein.
+        f = tmp_path / "clean.py"
+        f.write_text("x = 1\n")
+        result = json.loads(_ast_fallback_diagnostics(str(f), "python"))
+        assert result["degraded"] is True
+        assert "heuristic" in result["warning"].lower()
+        assert "not" in result["hint"].lower()
+
     def test_unknown_language(self, tmp_path):
         f = tmp_path / "sample.xyz"
         f.write_text("content")

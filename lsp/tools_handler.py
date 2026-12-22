@@ -509,6 +509,8 @@ def code_workspace_symbols_tool(
             "query": query,
             "language": lang,
             "method": "ast_fallback",
+            # Befund Runde 3: Heuristik-Ergebnis muss als degradiert erkennbar sein.
+            "degraded": True,
             "reason": f"{bridge.command} lieferte kein workspace/symbol-Ergebnis "
                       "(Server-Support fehlt oder Index leer) — AST-Scan verwendet",
             "workspace_root": str(root),
