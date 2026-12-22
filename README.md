@@ -83,15 +83,32 @@ analysis_deadcode(path="src/")
 bug_hunt_scan(session_id="...", patterns=["analysis"])
 ```
 
+### Einstellungen
+
+Guards, Log-Level und Backup-Verzeichnis lassen sich im Hermes-Dashboard unter dem Tab
+**Code Intel** (`/code-intel`) schalten, oder per `config.yaml`:
+
+```yaml
+plugins:
+  entries:
+    agentiker-code-intel:
+      settings:
+        grep_guard: true
+        log_level: WARNING
+```
+
+Reihenfolge: Umgebungsvariable (`CODE_INTEL_*`) > `config.yaml` > Default.
+Details, API und Deploy-Fallen: `references/dashboard-einstellungen.md`.
+
 ---
 
 ## 🛠 Tools
 
 <!-- README_AUTO -->
 
-[![Version](https://img.shields.io/badge/version-0.6.157-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-7054%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-11-orange.svg)]()
+[![Version](https://img.shields.io/badge/version-0.6.158-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-7054%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-11-orange.svg)]()
 
-**Version:** 0.6.157
+**Version:** 0.6.158
 
 **Tests:** 7054 tests
 
@@ -186,11 +203,10 @@ bug_hunt_scan(session_id="...", patterns=["analysis"])
 
 ### Recent Changelog
 
-## [0.6.157] — 2026-12-22
+## [0.6.158] — 2026-12-22
 
-Adoption 0.6.154-Arbeiten (Guard-Einschraenkung, origin=guard, tool_search-Aliase);
-Versionsnummer ist 0.6.157, weil 0.6.154–0.6.156 parallel fuer bughunt vergeben
-wurden. Analyse: `references/adoption-guard-aliases-2026-12-21.md`.
+Einstellungen fuer code_intel: `config_schema` im Manifest (B), Settings-Resolver und
+Dashboard-Tab "Code Intel" (C). Plan: `codeintel-dashboard-settings`.
 
 
 <!-- END README_AUTO -->
