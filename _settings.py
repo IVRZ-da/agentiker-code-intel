@@ -88,19 +88,27 @@ SETTINGS: dict[str, dict[str, Any]] = {
     },
 }
 
-#: (Pfad, mtime_ns, size) -> settings-Dict aus config.yaml.
-_CONFIG_CACHE: dict[str, tuple[tuple[int, int], dict[str, Any]]] = {}
+#: (Pfad, mtime_ns, ctime_ns, ino, size) -> settings-Dict aus config.yaml.
+_CONFIG_CACHE: dict[str, tuple[tuple[int, int, int, int], dict[str, Any]]] = {}
 
 
 def config_path() -> Path:
-    """``$HERMES_HOME/config.yaml`` (Default ``~/.hermes``)."""
-    home = os.environ.get("HERMES_HOME") or os.path.expanduser("~/.hermes")
-    return Path(home) / "config.yaml"
+    """``$HERMES_HOME/config.yaml`` (Default ``~/.hermes``).
+
+    ``HERMES_HOME`` wird gestrippt und expandiert (``~``); ein leerer/blanker Wert
+    faellt auf ``~/.hermes`` zurueck statt auf ein Verzeichnis relativ zum CWD.
+    """
+    raw = (os.environ.get("HERMES_HOME") or "").strip()
+    if raw:
+        return Path(raw).expanduser() / "config.yaml"
+    return Path.home() / ".hermes" / "config.yaml"
 
 
 def _config_settings() -> dict[str, Any]:
-    """Settings-Teilbaum aus config.yaml, gecacht auf (mtime_ns, size).
+    """Settings-Teilbaum aus config.yaml, gecacht auf (mtime_ns, ctime_ns, ino, size).
 
+    ctime/ino zusaetzlich zu mtime/size: rsync -t oder ``touch -r`` stellen die
+    mtime wieder her, ctime aendert sich trotzdem.
     Wirft nie: fehlende Datei, kaputtes YAML oder fremde Struktur -> ``{}``.
     """
     path = config_path()
@@ -108,7 +116,7 @@ def _config_settings() -> dict[str, Any]:
         st = path.stat()
     except OSError:
         return {}
-    key = (st.st_mtime_ns, st.st_size)
+    key = (st.st_mtime_ns, st.st_ctime_ns, st.st_ino, st.st_size)
     cached = _CONFIG_CACHE.get(str(path))
     if cached is not None and cached[0] == key:
         return cached[1]
@@ -142,24 +150,27 @@ def _coerce_bool(raw: Any) -> Any:
     return _UNSET
 
 
-def _coerce_str(raw: Any, choices: list[str] | None = None) -> Any:
+def _coerce_str(raw: Any, choices: list[str] | None = None, *, allow_none: bool = False) -> Any:
+    """String-Wert. ``None``/leer ist nur erlaubt, wo der Default ``None`` ist
+    (backup_dir = Default-Pfad). Bei ``log_level`` ist null ein ungueltiger Wert und
+    faellt auf den Default zurueck statt die Oberflaeche mit value=null zu fuellen."""
     if raw is None:
-        return None
+        return None if allow_none else _UNSET
     if not isinstance(raw, str):
         return _UNSET
     value = raw.strip()
     if not value:
-        return None
+        return None if allow_none else _UNSET
     if choices is not None:
         value = value.upper()
         return value if value in choices else _UNSET
-    return value
+    return os.path.expanduser(value) if allow_none else value
 
 
 def _coerce(spec: dict[str, Any], raw: Any) -> Any:
     if spec["type"] == "bool":
         return _coerce_bool(raw)
-    return _coerce_str(raw, spec.get("choices"))
+    return _coerce_str(raw, spec.get("choices"), allow_none=spec.get("default") is None)
 
 
 def _env_value(spec: dict[str, Any]) -> Any:
@@ -220,9 +231,49 @@ def describe() -> dict[str, dict[str, Any]]:
     return out
 
 
+_BOOL_TRUE = frozenset({"1", "true", "on", "yes"})
+_BOOL_FALSE = frozenset({"0", "false", "off", "no"})
+
+
+def _validate_backup_dir(value: Any) -> Any:
+    """Pfad normalisieren und pruefen: expanduser, absolut, keine Steuerzeichen."""
+    if value is None:
+        return None
+    if not isinstance(value, str):
+        raise ValueError("backup_dir: Wert muss ein Pfad-String sein")
+    raw = value.strip()
+    if not raw:
+        return None
+    if any(ch == "\x00" or ord(ch) < 32 for ch in raw):
+        raise ValueError("backup_dir: Steuerzeichen sind nicht erlaubt")
+    path = os.path.expanduser(raw)
+    if not os.path.isabs(path):
+        raise ValueError("backup_dir: Pfad muss absolut sein (oder mit ~ beginnen)")
+    return os.path.normpath(path)
+
+
 def validate(key: str, value: Any) -> Any:
-    """Typpruefung fuer einen Schreibvorgang; wirft ``ValueError`` bei Murks."""
+    """Strikte Typpruefung fuer einen Schreibvorgang; wirft ``ValueError`` bei Murks.
+
+    Bewusst strenger als ``_coerce`` (das fuer env/config die Legacy-Semantik
+    braucht): ein Schreibvorgang ueber die API darf nicht aus "nein" oder "flase"
+    still ein ``True`` machen.
+    """
     spec = _spec(key)
+    if spec["type"] == "bool":
+        if isinstance(value, bool):
+            return value
+        if isinstance(value, int) and value in (0, 1):
+            return bool(value)
+        if isinstance(value, str):
+            low = value.strip().lower()
+            if low in _BOOL_TRUE:
+                return True
+            if low in _BOOL_FALSE:
+                return False
+        raise ValueError(f"{key}: Wert {value!r} ist kein Bool (true/false, 1/0, on/off, yes/no)")
+    if key == "backup_dir":
+        return _validate_backup_dir(value)
     coerced = _coerce(spec, value)
     if coerced is _UNSET:
         raise ValueError(f"{key}: Wert {value!r} passt nicht zum Typ {spec['type']}")

@@ -1,5 +1,30 @@
 # Changelog
 
+## [0.6.159] — 2026-12-22
+
+Nachbesserungen aus dem Clean-Context-Review zu 0.6.158 (1 high, 5 medium, 9 low).
+
+- **CI**: `fastapi` und `httpx` in `[project.optional-dependencies].dev` — `tests/test_dashboard_api.py`
+  importiert beide; `uv pip install ".[dev]"` in python:3.12 scheiterte sonst schon in der Collection.
+- **Strikte Schreib-Validierung** (`_settings.validate`): bool nur `true/false/1/0/on/off/yes/no`
+  (kein `"nein"` -> `True`), `log_level` lehnt `null`/blank ab, `backup_dir` muss absolut sein,
+  wird expandiert/normalisiert und lehnt Steuerzeichen ab. Lesen aus env/config bleibt tolerant
+  (Legacy: nur `0/false/off/no` ist aus).
+- **`log_level: null`** in config.yaml faellt auf Default `WARNING` (`source=default`) statt
+  `value=None` an die Oberflaeche zu geben.
+- **`dashboard/plugin_api.py`**: Handler synchron (`def`) statt blockierendes Datei-I/O in
+  `async def` (FastAPI-Threadpool); `_USAGE_CACHE` als Tupel `(key, value)`; `readonly.tool_profile`
+  ist das effektive Profil (`_profiles.get_active_profile()`), nicht der rohe Env-Text;
+  PUT nennt bei Schreibfehler die bereits geschriebenen Keys (`geschrieben: [...]`).
+- **`_offsets.backup_file`** faengt `ValueError`/`TypeError` — ein kaputter `backup_dir`-Wert
+  bricht den Refactoring-Aufruf nicht ab.
+- **`_settings.config_path`** strippt/expandiert `HERMES_HOME`; Cache-Key zusaetzlich `ctime_ns`
+  und `ino` (rsync -t / `touch -r` stellen die mtime wieder her).
+- **`dashboard/app.js`**: Fehlerbanner verschwindet nach erfolgreichem Speichern; `CRITICAL` im
+  Log-Level-Fallback; **`dashboard/manifest.json` version = 0.6.159** (Test prueft Gleichheit mit VERSION).
+- **`hooks.py`**: unbenutzte `_ENV_*_GUARD`-Konstanten entfernt.
+- Tests: 57 in den vier neuen Dateien (11 neue Faelle fuer Validierung, Teil-Write, tool_profile).
+
 ## [0.6.158] — 2026-12-22
 
 Einstellungen fuer code_intel: `config_schema` im Manifest (B), Settings-Resolver und

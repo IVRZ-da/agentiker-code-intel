@@ -53,6 +53,7 @@ def test_manifest_fields():
     assert data["entry"] == "app.js"
     assert data["api"] == "plugin_api.py"
     assert data["tab"]["path"] == "/code-intel"
+    assert data["version"] == (PLUGIN_DIR / "VERSION").read_text(encoding="utf-8").strip()
     assert (PLUGIN_DIR / "dashboard" / data["entry"]).is_file()
     assert (PLUGIN_DIR / "dashboard" / data["api"]).is_file()
     # Kein dist/: plugin-deploy schliesst "dist" beim Staging aus

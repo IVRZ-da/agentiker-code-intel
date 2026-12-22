@@ -807,8 +807,6 @@ def _child_intent_hint(kwargs: dict) -> Optional[str]:
 # Bewusst konservativ: nur `terminal`, nur grep/rg, nur wenn eine Source-Datei
 # im Kommando steht, und nie bei Build-/Test-/Git-/System-Kontexten.
 
-_ENV_GUARD = "CODE_INTEL_GREP_GUARD"
-
 _SRC_EXT = re.compile(
     r"\.(py|ts|tsx|js|jsx|mjs|cjs|go|rs|java|kt|rb|php|vue|svelte|sql)\b"
 )
@@ -873,7 +871,6 @@ def _guard_enabled() -> bool:
 # Zeilen, zusammen 190.626 Zeilen Kontext; 372 im Bereich 121-200, 354 in
 # 201-300). Schwelle deshalb auf 120: kleine Dateien (<=120 Zeilen) bleiben frei,
 # alles darueber braucht einen Zeilenbereich oder die Uebersicht.
-_ENV_READ_FILE_GUARD = "CODE_INTEL_READ_FILE_GUARD"
 _READ_FILE_GUARD_MIN_LINES = 120
 
 _READ_FILE_GUARD_MESSAGE = (
@@ -948,7 +945,6 @@ def _read_file_guard(kwargs: dict) -> Optional[dict]:
 # die bleiben frei, code_search kann sie nicht ersetzen. 373 sind dagegen ein
 # nackter Bezeichner ("_HERMES_CORE_TOOLS", "active_plan_id"): genau das, was
 # ``code_search op=search`` als Wortsuche mit Symbolkontext liefert.
-_ENV_SEARCH_FILES_GUARD = "CODE_INTEL_SEARCH_FILES_GUARD"
 _PLAIN_IDENT = re.compile(r"^[A-Za-z_][\w.]*$")
 
 _SEARCH_FILES_GUARD_MESSAGE = (

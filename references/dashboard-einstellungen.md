@@ -31,6 +31,12 @@ Plugin-Reload, den es im Dashboard nicht gibt.
 `log_level` wirkt erst nach Neustart von Gateway/Dashboard, weil der Logger beim Import
 entsteht; im Tab mit Badge "Neustart noetig" markiert.
 
+Schreibregeln (seit 0.6.159): `validate` ist strenger als das Lesen — bool nur
+`true/false/1/0/on/off/yes/no`, `log_level` lehnt `null`/leer ab, `backup_dir` muss absolut
+sein (wird expandiert/normalisiert, keine Steuerzeichen). `log_level: null` in config.yaml
+faellt auf den Default `WARNING` zurueck. Lesen aus env/config bleibt tolerant (nur
+`0/false/off/no` ist aus).
+
 ## Wo der Code liegt
 
 - `_settings.py` — Registry (`SETTINGS`), `get_setting`, `setting_source`, `describe`,
@@ -51,10 +57,11 @@ entsteht; im Tab mit Badge "Neustart noetig" markiert.
   (namespaces, tool_profile), `usage` (7 Tage aus `~/.hermes/logs/plugin-usage.jsonl`,
   `origin=guard` getrennt als `guard_served`, Cache auf mtime/size, max. 5 MB vom Ende).
 - `PUT /api/plugins/agentiker-code-intel/settings` mit `{"values": {"<key>": <wert>}}`:
-  Whitelist + Typpruefung, alles-oder-nichts, schreibt ueber
+  Whitelist + Typpruefung (Validierungsfehler = nichts geschrieben), schreibt ueber
   `hermes_cli.plugins_state.save_plugin_setting("agentiker-code-intel", (key,), wert)`.
-  Fehler: 400 (unbekannt/Typ), 403 (managed install), 503 (`plugins_state` fehlt),
-  500 (sonst).
+  Schreibfehler koennen teilweise sein — die Fehlerantwort nennt die bereits geschriebenen
+  Keys (`geschrieben: [...]`). Fehler: 400 (unbekannt/Typ), 403 (managed install),
+  503 (`plugins_state` fehlt), 500 (sonst).
 
 Beide Routen liegen hinter der Dashboard-Auth (Cookie).
 

@@ -93,6 +93,7 @@
             var next = Object.assign({}, status, { settings: resp.settings });
             setStatus(next);
           }
+          setError(null);
           setMessage("gespeichert");
         })
         .catch(function (e) {
@@ -174,7 +175,7 @@
                 value: s.log_level ? s.log_level.value : "WARNING",
                 disabled: busy,
                 onValueChange: function (v) { save({ log_level: v }); },
-              }, ((s.log_level && s.log_level.choices) || ["DEBUG", "INFO", "WARNING", "ERROR"]).map(function (lv) {
+              }, ((s.log_level && s.log_level.choices) || ["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"]).map(function (lv) {
                 return h(SelectOption, { key: lv, value: lv }, lv);
               }))
             )

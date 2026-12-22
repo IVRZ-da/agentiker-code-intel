@@ -326,11 +326,12 @@ def backup_file(path, data: Optional[bytes] = None) -> Optional[str]:
             counter += 1
         dest.write_bytes(payload)
         return str(dest)
-    except OSError as exc:
+    except (OSError, ValueError, TypeError) as exc:
         # R35-W10: ein fehlgeschlagenes Backup war stumm — `write_source` liest
         # `None` als "kein Backup noetig" und schrieb trotzdem. Der Schreibvorgang
         # bleibt erlaubt (ein Backup ist eine Zusatzsicherung), aber er ist jetzt
-        # sichtbar statt unsichtbar.
+        # sichtbar statt unsichtbar. ValueError/TypeError: ein kaputter backup_dir-
+        # Wert (z. B. NUL) darf den Refactoring-Aufruf nicht abbrechen.
         logging.getLogger("agentiker_code_intel").warning(
             "code_intel: backup of %s failed (%s) — the write continues without a backup",
             path, exc,

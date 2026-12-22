@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta:__legacy__"
 
 [project]
 name = "agentiker-code-intel"
-version = "0.6.158"
+version = "0.6.159"
 description = "AST-aware code intelligence for Hermes Agent — tree-sitter + ast-grep + LSP"
 authors = [
     {name = "Johannes Lettner"},
@@ -38,6 +38,9 @@ dev = [
     "pytest-timeout>=2.3.0",
     "pytest-forked>=1.6.0",
     "hypothesis>=6.0",
+    # tests/test_dashboard_api.py importiert fastapi + fastapi.testclient (braucht httpx)
+    "fastapi>=0.110",
+    "httpx>=0.27",
 ]
 
 [tool.setuptools.packages.find]

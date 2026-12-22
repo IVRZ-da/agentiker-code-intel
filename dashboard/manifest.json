@@ -3,7 +3,7 @@
   "label": "Code Intel",
   "description": "Einstellungen und Status des code_intel-Plugins: Guards, Log-Level, Backup-Verzeichnis, Nutzung",
   "icon": "Code",
-  "version": "0.1.0",
+  "version": "0.6.159",
   "tab": {
     "path": "/code-intel",
     "position": "after:skills"

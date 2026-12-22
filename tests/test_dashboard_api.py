@@ -92,6 +92,23 @@ def test_status_readonly_reflects_env(api, monkeypatch):
     assert data["readonly"]["tool_profile"] == "all"
 
 
+def test_status_tool_profile_is_effective_value(api, monkeypatch):
+    monkeypatch.setenv("CODE_INTEL_TOOL_PROFILE", "bogus")
+    assert api["client"].get("/status").json()["readonly"]["tool_profile"] == "all"
+    monkeypatch.setenv("CODE_INTEL_TOOL_PROFILE", "")
+    assert api["client"].get("/status").json()["readonly"]["tool_profile"] == "all"
+    monkeypatch.setenv("CODE_INTEL_TOOL_PROFILE", "LSP")
+    assert api["client"].get("/status").json()["readonly"]["tool_profile"] == "lsp"
+
+
+def test_status_log_level_null_falls_back_to_default(api):
+    _write_config(api["home"], {"log_level": None})
+    api["module"]._settings.reset_cache()
+    s = api["client"].get("/status").json()["settings"]["log_level"]
+    assert s["value"] == "WARNING"
+    assert s["source"] == "default"
+
+
 def test_status_usage_counts_guard_separately(api):
     now = __import__("datetime").datetime.now(__import__("datetime").timezone.utc)
     recent = now.isoformat(timespec="seconds")
@@ -170,6 +187,22 @@ def test_put_settings_returns_403_on_managed_install(api, monkeypatch):
     monkeypatch.setattr(api["module"], "_save_setting", boom)
     resp = api["client"].put("/settings", json={"values": {"grep_guard": False}})
     assert resp.status_code == 403
+
+
+def test_put_settings_reports_partial_write_on_second_key(api, monkeypatch):
+    calls = []
+
+    def flaky(key, value):
+        if key == "log_level":
+            raise OSError("disk voll")
+        calls.append(key)
+
+    monkeypatch.setattr(api["module"], "_save_setting", flaky)
+    resp = api["client"].put("/settings", json={"values": {"grep_guard": False, "log_level": "INFO"}})
+    assert resp.status_code == 500
+    detail = resp.json()["detail"]
+    assert "grep_guard" in detail and "geschrieben" in detail
+    assert calls == ["grep_guard"]
 
 
 def test_save_setting_writes_through_plugins_state(api, monkeypatch):

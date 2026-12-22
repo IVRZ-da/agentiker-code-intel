@@ -32,19 +32,20 @@ _USAGE_MAX_BYTES = 5 * 1024 * 1024
 router = APIRouter()
 
 
-def _load_settings_module() -> Any:
-    """``_settings.py`` per Pfad laden — das Plugin-Verzeichnis liegt nicht im sys.path
+def _load_module(filename: str, module_name: str) -> Any:
+    """Plugin-Modul per Pfad laden — das Plugin-Verzeichnis liegt nicht im sys.path
     des Dashboard-Prozesses (Loader laedt Plugins unter eigenem Spec)."""
-    path = PLUGIN_DIR / "_settings.py"
-    spec = importlib.util.spec_from_file_location("code_intel_settings", path)
+    path = PLUGIN_DIR / filename
+    spec = importlib.util.spec_from_file_location(module_name, path)
     if spec is None or spec.loader is None:
-        raise ImportError(f"_settings.py nicht ladbar: {path}")
+        raise ImportError(f"{filename} nicht ladbar: {path}")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
 
 
-_settings = _load_settings_module()
+_settings = _load_module("_settings.py", "code_intel_settings")
+_profiles = _load_module("_profiles.py", "code_intel_profiles")
 
 
 class SettingsUpdate(BaseModel):
@@ -67,7 +68,8 @@ def _readonly_status() -> dict[str, Any]:
     """Schalter, die einen Neustart brauchen und deshalb nur angezeigt werden."""
     return {
         "namespaces": _env_flag_enabled("CODE_INTEL_NAMESPACES"),
-        "tool_profile": (os.environ.get("CODE_INTEL_TOOL_PROFILE") or "core").strip().lower(),
+        # effektives Profil (unbekannter/leerer Wert -> "all"), nicht der rohe Env-Text
+        "tool_profile": _profiles.get_active_profile(),
     }
 
 
@@ -75,7 +77,7 @@ def _usage_path() -> Path:
     return Path(os.environ.get("PLUGIN_USAGE_LOG") or (Path.home() / ".hermes" / "logs" / "plugin-usage.jsonl"))
 
 
-_USAGE_CACHE: dict[str, Any] = {"key": None, "value": None}
+_USAGE_CACHE: dict[str, Any] = {"entry": None}
 
 
 def _parse_ts(raw: Any) -> float | None:
@@ -96,9 +98,10 @@ def _usage_snapshot(days: int = USAGE_DAYS) -> dict[str, Any]:
         st = path.stat()
     except OSError:
         return {"available": False, "path": str(path)}
-    key = (str(path), st.st_mtime_ns, st.st_size, days)
-    if _USAGE_CACHE.get("key") == key:
-        return _USAGE_CACHE["value"]
+    key = (str(path), st.st_mtime_ns, st.st_ctime_ns, st.st_size, days)
+    entry = _USAGE_CACHE.get("entry")
+    if entry is not None and entry[0] == key:
+        return entry[1]
     cutoff = time.time() - days * 86400
     calls = 0
     guard = 0
@@ -139,8 +142,7 @@ def _usage_snapshot(days: int = USAGE_DAYS) -> dict[str, Any]:
         }
     except OSError as exc:
         value = {"available": False, "path": str(path), "error": str(exc)}
-    _USAGE_CACHE["key"] = key
-    _USAGE_CACHE["value"] = value
+    _USAGE_CACHE["entry"] = (key, value)
     return value
 
 
@@ -153,7 +155,10 @@ def _save_setting(key: str, value: Any) -> None:
 
 
 @router.get("/status")
-async def get_status() -> dict[str, Any]:
+def get_status() -> dict[str, Any]:
+    """Synchroner Handler: FastAPI fuehrt ihn im Threadpool aus. Das Datei-I/O
+    (config.yaml, bis 5 MB usage.jsonl) wuerde als ``async def`` die Event-Loop
+    des Prozesses blockieren."""
     return {
         "plugin": PLUGIN_ID,
         "version": _version(),
@@ -165,7 +170,10 @@ async def get_status() -> dict[str, Any]:
 
 
 @router.put("/settings")
-async def put_settings(body: SettingsUpdate) -> dict[str, Any]:
+def put_settings(body: SettingsUpdate) -> dict[str, Any]:
+    """Whitelist + Typpruefung VOR dem ersten Schreiben (Validierungsfehler = nichts
+    geschrieben). Schreibfehler koennen teilweise sein: die Antwort nennt die bereits
+    geschriebenen Keys in ``written``."""
     if not body.values:
         raise HTTPException(status_code=400, detail="values ist leer")
     validated: dict[str, Any] = {}
@@ -183,11 +191,11 @@ async def put_settings(body: SettingsUpdate) -> dict[str, Any]:
         except ImportError as exc:
             raise HTTPException(
                 status_code=503,
-                detail=f"hermes_cli.plugins_state nicht verfuegbar: {exc}",
+                detail=f"hermes_cli.plugins_state nicht verfuegbar: {exc}; geschrieben: {written}",
             ) from None
         except PermissionError as exc:
-            raise HTTPException(status_code=403, detail=str(exc)) from None
+            raise HTTPException(status_code=403, detail=f"{exc}; geschrieben: {written}") from None
         except Exception as exc:  # noqa: BLE001 — Fehlertext an die Oberflaeche
-            raise HTTPException(status_code=500, detail=f"{key}: {exc}") from None
+            raise HTTPException(status_code=500, detail=f"{key}: {exc}; geschrieben: {written}") from None
         written.append(key)
     return {"ok": True, "written": written, "settings": _settings.describe()}

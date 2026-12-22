@@ -106,11 +106,11 @@ Details, API und Deploy-Fallen: `references/dashboard-einstellungen.md`.
 
 <!-- README_AUTO -->
 
-[![Version](https://img.shields.io/badge/version-0.6.158-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-7054%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-11-orange.svg)]()
+[![Version](https://img.shields.io/badge/version-0.6.159-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-7062%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-11-orange.svg)]()
 
-**Version:** 0.6.158
+**Version:** 0.6.159
 
-**Tests:** 7054 tests
+**Tests:** 7062 tests
 
 **Tools (72):**
 
@@ -203,10 +203,9 @@ Details, API und Deploy-Fallen: `references/dashboard-einstellungen.md`.
 
 ### Recent Changelog
 
-## [0.6.158] — 2026-12-22
+## [0.6.159] — 2026-12-22
 
-Einstellungen fuer code_intel: `config_schema` im Manifest (B), Settings-Resolver und
-Dashboard-Tab "Code Intel" (C). Plan: `codeintel-dashboard-settings`.
+Nachbesserungen aus dem Clean-Context-Review zu 0.6.158 (1 high, 5 medium, 9 low).
 
 
 <!-- END README_AUTO -->
