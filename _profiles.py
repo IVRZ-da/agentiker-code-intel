@@ -14,7 +14,7 @@ from typing import Optional
 
 _TOOL_PROFILES: dict = {
     "all": [
-        "code_symbols", "code_search", "code_refactor",
+        "code_symbols", "code_search", "code_find", "code_repo_map", "code_refactor",
         "code_definition", "code_references", "code_diagnostics",
         "code_callers", "code_callees", "code_capsule", "code_explain",
         "code_diagram_symbol",

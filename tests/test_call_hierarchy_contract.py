@@ -37,7 +37,15 @@ class TestDirectionEnum:
     def test_enum_contains_both_meanings(self, specs):
         enum = _direction_enum(specs["code_graph"])
         assert "LR" in enum and "TD" in enum
-        assert "incoming" in enum and "outgoing" in enum and "both" in enum
+        # call_hierarchy ist seit Ops-Diaet 0.6.162 advanced; sein eigenes
+        # Enum (incoming/outgoing/both) validiert der Op-Handler selbst.
+        out = specs["code_graph"]["handler"](
+            {"op": "call_hierarchy", "path": __file__, "line": 1, "direction": "bogus"}
+        )
+        data = json.loads(out)
+        assert data["status"] == "error"
+        for value in ("incoming", "outgoing", "both"):
+            assert value in data["error"], data["error"]
 
     def test_mermaid_value_is_rejected_with_a_message(self, specs):
         handler = specs["code_graph"]["handler"]

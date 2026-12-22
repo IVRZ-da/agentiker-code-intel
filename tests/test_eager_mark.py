@@ -25,8 +25,8 @@ def _fake_toolsets(core):
     return mod
 
 
-def test_eager_tools_is_code_search_only():
-    assert EAGER_TOOLS == ("code_search",)
+def test_eager_tools_are_search_and_lsp():
+    assert EAGER_TOOLS == ("code_search", "code_lsp")
     for name in EAGER_TOOLS:
         assert name in GROUPS, f"{name} ist kein Dispatcher"
 
@@ -38,7 +38,9 @@ def test_mark_tools_eager_appends_code_search(monkeypatch):
 
     _mark_tools_eager()
 
-    assert fake._HERMES_CORE_TOOLS == ["terminal", "read_file", "code_search"]
+    assert fake._HERMES_CORE_TOOLS == [
+        "terminal", "read_file", "code_search", "code_lsp"
+    ]
     assert fake.TOOLSETS == {"default": ["terminal"]}, "TOOLSETS darf nicht mutiert werden"
 
 
@@ -50,7 +52,7 @@ def test_mark_tools_eager_is_idempotent(monkeypatch):
     _mark_tools_eager()
     _mark_tools_eager()
 
-    assert fake._HERMES_CORE_TOOLS == ["code_search"]
+    assert fake._HERMES_CORE_TOOLS == ["code_search", "code_lsp"]
 
 
 def test_mark_tools_eager_tuple_is_left_alone(monkeypatch, caplog):
@@ -114,3 +116,4 @@ def test_register_marks_tools_eager(monkeypatch):
         code_intel.register(object())
 
     assert "code_search" in fake._HERMES_CORE_TOOLS
+    assert "code_lsp" in fake._HERMES_CORE_TOOLS

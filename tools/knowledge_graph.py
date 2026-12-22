@@ -157,6 +157,22 @@ def code_index_tool(path: str, force_rescan: bool = False, depth: int = 5) -> st
         "edges": sum(len(v) for v in graph._graph.values()),
         "rescan": force_rescan or not Path(db_path).exists(),
     }
+    # Persistenter Call-Graph (calls/implements, inkrementell per SHA-256) mitpflegen.
+    try:
+        from .._call_graph import call_graph_db_path, ensure_call_graph
+
+        cg_stats = ensure_call_graph(project, force=force_rescan)
+        stats["call_graph"] = {
+            "cache": call_graph_db_path(project),
+            "files": cg_stats.get("files", 0),
+            "defs": cg_stats.get("defs", 0),
+            "calls": cg_stats.get("calls", 0),
+            "changed": cg_stats.get("changed", 0),
+            "removed": cg_stats.get("removed", 0),
+            "truncated": cg_stats.get("truncated", False),
+        }
+    except Exception as exc:  # noqa: BLE001 — Import-Graph bleibt nutzbar
+        stats["call_graph"] = {"error": str(exc)}
     # R39-P3-12: 0 Dateien sah wie ein erfolgreicher Lauf aus — der wahrscheinliche
     # Grund (keine unterstuetzte Dateiendung) gehoert in die Antwort.
     if not stats["files_indexed"]:

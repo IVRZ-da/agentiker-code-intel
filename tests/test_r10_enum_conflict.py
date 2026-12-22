@@ -98,6 +98,12 @@ def test_kind_has_its_enum_in_the_real_catalog():
 
 
 def test_direction_still_united_in_the_real_catalog():
+    """code_graph Kern-Ops nutzen LR/TD; call_hierarchy (advanced) behaelt sein Enum.
+
+    Seit der Ops-Diaet 0.6.162 ist ``call_hierarchy`` advanced und nicht mehr Teil
+    der Gruppen-Union. Sein ``direction``-Enum (incoming/outgoing/both) steht im
+    eigenen Op-Schema und bleibt ueber op=advanced subop=call_hierarchy erreichbar.
+    """
     import code_intel
     from code_intel import namespaces as ns
     from code_intel.lsp_bridge import register_lsp_tools
@@ -106,5 +112,10 @@ def test_direction_still_united_in_the_real_catalog():
     spec = next(s for s in ns.build_tool_specs(catalog) if s["name"] == "code_graph")
     direction = spec["schema"]["parameters"]["properties"]["direction"]
 
-    for value in ("LR", "TD", "incoming", "outgoing", "both"):
+    for value in ("LR", "TD"):
         assert value in direction["enum"], (value, direction["enum"])
+
+    ch_params = (catalog["code_call_hierarchy"]["schema"] or {}).get("parameters") or {}
+    ch_enum = ((ch_params.get("properties") or {}).get("direction") or {}).get("enum") or []
+    for value in ("incoming", "outgoing", "both"):
+        assert value in ch_enum, (value, ch_enum)

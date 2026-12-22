@@ -215,6 +215,16 @@ def _resolve_preset(preset: str, lang_key: str) -> Optional[str]:
     return query
 
 
+def _ts_query_example(lang_key: str) -> str:
+    """Beispiel-Query fuer Fehlermeldungen (Fallback: function_calls/Python)."""
+    presets = _CODE_SEARCH_PRESETS.get("function_calls") or {}
+    return (
+        presets.get(lang_key)
+        or presets.get("python")
+        or "(call function: (identifier) @func) @call"
+    )
+
+
 def code_search_tool(
     path: str,
     query: Optional[str] = None,
@@ -350,8 +360,10 @@ def _code_search_single_file(
                 literal=not _is_plain_identifier(ident),
                 tree_sitter_error=str(e),
             )
+        example = _ts_query_example(lang_key)
         return fmt_err(
-            f"Invalid tree-sitter query: {e}. "
+            f"Invalid tree-sitter query: {e}. Example for {lang_key}: "
+            f"query={example!r} (or preset='function_calls', pattern='<name>'). "
             f'Fuer einen Symbolnamen in dieser Datei: op="symbols" path="{target}".'
         )
 
@@ -644,10 +656,13 @@ def _code_search_directory(
                 literal=not _is_plain_identifier(ident),
                 tree_sitter_error=query_errors[0] if query_errors else None,
             )
+        example = _ts_query_example(language or "python")
         return fmt_err(
             "code_search: query rejected by tree-sitter — "
             + query_errors[0]
-            + ". Fuer einen Symbolnamen: code_search op=\"symbols\" path=<datei|verzeichnis>."
+            + f". Example: query={example!r} or preset='function_calls' / "
+            + "pattern='<name>'. Fuer einen Symbolnamen: "
+            + "code_search op=\"symbols\" path=<datei|verzeichnis>."
         )
 
     if not results:
@@ -825,16 +840,21 @@ def _resolve_query(
             available = sorted(_CODE_SEARCH_PRESETS.keys()) + sorted(_PRESET_ALIASES.keys())
             return fmt_err(
                 f"Unknown preset '{preset}' for {lang_key} ({file_path}). "
-                f"Available: {', '.join(available)}"
+                f"Available: {', '.join(available)}. "
+                f"Example: query={_ts_query_example(lang_key)!r}."
             )
         return query_str
     elif pattern:
         return "(_) @node"
     else:
-        return fmt_err("Provide 'query', 'preset', or 'pattern'. "
-                     "Presets: function_calls, string_literals, imports, "
-                     "decorator_calls, try_catch, return_stmts, assignments, "
-                     "lets, contracts, ghost, prove.")
+        return fmt_err(
+            "Provide 'query', 'preset', or 'pattern'. "
+            f"Example for {lang_key}: query={_ts_query_example(lang_key)!r} "
+            "or pattern='<name>'. "
+            "Presets: function_calls, string_literals, imports, "
+            "decorator_calls, try_catch, return_stmts, assignments, "
+            "lets, contracts, ghost, prove."
+        )
 
 
 CODE_SEARCH_SCHEMA = {

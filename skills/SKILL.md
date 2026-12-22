@@ -1,7 +1,7 @@
 ---
 name: agentiker-code-intel
-description: "agentiker-code-intel — 70 Tools, 4100+ Tests, tools/ + lsp/ Subpackages, LSP 3.18, Git-Tools, Custom-Tools"
-version: 0.6.59
+description: "agentiker-code-intel — 8 Dispatcher, 88 Ops, 7.035 Tests, tools/ + lsp/ Subpackages, LSP 3.18, Git-Tools, Custom-Tools"
+version: 0.6.162
 ---
 
 # Code-Intel Plugin Maintenance Patterns
@@ -26,9 +26,14 @@ version: 0.6.59
 > Alle Patterns unten nennen die **Einzel-Tools von vor der Namespace-Fusion**
 > (`code_symbols`, `code_definition`, `code_overview`, `code_impact`, `code_blast_radius`,
 > `code_todo_finder`, `code_duplicates`, `code_diagnostics`, `code_explain`, …). Diese
-> Namen sind **nicht mehr aufrufbar**. Live sind sieben Dispatcher, jeweils mit `op=`:
+> Namen sind nur noch ueber den Legacy-Einzelmodus erreichbar (Kompatibilitaets-Fassade,
+> nicht beworben; ADR `references/legacy-modus-entscheidung.md`). Live sind acht Dispatcher
+> (7 `code_*` + `bughunt`, 88 Ops), jeweils mit `op=`:
 > `code_search`, `code_lsp`, `code_graph`, `code_edit`, `code_review`, `code_git`,
-> `code_meta`. Den Live-Bestand immer aus `namespaces.py::GROUPS` bzw. der echten
+> `code_meta`, `bughunt`. Kern-Ops stehen im `op`-Enum; Advanced-Ops (impact, blast_radius,
+> hot_paths, cycle_detector, graph_query, metrics, complexity, ...) laufen ueber
+> `op="advanced", subop="<op>"` (z. B. `code_graph op=advanced subop=impact`).
+> Den Live-Bestand immer aus `namespaces.py::GROUPS` bzw. der echten
 > Registrierung lesen, **nie aus diesem Skill** — er ist die Quelle der Namensdrift:
 > gemessen zielten 33 % aller `code_*`-Aufrufe auf geloeschte Namen, und der Skill ist
 > mit >500 Nennungen daran beteiligt. Ein Fehlversuch kostet einen Turn und endet in

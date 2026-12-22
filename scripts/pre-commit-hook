@@ -1190,6 +1190,7 @@ def check_token_gate() -> bool:
     try:
         r = subprocess.run(
             [VENV_PYTHON, script, ".", "--max-eager", "6600",
+             "--max-total", "6000",
              "--max-tool-tokens", "code_edit=1000"],
             capture_output=True, text=True, timeout=180, cwd=REPO_ROOT, env=env,
         )

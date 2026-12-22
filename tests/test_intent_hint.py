@@ -430,6 +430,44 @@ class TestEagerCodeSearch:
         assert "`code_search` is a direct tool" in text
         assert '"name":"code_lsp"' in text
 
+    def test_beide_eager_nennt_alle_direkt_und_bridge_beispiel_aus_rest(self, monkeypatch):
+        """0.6.162: code_search + code_lsp eager -> Bridge-Beispiel ist code_graph."""
+        import types
+
+        from code_intel import _register_steering_section
+
+        fake = types.ModuleType("toolsets")
+        fake._HERMES_CORE_TOOLS = ["code_search", "code_lsp"]
+        monkeypatch.setitem(sys.modules, "toolsets", fake)
+        captured = {}
+
+        class _Ctx:
+            def register_system_prompt_section(self, section_id, text):
+                captured["text"] = text
+
+        _register_steering_section(_Ctx())
+        text = captured["text"]
+        assert "`code_lsp`, `code_search` are direct tools" in text
+        assert "The other 5 are deferred" in text
+        assert '"name":"code_graph"' in text
+
+    def test_hint_nutzt_direkte_aufrufe_fuer_beide_eager(self, monkeypatch):
+        import types
+
+        fake = types.ModuleType("toolsets")
+        fake._HERMES_CORE_TOOLS = ["code_search", "code_lsp"]
+        monkeypatch.setitem(sys.modules, "toolsets", fake)
+
+        hint = _build_intent_hint(["src/auth.ts"])
+        assert 'code_search(op="overview", path="src/auth.ts")' in hint
+        assert 'code_lsp(op="diagnostics", path="src/auth.ts")' in hint
+        assert "Direkt im Tool-Set: code_lsp, code_search" in hint
+        blocks = re.findall(r"tool_call\((\{.*?\})\)", hint)
+        for raw in blocks:
+            call = json.loads(raw)["calls"][0]
+            assert call["name"] not in ("code_search", "code_lsp")
+        assert len(blocks) == 5, f"5 uebrige Dispatcher erwartet, {len(blocks)}"
+
 
 class TestFolgeTurnIntent:
     """0.6.152 (C): kurze Folge-Nachrichten erben den Code-Intent der Vor-Nachricht."""

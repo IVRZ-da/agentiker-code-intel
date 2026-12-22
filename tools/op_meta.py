@@ -46,6 +46,7 @@ __all__ = [
 # (op, group, tier, required, optional, max_items, max_tokens, returns, next_ops)
 _ROWS: tuple[tuple[Any, ...], ...] = (
     ("search", "code_search", 1, ("path",), ("language", "max_results", "pattern", "preset", "query"), 50, 1500, "Trefferliste: path, line, text je Match", ("symbols", "capsule")),
+    ("find", "code_search", 1, ("query",), ("kind", "language", "limit", "max_results", "path"), 20, 1500, "Treffer: path, start_line, end_line, kind, name, score, snippet", ("capsule", "overview")),
     ("symbols", "code_search", 1, ("path",), ("include_body", "kind", "language", "max_results", "pattern"), 200, 1500, "Symboltabelle: name, kind, line, end_line", ("capsule", "definition")),
     ("overview", "code_search", 1, ("path",), ("depth", "language", "max_files"), 80, 2000, "Datei-Uebersicht: Klassen/Funktionen je Sprache, Zaehler", ("symbols",)),
     ("query", "code_search", 1, ("intent",), ("language", "line", "path"), 50, 2000, "Treffer nach Intent (symbols/text/graph), je Fundstelle", ("capsule", "definition")),
@@ -114,6 +115,7 @@ _ROWS: tuple[tuple[Any, ...], ...] = (
     ("dependency_risk", "code_meta", 2, ("path",), (), 50, 2000, "Struktur-/Exportdaten als JSON", ()),
     ("workspace_symbols", "code_meta", 1, ("query",), ("kind", "language", "max_results", "path"), 100, 1500, "Symboltreffer: name, kind, path, line", ()),
     ("workspace_summary", "code_meta", 1, ("path",), ("depth",), None, 1500, "Monorepo-Ueberblick: apps, packages, root_markers, deps", ("workspace_symbols",)),
+    ("repo_map", "code_meta", 1, ("path",), ("focus", "include_tests", "max_tokens"), 1500, 2000, "Kompakt-Map: project, map, total_files, included_files, elided_files, dropped_files, estimated_tokens, budget_tokens, top_files", ("overview", "find")),
     ("docstring_generate", "code_meta", 3, ("path", "line"), ("style",), 50, 2000, "Docstring-Entwurf (Code)", ()),
     ("generate_tests", "code_meta", 3, ("path", "line"), ("framework", "language"), 50, 2000, "Testentwurf (Code) + Zielpfad", ("tests_for_symbol",)),
     ("framework", "code_meta", 1, ("path",), ("categories", "fast"), None, 2000, "Framework-Profil: frameworks je Kategorie + summary", ()),
@@ -278,6 +280,8 @@ _FIELD_DEFAULTS: dict[str, Any] = {
 }
 
 _EXAMPLE_OVERRIDES: dict[str, dict[str, Any]] = {
+    "repo_map": {"path": ".", "max_tokens": 1500},
+    "find": {"query": "retry logic request timeout", "path": "."},
     "metrics": {"path": "src/"},
     "pr_impact": {"base_branch": "main"},
     "workspace_symbols": {"query": "parse_config"},

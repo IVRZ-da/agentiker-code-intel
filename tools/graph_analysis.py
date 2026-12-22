@@ -83,6 +83,15 @@ def code_hot_paths_tool(
         "top_n": top_n,
         "hot_paths": hot,
     }
+    # Persistenter AST-Call-Graph: Funktionen mit den meisten Aufrufern.
+    try:
+        from .._call_graph import call_hot_spots
+
+        result["call_hot_spots"] = call_hot_spots(root, top_n=top_n)
+    except Exception as exc:  # noqa: BLE001 — Import-Graph bleibt nutzbar
+        logger.debug("code_hot_paths: call graph failed: %s", exc)
+        result["call_hot_spots"] = []
+        result["call_hot_spots_note"] = f"call graph unavailable: {exc}"
     return fmt_report(result, title="🔥 Hot Paths")
 
 

@@ -244,6 +244,42 @@ def _fit_stub(meta: dict, limit: int) -> str:
     return rendered
 
 
+def infer_reason_code(data) -> Optional[str]:
+    """Maschinenlesbarer Grund fuer partial/error: truncated|degraded|heuristic.
+
+    Reihenfolge: explizites ``reason_code`` gewinnt, dann ``truncated``-Signale,
+    dann Heuristik-Fallbacks (AST/Text statt LSP/Parser), dann Teilausfaelle.
+    """
+    if not isinstance(data, dict):
+        return None
+    explicit = data.get("reason_code")
+    if isinstance(explicit, str) and explicit.strip():
+        return explicit.strip()
+    if data.get("truncated") or data.get("scan_truncated") or data.get("call_graph_truncated"):
+        return "truncated"
+    mode = str(data.get("mode") or "").lower()
+    if (
+        data.get("tree_sitter_error")
+        or data.get("tree_sitter_query_error")
+        or data.get("reference_type") == "ast_fallback"
+        or data.get("heuristic")
+        or mode in ("text-filter", "text-fallback", "identifier-fallback", "ast_fallback")
+    ):
+        return "heuristic"
+    if (
+        data.get("partial") is True
+        or data.get("degraded") is True
+        or data.get("warning")
+        or data.get("lsp_error")
+        or data.get("errors")
+        or data.get("failed_count")
+        or data.get("scan_reason")
+        or data.get("hint")
+    ):
+        return "degraded"
+    return None
+
+
 def _annotate(data, lists, strings, hint: str):
     """Haengt ``truncated``-Metadaten an eine bereits gekuerzte Antwort."""
     if not lists and not strings:
@@ -305,6 +341,8 @@ def _annotate(data, lists, strings, hint: str):
             block = {}
             out["truncated"] = block
         block["strings"] = sorted({p for p, _ in strings})[:10]
+    if isinstance(out, dict):
+        out.setdefault("reason_code", "truncated")
     return out
 
 
@@ -392,6 +430,7 @@ def cap_output(
     # `keys` nennt nur die Datenfelder.
     meta = {key: data[key] for key in _STUB_CONTROL_KEYS if key in data}
     meta["truncated"] = True
+    meta.setdefault("reason_code", "truncated")
     meta["bytes"] = raw
     if "hint" not in meta:
         meta["hint"] = hint

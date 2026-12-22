@@ -1,9 +1,13 @@
 # 🧠 agentiker-code-intel — Hermes Plugin
 
-> **AST-aware code intelligence for Hermes Agent** — tree-sitter + ast-grep + LSP
-> 70 tools that understand your code's *structure*, not just its text. 10–50× fewer tokens for code navigation.
+> **AST-aware code intelligence for Hermes Agent** — tree-sitter + ast-grep + LSP,
+> persistenter Call-Graph, Hybridsuche (SQLite/FTS5 + Graph-RRF) und Doku-RAG.
+> **8 Dispatcher mit 88 Ops** (74 `code_*` + 14 `bughunt`), 7.035 Tests (7.140 inkl. 105 deselected).
+> Understands your code's *structure*, not just its text — 10–50× fewer tokens for code navigation.
 
-> **Forked** from [`rewasa/hermes-code-intel-plugin`](https://github.com/rewasa/hermes-code-intel-plugin) — extended for [agentiker.de](https://agentiker.de) (70 Tools, 4543 Tests)
+> **Forked** from [`rewasa/hermes-code-intel-plugin`](https://github.com/rewasa/hermes-code-intel-plugin) — extended for [agentiker.de](https://agentiker.de)
+> (Stand 0.6.162: 8 Dispatcher, 88 Ops, 7.035 ausgewaehlte Tests — 6.993 passed, 42 skipped,
+> 105 deselected; in 0.6.161 waren es 6.975 Tests und 86 Ops).
 
 
 
@@ -41,6 +45,34 @@ Hermes ships with `search_files` (regex grep) and `read_file` (raw text). Those 
 | **Knowledge graph** | SQLite-persistent import graph — callers, callees, health metrics |
 
 The result: **editor-grade code intelligence** in the terminal — same approach as Neovim 0.5+, Zed, and Helix.
+
+---
+
+## 🧭 Dispatcher-Modell und Legacy-Einzelmodus
+
+Seit 0.6.157 spricht ein Agent **8 Dispatcher** an (`code_search`, `code_lsp`, `code_graph`,
+`code_edit`, `code_review`, `code_git`, `code_meta`, `bughunt`) mit zusammen **88 Ops**
+(74 `code_*` + 14 `bughunt`). Das haelt das Tool-Schema klein: 5.447 Token gesamt statt
+6.588 vor der Ops-Diaet; eager (immer im Tool-Set) sind nur `code_search` und `code_lsp`
+(1.326 Token), die uebrigen fuenf sind deferred.
+
+- **Kern-Ops** stehen im `op`-Enum des Dispatchers (z. B. `code_search op=overview|symbols|capsule|find|...`).
+- **Advanced-Ops** (Editor-/LSP-Spezialitaeten) laufen ueber `op="advanced", subop="<op>"`
+  (z. B. `code_graph op=advanced subop=impact`), damit das Enum nicht aufblaeht.
+- **Neu in 0.6.162:** `code_search op=find` (Hybridsuche BM25+FTS5+Graph-RRF inkl. Doku-RAG),
+  `code_meta op=repo_map` (token-budgeted PageRank-Repo-Map), persistenter AST-Call-Graph
+  (Impact/Blast-Radius/Hot-Paths mit Risiko-Score), `reason_code` fuer `status=partial`
+  (truncated/degraded/heuristic) und Query-Fehlermeldungen mit Beispiel.
+- **Legacy-Einzelmodus:** Die 70 alten Einzeltool-Namen (`code_symbols`, `code_capsule`,
+  `code_search` als Einzeltool-Aufruf, ...) bleiben als Kompatibilitaets-Fassade erreichbar
+  (Handler + Profile), werden aber nicht mehr im Schema beworben und nicht mehr in der Steering
+  empfohlen. Die 7 reinen Editor-LSP-Ops (`inlay_hints`, `inline_values`, `selection_range`,
+  `code_lens`, `linked_editing`, `document_links`, `folding_range`) sind nur noch so erreichbar.
+  Entscheidung und Alternativen: `references/legacy-modus-entscheidung.md`.
+- **Messungen:** Ops-Diaet `references/ops-diaet-2026-12.md`, Eager-Experiment
+  `references/eager-experiment-2026-12.md`, Hybridsuche `references/hybridsuche-design.md`,
+  Benchmark gegen `read_file`/`search_files` `references/benchmark-2026-12.md`
+  (73,9 % Token-Ersparnis, 100 % vs. 79,2 % Erfolgsquote bei 24 Fragen).
 
 ---
 
@@ -106,19 +138,19 @@ Details, API und Deploy-Fallen: `references/dashboard-einstellungen.md`.
 
 <!-- README_AUTO -->
 
-[![Version](https://img.shields.io/badge/version-0.6.161-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-7080%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-11-orange.svg)]()
+[![Version](https://img.shields.io/badge/version-0.6.162-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-7140%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-11-orange.svg)]()
 
-**Version:** 0.6.161
+**Version:** 0.6.162
 
-**Tests:** 7080 tests
+**Tests:** 7140 tests
 
-**Tools (72):**
+**Tools (74):**
 
 **Profiles:**
 
 | Profile | Tools | Description |
 |---------|-------|-------------|
-| `all` | 72 | All 70 tools (default) |
+| `all` | 74 | Alle 74 Tools (default) |
 | `core` | 22 | AST core tools: symbols, search, definition, references |
 | `search` | 15 | Code search and analysis: search_by_error, duplicates, hot_paths |
 | `edit` | 10 | AST-based code editing: replace_body, safe_delete, insert |
@@ -151,6 +183,7 @@ Details, API und Deploy-Fallen: `references/dashboard-einstellungen.md`.
 | `code_duplicates` | Find duplicate or similar code blocks via AST comparison |
 | `code_explain` | Structured symbol explanation with complexity + callers |
 | `code_export` | Export symbol index as JSON/Markdown for documentation |
+| `code_find` | Hybridsuche: SQLite/FTS5-BM25 + Graph-RRF ueber Code- und Doku-Chunks (Doku-RAG) |
 | `code_folding_range` | LSP folding ranges: code fold regions for a file |
 | `code_format` | LSP formatting: auto-format a file using language server |
 | `code_framework` | — |
@@ -182,6 +215,7 @@ Details, API und Deploy-Fallen: `references/dashboard-einstellungen.md`.
 | `code_references` | LSP-powered cross-file reference search with AST fallback |
 | `code_rename` | LSP-powered symbol rename across the entire project |
 | `code_replace_body` | Replace the entire definition of a symbol (AST-based) |
+| `code_repo_map` | Token-budgeted PageRank repo map (calls + imports, optional focus) |
 | `code_review_assistant` | Automated code review between git refs (diff + security) |
 | `code_safe_delete` | Delete a symbol ONLY if it has no external references |
 | `code_search` | AST-based structural search — find imports, decorators, try/catch blocks |
@@ -203,9 +237,13 @@ Details, API und Deploy-Fallen: `references/dashboard-einstellungen.md`.
 
 ### Recent Changelog
 
-## [0.6.161] — 2026-12-22
+## [0.6.162] — 2026-12-22
 
-Op-Entdeckbarkeit nach der Adoptionsanalyse (Runden 1–3, 22.12.).
+Wellenplan aus der Wettbewerbs- und Adoptionsanalyse (Chat 2026-12-22): Tool-Surface
+eingedampft, Hybridsuche + Doku-RAG, persistenter Call-Graph/Impact, Repo-Map,
+Status-Semantik, Benchmark und Doku. Live-Rollback bleibt 0.6.161.
+
+### [changed] Ops-Diaet + Eager-Kern (t1–t3)
 
 
 <!-- END README_AUTO -->
@@ -227,7 +265,7 @@ Op-Entdeckbarkeit nach der Adoptionsanalyse (Runden 1–3, 22.12.).
 All code_intel tools are automatically available in delegated subagents (`delegate_task`):
 
 ```python
-# Subagent hat automatisch Zugriff auf alle 70 code_intel Tools
+# Subagent hat automatisch Zugriff auf alle 8 Dispatcher
 delegate_task(goal="Refactoriere die User-Service Klasse",
               context="...",
               toolsets=["agentiker_code_intel", "terminal", "file"])
@@ -363,7 +401,7 @@ from its `scripts/install-local.sh`), registered in `_LANGUAGE_SERVERS["rattle"]
 │                    Subagent Integration                      │
 │  • Automatische Injektion in _SUBAGENT_TOOLSETS             │
 │  • Jeder delegate_task-Spawn hat code_intel Tools           │
-│  • Steering-Hint: "Nutze code_symbols statt read_file"      │
+│  • Steering-Hint: "Nutze code_search (op=symbols) statt read_file"  │
 └─────────────────────────────────────────────────────────────┘
 ```
 

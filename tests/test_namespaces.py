@@ -117,7 +117,10 @@ class TestSchemas:
             props = params["properties"]
             # R10-14: "batch" steht im Enum, aber nicht in ops (es ist kein
             # Einzel-Op-Handler, sondern ein Dispatcher-Zweig).
-            assert props["op"]["enum"] == ["help", "batch", *spec["ops"]], f"{spec['name']}: op-Enum falsch"
+            expected_enum = ["help", "batch", *spec["ops"]]
+            if spec.get("advanced_ops"):
+                expected_enum.append("advanced")
+            assert props["op"]["enum"] == expected_enum, f"{spec['name']}: op-Enum falsch"
             assert len(props) > 1, f"{spec['name']}: keine Parameter übernommen"
 
     def test_required_params_of_every_tool_are_available(self, catalog):
@@ -349,6 +352,80 @@ class TestRegistration:
         spec = [s for s in ns.build_tool_specs(catalog) if s["name"] == "code_search"][0]
         out = spec["handler"]({"op": "symbols", "path": "/home/jo/.hermes/plugins/code_intel/_fmt.py"})
         assert "def " in out or "fmt_ok" in out
+
+
+class TestOpsDiaet:
+    """Ops-Diaet 0.6.162: Kern-Enum, advanced-Sentinel, Editor-Ops raus."""
+
+    EDITOR_ONLY = (
+        "inlay_hints", "inline_values", "selection_range", "code_lens",
+        "linked_editing", "document_links", "folding_range",
+    )
+
+    @staticmethod
+    def _specs(catalog):
+        return {s["name"]: s for s in ns.build_tool_specs(catalog)}
+
+    def test_editor_only_ops_not_in_any_enum(self, catalog):
+        specs = self._specs(catalog)
+        for name, spec in specs.items():
+            enum = spec["schema"]["parameters"]["properties"]["op"]["enum"]
+            for op in self.EDITOR_ONLY:
+                assert op not in enum, f"{name}: {op} noch im Enum"
+
+    def test_editor_only_op_is_unknown_for_handler(self, catalog):
+        spec = self._specs(catalog)["code_lsp"]
+        out = json.loads(spec["handler"]({"op": "inlay_hints", "path": "x.py"}))
+        assert out["status"] == "error" and "unknown op" in out["error"]
+
+    def test_core_enum_is_small_and_has_advanced_sentinel(self, catalog):
+        specs = self._specs(catalog)
+        for name, spec in specs.items():
+            if name == "bughunt":
+                continue
+            enum = spec["schema"]["parameters"]["properties"]["op"]["enum"]
+            assert "advanced" in enum, name
+            assert len(enum) <= 12, f"{name}: Enum zu gross ({len(enum)}): {enum}"
+            assert "inlay_hints" not in enum
+            assert spec["advanced_ops"], f"{name}: advanced_ops fehlen"
+
+    def test_bughunt_enum_unchanged_without_advanced(self, catalog):
+        spec = self._specs(catalog)["bughunt"]
+        enum = spec["schema"]["parameters"]["properties"]["op"]["enum"]
+        assert "advanced" not in enum
+        assert spec["advanced_ops"] == []
+
+    def test_advanced_requires_subop(self, catalog):
+        handler = self._specs(catalog)["code_graph"]["handler"]
+        out = json.loads(handler({"op": "advanced", "path": "x.py"}))
+        assert out["status"] == "error"
+        assert "requires subop" in out["error"]
+
+    def test_unknown_subop_is_rejected(self, catalog):
+        handler = self._specs(catalog)["code_graph"]["handler"]
+        out = json.loads(handler({"op": "advanced", "subop": "nope", "path": "x.py"}))
+        assert out["status"] == "error"
+        assert "is not an advanced op" in out["error"]
+
+    def test_advanced_subop_dispatches_real_handler(self, catalog):
+        spec = self._specs(catalog)["code_graph"]
+        out = json.loads(spec["handler"]({
+            "op": "advanced", "subop": "complexity",
+            "path": "/home/jo/.hermes/plugins/code_intel/_fmt.py",
+        }))
+        assert out.get("status") in ("ok", "partial"), out.get("error")
+
+    def test_help_lists_advanced_ops_marked(self, catalog):
+        handler = self._specs(catalog)["code_graph"]["handler"]
+        out = json.loads(handler({"op": "help"}))["help"]
+        assert "Advanced: op=advanced subop=<op>." in out
+        assert "(advanced)" in out
+        assert "op=complexity" in out
+
+    def test_help_query_for_advanced_op_still_works(self, catalog):
+        handler = self._specs(catalog)["code_graph"]["handler"]
+        out = json.loads(handler({"op": "help", "query": "complexity"}))["help"]
+        assert "op=complexity" in out and "required:" in out
 
 
 class TestSteeringSection:

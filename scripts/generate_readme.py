@@ -29,6 +29,7 @@ class CodeIntelReadmeGenerator(ReadmeGenerator):
         # ── AST Core (16 Tools) ──
         "code_symbols": "Extract functions, classes, and methods via AST — no read_file needed",
         "code_search": "AST-based structural search — find imports, decorators, try/catch blocks",
+        "code_find": "Hybridsuche: SQLite/FTS5-BM25 + Graph-RRF ueber Code- und Doku-Chunks (Doku-RAG)",
         "code_refactor": "Structural search-and-replace with ast-grep (dry-run by default)",
         "code_definition": "LSP-powered go-to-definition with AST fallback",
         "code_references": "LSP-powered cross-file reference search with AST fallback",
@@ -103,6 +104,7 @@ class CodeIntelReadmeGenerator(ReadmeGenerator):
         "code_index": "Build a persistent Knowledge Graph (SQLite) for a project",
         "code_graph_query": "Query the Knowledge Graph: callers, callees, hot paths, cycles",
         "code_overview": "Compact symbol overview of a file as tree view",
+        "code_repo_map": "Token-budgeted PageRank repo map (calls + imports, optional focus)",
         # ── Timeline (1 Tool) ──
         "code_timeline": "Track symbol evolution across git history",
     }
@@ -138,7 +140,7 @@ class CodeIntelReadmeGenerator(ReadmeGenerator):
         from code_intel._profiles import _TOOL_PROFILES
 
         descriptions = {
-            "all": "All 70 tools (default)",
+            "all": "Alle 74 Tools (default)",
             "core": "AST core tools: symbols, search, definition, references",
             "search": "Code search and analysis: search_by_error, duplicates, hot_paths",
             "edit": "AST-based code editing: replace_body, safe_delete, insert",

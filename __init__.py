@@ -301,6 +301,14 @@ def _register_ast_tools(ctx) -> None:
         CODE_OVERVIEW_SCHEMA,
         _handle_code_overview,
     )
+    from .tools.search_index import (
+        CODE_FIND_SCHEMA,
+        _handle_code_find,
+    )
+    from .tools.repo_map import (
+        CODE_REPO_MAP_SCHEMA,
+        _handle_code_repo_map,
+    )
     from .tools.query import (
         CODE_QUERY_SCHEMA,
         _handle_code_query,
@@ -358,6 +366,8 @@ def _register_ast_tools(ctx) -> None:
     _AST_TOOL_REGISTRATIONS = [
         (CODE_SYMBOLS_SCHEMA, _handle_code_symbols),
         (CODE_SEARCH_SCHEMA, _handle_code_search),
+        (CODE_FIND_SCHEMA, _handle_code_find),
+        (CODE_REPO_MAP_SCHEMA, _handle_code_repo_map),
         (CODE_REFACTOR_SCHEMA, _handle_code_refactor),
         (CODE_CAPSULE_SCHEMA, _handle_code_capsule),
         (CODE_EXPLAIN_SCHEMA, _handle_code_explain),
@@ -597,13 +607,30 @@ def _register_steering_section(ctx) -> None:  # noqa: F821
         eager = _tool_search_eager_dispatchers()
     except Exception:  # noqa: BLE001 — Sektion darf nie brechen
         eager = set()
-    if "code_search" in eager:
-        # Seit 0.6.152: code_search ist eager (EAGER_TOOLS in _HERMES_CORE_TOOLS).
+    if eager:
+        # Seit 0.6.152 ist code_search direkt (EAGER_TOOLS in _HERMES_CORE_TOOLS);
+        # 0.6.162-Experiment: code_lsp zusaetzlich eager (589 -> 482 Tok/Turn).
+        # Text dynamisch: er nennt genau die eager Dispatcher und waehlt fuer das
+        # Bridge-Beispiel einen deferred Dispatcher (nicht code_lsp, wenn es eager ist).
+        names = sorted(eager)
+        example_tool = next(
+            (t for t in ("code_lsp", "code_graph", "code_edit", "code_review",
+                         "code_git", "code_meta", "code_search") if t not in eager),
+            "code_lsp",
+        )
+        if len(names) == 1:
+            direct = f"`{names[0]}` is a direct tool"
+            rest = "The other six are deferred"
+            pron = "it"
+        else:
+            direct = ", ".join(f"`{n}`" for n in names) + " are direct tools"
+            rest = f"The other {7 - len(names)} are deferred"
+            pron = "them"
         intro = (
-            "`code_search` is a direct tool — call it like any listed tool "
-            "(code_search(op=\"overview\", path=\"…\")). The other six are deferred while "
-            "`tool_search` is active — call one in a step: "
-            "tool_call({\"calls\":[{\"name\":\"code_lsp\",\"arguments\":"
+            f"{direct} — call {pron} like any listed tool "
+            '(code_search(op="overview", path="…")). '
+            f"{rest} while `tool_search` is active — call one in a step: "
+            "tool_call({\"calls\":[{\"name\":\"" + example_tool + "\",\"arguments\":"
             "{\"op\":\"references\",\"path\":\"…\",\"line\":N}}]}). Output is compact JSON "
             "(pass `format=\"panel\"` for the human view).\n"
         )
@@ -767,8 +794,10 @@ def _register_bundled_skill(ctx) -> None:  # noqa: F821
         logger.warning("Skill-Registrierung fehlgeschlagen: %s", exc)
 
 
-# Hot-Path der Adoption: nur code_search steht direkt im Tool-Set, der Rest bleibt deferred.
-EAGER_TOOLS = ("code_search",)
+# Hot-Path der Adoption: code_search + code_lsp stehen direkt im Tool-Set (Eager-
+# Experiment 0.6.162: code_lsp zusaetzlich, 589 -> 482 Tok/Turn; A/B gegen t0 nach
+# 7 Tagen, Ruecknahme auf ("code_search",) bei Null-Effekt). Rest bleibt deferred.
+EAGER_TOOLS = ("code_search", "code_lsp")
 
 
 def _mark_tools_eager() -> None:
@@ -779,7 +808,8 @@ def _mark_tools_eager() -> None:
     stehen dort nie — ohne diesen Eintrag ist ``code_search`` ausschliesslich
     ueber die Bridge (``tool_call``) erreichbar. Gemessen (30 Tage, state.db):
     code_search ist 1842 von 2123 code_*-Calls (87 %); Schema 3.282 Zeichen
-    ≈ 841 Tokens pro Turn. Die sechs uebrigen Dispatcher bleiben deferred.
+    ≈ 841 Tokens pro Turn. code_lsp ist der zweithaeufigste Dispatcher (30 d:
+    112 Calls, 7 d: 35) und kostet 482 Tok/Turn — seit 0.6.162 im Eager-Experiment.
     Messung: ``scripts/tool_schema_audit.py .``.
 
     Fail-open: Aendert eine kuenftige Hermes-Version die Interna, bleibt es

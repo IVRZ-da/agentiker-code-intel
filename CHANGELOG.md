@@ -1,5 +1,146 @@
 # Changelog
 
+## [0.6.162] — 2026-12-22
+
+Wellenplan aus der Wettbewerbs- und Adoptionsanalyse (Chat 2026-12-22): Tool-Surface
+eingedampft, Hybridsuche + Doku-RAG, persistenter Call-Graph/Impact, Repo-Map,
+Status-Semantik, Benchmark und Doku. Live-Rollback bleibt 0.6.161.
+
+### [changed] Ops-Diaet + Eager-Kern (t1–t3)
+
+- **Schema-Diaet** (`namespaces.py`): 7 reine Editor-LSP-Ops (`inlay_hints`,
+  `inline_values`, `selection_range`, `code_lens`, `linked_editing`,
+  `document_links`, `folding_range`) sind aus den Dispatcher-Schemas entfernt und
+  nur noch ueber den Legacy-Einzelmodus erreichbar; Kern-Ops stehen im `op`-Enum,
+  Advanced-Ops laufen ueber `op="advanced", subop="<op>"` (Validierung gegen die
+  Op-Union `all_props`, damit z. B. `call_hierarchy direction=incoming` nicht am
+  Kern-Enum scheitert). Schema 6.588 → 5.277 Token (t2), mit `find`/`repo_map`
+  final 5.447 Token; `assert_audit` OK (eager 1.326 / Budget 6.600, code_edit 979
+  / Budget 1.000).
+- **Eager-Kern** (`__init__.py`): `EAGER_TOOLS = ("code_search", "code_lsp")`,
+  Steering-Intro dynamisch (nennt die Zahl der verbleibenden deferred Dispatcher),
+  `code_lsp`-Docstring mit Nutzungs-/Kostenangabe (30 d 112 Calls, 482 Tok/Turn);
+  eager 786 → 1.326 Token. A/B-Regel fuer `code_lsp` in
+  `references/eager-experiment-2026-12.md` (Wiedervorlage 7 d nach Deploy).
+- Tests: `tests/test_namespaces.py`, `tests/test_eager_mark.py`,
+  `tests/test_intent_hint.py`, `tests/test_r10_enum_conflict.py`,
+  `tests/test_call_hierarchy_contract.py`, `tests/test_r35_s_rest.py`,
+  `tests/test_op_meta.py`, `tests/test_tool_profiles.py` (Profile `all` 74).
+
+### [added] Hybridsuche + Doku-RAG (`code_search op=find`, t4–t6)
+
+- **`tools/search_index.py`** (neu): SQLite/WAL-FTS5-Index je Projekt unter
+  `plugin-data/search/search_<hash12>.db` (Env `CODE_INTEL_SEARCH_DIR`), BM25-Pool
+  (40) + Graph-RRF-Bonus aus dem Import-Graph, AST-Chunks (max 60 Zeilen / 1200
+  Zeichen), inkrementell ueber `mtime_ns+size`, entfernt geloeschte Dateien,
+  1,5-s-Scanbudget (`partial` bei Cut), `CODE_FIND_SCHEMA` / `code_find_tool`.
+  Doku-RAG im selben Index (`kind=doc`): `.md/.markdown/.rst/.txt` an
+  Markdown-/RST-Ueberschriften gesplittet (max 40 Zeilen), `name` = Ueberschrift;
+  Filter `kind=code|doc|all`, `language`, `max_results`/`limit` (0 = unbegrenzt).
+  Relevanz aus BM25 + Graph-Naehe + Name/Pfad; ohne Modell/API-Key, Embeddings
+  bleiben opt-in Stufe 2.
+- Verdrahtung: `op=find` in `namespaces.py` (Kern-Op `code_search`),
+  `tools/op_meta.py` (Meta + Beispiel), `__init__.py`, `_profiles.py`.
+  Real-Probe Plugin-Repo: 580 Dateien / 9.302 Chunks, Erstindex partial im
+  1,5-s-Budget, Folgeabfrage 0,27 s; `tests/test_hybrid_search.py` (21 Faelle).
+  Design: `references/hybridsuche-design.md`.
+
+### [added] Persistenter Call-Graph + Impact-Risiko (t7)
+
+- **`_call_graph.py`** (neu): SQLite (WAL) unter
+  `plugin-data/callgraph/callgraph_<hash12>.db` (Env `CODE_INTEL_CALLGRAPH_DIR`),
+  Tabellen `files/defs/calls`; AST-Kanten fuer calls (`call`, `call_expression`,
+  `new_expression`, `method_invocation`, `object_creation_expression`) und
+  implements (Python-Klassenheader, TS/JS/Java `extends`/`implements`, Rust
+  `impl Trait for Type`); Aufrufer = kleinstes umschliessendes Symbol, sonst
+  `<module>`. Inkrementell SHA-256, 1-MB-Cap, max 4000 Dateien, 5-s-Budget
+  (`truncated`); Datei-Cleanup nur nach vollstaendigem Scan.
+- Queries: `callers_of` (BFS mit Leveln + `max_depth_reached`), `implementers`,
+  `is_test_path`, `compute_risk_score` (12×direct≤4 + 2×transitiv≤15 +
+  8×Implementierer + 14×ungetestet; high≥60, medium≥25), `analyze_symbol_impact`,
+  `call_hot_spots`.
+- Integration: `tools/impact.py` additiv (`call_graph`-Block + Top-Level
+  `risk_score`/`risk_level`, `test_coverage` aus `affected_tests`),
+  `tools/graph_analysis.py` (`call_hot_spots` in Hot-Paths/Graph-Query),
+  `tools/knowledge_graph.py` (`code_index` pflegt `stats.call_graph`).
+  `tests/test_call_graph_impact.py` (11 Faelle). Probe Plugin-Repo: 582 Dateien,
+  31.754 Defs / 29.208 Kanten; Erstindex im Budget truncated, zweiter Lauf komplett,
+  Recheck 0,24 s, Impact 0,27 s; `code_blast_radius_tool` auf `impact.py`:
+  25 direkte Aufrufer, 7 Testdateien, `risk_score 52/medium`.
+
+### [added] Token-budgeted Repo-Map (`code_meta op=repo_map`, t8)
+
+- **`tools/repo_map.py`** (neu): Datei-Graph aus Call-Graph (`calls`/`implements`,
+  2×) und Import-Graph (1×), PageRank (d=0.85, 20 Iterationen), Focus-
+  Personalisierung + Focus-Bonus; Rendering `path:` + Symbole (Klassen mit
+  Methoden), Voll-Modus 25 Zeilen / Elide-Modus 10 Top-Level + Hinweis, 60-%-Schwelle,
+  Skip-Continue fuer zu grosse Dateien, Footer „… N more files omitted“;
+  `max_tokens` Default 2000 / Cap 20000. Schema +113 Token.
+- Verdrahtung in `namespaces.py` (`code_meta`), `tools/op_meta.py`, `__init__.py`,
+  `_profiles.py`; `tests/test_repo_map.py` (9 Faelle). Probe: 800-Token-Budget →
+  7 Dateien (4 elided, 797 Tok), Focus-Lauf 0,82 s nach Kaltaufbau.
+
+### [changed] Status-/Fehler-Semantik (t9)
+
+- **`_limits.py`**: `infer_reason_code` (explizit > truncated > heuristic >
+  degraded); `_annotate` und Stub-Stufe setzen `reason_code=truncated`.
+- **`namespaces.py`**: `_error(..., reason_code)` — Pflichtfeld `missing_field`,
+  Typ/Enum/Depth `invalid_param`; `_ensure_status` setzt bei `partial` den
+  `reason_code` (`truncated|degraded|heuristic`, Fallback degraded), macht
+  `error` mit tree-sitter-Text zu `query_error` und erkennt
+  `scan_truncated`/`call_graph_truncated`/`partial=true` jetzt als `partial`.
+  Pflichtfeld-Meldung nennt je Feld Zustand (`fehlt`/`leer`) + Schema-Beschreibung.
+- **`tools/search_extractor.py`**: `_ts_query_example` liefert eine Beispiel-Query
+  in allen Query-Fehlermeldungen (Datei, Verzeichnis, Unknown preset, Provide-Pfad).
+- `tests/test_partial_reasons.py` (9 Faelle).
+
+### [added] Benchmark, Doku, ADR (t10–t11)
+
+- **`scripts/bench_code_intel.py`** (neu): 24 Repo-Fragen, code_intel-Dispatcher vs.
+  `read_file`+`search_files`-Baseline; misst Token (Zeichen/4), Latenz, Erfolg.
+  Lauf 0.6.161: 20.223 vs. 77.426 Token (**73,9 %** Ersparnis, Median 77,0 %),
+  Erfolgsquote **100 %** vs. 79,2 %, Mittellatenz 1.183 ms vs. 146 ms (kalt).
+  Bericht: `references/benchmark-2026-12.md`.
+- **README.md**: Kopf-Zahlen (8 Dispatcher, 88 Ops, 7.035 Tests; 0.6.161: 6.975 /
+  86), neuer Abschnitt „Dispatcher-Modell und Legacy-Einzelmodus“, Auto-Block-
+  Zahlen nachgezogen; Profil `all` 74.
+- **`references/legacy-modus-entscheidung.md`** (neu, ADR): Legacy-Einzelmodus
+  bleibt als Kompatibilitaets-Fassade, wird nicht beworben; Advanced-Ops ueber
+  `op=advanced subop=<op>`; Abkuendigung fruehestens 0.7.0.
+- **`skills/SKILL.md`**: Frontmatter-Version/Dispatcher-Zahlen aktualisiert und
+  Hinweis auf Legacy-Fassade + `op=advanced subop=<op>` ergaenzt.
+- **`scripts/pre-commit-hook`**: Token-Gate prueft zusaetzlich `--max-total 6000`
+  (vorher nur `--max-eager`/`code_edit`).
+- Messberichte: `references/adoption-nachmessung-2026-12-22.md`,
+  `references/ops-diaet-2026-12.md`.
+
+### Limitations
+
+- **Erster Suchindex grosser Repos braucht mehrere Aufrufe:** das Scanbudget von
+  1,5 s liefert beim Erstlauf `status=partial` (`reason_code=truncated`); Folge-
+  aufrufe setzen inkrementell fort (Probe 580 Dateien nach 3 Aufrufen komplett).
+- **Erster Call-Graph-Lauf kann `truncated` sein** (5-s-Budget, max 4000 Dateien,
+  1-MB-Cap): zweiter Lauf sieht den Cache und wird komplett; `hot_paths`/
+  `cycle_detector` brauchen diesen Index.
+- **7 Editor-LSP-Ops** (`inlay_hints`, `inline_values`, `selection_range`,
+  `code_lens`, `linked_editing`, `document_links`, `folding_range`) sind nur noch
+  ueber den Legacy-Einzelmodus erreichbar, nicht ueber Dispatcher-Schemas.
+- **Advanced-Ops** erfordern `op="advanced", subop="<op>"`; `op=help` zeigt sie,
+  das Enum nennt nur den Sentinel.
+- **Hybridsuche ist lexikalisch** (FTS5/BM25 + Graph-RRF), Embeddings sind nicht
+  eingebaut (Stufe 2 optional, dokumentiert in `references/hybridsuche-design.md`).
+- **Benchmark ist ein Selbstbenchmark** (dieses Repo, 24 Fragen, Token-Schaetzung
+  Zeichen/4, Baseline-Latenz simuliert); Aussenzaeune/Agent-Eval offen.
+- **`workspace_symbols`** (LSP) liefert ohne Server nur `ast_fallback` — im
+  Benchmark deshalb nicht als Frage verwendet; Verhalten unveraendert.
+
+### Tests
+
+6.975 → **7.035** gesammelte Tests (+60; 6.993 passed, 42 skipped, 105 deselected);
+neu: `tests/test_hybrid_search.py` (21), `tests/test_call_graph_impact.py` (11),
+`tests/test_repo_map.py` (9), `tests/test_partial_reasons.py` (9). Schema final
+5.447 Token / eager 1.326 Token, `assert_audit` + `version_check` gruen.
+
 ## [0.6.161] — 2026-12-22
 
 Op-Entdeckbarkeit nach der Adoptionsanalyse (Runden 1–3, 22.12.).

@@ -26,7 +26,7 @@ import os
 from typing import Any, Callable, Optional
 
 from ._fmt import json_mode, reset_output_mode, set_output_mode
-from ._limits import MAX_OUTPUT_BYTES, cap_output
+from ._limits import MAX_OUTPUT_BYTES, cap_output, infer_reason_code
 from .tools import op_meta
 
 logger = logging.getLogger(__name__)
@@ -52,10 +52,10 @@ GROUPS: dict[str, dict[str, Any]] = {
             "Search and understand code: AST search, symbol indexes, overviews, "
             "capsules. Start here for 'where is X / what does this file contain'. "
             "Prefer over terminal grep. "
-            "search: grep replacement · symbols: file defs · overview: file map · "
-            "capsule: sig + references."
+            "search: grep replacement · find: keyword/NL search (BM25+graph) · "
+            "symbols: file defs · overview: file map · capsule: sig + references."
         ),
-        "ops": ["search", "symbols", "overview", "query", "search_by_error", "todo_finder", "capsule", "explain"],
+        "ops": ["search", "find", "symbols", "overview", "query", "search_by_error", "todo_finder", "capsule", "explain"],
     },
     "code_lsp": {
         "description": (
@@ -166,10 +166,11 @@ GROUPS: dict[str, dict[str, Any]] = {
             "overview, dependency risk, framework detection, workspace symbols/summary, "
             "docstring and test generation. "
             "index: build the project index · workspace_symbols: find a symbol "
-            "across the workspace."
+            "across the workspace · repo_map: token-budgeted PageRank overview."
         ),
         "ops": [
             "index",
+            "repo_map",
             "export",
             "dependency_risk",
             "workspace_symbols",
@@ -191,6 +192,36 @@ GROUPS: dict[str, dict[str, Any]] = {
         ],
     },
 }
+
+#: Ops-Diaet 0.6.162 (references/ops-diaet-2026-12.md): reine Editor-Ops werden
+#: nicht mehr im Schema angeboten (kein Agenten-Nutzen in Hermes, 30 d: 0 Calls).
+#: Die Single-Tool-Handler bleiben unveraendert erreichbar (Legacy-Modus/Tests).
+_EDITOR_ONLY_OPS = frozenset({
+    "inlay_hints", "inline_values", "selection_range", "code_lens",
+    "linked_editing", "document_links", "folding_range",
+})
+
+#: Kern-Ops (30 d: >=5 Calls, klarer Alltag); alles andere einer code-Gruppe ausser
+#: _EDITOR_ONLY_OPS ist "advanced" und bleibt per ``op=advanced subop=<op>``
+#: erreichbar (Help listet alle). bughunt hat keinen Eintrag -> alle Ops Kern.
+_CORE_OPS: dict[str, tuple[str, ...]] = {
+    "code_search": ("search", "find", "symbols", "overview", "capsule", "todo_finder"),
+    "code_lsp": ("definition", "references", "hover", "diagnostics"),
+    "code_graph": ("callers", "dependency_graph"),
+    "code_edit": ("refactor", "batch_refactor", "rename", "replace_body", "insert_before"),
+    "code_review": ("diff_analysis",),
+    "code_git": ("git_blame",),
+    "code_meta": ("index", "workspace_symbols", "repo_map"),
+}
+
+
+def _advanced_ops(group: str) -> list[str]:
+    """Ops einer Gruppe, die im Schema nur ueber ``op=advanced subop=<op>`` laufen."""
+    cfg = GROUPS.get(group) or {}
+    all_ops = list(cfg.get("ops", ()))
+    core = set(_CORE_OPS.get(group, all_ops))
+    return [op for op in all_ops if op not in core and op not in _EDITOR_ONLY_OPS]
+
 
 #: Legacy-Einzelnamen-Praefix je Domain (bughunt heisst ``bug_hunt_*`` mit
 #: Unterstrich; die code-Gruppen heissen ``code_<op>``).
@@ -349,16 +380,19 @@ def _param_meta(
     return meta
 
 
-def _error(msg: str, hint: str = "") -> str:
+def _error(msg: str, hint: str = "", reason_code: str = "") -> str:
     """Error payload — JSON, so callers can parse it like every other tool.
 
     ``hint`` traegt den Registry-Text des betroffenen op (Pflichtfelder, Beispiel,
     Caps). Ein schwaches Modell soll den Fehler in einem Schritt korrigieren koennen,
-    statt zu raten — der Maschinenpfad bleibt trotzdem JSON.
+    statt zu raten — der Maschinenpfad bleibt trotzdem JSON. ``reason_code``
+    macht die Fehlerklasse maschinenlesbar (missing_field|invalid_param|...).
     """
     payload: dict[str, Any] = {"status": "error", "error": msg, "message": msg}
     if hint:
         payload["help"] = hint
+    if reason_code:
+        payload["reason_code"] = reason_code
     return json.dumps(payload, ensure_ascii=False)
 
 
@@ -443,7 +477,10 @@ def _group_help(
     catalog: dict[str, dict[str, Any]] | None = None,
 ) -> str:
     """Kompakte Uebersicht einer Gruppe fuer ``op=help`` (ohne Beispiel-Rauschen)."""
+    adv_set = set(_advanced_ops(group))
     lines = [f"{group}: {len(ops)} ops — op=help query=<op> zeigt Pflichtfelder, Beispiel und Caps."]
+    if adv_set:
+        lines[0] += " Advanced: op=advanced subop=<op>."
     if group == "bughunt":
         lines.append(
             '  op=batch  {ops: [{"op": "list"}, {"op": "stats"}], session_id: "..."} — '
@@ -455,6 +492,7 @@ def _group_help(
             "mehrere Ops dieser Gruppe in einem Call"
         )
     for op in ops:
+        advanced = op in adv_set
         if group == "bughunt":
             meta = _schema_op_meta(catalog or {}, group, op)
             req = ", ".join(meta["required"]) or "-"
@@ -465,7 +503,8 @@ def _group_help(
             lines.append(f"  op={op}")
             continue
         req = ", ".join(meta.required) or "-"
-        lines.append(f"  op={op}  tier {meta.tier}  required: {req}")
+        suffix = "  (advanced)" if advanced else ""
+        lines.append(f"  op={op}  tier {meta.tier}  required: {req}{suffix}")
     hints = _foreign_group_hints(group, ops)
     if hints:
         lines.append(f"  andere Gruppe (op nur dort): {hints}")
@@ -753,18 +792,43 @@ def _ensure_status(out: str) -> str:
         return out
     if not isinstance(data, dict):
         return out
+    changed = False
     if "status" in data:
         # R10-15: manche Handler setzen status: ok selbst und tragen trotzdem
         # truncated — dann blieb die Kuerzung unsichtbar (overview). Ein
         # vorhandenes error/partial wird nicht heruntergestuft.
         if data.get("truncated") and data.get("status") == "ok":
             data["status"] = "partial"
-            return json.dumps(data, ensure_ascii=False)
-        return out
+            changed = True
+        if data.get("status") == "partial" and not data.get("reason_code"):
+            data["reason_code"] = infer_reason_code(data) or "degraded"
+            changed = True
+        elif data.get("status") == "error" and not data.get("reason_code"):
+            err_text = str(data.get("error") or "")
+            if "tree-sitter" in err_text or "query rejected" in err_text:
+                data["reason_code"] = "query_error"
+                changed = True
+        return json.dumps(data, ensure_ascii=False) if changed else out
     if "error" in data:
         data["status"] = "error"
-    elif data.get("truncated"):
+        err_text = str(data.get("error") or "")
+        if "tree-sitter" in err_text or "query rejected" in err_text:
+            data["reason_code"] = "query_error"
+    elif (
+        data.get("truncated")
+        or data.get("scan_truncated")
+        or data.get("call_graph_truncated")
+        or data.get("partial") is True
+    ):
         data["status"] = "partial"
+        data.setdefault(
+            "reason_code",
+            infer_reason_code(data)
+            or ("truncated" if (
+                data.get("truncated") or data.get("scan_truncated")
+                or data.get("call_graph_truncated")
+            ) else "degraded"),
+        )
     else:
         data["status"] = "ok"
     return json.dumps(data, ensure_ascii=False)
@@ -1053,10 +1117,26 @@ def _validate_params(op: str, payload: dict, props: dict[str, Any]) -> Optional[
     return None
 
 
-def _make_handler(group: str, ops: list[str], catalog: dict[str, dict[str, Any]]) -> Callable[..., str]:
+def _make_handler(
+    group: str,
+    ops: list[str],
+    catalog: dict[str, dict[str, Any]],
+    *,
+    core_ops: list[str] | None = None,
+    advanced_ops: list[str] | None = None,
+) -> Callable[..., str]:
     # Einmal beim Bau (nicht pro Call): die Properties, die der Aufrufer im
     # Namespace-Schema sieht. Grundlage fuer Typ- und Enum-Pruefung (R12-03/04).
-    group_props: dict[str, Any] = _param_meta(catalog, ops, group)
+    # Seit Ops-Diaet 0.6.162 zaehlen nur die Kern-Ops (das sichtbare Schema);
+    # Advanced-Ops werden per op=advanced subop=<op> erreicht und ihr Schema
+    # steht in op=help query=<op>.
+    group_props: dict[str, Any] = _param_meta(catalog, core_ops if core_ops is not None else ops, group)
+    # Fuer Advanced-Ops gilt weiter die alte Union ueber ALLE Ops: das sichtbare
+    # Kern-Schema hat z. B. direction=LR|TD, call_hierarchy braucht aber
+    # incoming|outgoing|both — die Gruppen-Pruefung darf dieses gueltige Wert
+    # nicht ablehnen (der Op-Handler prueft sein eigenes Enum).
+    all_props: dict[str, Any] = _param_meta(catalog, ops, group)
+    _adv_ops: list[str] = list(advanced_ops) if advanced_ops is not None else _advanced_ops(group)
 
     def _op_owns_format(op_name: str) -> bool:
         """True, wenn das Ziel-Op selbst einen Parameter ``format`` deklariert.
@@ -1106,12 +1186,19 @@ def _make_handler(group: str, ops: list[str], catalog: dict[str, dict[str, Any]]
         # ``format`` nicht gepoppt und der Ausgabemodus bleibt beim Default.
         raw_flag = payload.pop("_raw", None)
         op_name = str(payload.get("op", "") or "").strip()
+        # op=advanced traegt den echten Op in subop — fuer die Format-Pruefung
+        # muss der Ziel-Op betrachtet werden (z. B. dependency_graph format=tree).
+        fmt_probe = op_name
+        if op_name == "advanced":
+            _sub = payload.get("subop") or payload.get("op_name") or ""
+            if isinstance(_sub, str) and _sub.strip():
+                fmt_probe = _sub.strip()
         candidate = payload.get("format")
-        fmt_problem = _format_problem(op_name, candidate)
+        fmt_problem = _format_problem(fmt_probe, candidate)
         if fmt_problem is not None:
             return _error(f"{group}: {fmt_problem}")
         mode_flag = None
-        if op_name in ("", "help") or not _op_owns_format(op_name):
+        if op_name in ("", "help") or not _op_owns_format(fmt_probe):
             # R10-13: nur bekannte Ausgabemodi werden geschluckt. Ein Wert wie
             # format="tree" (Parameter von call_hierarchy) gehoert der Op, nicht
             # dem Ausgabemodus — vorher wurde er still zu JSON und der Agent
@@ -1284,6 +1371,24 @@ def _make_handler(group: str, ops: list[str], catalog: dict[str, dict[str, Any]]
                 )
             return _help_payload(_group_help(group, ops, catalog))
 
+        if op == "advanced":
+            # Ops-Diaet: Advanced-Ops stehen nicht mehr im Schema-Enum, bleiben
+            # aber ueber op=advanced subop=<op> erreichbar (Help listet alle).
+            sub = str(payload.pop("subop", "") or payload.pop("op_name", "") or "").strip()
+            if not sub:
+                return _error(
+                    f"{group}: op 'advanced' requires subop=<op>. "
+                    f"Advanced: {', '.join(_adv_ops) or '-'}",
+                    hint=_group_help(group, ops, catalog),
+                )
+            if sub not in _adv_ops:
+                return _error(
+                    f"{group}: '{sub}' is not an advanced op in this group. "
+                    f"Advanced: {', '.join(_adv_ops) or '-'}",
+                    hint=_group_help(group, ops, catalog),
+                )
+            op = sub
+
         if not op:
             return _error(
                 f"{group}: 'op' is required. One of: {', '.join(list(ops) + ['batch'])}",
@@ -1332,22 +1437,42 @@ def _make_handler(group: str, ops: list[str], catalog: dict[str, dict[str, Any]]
             )) or "nothing"
             if unknown:
                 got += f"; unbekannt: {', '.join(unknown)}"
+            missing_desc = []
+            for name in missing:
+                spec = props.get(name) or {}
+                desc = str(spec.get("description") or "").strip().replace("\n", " ")
+                if len(desc) > 90:
+                    desc = desc[:87] + "..."
+                state = "leer" if name in payload else "fehlt"
+                missing_desc.append(
+                    f"{name} ({state}{'; ' + desc if desc else ''})"
+                )
             return _error(
-                f"{group}: op '{op}' requires {', '.join(missing)} (got: {got}). "
+                f"{group}: op '{op}' requires {', '.join(missing)} — "
+                f"{'; '.join(missing_desc)} (got: {got}). "
                 f"Fertig: {_example_call(group, op, payload, missing, props)}",
                 hint=_op_help(group, op, catalog),
+                reason_code="missing_field",
             )
 
         # R12-03/R12-04: Typ und Enum vor dem Handler pruefen. Vorher kam ein
         # Tippfehler als "status ok + 0 Symbole" an und ein falscher Typ als
         # Python-Interna (">' not supported between 'str' and 'int'").
-        problem = _validate_params(op, payload, group_props)
+        problem = _validate_params(op, payload, all_props if op in _adv_ops else group_props)
         if problem:
-            return _error(f"{group}: {problem}", hint=_op_help(group, op, catalog))
+            return _error(
+                f"{group}: {problem}",
+                hint=_op_help(group, op, catalog),
+                reason_code="invalid_param",
+            )
 
         _depth_err = _depth_problem(op, payload)
         if _depth_err:
-            return _error(f"{group}: {_depth_err}", hint=_op_help(group, op, catalog))
+            return _error(
+                f"{group}: {_depth_err}",
+                hint=_op_help(group, op, catalog),
+                reason_code="invalid_param",
+            )
 
         # R45-C-10: ``path=""`` wurde von ``Path("").resolve()`` still zum
         # Arbeitsverzeichnis — gemessen 47 bis 147 Dateien und bis 186 KB Payload
@@ -1463,27 +1588,42 @@ def build_tool_specs(catalog: dict[str, dict[str, Any]]) -> list[dict[str, Any]]
     """Build (name, schema, description, handler) for all namespace tools."""
     specs: list[dict[str, Any]] = []
     for group, cfg in GROUPS.items():
-        ops = [op for op in cfg["ops"] if _op_tool_name(group, op) in catalog]
-        if not ops:
+        all_ops = [
+            op for op in cfg["ops"]
+            if _op_tool_name(group, op) in catalog and op not in _EDITOR_ONLY_OPS
+        ]
+        if not all_ops:
             logger.warning("code_intel namespaces: %s has no ops in catalog, skipped", group)
             continue
+        core_set = set(_CORE_OPS.get(group, all_ops))
+        core_ops = [op for op in all_ops if op in core_set]
+        advanced_ops = [op for op in all_ops if op not in core_set]
+        op_enum = ["help", "batch", *core_ops]
+        if advanced_ops:
+            op_enum.append("advanced")
 
         properties: dict[str, dict] = {
             "op": {
                 "type": "string",
                 # "help" und "batch" gehoeren ins Enum: beide sind implementiert
-                # bzw. 0.6.62 implementiert, fehlten aber in der Validierung —
-                # ein Client, der das Enum ernst nimmt, konnte sie nicht senden
-                # (R10-14). `ops` steht bewusst nur in op=help: ein Property pro
-                # Gruppe kostete ~80 Tokens gegen ein Budget von 25.
-                "enum": ["help", "batch", *ops],
+                # bzw. 0.6.62 implementiert, fehlten aber in der Validierung — ein
+                # Client, der das Enum ernst nimmt, konnte sie nicht senden (R10-14).
+                # `ops` steht bewusst nur in op=help: ein Property pro Gruppe kostete
+                # ~80 Tokens gegen ein Budget von 25.
+                "enum": op_enum,
                 "description": (
                     "Operation to run; invalid params are reported. "
                     "op=help [query=<op>] shows required fields and an example."
+                    + (" op=advanced subop=<op> runs other ops." if advanced_ops else "")
                 ),
             }
         }
-        properties.update(_param_meta(catalog, ops, group))
+        properties.update(_param_meta(catalog, core_ops, group))
+        if advanced_ops:
+            properties["subop"] = {
+                "type": "string",
+                "description": "with op=advanced: name of the advanced op (see op=help)",
+            }
         # Ausgabe-Modus: der Handler akzeptiert ``format="json"|"panel"`` und
         # ``_raw`` (Alias) — im **Schema** stehen sie bewusst nicht.
         # Grund: die Schemata kosten in jedem Turn mit, und beide Gates sind
@@ -1518,8 +1658,12 @@ def build_tool_specs(catalog: dict[str, dict[str, Any]]) -> list[dict[str, Any]]
                         "required": ["op"],
                     },
                 },
-                "handler": _make_handler(group, ops, catalog),
-                "ops": ops,
+                "handler": _make_handler(
+                    group, all_ops, catalog,
+                    core_ops=core_ops, advanced_ops=advanced_ops,
+                ),
+                "ops": core_ops,
+                "advanced_ops": advanced_ops,
             }
         )
     return specs

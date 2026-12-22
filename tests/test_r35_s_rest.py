@@ -159,11 +159,13 @@ class TestSignatureMessages:
 
 
 # ── L14/L11: line-Guard fuer die sieben Ops ───────────────────────────
+# Hinweis Ops-Diaet 0.6.162: linked_editing und selection_range sind aus dem
+# Dispatcher-Schema entfernt (editor-only) und werden hier nicht mehr geprueft.
 
 class TestLineGuard:
     @pytest.mark.parametrize("op", [
-        "implementations", "type_definition", "linked_editing",
-        "prepare_rename", "completion", "selection_range", "signatures",
+        "implementations", "type_definition",
+        "prepare_rename", "completion", "signatures",
     ])
     def test_zero_line_is_rejected_before_the_server(self, dispatch, tmp_path, op):
         f = tmp_path / "m.py"

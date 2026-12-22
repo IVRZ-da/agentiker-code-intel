@@ -297,6 +297,36 @@ def code_impact_tool(
     else:
         b["confidence"] = "high" if direct_refs > 10 else ("medium" if direct_refs > 3 else "low")
         b["risk_level"] = "high" if direct_refs > 30 else ("medium" if direct_refs > 10 else "low")
+
+    cg_name = symbol or ""
+    if not cg_name:
+        try:
+            cg_name = _symbol_name_at(target, lang, int(line)) or ""
+        except Exception:  # noqa: BLE001 — Name ist Bonus
+            cg_name = ""
+    if not cg_name:
+        try:
+            from ..lsp.heuristics import _extract_identifier
+
+            cg_name = _extract_identifier(str(target), int(line), None) or ""
+        except Exception:  # noqa: BLE001 — Name ist Bonus
+            cg_name = ""
+    if cg_name:
+        try:
+            from .._call_graph import analyze_symbol_impact
+
+            cg_data = analyze_symbol_impact(str(target), cg_name, depth=3)
+            b["call_graph"] = {
+                "symbol": cg_name,
+                "direct_callers": cg_data.get("direct_callers"),
+                "transitive_callers": cg_data.get("transitive_callers"),
+                "implementers": cg_data.get("implementers"),
+                "affected_tests": cg_data.get("affected_tests", []),
+                "risk_score": cg_data.get("risk_score", 0),
+                "risk_level": cg_data.get("risk_level", "low"),
+            }
+        except Exception as exc:  # noqa: BLE001
+            logger.debug("code_impact: call graph failed: %s", exc)
     return fmt_json(b)
 
 
@@ -460,6 +490,22 @@ def code_blast_radius_tool(
     except Exception:
         logger.debug("code_blast_radius: ImportGraph transitive analysis failed")
 
+    # Step 2b: Persistenter AST-Call-Graph (calls/implements, SHA-256-inkrementell)
+    cg: dict = {}
+    cg_symbol = _symbol_name_at(target, lang, line) or ""
+    if cg_symbol:
+        try:
+            from .._call_graph import analyze_symbol_impact
+
+            cg = analyze_symbol_impact(str(target), cg_symbol, depth=depth)
+        except Exception as exc:  # noqa: BLE001
+            logger.debug("code_blast_radius: call graph failed: %s", exc)
+            cg = {}
+    cg_direct = int((cg.get("direct_callers") or {}).get("count", 0) or 0)
+    cg_trans = int((cg.get("transitive_callers") or {}).get("count", 0) or 0)
+    cg_impl = int((cg.get("implementers") or {}).get("count", 0) or 0)
+    cg_tests = list(cg.get("affected_tests") or [])
+
     # Step 3: Tests via code_tests_for_symbol_tool
     tests_found = []
     if test_coverage:
@@ -479,12 +525,15 @@ def code_blast_radius_tool(
         except Exception:
             logger.debug("code_blast_radius: code_tests_for_symbol_tool failed")
 
+    if not tests_found and cg_tests:
+        tests_found = [{"file": p, "source": "call_graph"} for p in cg_tests]
+
     # Step 4: Impact classification
     nc = len(direct_callers)
     tc = transitive.get("total", 0)
-    if nc > 10 or tc > 20:
+    if nc > 10 or tc > 20 or cg_direct > 10 or cg_trans > 20:
         impact = "HIGH"
-    elif nc > 0 or tc > 0:
+    elif nc > 0 or tc > 0 or cg_direct > 0 or cg_trans > 0 or cg_impl > 0:
         impact = "MEDIUM"
     else:
         impact = "LOW"
@@ -523,6 +572,20 @@ def code_blast_radius_tool(
             "count": len(tests_found),
             "items": tests_found[:20],
         },
+        "call_graph": {
+            "symbol": cg_symbol,
+            "direct_callers": cg.get("direct_callers") or {"count": 0, "items": []},
+            "transitive_callers": cg.get("transitive_callers") or {
+                "count": 0, "levels": {}, "max_depth_reached": False,
+            },
+            "implementers": cg.get("implementers") or {"count": 0, "items": []},
+            "affected_tests": cg_tests,
+            "risk_score": int(cg.get("risk_score", 0) or 0),
+            "risk_level": str(cg.get("risk_level", "low") or "low"),
+            "source": "ast_call_graph (calls/implements, .code_intel/callgraph.db)",
+        },
+        "risk_score": int(cg.get("risk_score", 0) or 0),
+        "risk_level": str(cg.get("risk_level", "low") or "low"),
         "recommendation": "",
     }
 
@@ -530,7 +593,12 @@ def code_blast_radius_tool(
         result["recommendation"] = "High impact — review all callers before making changes."
     elif tc > 0 and not tests_found:
         result["recommendation"] = "Untested transitive importers — add tests first."
-    elif not direct_callers:
+    elif cg_direct > 0 and not direct_callers:
+        result["recommendation"] = (
+            "AST call graph found callers (no LSP callHierarchy) — "
+            "review them before changes."
+        )
+    elif not direct_callers and cg_direct == 0 and cg_trans == 0 and cg_impl == 0:
         result["recommendation"] = "Low impact — appears unused or private."
 
     return fmt_report(result, title="💥 Blast Radius")
@@ -540,6 +608,7 @@ CODE_BLAST_RADIUS_SCHEMA = {
     "name": "code_blast_radius",
     "description": "Analyze blast radius — what breaks if you change a symbol."
     "Combines LSP callHierarchy (direct callers), ImportGraph (transitive), "
+    "a persistent AST call graph (calls/implements, affects tests, risk score), "
     "and test coverage analysis.",
     "parameters": {
         "type": "object",
