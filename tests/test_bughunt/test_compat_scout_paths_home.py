@@ -49,6 +49,7 @@ def test_migration_moves_legacy_store(monkeypatch, tmp_path):
 
     monkeypatch.delenv(_paths.ENV_DATA_DIR, raising=False)
     monkeypatch.delenv(_paths.ENV_DATA_DIR_LEGACY, raising=False)
+    monkeypatch.setenv("HERMES_HOME", str(tmp_path))
     monkeypatch.setattr(_paths, "LEGACY_ROOT", legacy)
     monkeypatch.setattr(_paths, "DATA_ROOT", new_root)
 
@@ -71,6 +72,7 @@ def test_migration_merges_into_existing_root(monkeypatch, tmp_path):
 
     monkeypatch.delenv(_paths.ENV_DATA_DIR, raising=False)
     monkeypatch.delenv(_paths.ENV_DATA_DIR_LEGACY, raising=False)
+    monkeypatch.setenv("HERMES_HOME", str(tmp_path))
     monkeypatch.setattr(_paths, "LEGACY_ROOT", legacy)
     monkeypatch.setattr(_paths, "DATA_ROOT", new_root)
 
@@ -93,6 +95,7 @@ def test_migration_does_not_overwrite_newer_session(monkeypatch, tmp_path):
 
     monkeypatch.delenv(_paths.ENV_DATA_DIR, raising=False)
     monkeypatch.delenv(_paths.ENV_DATA_DIR_LEGACY, raising=False)
+    monkeypatch.setenv("HERMES_HOME", str(tmp_path))
     monkeypatch.setattr(_paths, "LEGACY_ROOT", legacy)
     monkeypatch.setattr(_paths, "DATA_ROOT", new_root)
 
@@ -110,6 +113,7 @@ def test_migration_with_existing_root_is_idempotent(monkeypatch, tmp_path):
 
     monkeypatch.delenv(_paths.ENV_DATA_DIR, raising=False)
     monkeypatch.delenv(_paths.ENV_DATA_DIR_LEGACY, raising=False)
+    monkeypatch.setenv("HERMES_HOME", str(tmp_path))
     monkeypatch.setattr(_paths, "LEGACY_ROOT", legacy)
     monkeypatch.setattr(_paths, "DATA_ROOT", new_root)
 

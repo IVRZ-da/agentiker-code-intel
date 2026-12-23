@@ -94,6 +94,7 @@ def test_migration_skips_non_bughunt_and_locks(monkeypatch, tmp_path):
     new_root = tmp_path / "new"
     monkeypatch.delenv("BUGHUNT_DATA_DIR", raising=False)
     monkeypatch.delenv("SCOUT_DATA_DIR", raising=False)
+    monkeypatch.setenv("HERMES_HOME", str(tmp_path))
     monkeypatch.setattr(p, "LEGACY_ROOT", legacy)
     monkeypatch.setattr(p, "DATA_ROOT", new_root)
     assert p.migrate_legacy_root() == new_root

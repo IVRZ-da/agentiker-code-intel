@@ -10,9 +10,11 @@ Provides:
 
 from __future__ import annotations
 
+import atexit
 import json
 import os
 import pathlib
+import shutil
 import sys
 import tempfile
 import types
@@ -21,6 +23,34 @@ from typing import Any
 from unittest.mock import MagicMock
 
 import pytest
+
+# 0.6.163 (m2): Testlaeufe schrieben in das Produktiv-Datenverzeichnis des
+# Host-Profils (~/.hermes/plugin-data/agentiker-code-intel): 236 Callgraph-
+# Fixture-DBs (21,6 MB), Test-DBs in code_graph/ und ein Suchindex (21,8 MB).
+# HERMES_HOME wird deshalb VOR jedem code_intel-Import auf ein Temp-Verzeichnis
+# je Prozess gezwungen — setdefault wirkte nicht, weil die Shell HERMES_HOME
+# bereits exportiert. Callgraph-/Suchindex-Pfade zusaetzlich explizit, damit
+# auch ein gesetztes Env nicht ins Produktivverzeichnis zielt.
+_TEST_HOME = tempfile.mkdtemp(prefix=f"code-intel-test-home-{os.getpid()}-")
+# Urspruengliches Home fuer host-abhaengige Integrationstests (z. B.
+# test_r11_health_check startet health_check.py gegen die Live-Installation).
+# xdist-Worker erben HERMES_HOME des Controllers (bereits Test-Home):
+# zuerst den vom Controller exportierten Host-Wert uebernehmen, erst dann
+# HERMES_HOME als Fallback lesen.
+_HOST_HERMES_HOME = (
+    os.environ.get("CODE_INTEL_TEST_HOST_HERMES_HOME", "").strip()
+    or os.environ.get("HERMES_HOME", "").strip()
+    or str(pathlib.Path.home() / ".hermes")
+)
+os.environ["CODE_INTEL_TEST_HOST_HERMES_HOME"] = _HOST_HERMES_HOME
+os.environ["HERMES_HOME"] = _TEST_HOME
+os.environ["CODE_INTEL_CALLGRAPH_DIR"] = os.path.join(
+    _TEST_HOME, "plugin-data", "agentiker-code-intel", "callgraph"
+)
+os.environ["CODE_INTEL_SEARCH_DIR"] = os.path.join(
+    _TEST_HOME, "plugin-data", "agentiker-code-intel", "search"
+)
+atexit.register(shutil.rmtree, _TEST_HOME, ignore_errors=True)
 
 # 0.6.154: Der Guard loggt gelieferte Ersatzleistungen als origin=guard in
 # plugin-usage.jsonl. Testlaeufe (viele Guard-Tests mit Payload) duerfen die

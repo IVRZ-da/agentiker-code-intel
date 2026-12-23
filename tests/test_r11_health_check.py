@@ -14,6 +14,7 @@ misst die Umgebung, in der es laeuft.
 
 from __future__ import annotations
 
+import os
 import re
 import subprocess
 import sys
@@ -29,12 +30,19 @@ DISPATCHERS = (
 
 
 def _run():
+    env = os.environ.copy()
+    # conftest isoliert HERMES_HOME auf ein Temp-Home; der Health-Check prueft
+    # aber die echte Live-Installation dieses Hosts -> Host-Home durchreichen.
+    host_home = env.get("CODE_INTEL_TEST_HOST_HERMES_HOME")
+    if host_home:
+        env["HERMES_HOME"] = host_home
     return subprocess.run(
         [sys.executable, str(SCRIPT)],
         capture_output=True,
         text=True,
         cwd=str(PLUGIN),
         timeout=180,
+        env=env,
     )
 
 
