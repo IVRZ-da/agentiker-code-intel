@@ -138,9 +138,9 @@ Details, API und Deploy-Fallen: `references/dashboard-einstellungen.md`.
 
 <!-- README_AUTO -->
 
-[![Version](https://img.shields.io/badge/version-0.6.162-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-7152%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-11-orange.svg)]()
+[![Version](https://img.shields.io/badge/version-0.6.163-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-7152%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-11-orange.svg)]()
 
-**Version:** 0.6.162
+**Version:** 0.6.163
 
 **Tests:** 7152 tests
 
@@ -237,13 +237,24 @@ Details, API und Deploy-Fallen: `references/dashboard-einstellungen.md`.
 
 ### Recent Changelog
 
-## [0.6.162] — 2026-12-22
+## [0.6.163] — 2026-12-23
 
-Wellenplan aus der Wettbewerbs- und Adoptionsanalyse (Chat 2026-12-22): Tool-Surface
-eingedampft, Hybridsuche + Doku-RAG, persistenter Call-Graph/Impact, Repo-Map,
-Status-Semantik, Benchmark und Doku. Live-Rollback bleibt 0.6.161.
+Adoption-Nachmessung 2026-12-23 (Bericht `references/adoption-nachmessung-2026-12-23.md`):
+Subagenten-Auftraege mit Projektverzeichnis bekommen einen konkreten code_search-Plan,
+Tests schreiben nicht mehr ins Produktiv-Datenverzeichnis, und der Import-Graph cacht
+einen Parser-Ausfall nicht mehr als „0 Kanten".
 
-### [changed] Ops-Diaet + Eager-Kern (t1–t3)
+### [added] Subagenten-Verzeichnishinweis (m1)
+
+- `hooks.py`: `_child_intent_hint` faellt bei fehlender Datei-Referenz auf
+  `_find_directory_references` zurueck (existierende absolute/`~`/relative Pfade mit
+  Source im Verzeichnis oder einer Unterebene, max. 3; Legacy-Modus ausgenommen).
+- `_build_dir_intent_hint`: kopierfertiger Plan mit `code_search op=overview|search|find`
+  auf das Verzeichnis, danach `code_lsp diagnostics` / `code_graph callers`; Bridge vs.
+  direkter Aufruf wie `_build_intent_hint` (eager/deferred).
+- `_STEERING_NAMESPACED`: Satz fuer Projektauftraege mit Verzeichnis.
+
+### [fixed] Import-Graph: Parser-Ausfall und Alt-Cache mit 0 Kanten (m3)
 
 
 <!-- END README_AUTO -->

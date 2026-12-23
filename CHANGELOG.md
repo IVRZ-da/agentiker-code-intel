@@ -1,5 +1,49 @@
 # Changelog
 
+## [0.6.163] — 2026-12-23
+
+Adoption-Nachmessung 2026-12-23 (Bericht `references/adoption-nachmessung-2026-12-23.md`):
+Subagenten-Auftraege mit Projektverzeichnis bekommen einen konkreten code_search-Plan,
+Tests schreiben nicht mehr ins Produktiv-Datenverzeichnis, und der Import-Graph cacht
+einen Parser-Ausfall nicht mehr als „0 Kanten".
+
+### [added] Subagenten-Verzeichnishinweis (m1)
+
+- `hooks.py`: `_child_intent_hint` faellt bei fehlender Datei-Referenz auf
+  `_find_directory_references` zurueck (existierende absolute/`~`/relative Pfade mit
+  Source im Verzeichnis oder einer Unterebene, max. 3; Legacy-Modus ausgenommen).
+- `_build_dir_intent_hint`: kopierfertiger Plan mit `code_search op=overview|search|find`
+  auf das Verzeichnis, danach `code_lsp diagnostics` / `code_graph callers`; Bridge vs.
+  direkter Aufruf wie `_build_intent_hint` (eager/deferred).
+- `_STEERING_NAMESPACED`: Satz fuer Projektauftraege mit Verzeichnis.
+
+### [fixed] Import-Graph: Parser-Ausfall und Alt-Cache mit 0 Kanten (m3)
+
+- `_import_graph.py`: neuer `ImportParseUnavailable` bei fehlendem Parser/Language,
+  Query-Compile-Fehler oder `parse() is None` statt stillem `[]`; `for_project`
+  persistiert bei Fehler nicht.
+- `graph_meta`-Marker (`parser_version`): Alt-DBs ohne/anderen Marker werden in
+  `for_project` einmal neu geparst (repariert die 0-Kanten-Caches, z. B. aus Cron-Laeufen
+  ohne tree-sitter-Deps: real gemessen alle Projekt-DBs 0 Kanten).
+- `tools/knowledge_graph.py`: `code_index_tool`/`code_graph_query_tool` antworten
+  `fmt_err` mit Ursache statt „ok 0 edges".
+
+### [changed] Test-Isolation der Plugin-Datenverzeichnisse (m2)
+
+- `tests/conftest.py`: HERMES_HOME/CODE_INTEL_CALLGRAPH_DIR/CODE_INTEL_SEARCH_DIR je
+  Prozess auf Temp-Verzeichnisse; Host-Home fuer host-abhaengige Tests ueber
+  `CODE_INTEL_TEST_HOST_HERMES_HOME`; 4 Migrationstests setzen HERMES_HOME=tmp_path.
+- Regressionstests in `tests/test_conftest_mode_isolation.py`; verhinderte 279
+  Callgraph-Fixture-DBs / Test-Graphen / 21-MB-Suchindex im Produktivbereich.
+
+### [ops]
+
+- `~/.hermes/scripts/code_intel_index_all.py`: Runtime-Site-Packages mit tree-sitter
+  werden vorangestellt (Cron-project_python hat keine Deps), Ziele um
+  `~/dev/plugins/*` erweitert, tote Ziele entfernt; Indexlauf: 15/16 Ziele, 2.174
+  Dateien, 3.365 Kanten (vorher 0). Alt-Test-DBs (279 Callgraph, 96 Code-Graph,
+  1 Suchindex) entfernt.
+
 ## [0.6.162] — 2026-12-22
 
 Wellenplan aus der Wettbewerbs- und Adoptionsanalyse (Chat 2026-12-22): Tool-Surface
