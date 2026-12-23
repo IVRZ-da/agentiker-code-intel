@@ -806,3 +806,90 @@ class TestEdgeCases:
             assert g.project_root == tmp_path.resolve()
         finally:
             os.chdir(str(original))
+
+
+# ── m3 (0.6.163): Parser-Ausfall nie als 0-Kanten-Cache ───────────────────
+
+
+def test_parse_imports_raises_when_parser_missing(monkeypatch, tmp_path):
+    from code_intel import code_tools
+    from code_intel._import_graph import ImportParseUnavailable, parse_imports_in_file
+
+    p = _write(tmp_path, "a.py", "import b\n")
+    monkeypatch.setattr(code_tools, "_get_parser", lambda lang_key: None)
+
+    with pytest.raises(ImportParseUnavailable, match="tree-sitter parser unavailable"):
+        parse_imports_in_file(str(p))
+
+
+def test_for_project_does_not_cache_when_parser_unavailable(monkeypatch, tmp_path):
+    from code_intel import code_tools
+    from code_intel._import_graph import ImportGraph, ImportParseUnavailable
+
+    _write(tmp_path, "a.py", "import b\n")
+    _write(tmp_path, "b.py", "value = 1\n")
+    db = tmp_path / "graph.db"
+    monkeypatch.setattr(code_tools, "_get_parser", lambda lang_key: None)
+
+    with pytest.raises(ImportParseUnavailable):
+        ImportGraph.for_project(str(tmp_path), db_path=str(db), depth=2, force_rescan=True)
+
+    assert not db.exists(), "kein vergifteter 0-Kanten-Cache bei Parser-Ausfall"
+
+
+def test_for_project_repairs_old_zero_edge_cache_without_marker(tmp_path):
+    """Alt-DB ohne graph_meta (0 Kanten, gueltige mtimes) wird neu geparst."""
+    import os
+    import sqlite3
+
+    from code_intel._import_graph import ImportGraph
+
+    a = _write(tmp_path, "a.py", "import b\n")
+    b = _write(tmp_path, "b.py", "value = 1\n")
+    db = tmp_path / "graph.db"
+    project = str(tmp_path.resolve())
+
+    conn = sqlite3.connect(str(db))
+    conn.execute(
+        "CREATE TABLE code_graph (id INTEGER PRIMARY KEY AUTOINCREMENT, "
+        "project TEXT NOT NULL, node TEXT NOT NULL UNIQUE, mtime REAL NOT NULL DEFAULT 0, "
+        "kind TEXT NOT NULL DEFAULT 'file', imports TEXT NOT NULL DEFAULT '[]', "
+        "imported_by TEXT NOT NULL DEFAULT '[]', "
+        "created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, "
+        "updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)"
+    )
+    for f in (a, b):
+        conn.execute(
+            "INSERT INTO code_graph (project, node, mtime, kind, imports, imported_by, updated_at) "
+            "VALUES (?, ?, ?, 'file', '[]', '[]', 0)",
+            (project, str(f.resolve()), os.stat(f).st_mtime),
+        )
+    conn.commit()
+    conn.close()
+
+    graph = ImportGraph.for_project(project, db_path=str(db), depth=2, force_rescan=False)
+
+    assert str(b.resolve()) in graph._graph[str(a.resolve())]
+    conn = sqlite3.connect(str(db))
+    marker = conn.execute(
+        "SELECT value FROM graph_meta WHERE key = 'parser_version'"
+    ).fetchone()
+    conn.close()
+    assert marker is not None
+
+
+def test_knowledge_graph_tools_report_missing_parser(monkeypatch, tmp_path):
+    from code_intel import code_tools
+    from code_intel.tools import knowledge_graph as kg
+
+    monkeypatch.setenv("HERMES_HOME", str(tmp_path / "home"))
+    _write(tmp_path / "proj", "a.py", "import b\n")
+    monkeypatch.setattr(code_tools, "_get_parser", lambda lang_key: None)
+
+    index_out = kg.code_index_tool(str(tmp_path / "proj"))
+    assert "Index nicht erstellt" in index_out
+    assert "tree-sitter" in index_out
+
+    query_out = kg.code_graph_query_tool(str(tmp_path / "proj"), "summary")
+    assert "Graph nicht lesbar" in query_out
+    assert "tree-sitter" in query_out

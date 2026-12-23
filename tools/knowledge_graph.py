@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from .._fmt import fmt_err, fmt_ok
-from .._import_graph import ImportGraph
+from .._import_graph import ImportGraph, ImportParseUnavailable
 from .. import _paths
 from .._logging import setup_logger as _setup_code_intel_logger
 
@@ -148,7 +148,14 @@ def code_index_tool(path: str, force_rescan: bool = False, depth: int = 5) -> st
 
     db_path = _default_cache_path(str(project))
 
-    graph = ImportGraph.for_project(str(project), db_path, depth, force_rescan)
+    try:
+        graph = ImportGraph.for_project(str(project), db_path, depth, force_rescan)
+    except ImportParseUnavailable as exc:
+        return fmt_err(
+            f"Index nicht erstellt: {exc}. Das ist ein Abhaengigkeits-/Laufzeitproblem "
+            f"(tree-sitter fehlt in dieser Python-Umgebung), kein leeres Projekt — "
+            f"der Parser-Stack muss installiert sein (z. B. im Hermes-Runtime-Venv)."
+        )
 
     stats = {
         "project": str(project),
@@ -236,7 +243,13 @@ def code_graph_query_tool(path: str, query: str,
     db_path = _default_cache_path(str(project))
     # for_project prueft die Frische und rescannt bei Abweichungen; load() allein
     # lieferte auch nach Edits und neuen Dateien den alten Stand (R7-09).
-    graph = ImportGraph.for_project(str(project), db_path=db_path, force_rescan=False)
+    try:
+        graph = ImportGraph.for_project(str(project), db_path=db_path, force_rescan=False)
+    except ImportParseUnavailable as exc:
+        return fmt_err(
+            f"Graph nicht lesbar: {exc}. tree-sitter fehlt in dieser Python-Umgebung; "
+            f"der Cache kann nicht neu geprueft werden, statt 0 Kanten zu melden."
+        )
     if not graph.files:
         return fmt_err(
             f"No cached graph for {project}. Run code_index first."

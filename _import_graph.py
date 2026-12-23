@@ -134,6 +134,19 @@ _IMPORT_QUERIES: Dict[str, str] = {
 }
 
 _SUPPORTED_LANGUAGES = set(_IMPORT_QUERIES.keys())
+#: Cache-Schema-Marker in graph_meta. Erhoehen, wenn die Kanten-Extraktion
+#: sich aendert; DBs mit anderem/fehlendem Marker werden in for_project neu
+#: geparst (heilt z. B. Alt-Caches mit 0 Kanten).
+_GRAPH_PARSER_VERSION = "1"
+
+
+class ImportParseUnavailable(RuntimeError):
+    """Parser-Stack (tree-sitter/Grammatik) fehlt in dieser Laufzeit.
+
+    Darf nie als ``[]`` (keine Imports) durchgehen: ein leeres Ergebnis mit
+    gueltigen mtimes wurde sonst dauerhaft als ``0 Kanten`` gecacht
+    (0.6.162: Cron-Index ohne Deps -> 0 Kanten in allen realen Projekt-DBs).
+    """
 
 # Eine Quelle für Index UND Tools: die Liste lag früher hier, während search und
 # symbols ihre Dateien mit blankem rglob sammelten (R23-01). Re-Export, damit
@@ -159,13 +172,28 @@ def parse_imports_in_file(file_path: str) -> list[str]:
     if not lang_key or lang_key not in _SUPPORTED_LANGUAGES:
         return []
 
-    parser = _get_parser(lang_key)
+    try:
+        parser = _get_parser(lang_key)
+    except Exception as exc:  # noqa: BLE001 — fehlende Deps sind kein „keine Imports"
+        raise ImportParseUnavailable(
+            f"tree-sitter parser unavailable for language '{lang_key}': {exc}"
+        ) from exc
     if parser is None:
-        return []
+        raise ImportParseUnavailable(
+            f"tree-sitter parser unavailable for language '{lang_key}' — "
+            f"code-intel dependencies missing in this Python runtime"
+        )
 
-    lang_obj = _get_language(lang_key)
+    try:
+        lang_obj = _get_language(lang_key)
+    except Exception as exc:  # noqa: BLE001
+        raise ImportParseUnavailable(
+            f"tree-sitter language unavailable for '{lang_key}': {exc}"
+        ) from exc
     if lang_obj is None:
-        return []
+        raise ImportParseUnavailable(
+            f"tree-sitter language unavailable for '{lang_key}'"
+        )
 
     # Query kompilieren
     query_source = _IMPORT_QUERIES.get(lang_key)
@@ -178,7 +206,9 @@ def parse_imports_in_file(file_path: str) -> list[str]:
         query = Query(lang_obj, query_source)
     except Exception as exc:
         logger.debug("ImportGraph: Query compile error for %s: %s", lang_key, exc)
-        return []
+        raise ImportParseUnavailable(
+            f"tree-sitter query compile failed for '{lang_key}': {exc}"
+        ) from exc
 
     # Datei parsen
     # R44-03: eine FIFO/Device blockiert ``open``/``read`` bis zum Schreiber —
@@ -199,7 +229,9 @@ def parse_imports_in_file(file_path: str) -> list[str]:
 
     tree = parser.parse(source_bytes)
     if tree is None:
-        return []
+        raise ImportParseUnavailable(
+            f"tree-sitter parse returned no tree for {file_path}"
+        )
 
     # Captures durchgehen — nutzt QueryCursor (tree-sitter API v0.23+)
     imports = []
@@ -291,6 +323,7 @@ class ImportGraph:
         self._exclude_dirs = _DEFAULT_EXCLUDE.copy()
         self._go_module: Optional[str] = None  # lazy aus go.mod
         self._ts_base_cache: Optional[List[Path]] = None  # lazy aus tsconfig
+        self._parser_version: Optional[str] = None  # Marker aus graph_meta (load)
 
     # ------------------------------------------------------------------
     # Scanning
@@ -424,6 +457,10 @@ class ImportGraph:
                 );
                 CREATE INDEX IF NOT EXISTS idx_code_graph_project ON code_graph(project);
                 CREATE INDEX IF NOT EXISTS idx_code_graph_node ON code_graph(node);
+                CREATE TABLE IF NOT EXISTS graph_meta (
+                    key   TEXT PRIMARY KEY,
+                    value TEXT
+                );
             """)
 
             project_key = str(self.project_root)
@@ -454,6 +491,13 @@ class ImportGraph:
                 )
                 count += 1
 
+            # Parser-Marker: DBs ohne diesen Marker (Alt-Caches aus Laeufen ohne
+            # tree-sitter-Deps) gelten in for_project als stale und werden neu
+            # geparst, statt 0 Kanten dauerhaft auszuliefern.
+            conn.execute(
+                "INSERT OR REPLACE INTO graph_meta(key, value) VALUES ('parser_version', ?)",
+                (_GRAPH_PARSER_VERSION,),
+            )
             conn.commit()
             logger.debug("ImportGraph.persist: %d nodes → %s", count, db)
         finally:
@@ -491,6 +535,17 @@ class ImportGraph:
                 return None
 
             graph = cls(project_root)
+            parser_version = None
+            try:
+                row = conn.execute(
+                    "SELECT value FROM graph_meta WHERE key = 'parser_version'"
+                ).fetchone()
+                if row:
+                    parser_version = str(row[0])
+            except sqlite3.Error:
+                # Alt-DB ohne graph_meta: Marker fehlt -> for_project rescannt.
+                parser_version = None
+            graph._parser_version = parser_version
             for node, imports_json, importers_json in rows:
                 imports = set(json.loads(imports_json))
                 graph._graph[node] = imports
@@ -523,10 +578,19 @@ class ImportGraph:
         if not force_rescan:
             graph = cls.load(db_path, project_root)
             if graph is not None:
-                # Check if any files changed (simple mtime check)
-                stale = graph._check_stale(db_path, depth=depth)
-                if not stale:
-                    return graph
+                # Alt-Cache ohne aktuellen Parser-Marker (z. B. mit fehlenden
+                # tree-sitter-Deps als 0 Kanten geparst) einmal neu parsen;
+                # sonst wuerde die mtime-Pruefung den vergifteten Stand halten.
+                if getattr(graph, "_parser_version", None) == _GRAPH_PARSER_VERSION:
+                    # Check if any files changed (simple mtime check)
+                    stale = graph._check_stale(db_path, depth=depth)
+                    if not stale:
+                        return graph
+                else:
+                    logger.info(
+                        "ImportGraph.for_project: Cache %s ohne Parser-Marker %s — Rescan",
+                        db_path, _GRAPH_PARSER_VERSION,
+                    )
 
         # Scan and persist
         graph = cls(project_root)
