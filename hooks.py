@@ -353,6 +353,47 @@ def _build_intent_hint(paths: list[str], ops_hint: str = "") -> str:
     )
 
 
+def _build_dir_intent_hint(dirs: list[str], ops_hint: str = "") -> str:
+    """Kopierfertiger Aufrufplan fuer einen Projekt-/Verzeichnisauftrag.
+
+    Gegenstueck zu :func:`_build_intent_hint` fuer Auftraege, die nur ein
+    Projektverzeichnis nennen (z. B. Subagenten-Lane „am Projekt
+    /home/jo/unitos-planer"): Struktur und Suche laufen direkt auf das
+    Verzeichnis, Datei-Ops nennen Platzhalter bis zum ersten Treffer.
+    """
+    path = dirs[0] if dirs else "<projekt>"
+    extra = ""
+    if len(dirs) > 1:
+        extra = "\n  weitere Projektpfade: " + ", ".join(dirs[1:])
+    defers = _tool_search_defers_code_tools()
+    eager = _tool_search_eager_dispatchers()
+
+    def call_line(tool: str, args: dict) -> str:
+        if not defers or tool in eager:
+            kv = ", ".join(
+                f'{k}={"true" if v is True else "false" if v is False else json.dumps(v, ensure_ascii=False)}'
+                for k, v in args.items()
+            )
+            return f"  {tool}({kv})"
+        payload = {"calls": [{"name": tool, "arguments": args}]}
+        return "  tool_call(" + json.dumps(payload, ensure_ascii=False, separators=(",", ":")) + ")"
+
+    head = "## code_intel — Projektauftrag (vor read_file/grep nutzen)"
+    lines = [
+        head,
+        call_line("code_search", {"op": "overview", "path": path}),
+        call_line("code_search", {"op": "search", "query": "<Bezeichner>", "path": path}),
+        call_line("code_search", {"op": "find", "query": "<Frage/Stichworte>", "path": path}),
+        call_line("code_lsp", {"op": "diagnostics", "path": "<datei>"}),
+        call_line("code_graph", {"op": "callers", "path": "<datei>", "symbol": "<sym>"}),
+        "  Datei-Ops (diagnostics/callers/rename) nach dem ersten Treffer mit dem echten Pfad aufrufen;",
+        "  read_file nur fuer exakte Zeilenbereiche, nicht auf grep/cat ausweichen.",
+    ]
+    if ops_hint:
+        lines.append(ops_hint)
+    return "\n".join(lines) + extra
+
+
 _logger = logging.getLogger("agentiker_code_intel")
 
 
@@ -399,6 +440,39 @@ def _find_file_references(text: str) -> list[str]:
     if not refs:
         refs = re.findall(_REF_PATTERN_DIR, text)
     return refs[:3]
+
+
+_DIR_TOKEN_RE = re.compile(
+    r"(?<![\w./-])((?:~|\.{1,2})?/[\w@+.-]+(?:/[\w@+.-]+)*/?)"
+)
+_SKIP_SOURCE_DIRS = frozenset({
+    ".git", "node_modules", "__pycache__", ".venv", "venv", "dist", "build",
+    ".next", ".turbo", ".pytest_cache", ".mypy_cache", ".ruff_cache",
+    "site-packages", "target", "vendor",
+})
+
+
+def _find_directory_references(text: str) -> list[str]:
+    """Projekt-/Verzeichnispfade aus einem Auftrag (existierend, mit Source).
+
+    Nur absolute, ``~``- oder ``./``/``../``-Pfade: freie Woerter wie
+    ``src/auth`` sind relativ zum Gateway-cwd (~/.hermes) und wuerden ins Leere
+    zeigen. Datei-Referenzen sind hier keine Treffer (os.path.isdir false).
+    """
+    out: list[str] = []
+    for raw in _DIR_TOKEN_RE.findall(text or ""):
+        for tok in (raw, raw.rstrip(".,:;!?")):
+            if not tok or "//" in tok[1:]:
+                continue
+            cand = os.path.abspath(os.path.expanduser(tok))
+            if not os.path.isdir(cand) or not _dir_has_source_near(cand):
+                continue
+            if cand not in out:
+                out.append(cand)
+            break
+        if len(out) >= 3:
+            break
+    return out
 
 
 def _resolve_file_path(fref: str) -> Optional[str]:
@@ -730,6 +804,8 @@ _STEERING_NAMESPACED = (
     '  tool_call({"calls":[{"name":"code_lsp","arguments":{"op":"references","path":"…","line":N}}]})\n'
     "- `code_search op=overview` — 'what is in this file' for ~300 chars instead of a "
     "full read_file; `op=symbols|search|capsule|todo_finder|explain` for the rest\n"
+    "Projektauftrag mit Verzeichnis: zuerst code_search op=\"search\"/\"find\" path=\"<dir>\", "
+    "nicht ganze Dateien lesen.\n"
     "- `code_lsp op=definition|references|hover|diagnostics` — navigation; run "
     "`op=diagnostics` after every edit instead of waiting for tsc/build\n"
     "- `code_graph op=impact|callers|callees|dependency_graph` — blast radius before "
@@ -793,7 +869,20 @@ def _child_intent_hint(kwargs: dict) -> Optional[str]:
         if not os.path.isabs(p) or _resolve_file_path(p) is not None
     ]
     if not usable:
-        return None
+        # Projekt-/Verzeichnisauftraege („am Projekt /home/jo/unitos-planer")
+        # haben keine Datei-Endung; ohne diesen Zweig bekam der Subagent nur
+        # die generische Steering und las die Dateien trotzdem ganz.
+        dirs = _find_directory_references(msg)
+        if not dirs:
+            return None
+        try:
+            from .namespaces import namespaces_enabled
+
+            if not namespaces_enabled():
+                return None
+        except Exception:  # noqa: BLE001 — Hinweis darf nie brechen
+            return None
+        return _build_dir_intent_hint(dirs, _intent_ops_hinweis(msg))
     return _build_intent_hint(usable, _intent_ops_hinweis(msg))
 
 
@@ -968,6 +1057,28 @@ def _dir_has_source(path: str) -> bool:
         with os.scandir(path) as it:
             for entry in it:
                 if entry.is_file() and _SRC_EXT.search(entry.name):
+                    return True
+    except OSError:
+        return False
+    return False
+
+
+def _dir_has_source_near(path: str) -> bool:
+    """Source im Verzeichnis selbst oder einer direkten Unterebene.
+
+    Projektwurzeln (unitos-planer: ``src/*.ts``; code_intel: Module im Root)
+    haben selten Source direkt im Root, aber fast immer in ``src/``.
+    """
+    if _dir_has_source(path):
+        return True
+    try:
+        with os.scandir(path) as it:
+            for entry in it:
+                if (
+                    entry.is_dir(follow_symlinks=False)
+                    and entry.name not in _SKIP_SOURCE_DIRS
+                    and _dir_has_source(entry.path)
+                ):
                     return True
     except OSError:
         return False

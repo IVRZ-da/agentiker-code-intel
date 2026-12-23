@@ -85,6 +85,64 @@ def test_relative_path_is_kept(hooks):
     assert "src/service.py" in (out or "")
 
 
+@pytest.fixture
+def project_dir(tmp_path):
+    root = tmp_path / "repo"
+    src = root / "src"
+    src.mkdir(parents=True)
+    (src / "main.py").write_text("def run():\n    return 1\n", encoding="utf-8")
+    return root
+
+
+def test_directory_task_gets_project_plan(hooks, project_dir):
+    out = _call(hooks, f"Untersuche das Projekt {project_dir} und berichte.")
+
+    assert out is not None
+    assert '"name":"code_search"' in out
+    assert str(project_dir) in out
+    assert "Projektauftrag" in out
+    assert 'op":"search"' in out
+
+
+def test_empty_directory_is_dropped(hooks, tmp_path):
+    empty = tmp_path / "leer"
+    empty.mkdir()
+    out = _call(hooks, f"Untersuche das Projekt {empty} und schreibe einen Bericht.")
+
+    assert '"name":"code_search"' not in (out or "")
+
+
+def test_missing_directory_is_dropped(hooks, tmp_path):
+    out = _call(hooks, f"Untersuche das Projekt {tmp_path / 'gibtsnicht'} und berichte.")
+
+    assert '"name":"code_search"' not in (out or "")
+
+
+def test_file_reference_wins_over_directory(hooks, project_dir):
+    code = project_dir / "src" / "main.py"
+    out = _call(hooks, f"Prüfe {code} im Projekt {project_dir}.")
+
+    assert '"name":"code_search"' in (out or "")
+    assert str(code) in (out or "")
+    assert "## code_intel — Projektauftrag" not in (out or "")
+
+
+def test_directory_task_only_first_turn(hooks, project_dir):
+    out = _call(hooks, f"Untersuche das Projekt {project_dir}.", is_first_turn=False)
+
+    assert '"name":"code_search"' not in (out or "")
+
+
+def test_directory_in_legacy_mode_gets_no_dispatcher_block(hooks, project_dir, monkeypatch):
+    monkeypatch.setenv("CODE_INTEL_NAMESPACES", "0")
+
+    out = _call(hooks, f"Untersuche das Projekt {project_dir} und berichte.")
+
+    assert out is not None
+    assert '"name":"code_search"' not in out
+    assert "code_symbols(" in out
+
+
 def test_parent_session_unaffected(hooks, code_file):
     """Regression: der Haupt-Agent behaelt seinen eigenen Intent-Hinweis."""
     out = hooks.on_pre_llm_call(
