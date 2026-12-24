@@ -766,6 +766,45 @@ def _reconcile_count(out: str) -> str:
         data["total_returned_before_truncation"] = returned_ws
         data["total_returned"] = len(symbols)
         changed = True
+    # R54-12: bughunt pattern/history meldeten count vor der Kappung der Liste.
+    for list_key in ("patterns", "sessions"):
+        items = data.get(list_key)
+        counted = data.get("count")
+        if (
+            isinstance(items, list)
+            and isinstance(counted, int)
+            and not isinstance(counted, bool)
+            and counted != len(items)
+        ):
+            data["count_before_truncation"] = counted
+            data["count"] = len(items)
+            changed = True
+    # R54-12: export zaehlte total_files/total_symbols vor der Kappung von
+    # `symbols_by_file` (Daten-Map, cap_output kuerzt Eintraege und Wertelisten).
+    by_file = data.get("symbols_by_file")
+    if isinstance(by_file, dict):
+        delivered_files = len(by_file)
+        delivered_symbols = sum(
+            len(v) for v in by_file.values() if isinstance(v, list)
+        )
+        total_files = data.get("total_files")
+        if (
+            isinstance(total_files, int)
+            and not isinstance(total_files, bool)
+            and total_files != delivered_files
+        ):
+            data["total_files_before_truncation"] = total_files
+            data["total_files"] = delivered_files
+            changed = True
+        total_symbols = data.get("total_symbols")
+        if (
+            isinstance(total_symbols, int)
+            and not isinstance(total_symbols, bool)
+            and total_symbols != delivered_symbols
+        ):
+            data["total_symbols_before_truncation"] = total_symbols
+            data["total_symbols"] = delivered_symbols
+            changed = True
     if changed:
         return json.dumps(data, ensure_ascii=False)
     return out
@@ -1416,7 +1455,19 @@ def _make_handler(
             return _error(f"{group}: op '{op}' has no handler ({tool_name} not registered)")
 
         required = ((tool.get("schema") or {}).get("parameters") or {}).get("required") or []
-        missing = [r for r in required if payload.get(r) in (None, "")]
+        # R54-13: auch reine Leerzeichen gelten als fehlend — sonst umging
+        # query="   " den Pflichtfeld-Check und erreichte den Handler. Fuer
+        # `path` bleibt der eigene Check unten ("kein Ziel"), der Testvertrag
+        # aus R45-C-10 nennt diese Meldung.
+        missing = [
+            r for r in required
+            if payload.get(r) in (None, "")
+            or (
+                r != "path"
+                and isinstance(payload.get(r), str)
+                and not payload.get(r).strip()
+            )
+        ]
         if missing:
             # Unbekannte Parameter eigens nennen: der required-Check bricht vor
             # dem ignored_fields-Pfad ab, sonst erfaehrt der Aufrufer nie, dass

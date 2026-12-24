@@ -91,6 +91,22 @@ class FrameworkDetector:
         """
         self._profile = FrameworkProfile(project_root=str(self.project_root))
 
+        # R54-11: unbekannte Kategorie ist ein Aufruferfehler, kein "keine Treffer".
+        if categories:
+            from .yaml_rule_loader import VALID_CATEGORIES
+
+            allowed = set(VALID_CATEGORIES) | {"other"}
+            _unknown = sorted(
+                {str(c).strip().lower() for c in categories}
+                - allowed - {""}
+            )
+            if _unknown:
+                raise ValueError(
+                    "Unknown categories: " + ", ".join(_unknown)
+                    + ". Valid: " + ", ".join(sorted(allowed))
+                )
+            categories = [str(c).strip().lower() for c in categories]
+
         # File-Index einmalig bauen — ersetzt tausende rglob()-Aufrufe
         file_index = _FileIndex(self.project_root)
         _TechDetector._set_file_index(file_index)

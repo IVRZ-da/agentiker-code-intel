@@ -63,7 +63,10 @@ def _problem_for(content: bytes, path: str, lang_key: str) -> Optional[str]:
     parser = _get_parser(lang_key)
     if parser is None or _get_language(lang_key) is None:
         return None
-    tree = parser.parse(content)
+    # R54-01: tree-sitter trennt Zeilen nur an \n — CR-only-Quellen wuerden
+    # sonst als fehlerhaft abgelehnt, obwohl der Edit korrekt ist.
+    _parse_bytes = content.replace(b"\r\n", b"\n").replace(b"\r", b"\n")
+    tree = parser.parse(_parse_bytes)
     if not tree.root_node.has_error:
         return None
     node = _first_error_node(tree.root_node)

@@ -76,10 +76,28 @@ def _code_refactor_single_file(
         # Verzeichnis-Lauf ab, nachdem andere Dateien schon geschrieben waren.
         return {"path": str(target), "language": lang_key,
                 "error": f"Could not read {target.name}: {e}"}
-    source_lines = source.split("\n")
+    from .._offsets import detect_newline_text as _detect_nl_text
+
+    # R54-01: ast-grep/tree-sitter trennt Zeilen nur an \n. Bei einheitlichem
+    # CR-only- oder CRLF-Dateiende wird fuer den Lauf auf LF normalisiert und
+    # das Ergebnis beim Schreiben zurueckgewandelt; gemischte Dateien laufen
+    # wie bisher durch den Altpfad (newline=None).
+    _crlf = source.count("\r\n")
+    _lf = source.count("\n") - _crlf
+    _cr = source.count("\r") - _crlf
+    if sum(1 for c in (_crlf, _lf, _cr) if c) <= 1:
+        _source_nl = _detect_nl_text(source)
+        work_source = (
+            source.replace("\r\n", "\n").replace("\r", "\n")
+            if _source_nl != "\n" else source
+        )
+    else:
+        _source_nl = None
+        work_source = source
+    source_lines = work_source.split("\n")
 
     try:
-        root = sg.SgRoot(source, ag_lang)
+        root = sg.SgRoot(work_source, ag_lang)
     except Exception as e:
         return {"path": str(target), "language": lang_key, "error": f"Failed to parse source: {e}"}
 
@@ -120,7 +138,8 @@ def _code_refactor_single_file(
         # Der Vorbehalt ist kein voller Erfolg: status bleibt sichtbar.
         _counts.setdefault("status", "partial")
     applied = _apply_refactor_changes(
-        changes, matches, source_lines, target, dry_run, encoding=source_encoding
+        changes, matches, source_lines, target, dry_run, encoding=source_encoding,
+        newline=_source_nl,
     )
     if isinstance(applied, dict):
         # R44-04: im Dry-Run liefert _apply_refactor_changes jetzt eine

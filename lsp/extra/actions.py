@@ -211,6 +211,12 @@ def code_action_tool(
     target = Path(path).expanduser().resolve()
     if not target.exists():
         return fmt_err(f"Path not found: {path}")
+    # R54-05: LSP-Code-Actions schreiben Dateien (apply_index). Der rohe Pfad
+    # wird vor dem Resolve geprueft — sonst fuehrte ein Symlink ins Ziel
+    # ausserhalb, status ok (wie in apply_edits_by_file geschlossen).
+    _denied = reject_symlink_target(path) or guard_write(target)
+    if _denied:
+        return fmt_err(_denied)
 
     lang = language or _detect_language_for_lsp(str(target))
     if not lang:

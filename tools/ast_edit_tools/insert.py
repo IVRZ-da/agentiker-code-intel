@@ -83,6 +83,7 @@ def code_insert_before_tool(
     insert_at, indent = _expand_symbol_span(
         source_bytes, symbol_info["start_byte"],
         language or detect_language(str(target)) or "",
+        symbol_info.get("decorator_start_byte"),
     )
     # R45-B-09: die Tab-/Space-Einrueckung des Ankers uebernehmen, sonst
     # entsteht in tab-indentierten Dateien gemischte Einrueckung (SyntaxError).
@@ -220,6 +221,7 @@ def code_insert_after_tool(
     _span_start, indent = _expand_symbol_span(
         source_bytes, symbol_info["start_byte"],
         language or detect_language(str(target)) or "",
+        symbol_info.get("decorator_start_byte"),
     )
     insert_at = symbol_info["end_byte"]
     # R45-B-09: Einrueckung der Symbolzeile (nicht der Einfuegeposition) —

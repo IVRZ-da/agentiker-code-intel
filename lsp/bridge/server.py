@@ -18,6 +18,7 @@ logger = logging.getLogger("agentiker_code_intel")
 
 from ..._logging import setup_logger as _setup_lsp_bridge_logger
 from ..._offsets import read_source, write_source
+from ..._offsets import split_lines as _split_lines
 from ..._write_guard import guard_write, reject_symlink_target
 from .._uris import path_to_uri, uri_to_path
 
@@ -365,17 +366,17 @@ def _utf16_col_to_index(line: str, utf16_col: int) -> int:
 
 
 def _line_starts(content: str) -> List[int]:
-    """Offsets der Zeilenanfänge. LSP-Zeilen enden nur an ``\\n``.
+    """Offsets der Zeilenanfänge (LSP: ``\\n``, ``\\r\\n`` und ``\\r``; R54-01).
 
     ``str.splitlines`` trennt zusätzlich an ``\\x0b``, ``\\x0c``, ``\\u2028``
     und ``\\x85`` — damit verschieben sich alle Zeilennummern nach einem
-    Formfeed (F14).
+    Formfeed (F14). Die fruehere Zeichenzaehlung kannte nur ``\\n``; in
+    CR-only-Dateien zaehlte der Server eine einzige Zeile und wies Edits mit
+    "file has 1 lines" ab.
     """
-    starts = [0]
-    for index, char in enumerate(content):
-        if char == "\n":
-            starts.append(index + 1)
-    return starts
+    from ..._offsets import line_starts
+
+    return line_starts(content)
 
 
 def _apply_edits_by_file(edits_by_file: Dict[str, list]) -> List[Dict[str, object]]:
@@ -396,7 +397,11 @@ def _apply_edits_by_file(edits_by_file: Dict[str, list]) -> List[Dict[str, objec
             # Kodierung und Zeilenenden bleiben erhalten (R9B-02/R9B-03).
             content, encoding = read_source(fp)
             starts = _line_starts(content)
-            lines_arr = content.split("\n")
+            lines_arr = _split_lines(content)
+            # line_starts haengt hinter einem Schluss-Umbruch die Leerzeile an;
+            # split_lines liefert sie nicht — fuer den Indexzugriff angleichen.
+            if len(lines_arr) < len(starts):
+                lines_arr += [""] * (len(starts) - len(lines_arr))
 
             def _offset(ln: int, ch: int) -> int:
                 if ln < 0:

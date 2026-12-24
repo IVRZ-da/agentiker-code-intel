@@ -324,6 +324,7 @@ def code_impact_tool(
                 "affected_tests": cg_data.get("affected_tests", []),
                 "risk_score": cg_data.get("risk_score", 0),
                 "risk_level": cg_data.get("risk_level", "low"),
+                "index": cg_data.get("index"),
             }
         except Exception as exc:  # noqa: BLE001
             logger.debug("code_impact: call graph failed: %s", exc)
@@ -582,6 +583,7 @@ def code_blast_radius_tool(
             "affected_tests": cg_tests,
             "risk_score": int(cg.get("risk_score", 0) or 0),
             "risk_level": str(cg.get("risk_level", "low") or "low"),
+            "index": cg.get("index"),
             "source": "ast_call_graph (calls/implements, .code_intel/callgraph.db)",
         },
         "risk_score": int(cg.get("risk_score", 0) or 0),

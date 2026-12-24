@@ -224,7 +224,15 @@ def code_search_by_error_tool(
     if search_path.is_file():
         files_to_search.append(search_path)
     else:
-        _exts = {".py", ".ts", ".tsx", ".js", ".jsx", ".go", ".rs", ".rt"}
+        # R54-07: Endungen nicht mehr von Hand pflegen — aus derselben Tabelle
+        # wie `detect_language` ableiten, damit .mjs/.cjs/.mts/.cts/.pyi nicht
+        # still uebersprungen werden.
+        from .base import _EXT_TO_LANG as _ALL_EXT_LANG
+
+        _exts = {
+            ext for ext, _lang in _ALL_EXT_LANG.items()
+            if _lang in _ERROR_SUPPORTED_LANGS
+        }
 
         def _wanted(p):
             # R52-09: endungsloser FIFO zaehlt, ``pipe.txt`` nicht.

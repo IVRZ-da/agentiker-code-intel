@@ -177,6 +177,8 @@ def code_index_tool(path: str, force_rescan: bool = False, depth: int = 5) -> st
             "changed": cg_stats.get("changed", 0),
             "removed": cg_stats.get("removed", 0),
             "truncated": cg_stats.get("truncated", False),
+            "unparsed": cg_stats.get("unparsed", 0),
+            **({"warning": cg_stats["warning"]} if cg_stats.get("warning") else {}),
         }
     except Exception as exc:  # noqa: BLE001 — Import-Graph bleibt nutzbar
         stats["call_graph"] = {"error": str(exc)}

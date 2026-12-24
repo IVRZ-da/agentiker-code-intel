@@ -298,11 +298,15 @@ def _select_outermost(matches) -> tuple:
     return keep, len(spans) - len(keep)
 
 
-def _apply_refactor_changes(changes, matches, source_lines, target, dry_run, *, encoding="utf-8"):
+def _apply_refactor_changes(changes, matches, source_lines, target, dry_run, *, encoding="utf-8", newline=None):
     """Apply refactor changes. Returns bool or error dict.
 
     ``encoding`` kommt aus :func:`._offsets.read_source`; vorher schrieb dieser
     Pfad immer UTF-8 und machte aus einer latin-1-Datei still U+FFFD (R10-1).
+
+    ``newline`` (R54-01): ``source_lines`` sind bereits LF-normalisiert; das
+    Ergebnis wird auf dieses Zeilenende gebracht. ``None`` = Altverhalten fuer
+    gemischte Dateien und direkte Aufrufer.
     """
     if not changes:
         return False
@@ -314,22 +318,32 @@ def _apply_refactor_changes(changes, matches, source_lines, target, dry_run, *, 
         return {"error": denied, "match_count": len(_keep)}
     try:
         lines_out = source_lines[:]
-        # R41-A8: ein mehrzeiliger Rewrite brachte LF in eine CRLF-Datei und
-        # erzeugte gemischte Zeilenenden. In ``split("\n")`` traegt jede Zeile
-        # der Datei ihr ``\r`` selbst — nur das Replacement muss mitziehen.
-        _nl = "\r\n" if any(line.endswith("\r") for line in source_lines[:5]) else "\n"
+        if newline is not None:
+            # Normalisierter Modus: Zeilen sind LF; Endkonvertierung unten.
+            _nl = "\n"
+            _normalized = True
+        else:
+            _normalized = False
+            # R41-A8: ein mehrzeiliger Rewrite brachte LF in eine CRLF-Datei und
+            # erzeugte gemischte Zeilenenden. In ``split("\n")`` traegt jede Zeile
+            # der Datei ihr ``\r`` selbst — nur das Replacement muss mitziehen.
+            _nl = "\r\n" if any(line.endswith("\r") for line in source_lines[:5]) else "\n"
         for _i in reversed(_keep):
             change, match = changes[_i], matches[_i]
             rng = match.range()
             sr, sc = rng.start.line, rng.start.column
             er, ec = rng.end.line, rng.end.column
             replacement = change["replacement"]
-            if _nl == "\r\n":
+            if _normalized:
+                replacement = replacement.replace("\r\n", "\n").replace("\r", "\n")
+            elif _nl == "\r\n":
                 replacement = replacement.replace("\r\n", "\n").replace("\n", "\r\n")
             first = lines_out[sr][:sc] + replacement
             last = lines_out[er][ec:] if er < len(lines_out) else ""
             lines_out[sr:er + 1] = [first + last]
         candidate = "\n".join(lines_out)
+        if _normalized and newline != "\n":
+            candidate = candidate.replace("\r\n", "\n").replace("\r", "\n").replace("\n", newline)
         # R43-P2-11: derselbe Nachlauf wie in code_replace_body. Vorher schrieb
         # dieser Pfad das Rewrite ungeprueft: ``return $A +`` machte aus drei
         # Dateien ``return x + 1 +`` und meldete ``status ok``.

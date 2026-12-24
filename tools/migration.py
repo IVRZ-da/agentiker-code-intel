@@ -46,15 +46,15 @@ _SKIP_DIRS = ("node_modules", ".git", "__pycache__", "build", "dist", ".venv", "
 
 
 def _file_newline(text: str) -> str:
-    """Dominantes Zeilenende einer Datei (R53-09).
+    """Dominantes Zeilenende einer Datei (R53-09, R54-01).
 
     Ein mehrzeiliges Rewrite bringt ``\\n`` mit; in einer CRLF-Datei entstanden
     sonst gemischte Zeilenenden. Wie im Refactor-Fallback (``pattern.py``)
-    wird das Rewrite auf das Dateiende umgesetzt.
+    wird das Rewrite auf das Dateiende umgesetzt. Erkennt auch CR-only.
     """
-    crlf = text.count("\r\n")
-    lf_only = text.count("\n") - crlf
-    return "\r\n" if crlf > lf_only else "\n"
+    from .._offsets import detect_newline_text
+
+    return detect_newline_text(text)
 
 
 def _expand_rewrite(template: str, match: Any) -> str:
@@ -513,7 +513,7 @@ def code_migration_tool(
                     _replacement = _expand_rewrite(rewrite, m)
                     if _nl != "\n":
                         _replacement = (
-                            _replacement.replace("\r\n", "\n").replace("\n", _nl)
+                            _replacement.replace("\r\n", "\n").replace("\r", "\n").replace("\n", _nl)
                         )
                     edits.append(m.replace(_replacement))
                     file_matches += 1

@@ -95,10 +95,13 @@ def _compute_new_file_contents(
     src_nl = _detect_newline(source_bytes)
     tgt_nl = _detect_newline(target_bytes)
 
-    span_start, _indent = _expand_symbol_span(source_bytes, symbol_info["start_byte"], language or "")
+    span_start, _indent = _expand_symbol_span(
+        source_bytes, symbol_info["start_byte"], language or "",
+        symbol_info.get("decorator_start_byte"),
+    )
     end_byte = symbol_info["end_byte"]
     symbol_code = source_bytes[span_start:end_byte].decode(src_enc, errors="replace")
-    symbol_code = symbol_code.replace("\r\n", "\n")
+    symbol_code = symbol_code.replace("\r\n", "\n").replace("\r", "\n")
     if tgt_nl != "\n":
         symbol_code = symbol_code.replace("\n", tgt_nl)
 

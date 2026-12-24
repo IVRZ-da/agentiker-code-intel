@@ -1,5 +1,80 @@
 # Changelog
 
+## [0.6.164] — 2026-12-24
+
+Fixwelle 54 (Bughunt-Runde 54, `references/bughunt-runde54.md`): alle 4 P1 und
+9 P2 (R54-01..R54-13) behoben, Regressionstests in `tests/test_r54_*.py`.
+Volle Suite 7054 passed / 42 skipped; Op-Screening identisch zum Vorstand;
+Hauptprozess-Proben `verify_all`: 19/19 nicht mehr reproduzierbar.
+P3 (R54-14..R54-34) bleiben offen (Backlog).
+
+### [fixed] CR-only-Zeilenenden (`\r`) — R54-01
+
+- `tools/ast_edit_tools/base.py`: `_prepare_parse` normalisiert Zeilenenden fuer
+  den tree-sitter-Parse und rechnet Offsets per Tabelle (inkl. Encoding/BOM)
+  zurueck; `_detect_newline` erkennt CR-only; `_line_start_of`/`_line_end_of`/
+  `_prev_line_start` fuer `\n`/`\r\n`/`\r`.
+- `replace_body`/`safe_delete`/`insert`/`move`: nutzen die Helfer; CR-only-Datei
+  bleibt CR-only, fremder Code bleibt erhalten, `rename` zaehlt CR-Zeilen korrekt
+  (`lsp/bridge/server.py`: `_line_starts` = `_offsets.line_starts`,
+  `lines_arr` aus `split_lines`).
+- `lsp/tools_handler.py` format-CLI: stellt CR-only wieder her; `tools/batch.py`
+  (`_restore_uniform_line_endings`, Regex-Fallback) und `tools/migration.py`
+  (`_file_newline`) erhalten CR; `_write_gate._problem_for` parst non-Python
+  normalisiert; `refactor`/`pattern._apply_refactor_changes` normalisieren fuer
+  ast-grep und schreiben im Dateizeilenende zurueck; `_offsets.detect_newline_text`/
+  `normalise_newlines`.
+
+### [fixed] Dekorator-Spanne + replace_body — R54-02, R54-06
+
+- `_find_symbol_in_ast` liefert `decorator_start_byte` aus dem
+  `decorated_definition`-Knoten; `_expand_symbol_span(..., known_start=)`
+  bevorzugt ihn vor der Klammerbilanz (`insert_before/after`, `safe_delete`,
+  `move`). Mehrzeilige Triple-String-/Backslash-Dekoratoren bleiben am Symbol.
+- `replace_body._body_starts_with_decorator`: Kommentarzeilen vor `@new_dec`
+  werden uebersprungen — `include_decorators=True` ersetzt den alten Dekorator,
+  `False` verweigert (keine Doppeldekoration).
+
+### [fixed] Call-Graph-Parser-Ausfall + Import-Graph I/O — R54-03, R54-08
+
+- `_call_graph.py`: `CallGraphParseUnavailable` bei fehlendem Parser/Setup oder
+  Parse-Fehler; `ensure_call_graph` persistiert solche Dateien nicht (loescht
+  alte Zeilen), meldet `unparsed`/`warning`; `meta.parser_version` heilt
+  Alt-Caches mit 0 Kanten. Aufrufer (`knowledge_graph`, `repo_map`,
+  `analyze_symbol_impact`/`impact`) reichen `unparsed`/`warning` durch.
+- `_import_graph.py`: `unreadable` (chmod/Rechte) wirft `ImportParseUnavailable`
+  statt `[]` zu cachen; fehlende Datei bleibt `[]`, `not_regular`/`too_large`
+  unveraendert.
+
+### [fixed] Hybridsuche UTF-8 + Sprachfilter + Pflichtfeld — R54-04, R54-09, R54-13
+
+- `tools/search_index.py`: `\w+`-Tokenizer + NFKD-Fold (wie FTS5
+  `remove_diacritics 2`) — `fördern`/`überprüfen` finden wieder; `language`
+  lowercase-validiert (Fehlertext mit Liste); `candidate_count: 0` im
+  Leer-Pfad; `name_hit` foldet Kandidaten.
+- `namespaces.py`: Pflichtfeld-Check behandelt Whitespace-Strings als fehlend
+  (`path` behaelt den eigenen „kein Ziel“-Check).
+
+### [fixed] Guards/Extensions/Kategorien — R54-05, R54-07, R54-11
+
+- `lsp/extra/actions.py`: `code_action_tool` prueft `reject_symlink_target` +
+  `guard_write` vor jedem Bridge-Zugriff.
+- `tools/search_by_error.py`: Endungsmenge aus `_EXT_TO_LANG` (inkl.
+  `.mjs/.cjs/.mts/.cts/.pyi`).
+- `framework_op.py` + `framework_detect/loader.py`: `categories` validiert
+  (lower/strip/dedupe, Fehlertext mit `VALID_CATEGORIES | other`).
+
+### [fixed] Zaehler/Cap — R54-10, R54-12
+
+- `tools/repo_map.py`: `build_repo_map(..., max_output_bytes=)` rendert gegen
+  das echte Ausgabelimit (`MAX_OUTPUT_BYTES` vs. `op_meta.caps_for("repo_map")`)
+  und senkt das Budget iterativ — kein 80-Zeichen-`map`-Schnitt mehr; Schema-Text
+  nennt das ~8-KB-Limit.
+- `namespaces._reconcile_count`: gleicht `patterns`/`sessions`-`count` und
+  Export-`total_files`/`total_symbols` gegen die gelieferten Daten ab
+  (`*_before_truncation`). `bughunt/tools/history.py`: sichtbare Kappung
+  (`total_sessions` + `truncated`) statt stiller 50er-Grenze.
+
 ## [0.6.163] — 2026-12-23
 
 Adoption-Nachmessung 2026-12-23 (Bericht `references/adoption-nachmessung-2026-12-23.md`):

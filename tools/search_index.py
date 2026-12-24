@@ -12,6 +12,7 @@ import os
 import re
 import sqlite3
 import time
+import unicodedata
 from pathlib import Path
 from typing import Any
 
@@ -42,16 +43,26 @@ _DOC_MAX_LINES = 40
 _MD_HEADING_RE = re.compile(r"^\s{0,3}(#{1,6})\s+(.+?)\s*#*\s*$")
 _RST_UNDERLINE_RE = re.compile(r"^\s*([=\-~^\"'`#*+])\1{2,}\s*$")
 
-_TOKEN_RE = re.compile(r"[A-Za-z0-9_]+")
+_TOKEN_RE = re.compile(r"\w+", re.UNICODE)
 _STOPWORDS = frozenset({
     "the", "and", "for", "with", "from", "that", "this", "into", "your", "you",
     "are", "was", "were", "not", "but", "has", "have", "had", "its", "all", "any",
     "how", "who", "what", "when", "where", "which", "why", "does", "did", "can",
-    "der", "die", "das", "und", "mit", "von", "fuer", "für", "auf", "den",
+    "der", "die", "das", "und", "mit", "von", "fuer", "für", "fur", "auf", "den",
     "dem", "des", "ein", "eine", "einem", "ist", "sind", "wird", "werden",
     "wie", "wo", "was", "wer", "nicht", "auch", "aus", "bei", "im", "in",
     "on", "of", "to", "a", "an", "is", "it", "as", "be", "or", "by", "at",
 })
+
+
+def _fold_diacritics(text: str) -> str:
+    """Diakritika entfernen wie FTS5 ``remove_diacritics 2`` (R54-04).
+
+    Der Index speichert ``fördern`` als ``fordern``; der alte ASCII-Tokenizer
+    zerschnitt den Query an ``ö``/``ü`` und lieferte still 0 Treffer.
+    """
+    decomposed = unicodedata.normalize("NFKD", text)
+    return "".join(ch for ch in decomposed if not unicodedata.combining(ch))
 
 
 # ── Pfad / DB ─────────────────────────────────────────────────────────────
@@ -350,7 +361,8 @@ def ensure_index(root: Path) -> dict[str, Any]:
 def _query_tokens(query: str) -> list[str]:
     seen: set[str] = set()
     out: list[str] = []
-    for tok in _TOKEN_RE.findall(str(query or "").lower()):
+    for raw in _TOKEN_RE.findall(str(query or "").lower()):
+        tok = _fold_diacritics(raw)
         if len(tok) < 3 or tok in _STOPWORDS or tok in seen:
             continue
         seen.add(tok)
@@ -441,6 +453,14 @@ def search_project(
         raise ValueError(f"kind must be one of: all, code, doc — got {kind!r}")
     if max_results < 0:
         raise ValueError("max_results must be >= 0 (0 = unlimited)")
+    language = str(language or "").strip().lower()
+    if language:
+        valid_langs = sorted(set(_EXT_TO_LANG.values()) | set(_DOC_LANGS.values()))
+        if language not in valid_langs:
+            raise ValueError(
+                "language must be one of: " + ", ".join(valid_langs)
+                + f" — got {language!r}"
+            )
     index_info = ensure_index(root)
     con = _connect(_db_path(root))
     try:
@@ -471,6 +491,7 @@ def search_project(
             "query": query,
             "tokens": tokens,
             "index": index_info,
+            "candidate_count": 0,
             "hits": [],
         }
 
@@ -489,7 +510,8 @@ def search_project(
     graph_rank = {r[0]: i + 1 for i, r in enumerate(graph_order)}
     name_hit = {
         r[0]: any(
-            t in (str(r[5] or "") + " " + str(r[1] or "")).lower() for t in tokens
+            t in _fold_diacritics((str(r[5] or "") + " " + str(r[1] or "")).lower())
+            for t in tokens
         )
         for r in rows
     }

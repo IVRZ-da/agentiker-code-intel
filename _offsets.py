@@ -73,6 +73,26 @@ def line_starts(text: str) -> list[int]:
     return starts
 
 
+def detect_newline_text(text: str) -> str:
+    """Dominantes Zeilenende eines Textes (``\\r\\n``, ``\\r`` oder ``\\n``; R54-01).
+
+    Gleiche Regel wie ``_detect_newline`` auf Bytes: CR-only gewinnt nur, wenn
+    es beide anderen Stile strikt dominiert; sonst CRLF bei mindestens halb so
+    vielen Vorkommen wie LF, sonst LF.
+    """
+    crlf = text.count("\r\n")
+    lf = text.count("\n") - crlf
+    cr = text.count("\r") - crlf
+    if cr and cr > lf and cr >= crlf:
+        return "\r"
+    return "\r\n" if crlf and crlf >= lf else "\n"
+
+
+def normalise_newlines(text: str) -> str:
+    """Bringt ``\\r\\n`` und ``\\r`` auf ``\\n`` (R54-01)."""
+    return text.replace("\r\n", "\n").replace("\r", "\n")
+
+
 def _utf16_column_to_index(line_text: str, utf16_column: int) -> int:
     """Rechnet eine LSP-Spalte (UTF-16-Code-Units) in einen Zeichenindex um."""
     if utf16_column <= 0:

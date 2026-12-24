@@ -21,27 +21,66 @@ def _prepare_parse(source: bytes) -> tuple:
     sonst ERROR-Knoten und das Symbol ist nicht auffindbar. Zurueck kommt
     ``(parse_bytes, offset_map)``; ``offset_map`` uebersetzt einen Byte-Offset
     aus dem Parse-Text in den Offset der Originaldatei (``None`` = identisch).
+
+    R54-01: tree-sitter trennt Zeilen nur an ``\\n``. Eine CR-only-Datei
+    (klassisches Mac, ``\\r``) parste deshalb als EINE Zeile — Symbole endeten
+    am Dateiende und ``replace_body`` loeschte den Rest der Datei still. Wie bei
+    der Kodierung wird der Zeilenenden-Stil fuer den Parse normalisiert und
+    jeder Offset ueber eine Tabelle zurueckgerechnet.
     """
     encoding = detect_encoding(source)
-    if encoding == "utf-8":
+    if encoding == "utf-8" and b"\r" not in source:
         return source, None
     if encoding == "utf-8-sig":
         bom = 3 if source.startswith(codecs.BOM_UTF8) else 0
-        return source[bom:], (lambda pos, _b=bom: pos + _b)
+    else:
+        bom = 0
+    if encoding == "utf-8-sig":
+        text = source[bom:].decode("utf-8")
+    elif encoding == "utf-8":
+        text = source.decode("utf-8")
+    else:
+        text = source.decode(encoding)
 
-    text = source.decode(encoding)
-    parse_bytes = text.encode("utf-8")
-    starts = [0]
-    originals = [0]
-    u = 0
+    # Zeilenenden normalisieren (\r\n und \r -> \n) und Zeichengrenzen merken.
+    if "\r" in text:
+        nchars: List[str] = []
+        bounds: List[int] = [0]
+        i = 0
+        length = len(text)
+        while i < length:
+            char = text[i]
+            if char == "\r":
+                i += 2 if (i + 1 < length and text[i + 1] == "\n") else 1
+                nchars.append("\n")
+            else:
+                nchars.append(char)
+                i += 1
+            bounds.append(i)
+        ntext = "".join(nchars)
+    else:
+        ntext = text
+        bounds = list(range(len(text) + 1))
+
+    parse_bytes = ntext.encode("utf-8")
+    # Original-Byte-Offset je Zeichengrenze des Originaltexts. "utf-8-sig"
+    # haengt bei JEDEM encode ein BOM an — fuer die Offsetrechnung zaehlt der
+    # reine Codec, das BOM steckt schon in ``bom``.
+    byte_codec = "utf-8" if encoding == "utf-8-sig" else encoding
+    orig_prefix = [0]
     o = 0
     for char in text:
+        o += len(char.encode(byte_codec))
+        orig_prefix.append(o)
+    # UTF-8-Byte-Offset je Zeichengrenze des Parse-Texts.
+    u_prefix = [0]
+    u = 0
+    for char in ntext:
         u += len(char.encode("utf-8"))
-        o += len(char.encode(encoding))
-        starts.append(u)
-        originals.append(o)
+        u_prefix.append(u)
+    orig_bytes = [orig_prefix[j] + bom for j in bounds]
 
-    def _map(pos: int, _starts=starts, _originals=originals) -> int:
+    def _map(pos: int, _starts=u_prefix, _originals=orig_bytes) -> int:
         idx = bisect.bisect_left(_starts, pos)
         return _originals[min(idx, len(_originals) - 1)]
 
@@ -178,6 +217,16 @@ def _find_symbol_in_ast(
         end_byte = offset_map(def_node.end_byte) if offset_map else def_node.end_byte
         start_line = def_node.start_point[0] + 1
         end_line = def_node.end_point[0] + 1
+        # R54-02: mehrzeilige Dekoratoren (Triple-String, Backslash-Fortsetzung)
+        # kann die rueckwaertslaufende Klammerbilanz in _expand_symbol_span nicht
+        # sicher erkennen. tree-sitter kennt den decorated_definition-Knoten —
+        # sein Startbyte ist der Anker fuer die Symbolspanne.
+        decorator_start = None
+        _parent = getattr(def_node, "parent", None)
+        if _parent is not None and _parent.type == "decorated_definition":
+            decorator_start = (
+                offset_map(_parent.start_byte) if offset_map else _parent.start_byte
+            )
         # R26-03: name_node mitgeben, sonst entscheidet der Statement-Knoten und
         # 'const a = 1, f = () => 2' liefert fuer jeden Deklarator function.
         kind = _classify_symbol_kind(def_node, name_node)
@@ -191,6 +240,7 @@ def _find_symbol_in_ast(
             "end_byte": end_byte,
             "start_line": start_line,
             "end_line": end_line,
+            "decorator_start_byte": decorator_start,
             "body": body,
         }
 
@@ -265,14 +315,56 @@ def _ast_search_references(
 
 
 def _detect_newline(source: bytes) -> str:
-    """Dominantes Zeilenende einer Datei bestimmen (R32-A4).
+    """Dominantes Zeilenende einer Datei bestimmen (R32-A4, R54-01).
 
     CRLF gewinnt, sobald es mindestens halb so viele Vorkommen wie LF hat —
-    so bleibt eine CRLF-Datei nach einem Insert eine CRLF-Datei.
+    so bleibt eine CRLF-Datei nach einem Insert eine CRLF-Datei. CR-only
+    (klassisches Mac) gewinnt, wenn es beide anderen Stile strikt dominiert.
     """
     crlf = source.count(b"\r\n")
     lf = source.count(b"\n") - crlf
+    cr = source.count(b"\r") - crlf
+    if cr and cr > lf and cr >= crlf:
+        return "\r"
     return "\r\n" if crlf and crlf >= lf else "\n"
+
+
+def _line_start_of(source: bytes, pos: int) -> int:
+    """Byte-Index des Zeilenanfangs, in dem *pos* liegt (R54-01).
+
+    Erkennt ``\\n``, ``\\r\\n`` und CR-only (``\\r``).
+    """
+    lf = source.rfind(b"\n", 0, pos)
+    cr = source.rfind(b"\r", 0, pos)
+    cut = lf if lf > cr else cr
+    return cut + 1 if cut != -1 else 0
+
+
+def _line_end_of(source: bytes, start: int) -> int:
+    """Byte-Index des ersten Zeilenumbruchs ab *start* (``len(source)`` falls keiner)."""
+    end = len(source)
+    for needle in (b"\r", b"\n"):
+        k = source.find(needle, start)
+        if k != -1 and k < end:
+            end = k
+    return end
+
+
+def _prev_line_start(source: bytes, line_start: int) -> int:
+    """Start der Zeile direkt vor *line_start* (0, wenn es keine gibt)."""
+    if line_start <= 0:
+        return 0
+    pos = line_start
+    if source[pos - 1:pos] == b"\n" and pos >= 2 and source[pos - 2:pos - 1] == b"\r":
+        pos -= 2
+    elif source[pos - 1:pos] in (b"\n", b"\r"):
+        pos -= 1
+    if pos <= 0:
+        return 0
+    lf = source.rfind(b"\n", 0, pos)
+    cr = source.rfind(b"\r", 0, pos)
+    cut = lf if lf > cr else cr
+    return cut + 1 if cut != -1 else 0
 
 
 _OPEN_BRACKETS = frozenset(b"([{")
@@ -355,7 +447,10 @@ def _bracket_counts(line: bytes, language: str = "") -> tuple:
     )
 
 
-def _expand_symbol_span(source: bytes, start_byte: int, language: str = "") -> tuple:
+def _expand_symbol_span(
+    source: bytes, start_byte: int, language: str = "",
+    known_start: Optional[int] = None,
+) -> tuple:
     """Zieht *start_byte* ueber Dekorator- und Kommentarzeilen zurueck.
 
     R32-A1/A6/A8: ``_find_symbol_in_ast`` liefert den ``function_definition``-
@@ -371,11 +466,18 @@ def _expand_symbol_span(source: bytes, start_byte: int, language: str = "") -> t
     rueckwaertslaufende Zeilenpruefung verfolgt dafuer eine Klammer-Bilanz und
     verwirft die Probe, wenn sie nicht auf einer ``@``-Zeile landet.
 
+    R54-02: kennt der Aufrufer den AST-Start des ``decorated_definition``
+    (*known_start*), ist dieser massgeblich — die Klammerbilanz scheitert an
+    mehrzeiligen Triple-String- oder Backslash-Dekoratoren.
+
+    R54-01: Zeilengrenzen werden ueber ``_line_start_of``/``_prev_line_start``
+    bestimmt, damit auch CR-only-Dateien (``\\r``) getroffen werden.
+
     Returns:
         ``(start_byte, indent)`` — ``indent`` ist die Spalte der
         Definitionszeile, also die Einrueckung, die ein Einschub braucht.
     """
-    line_start = source.rfind(b"\n", 0, start_byte) + 1
+    line_start = _line_start_of(source, start_byte)
     has_bom = line_start == 0 and source.startswith(codecs.BOM_UTF8)
     indent = start_byte - line_start
     if has_bom:
@@ -386,9 +488,12 @@ def _expand_symbol_span(source: bytes, start_byte: int, language: str = "") -> t
     # das BOM geloescht. Die Spanne beginnt hinter dem BOM.
     pos = 3 if has_bom else line_start
     good_pos = pos
+    if known_start is not None and 0 <= known_start < good_pos:
+        good_pos = known_start
+        pos = known_start
     need = 0  # Klammern, die aus tieferen Zeilen noch einen Oeffner suchen
     while pos > 0:
-        prev_start = source.rfind(b"\n", 0, pos - 1) + 1
+        prev_start = _prev_line_start(source, pos)
         raw_line = source[prev_start:pos]
         line = raw_line
         at_bom = prev_start == 0 and raw_line.startswith(codecs.BOM_UTF8)
@@ -459,7 +564,7 @@ def _indent_prefix_at(source: bytes, offset: int) -> str:
     Tab-indentierte Dateien bekamen ``pad = " " * indent`` — gemischt mit Tabs
     parste das Ergebnis nicht (3 von 34 Faellen der Insert-Matrix).
     """
-    line_start = source.rfind(b"\n", 0, offset) + 1
+    line_start = _line_start_of(source, offset)
     prefix = source[line_start:offset]
     try:
         text = prefix.decode("utf-8")

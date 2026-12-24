@@ -83,7 +83,29 @@ def code_framework_tool(
     if categories is not None:
         if not isinstance(categories, list):
             return fmt_err("categories must be a list of strings")
-        cat_list = [str(c).strip() for c in categories if str(c).strip()] or None
+        from .framework_detect.yaml_rule_loader import VALID_CATEGORIES
+
+        # R54-11: unbekannte Kategorien filterten alle Detektoren weg und
+        # lieferten "status ok" mit "Keine Frameworks erkannt".
+        allowed = set(VALID_CATEGORIES) | {"other"}
+        cleaned: list = []
+        invalid: list = []
+        for raw_cat in categories:
+            cat = str(raw_cat).strip().lower()
+            if not cat:
+                continue
+            if cat not in allowed:
+                invalid.append(str(raw_cat))
+                continue
+            if cat not in cleaned:
+                cleaned.append(cat)
+        if invalid:
+            return fmt_err(
+                "Unknown categor" + ("y" if len(invalid) == 1 else "ies") + ": "
+                + ", ".join(sorted(invalid))
+                + ". Valid: " + ", ".join(sorted(allowed))
+            )
+        cat_list = cleaned or None
 
     try:
         from .framework_detect import detect_frameworks, format_profile_summary

@@ -13,13 +13,26 @@ from ._backup import (
     restore_from_backup,
 )
 from .base import (
+    _detect_newline,
     _edit_encoding_problem,
     _find_symbol_in_ast,
+    _line_end_of,
+    _line_start_of,
     _strip_columns,
     _visual_width,
 )
 
 logger = logging.getLogger("agentiker_code_intel")
+
+
+def _body_starts_with_decorator(body: str) -> bool:
+    """R54-06: erste Code-Zeile (Kommentare/Leerzeilen uebersprungen) beginnt mit '@'."""
+    for line in body.splitlines():
+        stripped = line.strip()
+        if not stripped or stripped.startswith(("#", "//", "/*", "*")):
+            continue
+        return stripped.startswith("@")
+    return False
 
 
 def _first_error_node(node):
@@ -233,14 +246,18 @@ def code_replace_body_tool(
     # R10-C9: new_body wurde roh als UTF-8 angehaengt — in einer CRLF-Datei
     # ergab das gemischte Zeilenenden (2 LF-only zwischen CRLF-Zeilen).
     # Die Zeilenenden der Datei gewinnen; fehlt am Ende ein Umbruch, bleibt es so.
-    _newline = "\r\n" if b"\r\n" in source_bytes else "\n"
-    if _newline == "\r\n":
-        new_body = new_body.replace("\r\n", "\n").replace("\n", "\r\n")
+    _newline = _detect_newline(source_bytes)
+    if _newline != "\n":
+        new_body = (
+            new_body.replace("\r\n", "\n").replace("\r", "\n").replace("\n", _newline)
+        )
     _encoding = _detect_source_encoding(source_bytes)
     # R41-A7: Einrueckung der Symbolzeile fuer den zweiten Versuch merken.
-    _line_start = source_bytes.rfind(b"\n", 0, start_byte) + 1
-    _line_end = source_bytes.find(b"\n", _line_start)
-    _line = source_bytes[_line_start: _line_end if _line_end != -1 else len(source_bytes)]
+    # R54-01: Zeilengrenzen ueber die gemeinsamen Helfer — CR-only-Dateien
+    # kennen kein ``\n``.
+    _line_start = _line_start_of(source_bytes, start_byte)
+    _line_end = _line_end_of(source_bytes, _line_start)
+    _line = source_bytes[_line_start:_line_end]
     _sym_indent = _line[: len(_line) - len(_line.lstrip())].decode("utf-8", errors="replace")
     # R52-05: ein bereits fuer die Datei eingerueckter Block verdoppelte die
     # Einrueckung an der Einfuegestelle (die erste Zeile bekommt ihr Prefix
@@ -278,7 +295,9 @@ def code_replace_body_tool(
     # @property nicht still verloren geht). False haelt die alten Dekoratoren
     # und lehnt '@'-Zeilen im new_body ab — vorher entstand @old gefolgt von
     # @new (Doppel-Dekoration, status ok).
-    _body_has_decorator = new_body.lstrip().startswith("@")
+    # R54-06: eine fuehrende Kommentarzeile im new_body versteckte '@' vor der
+    # Dekorator-Erkennung — alter UND neuer Dekorator landeten in der Datei.
+    _body_has_decorator = _body_starts_with_decorator(new_body)
     if not include_decorators and _body_has_decorator:
         return fmt_err(
             "include_decorators=False keeps the existing decorators; new_body "
@@ -295,10 +314,10 @@ def code_replace_body_tool(
     # --- Apply ---
     # R31-12: der Rumpf bringt seinen eigenen abschliessenden Umbruch mit; der
     # alte blieb stehen und wurde zur Leerzeile (Datei wuchs je Aufruf um eine).
-    if new_body_bytes.endswith(b"\n"):
+    if new_body_bytes.endswith((b"\n", b"\r")):
         if source_bytes.startswith(b"\r\n", end_byte):
             end_byte += 2
-        elif source_bytes.startswith(b"\n", end_byte):
+        elif source_bytes.startswith((b"\n", b"\r"), end_byte):
             end_byte += 1
     new_content = source_bytes[:start_byte] + new_body_bytes + source_bytes[end_byte:]
 

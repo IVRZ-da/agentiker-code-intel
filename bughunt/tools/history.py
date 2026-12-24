@@ -55,6 +55,18 @@ def bug_hunt_history(args: dict, **kwargs) -> str:
             "Fuer die Hunt-Historie: fts5_memory_search(query=..., scope='bughunt')."
         ),
     }
+    # R54-12: die Kappung auf 50 war still — der Agent hielt die Liste fuer voll.
+    if len(sessions) > limit:
+        result["total_sessions"] = len(sessions)
+        result["truncated"] = {
+            "dropped": len(sessions) - len(sessions[:limit]),
+            "of": len(sessions),
+            "scope": "sessions",
+            "hint": (
+                f"limit={limit} (max 50 per call) — filter with project= "
+                "to page through the rest"
+            ),
+        }
 
     # Timeline/Blame Integration (wenn path angegeben)
     path = str(args.get("path") or "").strip()

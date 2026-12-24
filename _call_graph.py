@@ -27,6 +27,10 @@ from ._logging import setup_logger as _setup_logger
 logger = _setup_logger(__name__)
 
 _SCHEMA_VERSION = "1"
+#: Algorithmus-Marker in der ``meta``-Tabelle. Fehlt er oder ist er anders,
+#: werden Dateien neu geparst — heilt Alt-Caches, die ohne tree-sitter-Deps als
+#: 0 defs/0 calls abgelegt wurden (R54-03, analog Import-Graph).
+_CALL_GRAPH_PARSER_VERSION = "1"
 _MAX_FILES = 4000
 _MAX_FILE_BYTES = 1_000_000
 _TIME_BUDGET_S = 5.0
@@ -232,6 +236,17 @@ def _extract_implements(
     return edges
 
 
+class CallGraphParseUnavailable(RuntimeError):
+    """Parser-Stack (tree-sitter/Grammatik/Query) fehlt oder parst nicht.
+
+    R54-03: extract_file_call_graph lieferte in diesem Fall still ``([], [])``;
+    ensure_call_graph schrieb den SHA-256 der Datei und 0 defs/0 calls fest —
+    der Cache war danach dauerhaft vergiftet (aendert sich die Datei nicht,
+    bleibt changed=0). Jetzt wird die Datei nicht persistiert und beim
+    naechsten Lauf erneut versucht.
+    """
+
+
 def extract_file_call_graph(
     source: bytes, rel_path: str, lang: str
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
@@ -240,11 +255,19 @@ def extract_file_call_graph(
     from .tools.symbols import extract_symbols
 
     text = source.decode("utf-8", errors="replace")
+    setup = _setup_query(lang)
+    if setup is None:
+        raise CallGraphParseUnavailable(
+            f"tree-sitter parser/query unavailable for language '{lang}' — "
+            "code-intel dependencies missing in this Python runtime"
+        )
+    parser, _lang_obj, _query = setup
     try:
         symbols = extract_symbols(source, lang, include_body=False)
     except Exception as exc:  # noqa: BLE001
-        logger.debug("call_graph: extract_symbols(%s): %s", rel_path, exc)
-        symbols = []
+        raise CallGraphParseUnavailable(
+            f"symbol extraction failed for {rel_path}: {exc}"
+        ) from exc
 
     defs: list[dict[str, Any]] = []
     ranges: list[tuple[int, int, str]] = []
@@ -269,27 +292,27 @@ def extract_file_call_graph(
     edges: dict[tuple[str, str, str], tuple[int, str]] = {}
     node_types = _CALL_NODE_TYPES.get(lang, set())
     if node_types:
-        setup = _setup_query(lang)
-        if setup is not None:
-            parser, _lang, _query = setup
-            try:
-                tree = parser.parse(source)
-            except Exception:  # noqa: BLE001
-                tree = None
-            if tree is not None:
-                stack = [tree.root_node]
-                while stack:
-                    node = stack.pop()
-                    if node.type in node_types:
-                        callee = _call_name(node)
-                        if callee:
-                            line = node.start_point[0] + 1
-                            caller = _enclosing_symbol(ranges, line) or "<module>"
-                            key = (caller, callee, "calls")
-                            prev = edges.get(key)
-                            if prev is None or line < prev[0]:
-                                edges[key] = (line, callee)
-                    stack.extend(node.children)
+        try:
+            tree = parser.parse(source)
+        except Exception as exc:  # noqa: BLE001
+            raise CallGraphParseUnavailable(
+                f"tree-sitter parse failed for {rel_path}: {exc}"
+            ) from exc
+        if tree is None:
+            raise CallGraphParseUnavailable(f"tree-sitter parse returned None for {rel_path}")
+        stack = [tree.root_node]
+        while stack:
+            node = stack.pop()
+            if node.type in node_types:
+                callee = _call_name(node)
+                if callee:
+                    line = node.start_point[0] + 1
+                    caller = _enclosing_symbol(ranges, line) or "<module>"
+                    key = (caller, callee, "calls")
+                    prev = edges.get(key)
+                    if prev is None or line < prev[0]:
+                        edges[key] = (line, callee)
+            stack.extend(node.children)
 
     for (cls, base), line in _extract_implements(text, lang).items():
         key = (cls, base, "implements")
@@ -319,10 +342,23 @@ def ensure_call_graph(
     root_path = Path(str(root)).expanduser().resolve()
     con = _connect(root_path)
     try:
-        existing: dict[str, str] = {
-            row[0]: row[1]
-            for row in con.execute("SELECT path, sha256 FROM files")
-        }
+        _marker_row = con.execute(
+            "SELECT value FROM meta WHERE key = 'parser_version'"
+        ).fetchone()
+        _marker_ok = bool(_marker_row) and _marker_row[0] == _CALL_GRAPH_PARSER_VERSION
+        if _marker_ok:
+            existing: dict[str, str] = {
+                row[0]: row[1]
+                for row in con.execute("SELECT path, sha256 FROM files")
+            }
+        else:
+            # Alt-Cache ohne/anderen Marker (z. B. ohne tree-sitter-Deps als
+            # 0 defs/0 calls abgelegt): Datei-Digests verwerfen -> Neu-Parse.
+            existing = {}
+            logger.info(
+                "call_graph: Cache ohne Parser-Marker %s — Neu-Parse",
+                _CALL_GRAPH_PARSER_VERSION,
+            )
         files = iter_source_files(
             root_path, predicate=lambda p: p.suffix.lower() in _EXT_TO_LANG
         )
@@ -343,6 +379,8 @@ def ensure_call_graph(
 
         seen: set[str] = set()
         changed = 0
+        unparsed = 0
+        unparsed_reason = ""
         complete = not truncated
         started = time.monotonic()
         for rel, f, st, lang in scanned:
@@ -358,7 +396,19 @@ def ensure_call_graph(
                 truncated = True
                 complete = False
                 break
-            defs, calls = extract_file_call_graph(raw, rel, lang)
+            try:
+                defs, calls = extract_file_call_graph(raw, rel, lang)
+            except CallGraphParseUnavailable as exc:
+                # R54-03: Datei NICHT mit 0 Kanten persistieren — alte
+                # Datei-/Kanten-Zeilen entfernen, damit der naechste Lauf sie
+                # erneut parst (kein SHA-Digest, der den Ausfall festhaelt).
+                unparsed += 1
+                if not unparsed_reason:
+                    unparsed_reason = str(exc)
+                con.execute("DELETE FROM files WHERE path = ?", (rel,))
+                con.execute("DELETE FROM defs WHERE file = ?", (rel,))
+                con.execute("DELETE FROM calls WHERE file = ?", (rel,))
+                continue
             con.execute("DELETE FROM defs WHERE file = ?", (rel,))
             con.execute("DELETE FROM calls WHERE file = ?", (rel,))
             con.executemany(
@@ -383,18 +433,26 @@ def ensure_call_graph(
 
         removed = 0
         if complete:
-            for rel in list(existing):
+            indexed_files = [
+                row[0] for row in con.execute("SELECT path FROM files")
+            ]
+            for rel in indexed_files:
                 if rel in seen:
                     continue
                 con.execute("DELETE FROM defs WHERE file = ?", (rel,))
                 con.execute("DELETE FROM calls WHERE file = ?", (rel,))
                 con.execute("DELETE FROM files WHERE path = ?", (rel,))
                 removed += 1
+        con.execute(
+            "INSERT INTO meta(key, value) VALUES ('parser_version', ?) "
+            "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+            (_CALL_GRAPH_PARSER_VERSION,),
+        )
         con.commit()
         n_files = con.execute("SELECT COUNT(*) FROM files").fetchone()[0]
         n_defs = con.execute("SELECT COUNT(*) FROM defs").fetchone()[0]
         n_calls = con.execute("SELECT COUNT(*) FROM calls").fetchone()[0]
-        return {
+        out = {
             "root": str(root_path),
             "files": int(n_files),
             "defs": int(n_defs),
@@ -402,7 +460,14 @@ def ensure_call_graph(
             "changed": changed,
             "removed": removed,
             "truncated": bool(truncated),
+            "unparsed": int(unparsed),
         }
+        if unparsed:
+            out["warning"] = (
+                f"{unparsed} file(s) could not be parsed (parser/dependency "
+                f"unavailable?) — not cached, retried next run: {unparsed_reason}"
+            )
+        return out
     finally:
         con.close()
 
@@ -558,6 +623,8 @@ def analyze_symbol_impact(
             "files": res["index"]["files"],
             "calls": res["index"]["calls"],
             "truncated": res["index"]["truncated"],
+            "unparsed": res["index"].get("unparsed", 0),
+            **({"warning": res["index"]["warning"]} if res["index"].get("warning") else {}),
         },
     }
 

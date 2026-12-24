@@ -1418,10 +1418,17 @@ def _try_cli_formatter(path: str, lang: str, dry_run: bool = True) -> Optional[s
             )
 
         formatted = result.stdout
-        # Ruff/prettier geben LF aus. Bei einer CRLF-Datei wuerde das Schreiben
-        # jede Zeile umbauen (R10-8) — Zeilenenden der Quelle wiederherstellen.
-        if "\r\n" in original and "\r\n" not in formatted:
-            formatted = formatted.replace("\n", "\r\n")
+        # Ruff/prettier geben LF aus. Bei einer CRLF- oder CR-only-Datei wuerde
+        # das Schreiben jede Zeile umbauen (R10-8) — Zeilenenden der Quelle
+        # wiederherstellen.
+        if "\r" in original and "\r" not in formatted:
+            from .._offsets import detect_newline_text as _detect_nl_text
+
+            _orig_nl = _detect_nl_text(original)
+            if _orig_nl != "\n":
+                formatted = (
+                    formatted.replace("\r\n", "\n").replace("\r", "\n").replace("\n", _orig_nl)
+                )
         if formatted == original:
             return fmt_ok({
                 "path": path,

@@ -161,7 +161,8 @@ def code_safe_delete_tool(
     from ...code_tools import detect_language as _dl_span
 
     span_start, _indent = _expand_symbol_span(
-        source_bytes, start_byte, language or _dl_span(str(target)) or ""
+        source_bytes, start_byte, language or _dl_span(str(target)) or "",
+        symbol_info.get("decorator_start_byte"),
     )
     new_content = _splice_out(source_bytes, span_start, end_byte, nl)
 

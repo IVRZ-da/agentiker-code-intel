@@ -10,6 +10,7 @@ Baut aus dem Projekt einen kompakten Text-Abriss:
 
 from __future__ import annotations
 
+import json
 import re
 import sqlite3
 from pathlib import Path
@@ -89,7 +90,7 @@ def _load_call_graph_rows(root: Path, files: list[str]) -> tuple[dict, dict, boo
                 calls[(file, dst_name, kind)] += 1
     finally:
         con.close()
-    return defs, calls, bool(stats.get("truncated"))
+    return defs, calls, bool(stats.get("truncated")) or bool(stats.get("unparsed"))
 
 
 def _import_edges(root: Path, files: list[str]) -> dict[tuple[str, str], float]:
@@ -302,8 +303,16 @@ def build_repo_map(
     focus: str = "",
     max_tokens: int = _DEFAULT_MAX_TOKENS,
     include_tests: bool = False,
+    max_output_bytes: int = 0,
 ) -> dict[str, Any]:
-    """Repo-Map bauen: PageRank -> Budget-Rendering mit Scope-Elision."""
+    """Repo-Map bauen: PageRank -> Budget-Rendering mit Scope-Elision.
+
+    ``max_output_bytes`` (R54-10): das Gesamt-JSON (Map + Zaehler + Metadaten)
+    muss in das Ausgabelimit passen. Sonst kuerzte ``cap_output`` nachtraeglich
+    den ``map``-String auf 80 Zeichen, waehrend Zaehler/estimated_tokens die
+    Vollwerte nannten. Bei Ueberschreitung wird das Render-Budget schrittweise
+    gesenkt und neu gerendert.
+    """
     files = _iter_project_files(root, include_tests)
     if not files:
         raise ValueError(
@@ -324,80 +333,94 @@ def build_repo_map(
         }
     ordered = sorted(files, key=lambda f: (-rank.get(f, 0.0), f))
 
+    def _render(budget: int) -> dict[str, Any]:
+        elide_after = max(1, int(budget * 0.6))
+        lines: list[str] = []
+        used = 0
+        included: list[str] = []
+        elided_count = 0
+        top_files: list[dict[str, Any]] = []
+
+        for rel in ordered:
+            rows = defs.get(rel, [])
+            line_texts = _read_line_texts(root / rel)
+            full_text = _render_file(rel, rows, line_texts, elided=False)
+            arc_text = _render_file(rel, rows, line_texts, elided=True)
+            full_cost = _estimate_tokens(full_text)
+            arc_cost = _estimate_tokens(arc_text)
+
+            if used < elide_after:
+                choices = [
+                    (full_text, full_cost, False),
+                    (arc_text, arc_cost, True),
+                ]
+            else:
+                choices = [(arc_text, arc_cost, True)]
+
+            chosen: tuple[str, int, bool] | None = None
+            for text, cost, was_elided in choices:
+                if used + cost <= budget:
+                    chosen = (text, cost, was_elided)
+                    break
+            if chosen is None:
+                # Datei passt nicht mehr ins Budget -> weiter versuchen (kleinere
+                # Dateien koennen noch passen); Gesamtzahl fehlender siehe unten.
+                if used >= budget - 5:
+                    break
+                continue
+            text, cost, was_elided = chosen
+            lines.append(text)
+            used += cost
+            included.append(rel)
+            if was_elided:
+                elided_count += 1
+            if len(top_files) < 10:
+                top_files.append({
+                    "file": rel,
+                    "score": round(rank.get(rel, 0.0), 6),
+                    "symbols": len(rows),
+                })
+            if used >= budget:
+                break
+
+        dropped = len(ordered) - len(included)
+        if dropped > 0:
+            lines.append(
+                f"... {dropped} more files omitted "
+                f"(budget {budget} tokens) — raise max_tokens or set focus=<path|symbol>"
+            )
+        map_text = "\n".join(lines)
+        return {
+            "project": str(root),
+            "map": map_text,
+            "total_files": len(files),
+            "included_files": len(included),
+            "elided_files": elided_count,
+            "dropped_files": dropped,
+            "estimated_tokens": used,
+            "budget_tokens": budget,
+            "focus": focus or None,
+            "personalized": bool(focus.strip()),
+            "include_tests": bool(include_tests),
+            "ranking": "pagerank(files, calls/implements x2 + imports x1, damping 0.85)",
+            "call_graph_truncated": cg_truncated,
+            "top_files": top_files,
+        }
+
     budget = max(50, int(max_tokens))
-    elide_after = max(1, int(budget * 0.6))
-    lines: list[str] = []
-    used = 0
-    included: list[str] = []
-    elided_count = 0
-    dropped = 0
-    top_files: list[dict[str, Any]] = []
-
-    for pos, rel in enumerate(ordered):
-        rows = defs.get(rel, [])
-        line_texts = _read_line_texts(root / rel)
-        full_text = _render_file(rel, rows, line_texts, elided=False)
-        arc_text = _render_file(rel, rows, line_texts, elided=True)
-        full_cost = _estimate_tokens(full_text)
-        arc_cost = _estimate_tokens(arc_text)
-
-        if used < elide_after:
-            choices = [
-                (full_text, full_cost, False),
-                (arc_text, arc_cost, True),
-            ]
-        else:
-            choices = [(arc_text, arc_cost, True)]
-
-        chosen: tuple[str, int, bool] | None = None
-        for text, cost, was_elided in choices:
-            if used + cost <= budget:
-                chosen = (text, cost, was_elided)
+    payload = _render(budget)
+    if max_output_bytes and max_output_bytes > 0:
+        for _ in range(16):
+            # fmt_ok wrappt mit {"status": "ok"} — konservativ mitzaehlen.
+            size = len(
+                json.dumps({"status": "ok", **payload}, ensure_ascii=False).encode("utf-8")
+            )
+            if size <= max_output_bytes or budget <= 50:
                 break
-        if chosen is None:
-            # Datei passt nicht mehr ins Budget -> weiter versuchen (kleinere
-            # Dateien koennen noch passen); Gesamtzahl fehlender siehe unten.
-            if used >= budget - 5:
-                break
-            continue
-        text, cost, was_elided = chosen
-        lines.append(text)
-        used += cost
-        included.append(rel)
-        if was_elided:
-            elided_count += 1
-        if len(top_files) < 10:
-            top_files.append({
-                "file": rel,
-                "score": round(rank.get(rel, 0.0), 6),
-                "symbols": len(rows),
-            })
-        if used >= budget:
-            break
-
-    dropped = len(ordered) - len(included)
-    if dropped > 0:
-        lines.append(
-            f"... {dropped} more files omitted "
-            f"(budget {budget} tokens) — raise max_tokens or set focus=<path|symbol>"
-        )
-    map_text = "\n".join(lines)
-    return {
-        "project": str(root),
-        "map": map_text,
-        "total_files": len(files),
-        "included_files": len(included),
-        "elided_files": elided_count,
-        "dropped_files": dropped,
-        "estimated_tokens": used,
-        "budget_tokens": budget,
-        "focus": focus or None,
-        "personalized": bool(focus.strip()),
-        "include_tests": bool(include_tests),
-        "ranking": "pagerank(files, calls/implements x2 + imports x1, damping 0.85)",
-        "call_graph_truncated": cg_truncated,
-        "top_files": top_files,
-    }
+            over = size - max_output_bytes
+            budget = max(50, budget - max(50, (over + 3) // 4))
+            payload = _render(budget)
+    return payload
 
 
 # ── Tool / Schema ────────────────────────────────────────────────────────
@@ -426,7 +449,11 @@ CODE_REPO_MAP_SCHEMA = {
             },
             "max_tokens": {
                 "type": "integer",
-                "description": "Token budget for the map text (default 2000, cap 20000).",
+                "description": (
+                    "Token budget for the map text (default 2000; the whole "
+                    "tool response is capped at ~8 KB, so larger values are "
+                    "limited when rendering)."
+                ),
             },
             "include_tests": {
                 "type": "boolean",
@@ -462,9 +489,18 @@ def code_repo_map_tool(
             "for a single file use code_search op=overview."
         )
     try:
+        from .._limits import MAX_OUTPUT_BYTES
+        from .op_meta import caps_for
+
+        _caps = caps_for("repo_map") or {}
+        _cap_tokens = _caps.get("max_tokens")
+        _output_limit = MAX_OUTPUT_BYTES
+        if isinstance(_cap_tokens, int) and _cap_tokens > 0:
+            _output_limit = min(_output_limit, _cap_tokens * 4)
         payload = build_repo_map(
             root, focus=str(focus or ""), max_tokens=budget,
             include_tests=bool(include_tests),
+            max_output_bytes=max(512, _output_limit - 128),
         )
     except ValueError as exc:
         return fmt_err(str(exc))

@@ -278,17 +278,19 @@ def _restore_uniform_line_endings(pre_bytes: dict) -> None:
             continue
         if now == old:
             continue
+        # R54-01: auch CR-only ist ein einheitliches Zeilenende.
         old_without_crlf = old.replace(b"\r\n", b"")
-        if (
-            b"\r\n" in old
-            and b"\n" not in old_without_crlf
-            and b"\r" not in old_without_crlf
-        ):
-            fixed = now.replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")
+        if b"\r\n" in old and b"\n" not in old_without_crlf and b"\r" not in old_without_crlf:
+            _target = b"\r\n"
         elif b"\n" in old and b"\r" not in old:
-            fixed = now.replace(b"\r\n", b"\n")
+            _target = b"\n"
+        elif b"\r" in old and b"\n" not in old:
+            _target = b"\r"
         else:
             continue
+        fixed = now.replace(b"\r\n", b"\n").replace(b"\r", b"\n")
+        if _target != b"\n":
+            fixed = fixed.replace(b"\n", _target)
         if fixed != now:
             try:
                 p.write_bytes(fixed)
@@ -757,11 +759,19 @@ def _fallback_apply(
         # In einer reinen CRLF-Datei fand derselbe Aufruf deshalb 0 Treffer und
         # meldete "ok". Gegen die LF-Form matchen, das Zeilenende beim
         # Schreiben wiederherstellen; gemischte Dateien nicht umschreiben,
-        # aber den Grund nennen.
+        # aber den Grund nennen. R54-01: dasselbe fuer CR-only.
+        from .._offsets import detect_newline_text as _detect_nl_text
+
         crlf_count = text.count("\r\n")
         lf_only = text.count("\n") - crlf_count
-        mixed_endings = bool(crlf_count and lf_only)
-        normalised = text.replace("\r\n", "\n") if (crlf_count and not mixed_endings) else text
+        cr_only = text.count("\r") - crlf_count
+        mixed_endings = sum(1 for c in (crlf_count, lf_only, cr_only) if c) > 1
+        uniform_nl = None if mixed_endings else _detect_nl_text(text)
+        normalised = (
+            text.replace("\r\n", "\n").replace("\r", "\n")
+            if (uniform_nl is not None and uniform_nl != "\n")
+            else text
+        )
 
         try:
             new_text, count = compiled.subn(template, normalised)
@@ -775,9 +785,11 @@ def _fallback_apply(
             continue
 
         entry: Dict[str, Any] = {"path": str(filepath), "encoding": text_encoding}
-        if crlf_count and not mixed_endings:
-            new_text = new_text.replace("\n", "\r\n")
-            entry["line_endings"] = "crlf"
+        if uniform_nl is not None and uniform_nl != "\n":
+            new_text = new_text.replace("\n", uniform_nl)
+            entry["line_endings"] = {
+                "\r\n": "crlf", "\r": "cr",
+            }[uniform_nl]
         elif mixed_endings:
             entry["line_endings"] = "mixed"
             entry["warning"] = (

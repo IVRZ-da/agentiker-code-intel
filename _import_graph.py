@@ -219,13 +219,24 @@ def parse_imports_in_file(file_path: str) -> list[str]:
     _fp_problem = file_problem(str(file_path))
     if _fp_problem is not None:
         logger.debug("ImportGraph: %s: %s", _fp_problem, file_path)
+        if _fp_problem == "unreadable" and os.path.exists(str(file_path)):
+            # R54-08: Lesbarkeitsfehler (chmod, Rechte) ist umgebungsabhaengig
+            # und aendert die mtime nicht — nicht als 0 Kanten persistieren.
+            # Eine fehlende Datei bleibt wie bisher "keine Imports" ([]).
+            raise ImportParseUnavailable(
+                f"cannot read {file_path} ({_fp_problem})"
+            )
         return []
     try:
         with open(file_path, "rb") as f:
             source_bytes = f.read()
     except (OSError, IOError) as exc:
-        logger.debug("ImportGraph: Cannot read %s: %s", file_path, exc)
-        return []
+        # R54-08: ein Lesefehler ist kein „keine Imports". Vorher wurde die
+        # Datei dauerhaft mit 0 Kanten gecacht (mtime unveraendert -> stale-
+        # Check heilt nie). Wie ein Parser-Ausfall behandeln: nicht persistieren.
+        raise ImportParseUnavailable(
+            f"cannot read {file_path}: {exc}"
+        ) from exc
 
     tree = parser.parse(source_bytes)
     if tree is None:
