@@ -22,6 +22,7 @@ policy nicht importieren (Zyklus), Aufrufer importieren Helfer lazy.
 
 from __future__ import annotations
 
+import ast
 import json
 import os
 import re
@@ -406,3 +407,166 @@ def on_tool_execution(
         except Exception:  # noqa: BLE001 — Ticket-Pflege darf nie werfen
             pass
     return result
+
+
+# ---------------------------------------------------------------------------
+# execute_code-Gate (p4, R5)
+# ---------------------------------------------------------------------------
+# hermes_tools.terminal in execute_code laeuft ueber handle_function_call und
+# wird vom grep-Guard erfasst. subprocess/os.system/os.popen und open()/
+# Path.read_text umgehen den Hook (14 Tage: 122 subprocess-grep, 220 open(src),
+# 367 read_text) — dieses Gate schliesst das Loch.
+
+_R5_SHELL = re.compile(r"\b(?:subprocess|os\.system|os\.popen)\b")
+_R5_SHELL_READ = re.compile(
+    r"\b(?:grep|egrep|fgrep|rg|sed|cat|head|tail|awk|nl|less|more)\b"
+)
+_R5_PATH_TOKEN = re.compile(
+    r"[\w./@~-]+\.(?:py|pyi|ts|tsx|js|jsx|mjs|cjs|go|rs|java|c|h|cpp|cc|cxx|hpp|rt)\b"
+)
+_R5_OPEN_CALL = re.compile(
+    r"""\bopen\s*\(\s*[fF]?['"]([^'"\n]+)['"]\s*(?:,\s*[fF]?['"]([^'"\n]*)['"])?"""
+)
+_R5_PATH_READ = re.compile(
+    r"""\bPath\s*\(\s*[fF]?['"]([^'"\n]+)['"]\s*\)\s*\.\s*(?:read_text|read_bytes|open)\s*\("""
+)
+
+_EXECUTE_CODE_MESSAGE = (
+    "🚫 code_intel Policy: execute_code liest Source-Code am code_intel vorbei "
+    "(R5, {path}).\n"
+    'Nutze code_search (op="overview"|"symbols"|"search") oder read_file mit '
+    "Ticket nach code_search. hermes_tools.terminal-Aufrufe laufen ueber den "
+    "grep-Guard.\nAbschalten: CODE_INTEL_POLICY=0"
+)
+
+
+def _const_str(node: Any) -> Optional[str]:
+    """String-Konstante eines AST-Knotens oder None."""
+    if isinstance(node, getattr(ast, "Constant", ())) and isinstance(getattr(node, "value", None), str):
+        return node.value
+    return None
+
+
+def _python_read_violations(code: str) -> Optional[list[tuple[str, str]]]:
+    """``open()``/``Path.read_text`` auf Source per AST (praezise).
+
+    Rueckgabe Liste ``(raw_path, kind)``; ``None`` wenn der Code nicht parsbar
+    ist (dann greift der Regex-Fallback in ``_execute_code_violation``).
+    """
+    try:
+        tree = ast.parse(code)
+    except (SyntaxError, ValueError):
+        return None
+    hits: list[tuple[str, str]] = []
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        func = node.func
+        if isinstance(func, ast.Name) and func.id == "open":
+            raw = _const_str(node.args[0]) if node.args else None
+            if raw is None:
+                for kw in node.keywords:
+                    if kw.arg == "file":
+                        raw = _const_str(kw.value)
+            if not raw:
+                continue
+            mode = _const_str(node.args[1]) if len(node.args) >= 2 else None
+            for kw in node.keywords:
+                if kw.arg == "mode":
+                    mode = _const_str(kw.value)
+            if mode and any(ch in mode for ch in ("w", "a", "x", "+")):
+                continue
+            if is_source_file(raw):
+                hits.append((raw, "open"))
+        elif isinstance(func, ast.Attribute) and func.attr in ("read_text", "read_bytes", "open"):
+            base = func.value
+            if isinstance(base, ast.Call) and base.args:
+                bf = base.func
+                if isinstance(bf, ast.Name) and bf.id == "Path":
+                    raw = _const_str(base.args[0])
+                    if raw and is_source_file(raw):
+                        hits.append((raw, "path_read"))
+    return hits
+
+
+def _execute_code_violation(code: Any) -> Optional[dict]:
+    """R5-Heuristik: liest der execute_code-Code Source am code_intel vorbei?
+
+    Rueckgabe ``{"raw_path": ..., "kind": "shell"|"open"|"path_read"}`` oder None.
+    Schreibendes ``open(..., "w"/"a"/"x"/"+")`` ist erlaubt; hermes_tools.terminal
+    ist hier absichtlich nicht erfasst (laeuft ueber handle_function_call ->
+    grep-Guard).
+    """
+    if not isinstance(code, str) or not code.strip():
+        return None
+    if _R5_SHELL.search(code) and _R5_SHELL_READ.search(code):
+        for m in _R5_PATH_TOKEN.finditer(code):
+            if is_source_file(m.group(0)):
+                return {"raw_path": m.group(0), "kind": "shell"}
+    hits = _python_read_violations(code)
+    if hits:
+        raw, kind = hits[0]
+        return {"raw_path": raw, "kind": kind}
+    if hits is not None:
+        return None
+    # Code nicht parsbar (Fragment/SyntaxError): Regex-Fallback.
+    for m in _R5_OPEN_CALL.finditer(code):
+        path = m.group(1)
+        mode = m.group(2) or ""
+        if any(ch in mode for ch in ("w", "a", "x", "+")):
+            continue
+        if is_source_file(path):
+            return {"raw_path": path, "kind": "open"}
+    for m in _R5_PATH_READ.finditer(code):
+        path = m.group(1)
+        if is_source_file(path):
+            return {"raw_path": path, "kind": "path_read"}
+    return None
+
+
+def _execute_code_payload(code: str, raw_path: str, session_id: str) -> str:
+    """Treffer-/Overview-Payload fuer das execute_code-Gate (best effort)."""
+    try:
+        resolved = _resolve_target(raw_path, session_id)
+        if not resolved:
+            return ""
+        from . import hooks
+
+        pm = hooks._GREP_PATTERN_RE.search(code or "")
+        pattern = ""
+        if pm:
+            pattern = pm.group(1) or pm.group(2) or pm.group(3) or ""
+        if pattern and PLAIN_IDENT_RE.match(pattern):
+            payload = hooks._search_replacement(resolved, pattern)
+            if payload:
+                hooks._record_guard_usage("search", {"session_id": session_id})
+                return payload
+        payload = hooks._overview_payload(resolved, raw_path)
+        if payload:
+            hooks._record_guard_usage("overview", {"session_id": session_id})
+        return payload
+    except Exception:  # noqa: BLE001 — Policy darf nie werfen
+        return ""
+
+
+def on_pre_tool_call_execute_code(
+    tool_name: str = "", args: Any = None, session_id: str = "", **kwargs: Any
+) -> Optional[dict]:
+    """pre_tool_call-Hook (R5): execute_code, das Source am code_intel vorbei liest."""
+    try:
+        if tool_name != "execute_code" or not policy_enabled():
+            return None
+        code = _as_dict(args).get("code")
+        violation = _execute_code_violation(code)
+        if not violation:
+            return None
+        raw_path = violation["raw_path"]
+        message = _EXECUTE_CODE_MESSAGE.format(path=raw_path)
+        payload = _execute_code_payload(
+            code if isinstance(code, str) else "", raw_path, str(session_id or "")
+        )
+        if payload:
+            message = message + "\n\n" + payload
+        return {"action": "block", "message": message}
+    except Exception:  # noqa: BLE001 — Hook darf nie werfen
+        return None

@@ -167,6 +167,7 @@ def _register_command_and_hooks(ctx: PluginContext) -> None:  # noqa: F821
     try:
         from . import policy as policy_mod
 
+        ctx.register_hook("pre_tool_call", policy_mod.on_pre_tool_call_execute_code)
         if hasattr(ctx, "register_middleware"):
             ctx.register_middleware("tool_execution", policy_mod.on_tool_execution)
     except Exception as exc:  # noqa: BLE001
