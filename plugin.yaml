@@ -42,6 +42,14 @@ config_schema:
     type: bool
     default: true
     description: "Blockt die Suche nach einem nackten Bezeichner auf Source-Pfaden (Regex-Suchen bleiben frei) und liefert code_search-Treffer mit."
+  policy_enforce:
+    type: bool
+    default: true
+    description: "Ersetzt read_file/search_files auf Source-Code durch code_search (Ergebnis statt Block) und liefert im terminal-Guard Treffer mit. Aus = Policy-Middleware (inkl. execute_code-Gate) aus."
+  ticket_ttl_min:
+    type: str
+    default: "60"
+    description: "Gueltigkeit eines code_intel-Tickets in Minuten (als Text, Default 60): nach code_search/code_lsp auf eine Datei sind read_file-Zeilenbereiche so lange frei. Unlesbarer Wert = 60."
   log_level:
     type: str
     default: "WARNING"

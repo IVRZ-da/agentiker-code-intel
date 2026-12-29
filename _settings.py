@@ -63,6 +63,30 @@ SETTINGS: dict[str, dict[str, Any]] = {
             "(Regex-Suchen bleiben frei) und liefert code_search-Treffer mit."
         ),
     },
+    "policy_enforce": {
+        "env": "CODE_INTEL_POLICY",
+        "type": "bool",
+        "default": True,
+        "live": True,
+        "label": "Policy-Middleware",
+        "description": (
+            "Ersetzt read_file/search_files auf Source-Code durch code_search "
+            "(Ergebnis statt Block) und liefert im terminal-Guard Treffer mit. "
+            "Aus = Policy-Middleware (inkl. execute_code-Gate) aus."
+        ),
+    },
+    "ticket_ttl_min": {
+        "env": "CODE_INTEL_TICKET_TTL_MIN",
+        "type": "str",
+        "default": "60",
+        "live": True,
+        "label": "Ticket-TTL (Minuten)",
+        "description": (
+            "Gueltigkeit eines code_intel-Tickets in Minuten (als Text, Default 60): "
+            "nach code_search/code_lsp auf eine Datei sind read_file-Zeilenbereiche "
+            "so lange frei. Unlesbarer Wert = 60."
+        ),
+    },
     "log_level": {
         "env": "CODE_INTEL_LOG_LEVEL",
         "type": "str",

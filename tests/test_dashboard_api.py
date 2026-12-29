@@ -74,7 +74,10 @@ def test_status_lists_all_settings_with_source(api):
     assert data["plugin"] == "agentiker-code-intel"
     assert data["version"] == (PLUGIN_DIR / "VERSION").read_text(encoding="utf-8").strip()
     settings = data["settings"]
-    assert set(settings) == {"grep_guard", "read_file_guard", "search_files_guard", "log_level", "backup_dir"}
+    assert set(settings) == {
+        "grep_guard", "read_file_guard", "search_files_guard",
+        "policy_enforce", "ticket_ttl_min", "log_level", "backup_dir",
+    }
     assert settings["read_file_guard"]["value"] is False
     assert settings["read_file_guard"]["source"] == "config"
     assert settings["grep_guard"]["value"] is True
