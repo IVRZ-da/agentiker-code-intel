@@ -1,5 +1,57 @@
 # Changelog
 
+## [0.6.166] — 2026-12-29
+
+Policy-Middleware: Source-Code laeuft ueber code_intel (Plan
+`codeintel-policy-middleware`, `references/adoption-policy-2026-12.md`).
+Gemessen 15.-29.12. (state.db): 888 code_*-Calls gegen 27.111 Datei-/Terminal-
+Calls (1:30); 82 % aller read_file-Calls gehen auf Source, nur ~9 % mit
+Edit-Absicht; 934 Guard-Blocks mit ~7 % Konversion, 151/179 read_file-Blocks
+endeten in gechunktem read_file(offset/limit) (die Blockmeldung erlaubte den
+Zeilenbereich). Der Guard blockierte und zeigte den Ausweg — jetzt ersetzt die
+`tool_execution`-Middleware den Aufruf mit einem Erfolg statt einer
+Fehlermeldung.
+Volle Suite 7235 passed / 43 skipped, Coverage 91 %.
+
+### [added] Policy-Middleware R1-R3 (tool_execution)
+- `policy.py` neu: Ticket-Store (Session:File, monotone TTL `ticket_ttl_min`,
+  Default 60 Min, realpath-Key), Klassifikation ueber `tools.language.
+  detect_language` (Build-Artefakte, YAML/JSON/Logs, nicht unterstuetzte
+  Sprachen -> passthrough), `decide_read`/`decide_search`.
+- R1/R2: `read_file` auf Source liefert ohne Ticket die code_search-Uebersicht
+  (inkl. Symbole/Zeilennummern) als ERFOLG; Zeilenbereiche erst nach
+  `code_search`/`code_lsp` derselben Session auf dieselbe Datei (Ticket), ab
+  dann `next_call`. Fehler-Results und Verzeichnisse stellen kein Ticket aus.
+- R3: `search_files`-Bezeichnersuche auf Source liefert code_search-Treffer als
+  Erfolg; Regex/Glob/`file_glob`/`target=files`/Non-Source bleiben nativ.
+- `__init__.py`: `ctx.register_middleware("tool_execution", ...)` (hinter
+  `hasattr(ctx, "register_middleware")`, aeltere Hosts ohne Middleware-API
+  ueberspringen das).
+- Schalter: `policy_enforce` (Default true; Env `CODE_INTEL_POLICY=0` schaltet
+  die Policy aus), `ticket_ttl_min` (Env `CODE_INTEL_TICKET_TTL_MIN`).
+
+### [added] R4 terminal-Guard-Payload, R5 execute_code-Gate
+- `hooks.on_grep_guard` haengt bei einfachem grep mit nacktem Bezeichner die
+  code_search-Treffer an (zusaetzlich zur Uebersicht; Verzeichnis-Fallback
+  `_grep_dir_arg`, z. B. `grep -rn foo .`); Usage-Logging einmal pro Block.
+- `hooks._guard_concrete_call`/`_grep_hit_payload`: Pattern wird zuerst im
+  Rohtext gesucht — `grep -n "alpha" mod.py` nennt `query="alpha"` statt
+  `mod.py`.
+- `policy.on_pre_tool_call_execute_code`: blockt `execute_code`, das per
+  `subprocess`/`os.system`/`os.popen` (grep/sed/cat/...) oder
+  `open()`/`Path.read_text` Source liest (AST-praezise; schreibendes `open`
+  erlaubt; SyntaxError-Fallback per Regex), mit Hinweis + Treffer-/Overview-
+  Payload. `hermes_tools.terminal` laeuft ueber `handle_function_call` und
+  bleibt beim grep-Guard.
+
+### [manifest]
+- `plugin.yaml`: `provides_middleware: [tool_execution]`; `config_schema` um
+  `policy_enforce`/`ticket_ttl_min` erweitert (Spiegel zu `_settings.SETTINGS`).
+- Tests: `tests/test_policy_core.py`, `tests/test_policy_middleware.py`,
+  `tests/test_policy_search.py`, `tests/test_guard_terminal_payload.py`,
+  `tests/test_policy_execute_code.py`; `test_manifest_capabilities` prueft
+  `provides_middleware` gegen die Registrierung.
+
 ## [0.6.165] — 2026-12-29
 
 Fixwelle 55 (Bughunt-Runde 55, `references/bughunt-runde55.md`): alle 9 P2

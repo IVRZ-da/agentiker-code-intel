@@ -138,9 +138,9 @@ Details, API und Deploy-Fallen: `references/dashboard-einstellungen.md`.
 
 <!-- README_AUTO -->
 
-[![Version](https://img.shields.io/badge/version-0.6.165-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-7383%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-11-orange.svg)]()
+[![Version](https://img.shields.io/badge/version-0.6.166-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-7383%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-11-orange.svg)]()
 
-**Version:** 0.6.165
+**Version:** 0.6.166
 
 **Tests:** 7383 tests
 
@@ -237,13 +237,18 @@ Details, API und Deploy-Fallen: `references/dashboard-einstellungen.md`.
 
 ### Recent Changelog
 
-## [0.6.165] — 2026-12-29
+## [0.6.166] — 2026-12-29
 
-Fixwelle 55 (Bughunt-Runde 55, `references/bughunt-runde55.md`): alle 9 P2
-(R55-01..R55-09) behoben, Regressionstests in `tests/test_r55_*.py`.
-Volle Suite 7092 passed / 43 skipped. P3 R55-10..R55-17 bleiben offen (Backlog).
-
-### [fixed] CR-only — R55-01, R55-02, R55-06, R55-11
+Policy-Middleware: Source-Code laeuft ueber code_intel (Plan
+`codeintel-policy-middleware`, `references/adoption-policy-2026-12.md`).
+Gemessen 15.-29.12. (state.db): 888 code_*-Calls gegen 27.111 Datei-/Terminal-
+Calls (1:30); 82 % aller read_file-Calls gehen auf Source, nur ~9 % mit
+Edit-Absicht; 934 Guard-Blocks mit ~7 % Konversion, 151/179 read_file-Blocks
+endeten in gechunktem read_file(offset/limit) (die Blockmeldung erlaubte den
+Zeilenbereich). Der Guard blockierte und zeigte den Ausweg — jetzt ersetzt die
+`tool_execution`-Middleware den Aufruf mit einem Erfolg statt einer
+Fehlermeldung.
+Volle Suite 7235 passed / 43 skipped, Coverage 91 %.
 
 
 <!-- END README_AUTO -->
