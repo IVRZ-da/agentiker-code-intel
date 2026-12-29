@@ -254,6 +254,10 @@ def extract_file_call_graph(
     from .tools.base import _setup_query
     from .tools.symbols import extract_symbols
 
+    # R55-06: CR-only-Quellen auf LF normalisieren (laengengleich).
+    from ._offsets import normalise_parser_source
+
+    source = normalise_parser_source(source)
     text = source.decode("utf-8", errors="replace")
     setup = _setup_query(lang)
     if setup is None:
@@ -337,7 +341,7 @@ def ensure_call_graph(
 ) -> dict[str, Any]:
     """Call-Graph bauen/aktualisieren; Dateien inkrementell per SHA-256."""
     from ._paths import iter_source_files
-    from .tools.base import _EXT_TO_LANG
+    from .tools.base import _EXT_TO_LANG, _SYMBOL_QUERIES
 
     root_path = Path(str(root)).expanduser().resolve()
     con = _connect(root_path)
@@ -374,6 +378,15 @@ def ensure_call_graph(
                 continue
             lang = _EXT_TO_LANG.get(f.suffix.lower(), "")
             if not lang:
+                continue
+            # R55-05: Sprachen ohne Symbol-Query (z.B. .c/.cpp/.h/.antt aus
+            # _EXT_TO_LANG) sind dauerhaft nicht unterstuetzt — frueher warfen
+            # sie bei jedem Lauf CallGraphParseUnavailable und meldeten
+            # "dependencies missing", obwohl die Installation gesund ist.
+            # Statisch ueber _SYMBOL_QUERIES entscheiden (nicht ueber
+            # _setup_query): eine kaputte Laufzeit fuer eine unterstuetzte
+            # Sprache muss weiter sichtbar "unparsed" melden (R54-03).
+            if lang not in _SYMBOL_QUERIES:
                 continue
             scanned.append((rel, f, st, lang))
 

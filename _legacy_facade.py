@@ -306,6 +306,25 @@ def _arg_problem(name: str, payload: Any, schema: Any) -> Optional[str]:
         # still JSON. Validierung gegen lower-case, Handler normalisiert selbst.
         check_payload = dict(payload)
         check_payload["fmt"] = check_payload["fmt"].strip().lower()
+    # R55-08: die Fassade prueft Pflichtfelder nicht — `code_workspace_symbols
+    # {"query": "   "}` und `code_search_by_error {}` liefen mit status ok in
+    # den Handler (Defaults `path="."` bzw. cwd). Namespace-Dispatcher prueft
+    # das seit R54-13; hier dieselbe Regel (Leerzeichen = fehlend, `path`
+    # ausgenommen:  dessen Fehlermeldung kommt aus path_problem).
+    required = params.get("required") if isinstance(params, dict) else None
+    if isinstance(required, list) and required:
+        missing = []
+        for r in required:
+            value = check_payload.get(r)
+            if value in (None, ""):
+                missing.append(str(r))
+            elif r != "path" and isinstance(value, str) and not value.strip():
+                missing.append(str(r))
+        if missing:
+            return (
+                f"{name}: requires {', '.join(str(m) for m in missing)} "
+                "(missing_field)"
+            )
     return _validate_params(name, check_payload, props)
 
 

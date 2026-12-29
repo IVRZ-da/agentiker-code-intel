@@ -138,11 +138,11 @@ Details, API und Deploy-Fallen: `references/dashboard-einstellungen.md`.
 
 <!-- README_AUTO -->
 
-[![Version](https://img.shields.io/badge/version-0.6.164-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-7213%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-11-orange.svg)]()
+[![Version](https://img.shields.io/badge/version-0.6.165-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-7240%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-11-orange.svg)]()
 
-**Version:** 0.6.164
+**Version:** 0.6.165
 
-**Tests:** 7213 tests
+**Tests:** 7240 tests
 
 **Tools (74):**
 
@@ -237,15 +237,13 @@ Details, API und Deploy-Fallen: `references/dashboard-einstellungen.md`.
 
 ### Recent Changelog
 
-## [0.6.164] — 2026-12-24
+## [0.6.165] — 2026-12-29
 
-Fixwelle 54 (Bughunt-Runde 54, `references/bughunt-runde54.md`): alle 4 P1 und
-9 P2 (R54-01..R54-13) behoben, Regressionstests in `tests/test_r54_*.py`.
-Volle Suite 7054 passed / 42 skipped; Op-Screening identisch zum Vorstand;
-Hauptprozess-Proben `verify_all`: 19/19 nicht mehr reproduzierbar.
-P3 (R54-14..R54-34) bleiben offen (Backlog).
+Fixwelle 55 (Bughunt-Runde 55, `references/bughunt-runde55.md`): alle 9 P2
+(R55-01..R55-09) behoben, Regressionstests in `tests/test_r55_*.py`.
+Volle Suite 7092 passed / 43 skipped. P3 R55-10..R55-17 bleiben offen (Backlog).
 
-### [fixed] CR-only-Zeilenenden (`\r`) — R54-01
+### [fixed] CR-only — R55-01, R55-02, R55-06, R55-11
 
 
 <!-- END README_AUTO -->

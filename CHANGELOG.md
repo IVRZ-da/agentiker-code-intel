@@ -1,5 +1,53 @@
 # Changelog
 
+## [0.6.165] — 2026-12-29
+
+Fixwelle 55 (Bughunt-Runde 55, `references/bughunt-runde55.md`): alle 9 P2
+(R55-01..R55-09) behoben, Regressionstests in `tests/test_r55_*.py`.
+Volle Suite 7092 passed / 43 skipped. P3 R55-10..R55-17 bleiben offen (Backlog).
+
+### [fixed] CR-only — R55-01, R55-02, R55-06, R55-11
+
+- `tools/ast_edit_tools/replace_body.py`: `_decorator_span_start` parst die
+  Quelle ueber `_offsets.normalise_parser_source` (CR→LF, laengengleich) —
+  `@new_dec` ersetzt `@old_dec` wieder auf CR-only; `_shift_body` und
+  `_normalize_preindented` normalisieren vor dem Split und setzen mit dem
+  Dateiende wieder zusammen (Frueh-Ausgaenge geben das Original zurueck).
+- `_offsets.py`: `normalise_parser_source` neu; `_cookie_encoding` nutzt
+  `splitlines()` — PEP-263-Cookie in Zeile 2 einer CR-only-Datei wird erkannt
+  (kein UTF-8 unter latin-1-Cookie mehr).
+- `tools/symbols.py`, `tools/symbols_extractor.py`, `_call_graph.py`,
+  `lsp/bridge/server.py`: CR-only-Quellen werden vor dem tree-sitter-Parse
+  (und vor `didOpen` an den LSP-Server) auf LF normalisiert — Symbol-, Call-
+  Graph- und Dokument-Symbol-Zeilen stimmen. `lsp/tools_core.py`:
+  `code_document_symbols` liest `location.range` (pylsp SymbolInformation),
+  nicht nur `selectionRange`.
+
+### [fixed] Symlink-Wurzel, Call-Graph-Sprachen, repo_map-Cap — R55-03, R55-05, R55-04
+
+- `tools/batch.py`: `code_batch_refactor_tool` lehnt Symlink-Wurzel/Eltern-
+  Symlink per `reject_symlink_target` ab (schrieb sonst ausserhalb des Baums).
+- `_call_graph.py`: Sprachen ohne `_SYMBOL_QUERIES`-Eintrag (.c/.cpp/.h/.antt)
+  werden uebersprungen statt dauerhaft `unparsed`/„dependencies missing" zu
+  melden; `repo_map call_graph_truncated=true` entfaellt fuer solche Projekte.
+  Eine kaputte Laufzeit fuer eine unterstuetzte Sprache meldet weiter `unparsed`.
+- `tools/repo_map.py`: Shrink-Schleife zwingt `budget` unter
+  `estimated_tokens-1` (streng fallend, max 64 Runden) — `map` wird nicht mehr
+  auf 81 Zeichen geschnitten; `focus` auf 200 Zeichen gedeckelt.
+
+### [fixed] Zaehler und Legacy — R55-07, R55-14, R55-08, R55-09
+
+- `namespaces.py` `_reconcile_count`: `findings` (bughunt op=list) in die
+  Kappungs-Schleife; `open_count`/`counts_by_severity` neu zaehlen, Vor-Werte
+  in `*_before_truncation`; `truncated_before_cap` (scope sessions) wird mit
+  dem Top-Level-`truncated` zusammengefuehrt (of=60 statt 50).
+- `_legacy_facade.py`: `_arg_problem` prueft `required` (Leerzeichen = fehlend,
+  `path` ausgenommen) — Legacy-Tools lehnen fehlende Pflichtfelder mit
+  `missing_field` ab.
+- `tools/symbols.py`, `tools/symbols_extractor.py`: Verzeichnis-Scan meldet
+  `scan_truncated: true`, `truncated {reason: max_results}`, `status: partial`
+  und `hint`, wenn `max_results` greift.
+
 ## [0.6.164] — 2026-12-24
 
 Fixwelle 54 (Bughunt-Runde 54, `references/bughunt-runde54.md`): alle 4 P1 und

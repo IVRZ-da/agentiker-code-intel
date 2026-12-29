@@ -384,6 +384,12 @@ def code_document_symbols_tool(
         kind_val = sym.get("kind", 0)
         rng = sym.get("selectionRange", {})
         start = rng.get("start", {}) if rng else {}
+        # R55-06: pylsp antwortet mit SymbolInformation (``location.range``)
+        # statt DocumentSymbol (``selectionRange``); vorher stand jedes
+        # Symbol auf Zeile 1 (start.get("line", 0) + 1 mit leerem rng).
+        if not start:
+            loc_range = (sym.get("location") or {}).get("range") or {}
+            start = loc_range.get("start", {}) if isinstance(loc_range, dict) else {}
         formatted_sym = {
             "name": sym.get("name", ""),
             "kind": kind_val,

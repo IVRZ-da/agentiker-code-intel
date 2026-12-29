@@ -767,7 +767,8 @@ def _reconcile_count(out: str) -> str:
         data["total_returned"] = len(symbols)
         changed = True
     # R54-12: bughunt pattern/history meldeten count vor der Kappung der Liste.
-    for list_key in ("patterns", "sessions"):
+    # R55-07: `findings` (bughunt op=list) fehlte hier — 21/60 geliefert, count 60.
+    for list_key in ("patterns", "sessions", "findings"):
         items = data.get(list_key)
         counted = data.get("count")
         if (
@@ -779,6 +780,60 @@ def _reconcile_count(out: str) -> str:
             data["count_before_truncation"] = counted
             data["count"] = len(items)
             changed = True
+    # R55-07: bughunt op=list — open_count und counts_by_severity zaehlten
+    # ebenfalls vor dem Deckel.
+    _findings = data.get("findings")
+    if isinstance(_findings, list):
+        _delivered_open = sum(
+            1 for f in _findings
+            if isinstance(f, dict) and str(f.get("status") or "open") == "open"
+        )
+        _open_count = data.get("open_count")
+        if (
+            isinstance(_open_count, int)
+            and not isinstance(_open_count, bool)
+            and _open_count != _delivered_open
+        ):
+            data["open_count_before_truncation"] = _open_count
+            data["open_count"] = _delivered_open
+            changed = True
+        _sev_counts = data.get("counts_by_severity")
+        if isinstance(_sev_counts, dict):
+            _delivered_sev = {str(k): 0 for k in _sev_counts}
+            for _f in _findings:
+                if not isinstance(_f, dict):
+                    continue
+                _sev = str(_f.get("severity") or "").upper()
+                if _sev in _delivered_sev:
+                    _delivered_sev[_sev] += 1
+            if _delivered_sev != _sev_counts:
+                data["counts_by_severity_before_truncation"] = dict(_sev_counts)
+                data["counts_by_severity"] = _delivered_sev
+                changed = True
+    # R55-14: zweistufige Kappung (limit + Byte-Cap). cap_output legt die erste
+    # Stufe unter truncated_before_cap ab; das Top-Level-truncated beschrieb nur
+    # die zweite (of=50 bei total_sessions=60). of/dropped auf die Gesamtzahl.
+    _tb = data.get("truncated_before_cap")
+    _tr = data.get("truncated")
+    _sessions = data.get("sessions")
+    if (
+        isinstance(_tb, dict)
+        and isinstance(_tr, dict)
+        and isinstance(_sessions, list)
+        and _tb.get("scope") == "sessions"
+    ):
+        _prior_of = _tb.get("of")
+        if (
+            isinstance(_prior_of, int)
+            and not isinstance(_prior_of, bool)
+            and _prior_of >= len(_sessions)
+        ):
+            _merged = dict(_tr)
+            _merged["of"] = _prior_of
+            _merged["dropped"] = _prior_of - len(_sessions)
+            if _merged != _tr:
+                data["truncated"] = _merged
+                changed = True
     # R54-12: export zaehlte total_files/total_symbols vor der Kappung von
     # `symbols_by_file` (Daten-Map, cap_output kuerzt Eintraege und Wertelisten).
     by_file = data.get("symbols_by_file")

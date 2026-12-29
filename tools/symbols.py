@@ -92,6 +92,12 @@ def extract_symbols(
         return []
     parser, lang, query = result
 
+    # R55-06: CR-only-Quellen auf LF normalisieren — tree-sitter zaehlt Zeilen
+    # nur an \n, sonst stand jedes Symbol auf Zeile 1 (laengengleich, Byte-
+    # Spannen bleiben gueltig).
+    from .._offsets import normalise_parser_source
+
+    source = normalise_parser_source(source)
     tree = parser.parse(source)
     qc = QueryCursor(query)
     seen: set = set()
@@ -330,6 +336,9 @@ def _symbols_scan_directory(
     all_symbols = []
     count = 0
     done = False
+    # R55-09: der Scan brach bei max_results still ab (40 Dateien -> 2 Dateien,
+    # status ok ohne truncated). Jetzt sichtbar als scan_truncated.
+    hit_limit = False
     _skipped: list = []  # R52-09/25
     file_errors: list = []  # R52-12
     exts = {ext.lower() for ext in _EXT_TO_LANG}
@@ -396,9 +405,11 @@ def _symbols_scan_directory(
             available = max_results - count
             if available <= 0:
                 done = True
+                hit_limit = True
                 break
             if len(syms) > available:
                 syms = syms[:available]
+                hit_limit = True
 
         results.append({
             "path": str(file_path),
@@ -414,6 +425,7 @@ def _symbols_scan_directory(
 
         if max_results > 0 and count >= max_results:
             done = True
+            hit_limit = True
             break
 
     warnings = []
@@ -438,6 +450,15 @@ def _symbols_scan_directory(
             payload["file_errors"] = len(file_errors)
             payload["file_error_details"] = [f"{p}: {e}" for p, e in file_errors[:5]]
             payload["status"] = "partial"
+        if hit_limit:
+            payload["scan_truncated"] = True
+            payload["truncated"] = {"reason": "max_results", "limit": max_results}
+            payload["status"] = "partial"
+            payload["hint"] = (
+                f"max_results={max_results} erreicht — der Verzeichnis-Scan brach "
+                "vorzeitig ab; raise max_results (0 = unendlich) oder filtere mit "
+                "pattern/kind."
+            )
         if warnings:
             payload["warning"] = " ".join(warnings)
         return payload

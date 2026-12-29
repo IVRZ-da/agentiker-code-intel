@@ -399,7 +399,11 @@ def build_repo_map(
             "dropped_files": dropped,
             "estimated_tokens": used,
             "budget_tokens": budget,
-            "focus": focus or None,
+            # R55-04: focus stand roh im Payload; 9000 Zeichen Focus rissen das
+            # 8-KB-Limit allein und cap_output schnitt die map mit.
+            "focus": (
+                None if not focus else (focus if len(focus) <= 200 else focus[:197] + "...")
+            ),
             "personalized": bool(focus.strip()),
             "include_tests": bool(include_tests),
             "ranking": "pagerank(files, calls/implements x2 + imports x1, damping 0.85)",
@@ -410,15 +414,31 @@ def build_repo_map(
     budget = max(50, int(max_tokens))
     payload = _render(budget)
     if max_output_bytes and max_output_bytes > 0:
-        for _ in range(16):
+        for _ in range(64):
             # fmt_ok wrappt mit {"status": "ok"} — konservativ mitzaehlen.
             size = len(
                 json.dumps({"status": "ok", **payload}, ensure_ascii=False).encode("utf-8")
             )
             if size <= max_output_bytes or budget <= 50:
                 break
+            # R55-04: frueher sank budget nur um over/4; solange budget ueber
+            # estimated_tokens lag, blieb das Rendering konstant (16 Schritte
+            # -> budget 15552, JSON 8982 B > 7872) und cap_output schnitt die
+            # map auf 81 Zeichen. Jetzt unter den tatsaechlich genutzten Wert
+            # zwingen, damit _render mindestens eine Zeile fallen laesst.
+            used = payload.get("estimated_tokens")
             over = size - max_output_bytes
-            budget = max(50, budget - max(50, (over + 3) // 4))
+            step_budget = budget - max(50, (over + 3) // 4)
+            if (
+                isinstance(used, int)
+                and not isinstance(used, bool)
+                and used < step_budget
+            ):
+                step_budget = max(50, used - 1)
+            new_budget = max(50, min(step_budget, budget - 1))
+            if new_budget >= budget:
+                break
+            budget = new_budget
             payload = _render(budget)
     return payload
 

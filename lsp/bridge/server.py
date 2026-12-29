@@ -1665,6 +1665,10 @@ class LSPBridge:
                 # entstand ein zweites BOM und die Datei war nicht mehr
                 # kompilierbar (R10-5). Latin-1 wurde hier ausserdem zu U+FFFD.
                 content, _source_encoding = read_source(file_path)
+                # R55-06: CR-only-Quellen dem Server mit LF geben — LSP-Zeilen
+                # zaehlen nur \n, sonst steht jedes Symbol auf Zeile 0 (→ 1).
+                if "\r" in content and "\n" not in content:
+                    content = content.replace("\r", "\n")
             except OSError:
                 logger.warning("open_document: failed to read %s", file_path)
                 with self._lock:
@@ -1675,6 +1679,8 @@ class LSPBridge:
         else:
             # Aufrufer liefert den Text (z.B. nach einem Edit) — dann zählt der
             # Inhalt, nicht die Datei auf der Platte.
+            if "\r" in content and "\n" not in content:
+                content = content.replace("\r", "\n")
             stamp = ("text", hashlib.sha1(content.encode("utf-8", "replace")).hexdigest())
 
         with self._lock:

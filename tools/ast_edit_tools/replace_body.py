@@ -71,9 +71,18 @@ def _shift_body(text: str, prefix: str) -> str:
     statt 8 — "expected an indented block". Angehoben wird erst, wenn der erste
     Versuch nicht parst, damit ein bereits korrekt eingerückter Block bleibt.
     """
+    from ..._offsets import detect_newline_text, normalise_newlines
+
+    # R55-11: CR-only-Dateien bringen ``\r`` mit; ``split("\n")`` lieferte
+    # eine einzige Zeile, die R41-A7-Rettung scheiterte sichtbar. Auf LF
+    # normalisieren, mit dem Dateiende wieder zusammensetzen.
+    newline = detect_newline_text(text)
+    original = text
+    if newline != "\n":
+        text = normalise_newlines(text)
     lines = text.split("\n")
     if len(lines) < 2:
-        return text
+        return original
     # R42-P2: Zeilen INNERHALB eines mehrzeiligen Literals gehoeren zum
     # Literalwert. ``prefix + line`` schob dort vier Leerzeichen hinein: die
     # Datei parste weiter, der String-Inhalt war aber veraendert (status ok).
@@ -84,7 +93,7 @@ def _shift_body(text: str, prefix: str) -> str:
             out.append(line)
         else:
             out.append(prefix + line if line.strip() else "")
-    return "\n".join(out)
+    return newline.join(out)
 
 
 def _literal_continuation_lines(text: str) -> set:
@@ -127,6 +136,15 @@ def _normalize_preindented(new_body: str, sym_indent: str) -> str:
     """
     if not sym_indent or not new_body.strip():
         return new_body
+    from ..._offsets import detect_newline_text, normalise_newlines
+
+    # R55-11: dieselbe CR-only-Falle wie in _shift_body — auf LF normalisieren,
+    # mit dem Dateiende wieder zusammensetzen. Frueh-Ausgaenge geben das
+    # ORIGINAL zurueck (sonst schlich sich LF in eine CR-only-Datei).
+    original = new_body
+    newline = detect_newline_text(new_body)
+    if newline != "\n":
+        new_body = normalise_newlines(new_body)
     lines = new_body.split("\n")
     protected = _literal_continuation_lines(new_body)
     widths = [
@@ -135,10 +153,10 @@ def _normalize_preindented(new_body: str, sym_indent: str) -> str:
         if line.strip() and idx not in protected
     ]
     if not widths:
-        return new_body
+        return original
     common = min(widths)
     if common <= 0:
-        return new_body
+        return original
     out = []
     anchor_done = False
     for idx, line in enumerate(lines, start=1):
@@ -152,7 +170,7 @@ def _normalize_preindented(new_body: str, sym_indent: str) -> str:
             out.append(stripped)
         else:
             out.append(sym_indent + stripped)
-    return "\n".join(out)
+    return newline.join(out)
 
 
 def _syntax_error(content: bytes, path: str, language: Optional[str]) -> Optional[str]:
@@ -283,7 +301,14 @@ def code_replace_body_tool(
     if _lang_key2:
         _p2 = _get_parser(_lang_key2)
         if _p2 is not None:
-            _tree2 = _p2.parse(source_bytes)
+            # R55-01: CR-only-Quellen parst tree-sitter als EINE Zeile — der
+            # Knoten an ``start_byte`` hatte keinen ``decorated_definition``-
+            # Elternteil, ``@old_dec`` blieb stehen und der neue Dekorator
+            # wurde davorgesetzt. Erst die normalisierte Quelle parsen; die
+            # Byte-Spannen bleiben gleich (CR->LF ist laengengleich).
+            from ..._offsets import normalise_parser_source
+
+            _tree2 = _p2.parse(normalise_parser_source(source_bytes))
             _node_at = _tree2.root_node.named_descendant_for_byte_range(
                 start_byte, start_byte + 1
             )

@@ -93,6 +93,20 @@ def normalise_newlines(text: str) -> str:
     return text.replace("\r\n", "\n").replace("\r", "\n")
 
 
+def normalise_parser_source(source: bytes) -> bytes:
+    """CR-only-Quellen fuer den Parser auf LF bringen (R55-06).
+
+    tree-sitter erhoeht ``start_point``-Zeilen nur an ``\\n``; eine Datei mit
+    reinen ``\\r``-Zeilenenden lieferte deshalb fuer jedes Symbol Zeile 1.
+    Nur CR-only wird ersetzt — die Byte-Laenge bleibt gleich, Byte-Spannen
+    aus dem Baum stimmen also weiter. ``\\r\\n`` zaehlt tree-sitter bereits
+    korrekt.
+    """
+    if b"\r" in source and b"\n" not in source:
+        return source.replace(b"\r", b"\n")
+    return source
+
+
 def _utf16_column_to_index(line_text: str, utf16_column: int) -> int:
     """Rechnet eine LSP-Spalte (UTF-16-Code-Units) in einen Zeichenindex um."""
     if utf16_column <= 0:
@@ -132,9 +146,14 @@ def position_to_offset(
 
 
 def _cookie_encoding(raw: bytes) -> Optional[str]:
-    """R35-W6: deklarierte Kodierung aus einem PEP-263-Cookie (Zeile 1/2)."""
-    for line in raw.split(b"\n", 2)[:2]:
-        match = _CODING_COOKIE.match(line.rstrip(b"\r"))
+    """R35-W6: deklarierte Kodierung aus einem PEP-263-Cookie (Zeile 1/2).
+
+    R55-02: ``raw.split(b"\\n")`` erkannte eine CR-only-Datei nicht —
+    Zeile 1 (leer) und Zeile 2 (``# -*- coding: latin-1 -*-``) waren ein
+    einziger Chunk. ``splitlines`` trennt an ``\\r``, ``\\n`` und ``\\r\\n``.
+    """
+    for line in raw.splitlines()[:2]:
+        match = _CODING_COOKIE.match(line)
         if not match:
             continue
         name = match.group(1).decode("ascii", "ignore").strip()

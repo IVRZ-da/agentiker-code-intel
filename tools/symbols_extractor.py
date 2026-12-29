@@ -124,6 +124,10 @@ def extract_symbols(
     parser, lang, query = result
 
     source = _ensure_utf8(source)
+    # R55-06: CR-only-Quellen auf LF normalisieren (laengengleich).
+    from .._offsets import normalise_parser_source
+
+    source = normalise_parser_source(source)
     tree = parser.parse(source)
     qc = QueryCursor(query)
     seen: set = set()
@@ -668,6 +672,8 @@ def _symbols_scan_directory(
     all_symbols = []
     count = 0
     done = False
+    # R55-09: stiller Abbruch bei max_results — jetzt scan_truncated.
+    hit_limit = False
     dir_files = {}  # {file_path: mtime} for directory-level caching
     # R53-11: R52-09/12/25-Fixes aus dem Zwilling hierher geholt —
     # eine Traversierung mit Endungsfilter, nicht-regulaere und unlesbare
@@ -747,9 +753,11 @@ def _symbols_scan_directory(
             available = max_results - count
             if available <= 0:
                 done = True
+                hit_limit = True
                 break
             if len(syms) > available:
                 syms = syms[:available]
+                hit_limit = True
 
         results.append({
             "path": str(file_path),
@@ -765,6 +773,7 @@ def _symbols_scan_directory(
 
         if max_results > 0 and count >= max_results:
             done = True
+            hit_limit = True
             break
 
     warnings = []
@@ -790,6 +799,15 @@ def _symbols_scan_directory(
                 f"{p}: {e}" for p, e in file_errors[:5]
             ]
             payload["status"] = "partial"
+        if hit_limit:
+            payload["scan_truncated"] = True
+            payload["truncated"] = {"reason": "max_results", "limit": max_results}
+            payload["status"] = "partial"
+            payload["hint"] = (
+                f"max_results={max_results} erreicht — der Verzeichnis-Scan brach "
+                "vorzeitig ab; raise max_results (0 = unendlich) oder filtere mit "
+                "pattern/kind."
+            )
         if warnings:
             payload["warning"] = " ".join(warnings)
         return payload

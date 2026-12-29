@@ -20,7 +20,7 @@ from typing import Any, Dict, List, Optional
 from .._fmt import fmt_err, fmt_ok
 from .._logging import setup_logger as _setup_code_intel_logger
 from .._offsets import backup_file, read_source, write_source
-from .._write_guard import guard_write, guard_write_in_root
+from .._write_guard import guard_write, guard_write_in_root, reject_symlink_target
 from .._limits import is_too_large
 from .ast_grep_dynamic import (
     custom_language_cli_args,
@@ -963,6 +963,14 @@ def code_batch_refactor_tool(
     # und guard_write_in_root(filepath, directory) prueft gegen genau dieses
     # Fremdverzeichnis. abspath normalisiert nur ".." und ".".
     target = Path(os.path.abspath(str(target)))
+    # R55-03: eine Symlink-Wurzel (``path`` ist ein Link-Verzeichnis) oder ein
+    # Link im Elternpfad fuehrte dazu, dass ast-grep/fscks die Ziele aufloesten
+    # und guard_write_in_root(candidate, directory) gegen das aufgeloeste
+    # Fremdverzeichnis verglich — geschrieben wurde ausserhalb des uebergebenen
+    # Baums (status ok). Die Fassade lehnt Link-Pfade wie ueberall explizit ab.
+    _symlink_denied = reject_symlink_target(target, verb="code_batch_refactor")
+    if _symlink_denied:
+        return fmt_err(_symlink_denied)
 
     # R41-P1-05: `$1` ist keine ast-grep-Metavariable. Bei einem Codefragment-
     # Muster (kein Regex) deutet der ast-grep-Zweig `$1` als fehlende Capture
