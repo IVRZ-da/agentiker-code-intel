@@ -17,9 +17,15 @@ cd "$REPO" || exit 2
 # fehlt, NICHT auf den Bootstrap-Python ausgewichen: der kennt die Pakete nur
 # ueber PYTHONPATH, meldete "pytest fehlt" fuer den falschen Interpreter und
 # schickte den Leser in eine Reparatur, die die Laufzeit nicht erreicht (R17-02).
-RUNTIME_JSON="$(hermes --print-runtime-command 2>/dev/null | tail -1)"
+RUNTIME_JSON=""
 PY="${HERMES_RUNTIME_PY:-}"
 SITE="${HERMES_RUNTIME_SITE:-}"
+# Nur fragen, wenn der Hook nichts uebergibt: hermes --print-runtime-command
+# kann selbst einen pm-Sync anstossen (Env-Rotation), und die uebergebenen
+# Werte sind die Laufzeit, die der Hook gerade geprueft hat.
+if [ -z "$PY" ] || [ -z "$SITE" ]; then
+    RUNTIME_JSON="$(hermes --print-runtime-command 2>/dev/null | tail -1)"
+fi
 if [ -z "$SITE" ]; then
     SITE="$(printf '%s' "${PYTHONPATH:-}" | tr ':' '\n' \
             | sed 's:/*$::' \
@@ -49,11 +55,15 @@ fi
 # ``~/.local/bin/pylsp``, und dieses User-Install (Python 3.14) ist unvollstaendig
 # — ohne pluggy aus der Env bricht pylsp beim Start ab ("No module named 'pluggy'")
 # und 28 LSP-Tests werden rot. ``~/.hermes/plugins`` gehoert NICHT hinein.
-export PYTHONPATH="$SITE"
+# HERMES_RUNTIME_OVERLAY (vom Pre-Commit) liefert pytest & Co. vor die Env-Site:
+# die Laufzeit-Venv enthaelt keine Testwerkzeuge (dependency-groups dev) und wird
+# bei jeder Member-Aenderung durch eine neue Generation ersetzt.
+export PYTHONPATH="${HERMES_RUNTIME_OVERLAY:+$HERMES_RUNTIME_OVERLAY:}$SITE"
 
 if ! "$PY" -m pytest --version >/dev/null 2>&1; then
     echo "pytest fehlt in der Laufzeit-Env: $PY" >&2
-    echo "Reparatur: uv pip install --python $PY pytest pytest-cov pytest-xdist hypothesis" >&2
+    echo "Pre-Commit-Lauf setzt HERMES_RUNTIME_OVERLAY (Testtools in ~/.cache/code_intel-runtime-testtools)." >&2
+    echo "Manuell: HERMES_RUNTIME_OVERLAY=<overlay> setzen (Overlay: uv pip install --python $PY --target <overlay> pytest pytest-cov pytest-xdist hypothesis)" >&2
     exit 3
 fi
 

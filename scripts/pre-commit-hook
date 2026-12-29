@@ -38,6 +38,7 @@ Zum Überspringen:
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -1075,6 +1076,93 @@ def check_runtime_smoke() -> bool:
     return True
 
 
+#: Testwerkzeuge fuer die Release-Suite. Die Laufzeit-Venv enthaelt sie nie:
+#: hermes-agent/pyproject.toml fuehrt sie unter [dependency-groups] dev
+#: ("Build and test tooling never ships in runtime payloads"), und jede
+#: Member-Aenderung baut eine neue Generation. Deshalb landen sie per --target
+#: in einem persistenten Overlay (Cache-Key Python-Minor + Pins); die managed
+#: Venv (~/.hermes/installs/...) wird nie mutiert. pytest-Pin deckt sich mit der
+#: dev-Gruppe von hermes-agent.
+_RUNTIME_TESTTOOLS_PINS = (
+    "pytest==9.1.1",
+    "pytest-cov==7.1.0",
+    "pytest-xdist==3.9.0",
+    "hypothesis==6.177.5",
+)
+
+#: Lokal gebaute Test-Grammatik (nicht auf PyPI; tests/test_rattle_queries.py
+#: braucht Grammar 017). Fehlt sie, laeuft die Release-Suite mit 7 Fehlern —
+#: die Grammatik gehoert wie pytest zu den Dev-Werkzeugen des Overlays, nicht
+#: zu den Plugin-Laufzeitdeps.
+_RUNTIME_TESTTOOLS_LOCAL_WHEELS = (
+    "~/dev/plugins/tree-sitter-rattle/dist/tree_sitter_rattle-*.whl",
+)
+
+
+def _testtools_wheels() -> list[str]:
+    import glob
+
+    wheels: list[str] = []
+    for pattern in _RUNTIME_TESTTOOLS_LOCAL_WHEELS:
+        matches = sorted(glob.glob(os.path.expanduser(pattern)))
+        if matches:
+            wheels.append(matches[-1])
+    return wheels
+
+
+def _testtools_cache_root() -> Path:
+    return Path(os.path.expanduser("~/.cache/code_intel-runtime-testtools"))
+
+
+def runtime_testtools_overlay(python: str) -> tuple[str | None, str]:
+    """Overlay-Verzeichnis mit pytest & Co. fuer *python*; (None, grund) bei Fehler.
+
+    Idempotent ueber ``.ready`` (Signatur = Pin-Liste und damit der Cache-Key).
+    ``--target`` statt ``--python``-Venv: kein Schreiben in ~/.hermes/installs.
+    """
+    if not python or not os.access(python, os.X_OK):
+        return None, f"Interpreter nicht ausfuehrbar: {python}"
+    r = run_cmd(
+        [python, "-c", "import sys; print(f'{sys.version_info[0]}.{sys.version_info[1]}')"],
+        timeout=30,
+    )
+    lines = [ln for ln in (r.stdout or "").splitlines() if ln.strip()]
+    if r.returncode != 0 or not lines:
+        return None, f"Python-Version nicht ermittelbar ({python})"
+    minor = lines[-1].strip()
+    pin = _RUNTIME_TESTTOOLS_PINS[0].split("==", 1)[-1]
+    overlay = _testtools_cache_root() / f"py{minor}-pytest{pin.replace('.', '_')}"
+    ready = overlay / ".ready"
+    wheels = _testtools_wheels()
+    signature = "\n".join([*_RUNTIME_TESTTOOLS_PINS, *(os.path.basename(w) for w in wheels)])
+    try:
+        if ready.is_file() and ready.read_text(encoding="utf-8") == signature:
+            return str(overlay), ""
+    except OSError:
+        pass
+    uv = shutil.which("uv") or os.path.expanduser("~/.local/bin/uv")
+    if not (uv and os.access(uv, os.X_OK)):
+        return None, "uv nicht gefunden — Overlay nicht installierbar"
+    try:
+        overlay.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        return None, f"Overlay-Verzeichnis nicht anlegbar: {exc}"
+    r = run_cmd(
+        [uv, "pip", "install", "--python", python, "--target", str(overlay),
+         *_RUNTIME_TESTTOOLS_PINS, *wheels],
+        timeout=300,
+    )
+    if r.returncode != 0:
+        tail_lines = [ln for ln in (r.stderr or r.stdout or "").splitlines() if ln.strip()]
+        tail = tail_lines[-1][:200] if tail_lines else f"exit {r.returncode}"
+        return None, f"Overlay-Install scheiterte: {tail}"
+    try:
+        ready.write_text(signature, encoding="utf-8")
+    except OSError as exc:
+        return None, f"Overlay-Signatur nicht schreibbar: {exc}"
+    return str(overlay), ""
+
+
 def check_runtime_suite() -> bool:
     """Volle Suite in der Laufzeit-Env — nur beim Release, blockierend.
 
@@ -1094,9 +1182,16 @@ def check_runtime_suite() -> bool:
     if rt and rt.get("site"):
         run_env["HERMES_RUNTIME_PY"] = rt["python"]
         run_env["HERMES_RUNTIME_SITE"] = rt["site"]
+        overlay, overlay_msg = runtime_testtools_overlay(rt["python"])
+        if overlay:
+            run_env["HERMES_RUNTIME_OVERLAY"] = overlay
+        else:
+            run_env.pop("HERMES_RUNTIME_OVERLAY", None)
+            print(f"     ⚠️  Testtools-Overlay nicht verfuegbar: {overlay_msg}")
     else:
         run_env.pop("HERMES_RUNTIME_PY", None)
         run_env.pop("HERMES_RUNTIME_SITE", None)
+        run_env.pop("HERMES_RUNTIME_OVERLAY", None)
     r = run_cmd(["/bin/bash", script], timeout=600, env=run_env)
     out = (r.stdout or "").strip()
     if out:
@@ -1128,6 +1223,11 @@ def check_collect_floor() -> bool:
     run_env = dict(rt["env"])
     run_env["HERMES_RUNTIME_PY"] = rt["python"]
     run_env["HERMES_RUNTIME_SITE"] = rt["site"]
+    overlay, overlay_msg = runtime_testtools_overlay(rt["python"])
+    if overlay:
+        run_env["PYTHONPATH"] = overlay + os.pathsep + (run_env.get("PYTHONPATH") or "")
+    else:
+        print(f"     ⚠️  Testtools-Overlay nicht verfuegbar: {overlay_msg}")
     r = run_cmd([rt["python"], script, "--check"], timeout=300, env=run_env)
     lines = [ln for ln in (r.stdout or "").strip().splitlines() if ln.strip()]
     if lines:
