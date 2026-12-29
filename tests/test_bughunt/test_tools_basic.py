@@ -471,3 +471,140 @@ class TestGetCoreLoadsPatterns:
         from code_intel.bughunt.tools.base import _get_core
         core = _get_core()
         assert len(core.PATTERNS_BY_ID) >= 67, f"Erwartet >= 67 Built-in-Patterns, habe {len(core.PATTERNS_BY_ID)}"
+
+
+# ======================================================================
+# hunt_id (0.6.167): Input-Name gegen die Host-session_id-Kollision
+# ======================================================================
+
+
+def _session(monkeypatch, tmp_path):
+    _mock_core(monkeypatch, tmp_path)
+    import bughunt_core as bc
+    from bughunt_core import BugHuntSession
+    s = BugHuntSession(project="/test")
+    bc.save_session(s)
+    return s
+
+
+def _bughunt_spec():
+    """Frischer bughunt-Dispatcher aus den echten Schemas (ohne Plugin-Registrierung)."""
+    import importlib
+
+    ns = importlib.import_module("code_intel.namespaces")
+    schema_path = Path(__file__).resolve().parents[2] / "bughunt" / "data" / "tool_schemas.json"
+    entries = json.loads(schema_path.read_text(encoding="utf-8"))
+    catalog = {}
+    for e in entries:
+        mod = importlib.import_module(e["handler_module"])
+        catalog[e["name"]] = {
+            "schema": e["schema"],
+            "handler": getattr(mod, e["handler_name"]),
+            "description": e["schema"].get("description", ""),
+        }
+    return next(sp for sp in ns.build_tool_specs(catalog) if sp["name"] == "bughunt")
+
+
+class TestHuntIdInput:
+    """hunt_id ist der Schema-Name; session_id bleibt als Legacy-Fallback."""
+
+    def test_finding_accepts_hunt_id(self, monkeypatch, tmp_path):
+        s = _session(monkeypatch, tmp_path)
+        result = _ok(bug_hunt_finding({"hunt_id": s.session_id, "title": "T"}))
+        assert result["status"] != "error"
+        assert result["total_findings"] == 1
+
+    def test_hunt_id_wins_over_legacy_session_id(self, monkeypatch, tmp_path):
+        s = _session(monkeypatch, tmp_path)
+        result = _ok(bug_hunt_list({"hunt_id": s.session_id, "session_id": "fremde-id"}))
+        assert result.get("status") != "error"
+        assert result["session_id"] == s.session_id
+
+    def test_legacy_session_id_still_works(self, monkeypatch, tmp_path):
+        s = _session(monkeypatch, tmp_path)
+        result = _ok(bug_hunt_list({"session_id": s.session_id}))
+        assert result.get("status") != "error"
+        assert result["session_id"] == s.session_id
+
+    def test_missing_id_names_hunt_id(self, monkeypatch, tmp_path):
+        _mock_core(monkeypatch, tmp_path)
+        result = _ok(bug_hunt_finding({"title": "T"}))
+        assert result["status"] == "error"
+        assert "hunt_id" in result["error"]
+
+    def test_schemas_use_hunt_id_not_session_id(self):
+        schema_path = Path(__file__).resolve().parents[2] / "bughunt" / "data" / "tool_schemas.json"
+        entries = json.loads(schema_path.read_text(encoding="utf-8"))
+        with_id = 0
+        for e in entries:
+            params = e["schema"]["parameters"]
+            props = params.get("properties") or {}
+            required = params.get("required") or []
+            assert "session_id" not in props, e["name"]
+            assert "session_id" not in required, e["name"]
+            if "hunt_id" in props:
+                with_id += 1
+                assert props["hunt_id"]["type"] == "string"
+        assert with_id == 13
+        by_name = {e["name"]: e["schema"]["parameters"] for e in entries}
+        assert by_name["bug_hunt_finding"]["required"][0] == "hunt_id"
+        assert by_name["bug_hunt_list"]["required"] == ["hunt_id"]
+        assert "hunt_id" not in (by_name["bug_hunt_start"].get("required") or [])
+
+    def test_dispatcher_passes_hunt_id_despite_host_session_id(self, monkeypatch, tmp_path):
+        """End-to-End im Dispatcher: Host-kwarg session_id=local-<sha256> darf hunt_id nicht verdrängen."""
+        s = _session(monkeypatch, tmp_path)
+        spec = _bughunt_spec()
+        out = _ok(spec["handler"](
+            {"op": "finding", "hunt_id": s.session_id, "title": "via dispatcher"},
+            session_id="local-" + "ab" * 32,
+        ))
+        assert out.get("status") != "error", out
+        assert out["total_findings"] == 1
+
+    def test_dispatcher_accepts_legacy_session_id_alias(self, monkeypatch, tmp_path):
+        """Alte Aufrufe mit session_id erreichen den Handler (Alias) — auch trotz Host-kwarg."""
+        s = _session(monkeypatch, tmp_path)
+        spec = _bughunt_spec()
+        out = _ok(spec["handler"](
+            {"op": "list", "session_id": s.session_id},
+            session_id="local-" + "ab" * 32,
+        ))
+        assert out.get("status") != "error", out
+        assert out["session_id"] == s.session_id
+
+    def test_dispatcher_batch_accepts_legacy_session_id(self, monkeypatch, tmp_path):
+        """Batch: Top-Level- und Sub-Op-session_id erreichen Sub-Ops mit hunt_id-Property."""
+        s = _session(monkeypatch, tmp_path)
+        spec = _bughunt_spec()
+        host = "local-" + "ab" * 32
+        for args in (
+            {"op": "batch", "session_id": s.session_id, "ops": [{"op": "list"}]},
+            {"op": "batch", "ops": [{"op": "list", "session_id": s.session_id}]},
+        ):
+            raw = spec["handler"](args, session_id=host)
+            assert "requires hunt_id" not in raw, raw
+            assert s.session_id in raw
+
+    def test_dispatcher_batch_hunt_id_wins_over_legacy_session_id(self, monkeypatch, tmp_path):
+        """Batch: hunt_id hat Vorrang vor Legacy-session_id — unabhaengig von der Key-Reihenfolge."""
+        s = _session(monkeypatch, tmp_path)
+        spec = _bughunt_spec()
+        host = "local-" + "ab" * 32
+        for args in (
+            {"op": "batch", "hunt_id": s.session_id, "session_id": "fremd-id", "ops": [{"op": "list"}]},
+            {"op": "batch", "session_id": "fremd-id", "hunt_id": s.session_id, "ops": [{"op": "list"}]},
+        ):
+            raw = spec["handler"](args, session_id=host)
+            assert "requires hunt_id" not in raw, raw
+            assert s.session_id in raw and "fremd-id" not in raw
+
+    def test_hunt_session_id_ignores_host_context(self):
+        import importlib
+
+        bh_base = importlib.import_module("code_intel.bughunt.tools.base")
+
+        host = "local-" + "ab" * 32
+        assert bh_base.hunt_session_id({"session_id": host}) == ""
+        assert bh_base.hunt_session_id({"session_id": "6038c12b-159"}) == "6038c12b-159"
+        assert bh_base.hunt_session_id({"hunt_id": "6038c12b-159", "session_id": host}) == "6038c12b-159"

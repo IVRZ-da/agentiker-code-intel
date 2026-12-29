@@ -1,7 +1,7 @@
 ---
 name: bughunt
 description: "Bug-Hunt in agentiker-code-intel: Scan-Presets, Triage, Fix-Pipeline (Dispatcher bughunt)."
-version: 0.6.154
+version: 0.6.167
 author: agentiker
 license: MIT
 metadata:
@@ -86,6 +86,10 @@ bughunt(op="start", project="/srv/app")
 bughunt(op="scan", preset="medusa-full")   # genau eines: preset ODER patterns
 ```
 
+Seit 0.6.167 heisst der Session-Parameter aller bughunt-Ops `hunt_id` (der alte Name
+`session_id` kollidierte mit dem Host-Kontext; Legacy `session_id` wird als Agent-Argument
+noch akzeptiert, steht aber nicht mehr im Schema).
+
 Die alten Namen (`bug_hunt_scan`, `bug_hunt_start`, …) funktionieren weiter als
 `op`-Wert — nicht mehr als eigener Tool-Name. `CODE_INTEL_NAMESPACES=0` stellt die
 1:1-Registrierung aller 14 Tools wieder her (deferred, ohne Core-Rebind).
@@ -101,7 +105,7 @@ zwei Severity-Buckets ohne eigene Regel entfallen)
   Fix-Prompt zurück ("Führe delegate_task(goal=fix_prompt) aus") und ändert
   keinen Status. Danach stehen die Findings unverändert im Report. Der
   Statuswechsel läuft ausschließlich über
-  `bughunt(op="triage", session_id=…, finding_ids=[…], status="fixed", notes="…")`
+  `bughunt(op="triage", hunt_id=…, finding_ids=[…], status="fixed", notes="…")`
   — mehrere IDs in einem Call.
   **Auch die Parameter sind unterschiedlich:** `op=fix` nimmt `finding_id`
   (Singular) und antwortet auf `finding_ids=[…]` mit `Pflichtparameter fehlt:
@@ -129,7 +133,7 @@ zwei Severity-Buckets ohne eigene Regel entfallen)
 - **`op=scan` braucht `patterns` ODER `preset`.** Kategorien (`["security"]`) und
   Einzel-IDs (`["S024"]`) gehen beide; den Katalog selbst zeigt
   `bughunt(op="pattern")`. Fehlt beides, antwortet der Handler
-  `patterns oder preset erforderlich`. Das Schema verlangt nur `session_id` — ein
+  `patterns oder preset erforderlich`. Das Schema verlangt nur `hunt_id` — ein
   `required: ["patterns"]` macht den Preset-Pfad unerreichbar, weil der Handler
   Presets nur bei leerer Liste aufloest (das war der Fehler; nicht wieder
   einbauen). Bei gleichzeitig gesetztem `patterns` UND `preset` gewinnt das Preset,
@@ -140,10 +144,10 @@ zwei Severity-Buckets ohne eigene Regel entfallen)
 - **Die „aktive Session" im Prompt-Block ist seit 0.6.36 die Wahrheit von der Platte.**
   Der Block liest die offenen Session-Dateien: bei genau einer offenen Session nennt er
   sie als „Aktive Session" (plus Werkzeugzähler), bei mehreren listet er alle mit ID,
-  Projekt und offenen Findings und verlangt eine explizite `session_id`. Vorher stand
+  Projekt und offenen Findings und verlangt eine explizite `hunt_id`. Vorher stand
   dort die zuletzt gestartete Session des Prozesses — im Gateway mit parallelen
   Hermes-Sessions also oft eine fremde, und Befunde landeten im Hunt eines anderen
-  Projekts. Deshalb weiterhin: `session_id` in JEDEN Folgeaufruf, nie weglassen.
+  Projekts. Deshalb weiterhin: `hunt_id` in JEDEN Folgeaufruf, nie weglassen.
 - **`scan_notes` und `manual_scan_instructions` sind seit 0.6.36 getrennt.** Die
   Lauf-Notizen („✅ 3 Treffer automatisch erfasst", „ℹ️ keine Treffer (grep)",
   „⚠️ Timeout — KEINE Aussage") stehen in `scan_notes`; `manual_scan_instructions`
@@ -634,8 +638,11 @@ wird ueber `handler_module`/`handler_name`). Dasselbe fuer `group_by`, `response
 und alles, was der Dispatcher vor dem Handler prueft.
 
 **Pflichtparameter nie aus Host-kwargs fuellen.** Der Host reicht `session_id` (Hermes-Session,
-`local-…`) als kwarg in jeden Call. Wer kwargs vor der Pflichtpruefung per `setdefault` einsetzt,
-erfuellt damit `required: ["session_id"]` und der Handler meldet „Session local-… nicht gefunden"
+`local-…`) als kwarg in jeden Call. Seit 0.6.167 heisst der bughunt-Input `hunt_id`; im
+Dispatcher gewinnen Agent-Argumente, die Host-ID geht nur an die Pfadaufloesung (und
+`base.hunt_session_id` verwirft `local-…`/laenger als 64 Zeichen im `session_id`-Fallback).
+Wer kwargs vor der Pflichtpruefung per `setdefault` einsetzt, erfuellt damit
+`required: ["hunt_id"]` und der Handler meldet „Session local-… nicht gefunden"
 statt „Pflichtparameter fehlt" — ein Datenverlust-Eindruck statt einer Eingabehilfe. Reihenfolge:
 `required` zuerst lesen, injizieren nur fuer nicht-required Keys. `null` heisst „nicht gesetzt"
 (aus `args` entfernen), ein falscher Typ wird als `Typfehler: <key> (string erwartet, int
@@ -897,8 +904,10 @@ verworfen statt persistiert") ist derselbe Befund in Prosa.
   vorher eine Kopie in den Scratch-Ordner legen.
 - **`session_id` mit Präfix `local-` ist Hermes' eigene Session, keine Bug-Hunt-Session.**
   Der Host reicht sie als Argument in jedes Tool durch, auch wenn keines übergeben wurde;
-  `bug_hunt_history` antwortete deshalb immer mit „Session … nicht gefunden". Die
-  Tool-Seite ignoriert sie — jedes eigene Tool, das `session_id` auswertet, muss das
+  `bug_hunt_history` antwortete deshalb immer mit „Session … nicht gefunden". Seit 0.6.167
+  heisst der Input `hunt_id` (der Dispatcher mappt Legacy-`session_id` nur aus Agent-Args,
+  nie aus dem Host-kwarg; `base.hunt_session_id` verwirft `local-…`), die Tool-Seite
+  ignoriert die Host-ID — jedes eigene Tool, das `session_id` auswertet, muss das
   ebenfalls tun (nur `local-` schlucken, echte Tippfehler weiter melden).
 - **Plugin-Fixes wirken erst nach einem Hermes-Neustart.** Der laufende Prozess hält die
   alten Module im Speicher; eine grüne Suite belegt den Code, nicht das Live-Verhalten.

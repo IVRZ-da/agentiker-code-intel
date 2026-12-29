@@ -1,5 +1,39 @@
 # Changelog
 
+## [0.6.167] — 2026-12-29
+
+Bughunt im Hermes-Kontext wieder benutzbar: Der Host reicht seine eigene
+Session-ID (`local-<sha256>`, 70 Zeichen) als `session_id`-kwarg in jeden
+Tool-Call; der Dispatcher ueberschrieb damit das Agent-Argument und der
+Handler lehnte die ID ab (Regex max. 64 Zeichen, dazu „Session unlesbar …
+Die Datei bleibt erhalten"). In fts5_memory-Bughunt Runde 30 waren
+`op=list`/`op=finding`/`op=triage` so nicht aufrufbar (38 Findings nur
+ueber direkte Handler-Aufrufe erreichbar).
+
+### [changed] bughunt-Input heisst hunt_id
+- Schema: 13 Properties `session_id` -> `hunt_id` (12 required), Beschreibungen
+  und Help-Texte umgestellt; Antwortfeld `session_id` bleibt.
+- Handler lesen `hunt_id` zuerst, akzeptieren Legacy-`session_id` weiter
+  (`base.hunt_session_id`); Host-Kontext (`local-…`, >64 Zeichen) wird im
+  Fallback ignoriert.
+- Dispatcher: Agent-Argumente gewinnen ueber Host-kwargs; Legacy-`session_id`
+  wird fuer Ops mit `hunt_id`-Property aliasiert (auch im Batch; `hunt_id`
+  hat Vorrang, reihenfolgeunabhaengig). Host-ID nur noch fuer Pfadaufloesung.
+- Guidance (Prompt-Block, Hilfe, Instruktionen, `_compat/intent.py`,
+  `skills/references/bughunt.md`) empfiehlt durchgaengig `hunt_id`.
+
+### [fixed] ungueltige Hunt-ID sauber gemeldet
+- `persistence.session_id_validation_error` trennt formal ungueltige IDs von
+  einer existierenden, aber unlesbaren Datei: `local-…` -> Hinweis auf die
+  Hermes-Host-Session-ID, >64 Zeichen -> generische Laengenmeldung, sonst
+  `ungueltige hunt_id`. `_load_session`, `list`, `delete` und `history`
+  melden das ohne „Die Datei bleibt erhalten"; kaputte Dateien behalten ihre
+  bisherige Meldung.
+
+Tests: 1211 passed in tests/test_bughunt (2 skipped); neu
+tests/test_bughunt/test_session_id_validation.py, TestHostContext in
+tests/test_namespaces.py, TestHuntIdInput in tests/test_tools_basic.py.
+
 ## [0.6.166] — 2026-12-29
 
 Policy-Middleware: Source-Code laeuft ueber code_intel (Plan

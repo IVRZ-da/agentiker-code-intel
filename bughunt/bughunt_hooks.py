@@ -147,22 +147,22 @@ def session_context() -> str | None:
         total, parts = _finding_counts(session)
         if parts:
             lines.append(f"  Findings: {total} offen ({parts})")
-        # R9-32: Empfehlung mit session_id — ohne sie raet das Tool.
+        # R9-32: Empfehlung mit hunt_id — ohne sie raet das Tool.
         lines.append(
-            f'  Nutze bughunt(op="list", session_id="{sid}") für Details oder '
-            f'bughunt(op="finding", session_id="{sid}", …) für neue Funde.'
+            f'  Nutze bughunt(op="list", hunt_id="{sid}") für Details oder '
+            f'bughunt(op="finding", hunt_id="{sid}", …) für neue Funde.'
         )
     elif open_sessions:
         lines.append(
-            f"  Offene Sessions: {len(open_sessions)} — session_id explizit mitgeben"
+            f"  Offene Sessions: {len(open_sessions)} — hunt_id explizit mitgeben"
         )
         for session in open_sessions[:5]:
             lines.append("    " + _session_line(session))
         if len(open_sessions) > 5:
             lines.append(f"    … {len(open_sessions) - 5} weitere")
         lines.append(
-            "  session_id ist Pflicht — bughunt(op=\"history\", project=...) nennt die "
-            "Sessions, bughunt(op=\"list\", session_id=...) holt die Findings."
+            "  hunt_id ist Pflicht — bughunt(op=\"history\", project=...) nennt die "
+            "Sessions, bughunt(op=\"list\", hunt_id=...) holt die Findings."
         )
     else:
         cached = _get_cached("recent_sessions")

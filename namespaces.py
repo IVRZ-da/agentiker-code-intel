@@ -483,7 +483,7 @@ def _group_help(
         lines[0] += " Advanced: op=advanced subop=<op>."
     if group == "bughunt":
         lines.append(
-            '  op=batch  {ops: [{"op": "list"}, {"op": "stats"}], session_id: "..."} — '
+            '  op=batch  {ops: [{"op": "list"}, {"op": "stats"}], hunt_id: "..."} — '
             "mehrere Ops dieser Gruppe in einem Call"
         )
     else:
@@ -1271,8 +1271,17 @@ def _make_handler(
         )
 
     def _handler(args: dict | None = None, **kwargs: Any) -> str:
-        payload = dict(args or {})
-        payload.update(kwargs)
+        # Der Host reicht seine Kontextfelder (session_id, conversation_id,
+        # task_id, user_task) als kwargs in jeden Tool-Call. Ein gleichnamiges
+        # Agent-Argument (bughunt: session_id = Hunt-Session) darf davon nicht
+        # ueberschrieben werden — vorher stand nach
+        # ``payload.update(kwargs)`` die 70-Zeichen-Host-ID "local-<sha256>" im
+        # Payload und bughunt lehnte sie als "ungueltige session_id" ab.
+        # Deshalb: kwargs sind die Basis, args gewinnen. Die Host-Session-ID
+        # bleibt separat fuer die Pfadaufloesung erhalten.
+        payload = dict(kwargs)
+        payload.update(args or {})
+        host_session_id = str(kwargs.get("session_id") or "").strip()
         # Ausgabe-Modus: ``format="json"`` (Default, Agenten) oder ``"panel"``
         # (Menschen). ``_raw`` bleibt als Alias gueltig — Scout sendet es
         # unveraendert weiter, seit die Einzeltools gefaltet wurden.
@@ -1309,7 +1318,7 @@ def _make_handler(
                 mode_flag = payload.pop("format")
         token = set_output_mode(mode_flag if mode_flag not in (None, "") else raw_flag)
         try:
-            return _run(payload)
+            return _run(payload, host_session_id=host_session_id)
         except Exception as exc:  # noqa: BLE001 — kein Handler darf den Turn sprengen
             # R33-B1/B2/A9: ein Handler-Fehler ist eine Antwort, kein Traceback.
             # Vorher verliessen KeyError (timeline), NotADirectoryError
@@ -1321,7 +1330,7 @@ def _make_handler(
         finally:
             reset_output_mode(token)
 
-    def _run(payload: dict) -> str:
+    def _run(payload: dict, host_session_id: str = "") -> str:
         op = str(payload.pop("op", "") or "").strip()
 
         if op == "batch":
@@ -1369,6 +1378,20 @@ def _make_handler(
                         continue
                     _spec = _props.get(k)
                     if _spec is None:
+                        # 0.6.167: Legacy-Alias im Batch — das Top-Level-
+                        # session_id (nicht der Host-kwarg) gilt fuer Sub-Ops
+                        # mit hunt_id-Property weiter. hunt_id hat Vorrang,
+                        # egal in welcher Key-Reihenfolge es im Payload steht.
+                        if (
+                            k == "session_id"
+                            and "hunt_id" in _props
+                            and not str(payload.get("hunt_id") or "").strip()
+                            and not str(sub.get("hunt_id") or "").strip()
+                            and str(v or "").strip()
+                            and str(v).strip() != host_session_id
+                        ):
+                            merged["hunt_id"] = str(v).strip()
+                            continue
                         _dropped.append(k)
                         continue
                     _enum = _spec.get("enum")
@@ -1377,7 +1400,7 @@ def _make_handler(
                         continue
                     merged[k] = v
                 merged.update({k: v for k, v in sub.items() if v is not None})
-                out = _run(merged)
+                out = _run(merged, host_session_id=host_session_id)
                 try:
                     decoded: Any = json.loads(out)
                 except (ValueError, TypeError):
@@ -1500,7 +1523,11 @@ def _make_handler(
         if isinstance(payload.get("path"), str) and payload["path"].strip():
             from ._paths import resolve_session_relative_path
 
-            _abs = resolve_session_relative_path(payload["path"], payload.get("session_id"))
+            # Die Session-cwd gehoert dem Host, nicht einem Op-Argument
+            # (bughunt: session_id = Hunt-Session). Erst der Host-Kontext,
+            # nur ohne ihn der Payload-Wert (direkte Aufrufe/Tests).
+            _path_sid = host_session_id or payload.get("session_id")
+            _abs = resolve_session_relative_path(payload["path"], _path_sid)
             if _abs and _abs != payload["path"]:
                 payload["path"] = _abs
 
@@ -1508,6 +1535,22 @@ def _make_handler(
         tool = catalog.get(tool_name)
         if tool is None or tool.get("handler") is None:
             return _error(f"{group}: op '{op}' has no handler ({tool_name} not registered)")
+
+        # 0.6.167: Legacy-Alias session_id -> hunt_id. Das Schema fuehrt seit der
+        # Umbenennung hunt_id; ein alter Aufruf mit session_id soll dennoch beim
+        # Handler ankommen (base.hunt_session_id akzeptiert beides). Der
+        # Host-Kontext (kwargs session_id = local-<sha256>) ist kein Alias —
+        # deshalb zaehlt nur ein abweichend gesetztes Payload-Feld.
+        _pl_sid = payload.get("session_id")
+        if (
+            isinstance(_pl_sid, str)
+            and _pl_sid.strip()
+            and _pl_sid.strip() != host_session_id
+            and not payload.get("hunt_id")
+        ):
+            _tool_props = ((tool.get("schema") or {}).get("parameters") or {}).get("properties") or {}
+            if "hunt_id" in _tool_props:
+                payload["hunt_id"] = _pl_sid.strip()
 
         required = ((tool.get("schema") or {}).get("parameters") or {}).get("required") or []
         # R54-13: auch reine Leerzeichen gelten als fehlend — sonst umging

@@ -108,7 +108,7 @@ _INTENT_SPECS: dict[str, tuple[str, list[tuple[str, str, str, str]]]] = {
         ("bughunt", "start", "project", "Session starten"),
         ("bughunt", "scan", "patterns", "Automatische grep-Scans"),
         ("bughunt", "finding", "title, severity", "Finding erfassen"),
-        ("bughunt", "fix", "session_id, finding_id", "Auto-Fix via Subagent"),
+        ("bughunt", "fix", "hunt_id, finding_id", "Auto-Fix via Subagent"),
         ("bughunt", "report", "format", "Report generieren"),
         ("bughunt", "pattern", "list|save", "Pattern-Bibliothek"),
     ]),

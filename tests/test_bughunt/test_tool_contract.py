@@ -223,7 +223,7 @@ def test_scan_schema_declares_preset_and_frameworks():
     params = scan["schema"]["parameters"]
 
     assert "patterns" not in (params.get("required") or [])
-    assert params["required"] == ["session_id"]
+    assert params["required"] == ["hunt_id"]
     assert "preset" in params["properties"]
     assert "frameworks" in params["properties"]
 

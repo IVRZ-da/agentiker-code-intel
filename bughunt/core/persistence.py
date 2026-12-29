@@ -89,6 +89,34 @@ def _session_path(session_id: str) -> Path:
     return path
 
 
+def session_id_validation_error(session_id: str) -> Optional[str]:
+    """Formaler Fehler der Eingabe-ID (None = formal gueltig). 0.6.167.
+
+    Trennt eine ungueltige ID (z.B. die 70-Zeichen-Host-ID ``local-<sha256>``)
+    von einer existierenden, aber unlesbaren Session-Datei. ``session_load_error``
+    liefert fuer beides einen Text — die Tools meldeten die Host-ID deshalb als
+    "Session unlesbar … Die Datei bleibt erhalten" und luden zum Reparieren einer
+    Datei ein, die es nie gab.
+    """
+    try:
+        _canonical_session_id(session_id)
+    except ValueError as exc:
+        sid = str(session_id or "").strip()
+        if sid.startswith("local-"):
+            return (
+                f"ungueltige hunt_id: {_brief(session_id)} — das ist die "
+                f"Hermes-Host-Session-ID (local-…, {len(sid)} Zeichen), keine "
+                "Bug-Hunt-Session. hunt_id aus bughunt(op=start) verwenden."
+            )
+        if len(sid) > 64:
+            return (
+                f"ungueltige hunt_id: {_brief(session_id)} — hoechstens 64 Zeichen "
+                "(A-Za-z0-9_-), hunt_id aus bughunt(op=start) verwenden."
+            )
+        return str(exc).replace("session_id", "hunt_id")
+    return None
+
+
 @contextmanager
 def _session_lock(session_id: str, timeout: Optional[float] = None) -> Iterator[None]:
     """Exklusiver Lock je Session — serialisiert Schreibvorgaenge ueber Prozesse.

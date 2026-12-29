@@ -515,7 +515,7 @@ def _build_scan_result(session_id: str, pattern_ids: list, resolved: list,
             + (f" ({auto_total} Treffer nicht gespeichert, "
                f"auto_add_findings=false)" if not auto_add else "")
             + f". Manuelle Scans: {len(scan_result['manual_instructions'])} offen.\n"
-            f"Nutze bughunt(op='list', session_id='{base.short_arg(session_id)}') für Details."
+            f"Nutze bughunt(op='list', hunt_id='{base.short_arg(session_id)}') für Details."
         ),
     }
     if fw_profile:
@@ -698,9 +698,9 @@ def bug_hunt_scan(args: dict, **kwargs) -> str:
     - auto_add_findings: Findings automatisch zur Session hinzufügen (Default: True)
     """
     core = base._get_core()
-    session_id = str(args.get("session_id") or "").strip()
+    session_id = base.hunt_session_id(args)
     if not session_id:
-        return base._err("session_id ist erforderlich")
+        return base._err("hunt_id ist erforderlich — Session-ID aus bughunt(op=start)")
     session = core.load_session(session_id)
     if not session:
         return base._err(f"Session {base.short_arg(session_id)} nicht gefunden")
@@ -974,10 +974,10 @@ def bug_hunt_scan(args: dict, **kwargs) -> str:
 def bug_hunt_verify(args: dict, **kwargs) -> str:
     """Verify if a finding's bug still exists."""
     core = base._get_core()
-    session_id = str(args.get("session_id") or "").strip()
+    session_id = base.hunt_session_id(args)
     finding_id = str(args.get("finding_id") or "").strip()
     if not session_id:
-        return base._err("session_id ist erforderlich")
+        return base._err("hunt_id ist erforderlich — Session-ID aus bughunt(op=start)")
     if not finding_id:
         return base._err("finding_id ist erforderlich")
     session = core.load_session(session_id)
@@ -1058,9 +1058,9 @@ def bug_hunt_fix(args: dict, **kwargs) -> str:
     manual fix instructions.
     """
     core = base._get_core()
-    session_id = str(args.get("session_id") or "").strip()
+    session_id = base.hunt_session_id(args)
     if not session_id:
-        return base._err("session_id ist erforderlich")
+        return base._err("hunt_id ist erforderlich — Session-ID aus bughunt(op=start)")
     finding_id = str(args.get("finding_id") or "").strip()
     if not finding_id:
         return base._err("finding_id ist erforderlich")
@@ -1118,7 +1118,7 @@ def bug_hunt_fix(args: dict, **kwargs) -> str:
         "instruction": (
             f"Führe delegate_task(goal=fix_prompt) aus, um den Fix automatisch "
             f"anzuwenden. Danach den Status setzen: bug_hunt_triage("
-            f"session_id='{base.short_arg(session_id)}', "
+            f"hunt_id='{base.short_arg(session_id)}', "
             f"finding_ids=['{base.short_arg(finding_id)}'], "
             f"status='fixed')."
         ),

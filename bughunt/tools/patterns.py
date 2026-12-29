@@ -71,9 +71,9 @@ def _pattern_save(args: dict, core) -> str:
 
 def _pattern_save_from_session(args: dict, core) -> str:
     """Custom Pattern aus einem Finding extrahieren."""
-    session_id = str(args.get("session_id") or "").strip()
+    session_id = base.hunt_session_id(args)
     if not session_id:
-        return base._err("session_id ist erforderlich")
+        return base._err("hunt_id ist erforderlich — Session-ID aus bughunt(op=start)")
     finding_id = str(args.get("finding_id") or "").strip()
     if not finding_id:
         return base._err("finding_id ist erforderlich")
@@ -164,9 +164,9 @@ def _pattern_delete_custom(args: dict, core) -> str:
 
 def _pattern_import_from_session(args: dict, core) -> str:
     """Bulk-Import von Findings als Custom Patterns."""
-    session_id = str(args.get("session_id") or "").strip()
+    session_id = base.hunt_session_id(args)
     if not session_id:
-        return base._err("session_id ist erforderlich")
+        return base._err("hunt_id ist erforderlich — Session-ID aus bughunt(op=start)")
     session = core.load_session(session_id)
     if not session:
         return base._err(f"Session {base.short_arg(session_id)} nicht gefunden")

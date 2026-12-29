@@ -26,6 +26,30 @@ def short_arg(value: Any, limit: int = 64) -> str:
         return text
     return f"{text[:limit]}…(len={len(text)})"
 
+
+def hunt_session_id(args: dict) -> str:
+    """Hunt-Session-ID aus den Argumenten (``hunt_id``, Legacy ``session_id``).
+
+    0.6.167: Hermes schickt seine eigene Session-ID (``local-<sha256>``, 70
+    Zeichen) als kwarg in jeden Tool-Call. Im Dispatcher-Schema heisst der
+    Input deshalb ``hunt_id`` — der alte Name ``session_id`` kollidierte mit
+    diesem Host-Kontext. Direkte Handler-Aufrufer und aeltere Clients duerfen
+    weiter ``session_id`` schicken; ``hunt_id`` hat Vorrang.
+    """
+    if not isinstance(args, dict):
+        return ""
+    text = str(args.get("hunt_id") or "").strip()
+    if text:
+        return text
+    text = str(args.get("session_id") or "").strip()
+    # Der Dispatcher reicht die Host-Session-ID (Hermes: local-<sha256>, 70
+    # Zeichen) als Kontextfeld in den Payload. Das ist keine Hunt-Session —
+    # ohne diese Ausnahme antwortet z.B. pattern(action=save_from_session)
+    # "Session local-… nicht gefunden" statt "hunt_id ist erforderlich".
+    if text.startswith("local-") or len(text) > 64:
+        return ""
+    return text
+
 # Import shared tool dispatch (scout/shared/tool_call.py)
 try:
     from .._compat.tool_call import _call_tool

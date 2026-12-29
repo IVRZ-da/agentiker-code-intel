@@ -31,6 +31,16 @@ def _session_load_reason(session_id: str) -> str:
         return ""
 
 
+def _invalid_id_error(session_id: str) -> str:
+    """Meldung fuer formal ungueltige IDs ("" = gueltig). 0.6.167."""
+    try:
+        from ..core.persistence import session_id_validation_error
+        return session_id_validation_error(session_id) or ""
+    except Exception:  # pragma: no cover — Core-Fassade ohne den Helfer
+        logger.debug("session_id_validation_error nicht verfuegbar", exc_info=True)
+        return ""
+
+
 def _load_session(core, session_id: str) -> tuple[Any, str]:
     """Session laden oder ``(None, Fehlerantwort)``.
 
@@ -38,7 +48,13 @@ def _load_session(core, session_id: str) -> tuple[Any, str]:
     ``None``. Die Unterscheidung kommt aus ``session_load_error`` — sonst
     melden die Tools einen korrupten Bestand als "nicht gefunden" und der
     Agent legt eine neue Session an, statt die Datei zu retten.
+    0.6.167: eine formal ungueltige ID (z.B. die 70-Zeichen-Host-ID
+    ``local-<sha256>``) ist kein kaputter Bestand — eigene Meldung ohne
+    "Die Datei bleibt erhalten".
     """
+    invalid = _invalid_id_error(session_id)
+    if invalid:
+        return None, base._err(invalid)
     session = core.load_session(session_id)
     if session is not None:
         return session, ""
@@ -47,7 +63,7 @@ def _load_session(core, session_id: str) -> tuple[Any, str]:
         return None, base._err(
             f"Session {_short(session_id)} unlesbar: {reason}. Die Datei bleibt erhalten "
             "— Speichern bricht ab statt sie zu ueberschreiben. Reparieren oder "
-            "mit bughunt(op='delete', session_id=...) entfernen und neu anlegen."
+            "mit bughunt(op='delete', hunt_id=...) entfernen und neu anlegen."
         )
     return None, base._err(f"Session {_short(session_id)} nicht gefunden")
 
@@ -148,7 +164,7 @@ def bug_hunt_start(args: dict, **kwargs) -> str:
         **({"warning": project_warning} if project_warning else {}),
         "instruction": (
             "Möchtest du automatische Scans ausführen? Rufe bughunt(op='scan', "
-            "session_id=..., patterns=['security'] oder ['S001','C001']) auf. "
+            "hunt_id=..., patterns=['security'] oder ['S001','C001']) auf. "
             "Oder erfasse Findings manuell mit bughunt(op='finding', ...)."
         ),
     })
@@ -256,9 +272,9 @@ def _line_error(args: dict) -> str:
 def bug_hunt_finding(args: dict, **kwargs) -> str:
     """Add a finding to a session."""
     core = base._get_core()
-    session_id = str(args.get("session_id") or "").strip()
+    session_id = base.hunt_session_id(args)
     if not session_id:
-        return base._err("session_id ist erforderlich")
+        return base._err("hunt_id ist erforderlich — Session-ID aus bughunt(op=start)")
     session, error = _load_session(core, session_id)
     if error:
         return error
@@ -363,9 +379,12 @@ def bug_hunt_finding(args: dict, **kwargs) -> str:
 def bug_hunt_list(args: dict, **kwargs) -> str:
     """List findings for a session, filterable."""
     core = base._get_core()
-    session_id = str(args.get("session_id") or "").strip()
+    session_id = base.hunt_session_id(args)
     if not session_id:
-        return base._err("session_id ist erforderlich")
+        return base._err("hunt_id ist erforderlich — Session-ID aus bughunt(op=start)")
+    invalid = _invalid_id_error(session_id)
+    if invalid:
+        return base._err(invalid)
     session = core.load_session(session_id)
     if session is None:
         reason = _session_load_reason(session_id)
@@ -378,7 +397,7 @@ def bug_hunt_list(args: dict, **kwargs) -> str:
         message = (
             f"Session {_short(session_id)} unlesbar: {_short(reason, 300)}. Die Datei bleibt erhalten "
             "— Speichern bricht ab statt sie zu ueberschreiben. Mit "
-            "bughunt(op='delete', session_id=...) entfernen und neu anlegen."
+            "bughunt(op='delete', hunt_id=...) entfernen und neu anlegen."
         )
         return json.dumps({
             "session_id": _short(session_id),
@@ -432,18 +451,23 @@ def bug_hunt_delete(args: dict, **kwargs) -> str:
     only points at ``delete_session()``; this op is that missing caller.
     """
     base._get_core()  # Store-Init (SCOUT_DATA_DIR) vor dem Pfadcheck
-    session_id = str(args.get("session_id") or "").strip()
+    session_id = base.hunt_session_id(args)
     if not session_id:
         return json.dumps({
             "deleted": False, "session_id": "",
-            "error": "session_id ist erforderlich — ohne ID wird nichts geloescht.",
-            "message": "session_id ist erforderlich — ohne ID wird nichts geloescht.",
+            "error": "hunt_id ist erforderlich — ohne ID wird nichts geloescht.",
+            "message": "hunt_id ist erforderlich — ohne ID wird nichts geloescht.",
             "status": "error",
+        }, ensure_ascii=False)
+    invalid = _invalid_id_error(session_id)
+    if invalid:
+        return json.dumps({
+            "deleted": False, "session_id": _short(session_id),
+            "error": invalid, "message": invalid, "status": "error",
         }, ensure_ascii=False)
     reason = _session_load_reason(session_id)
     from ..core.persistence import delete_session_with_reason
     deleted, refusal = delete_session_with_reason(session_id)
-
     if not deleted:
         # Die Ablehnung (Pfad ausserhalb des Stores, ungueltige ID) darf nicht
         # als "gibt es nicht" verschwinden — sie ist ein Sicherheitsbefund.
@@ -466,9 +490,9 @@ def bug_hunt_delete(args: dict, **kwargs) -> str:
 def bug_hunt_close(args: dict, **kwargs) -> str:
     """Close a bug-hunt session."""
     core = base._get_core()
-    session_id = str(args.get("session_id") or "").strip()
+    session_id = base.hunt_session_id(args)
     if not session_id:
-        return base._err("session_id ist erforderlich")
+        return base._err("hunt_id ist erforderlich — Session-ID aus bughunt(op=start)")
     session, error = _load_session(core, session_id)
     if error:
         return error
@@ -537,9 +561,9 @@ def bug_hunt_close(args: dict, **kwargs) -> str:
 def bug_hunt_triage(args: dict, **kwargs) -> str:
     """Update severity/status for findings."""
     core = base._get_core()
-    session_id = str(args.get("session_id") or "").strip()
+    session_id = base.hunt_session_id(args)
     if not session_id:
-        return base._err("session_id ist erforderlich")
+        return base._err("hunt_id ist erforderlich — Session-ID aus bughunt(op=start)")
     session, error = _load_session(core, session_id)
     if error:
         return error
@@ -743,9 +767,9 @@ def _report_metrics(core, session) -> dict:
 def bug_hunt_report(args: dict, **kwargs) -> str:
     """Generate a structured bug-hunt report."""
     core = base._get_core()
-    session_id = str(args.get("session_id") or "").strip()
+    session_id = base.hunt_session_id(args)
     if not session_id:
-        return base._err("session_id ist erforderlich")
+        return base._err("hunt_id ist erforderlich — Session-ID aus bughunt(op=start)")
     session, error = _load_session(core, session_id)
     if error:
         return error
@@ -796,9 +820,9 @@ def bug_hunt_report(args: dict, **kwargs) -> str:
 def bug_hunt_export(args: dict, **kwargs) -> str:
     """Export findings as JSON or Markdown."""
     core = base._get_core()
-    session_id = str(args.get("session_id") or "").strip()
+    session_id = base.hunt_session_id(args)
     if not session_id:
-        return base._err("session_id ist erforderlich")
+        return base._err("hunt_id ist erforderlich — Session-ID aus bughunt(op=start)")
     session, error = _load_session(core, session_id)
     if error:
         return error
@@ -861,9 +885,9 @@ def bug_hunt_export(args: dict, **kwargs) -> str:
 def bug_hunt_stats(args: dict, **kwargs) -> str:
     """Statistics about findings in a session (Zaehler, Top-Dateien, Status)."""
     core = base._get_core()
-    session_id = str(args.get("session_id") or "").strip()
+    session_id = base.hunt_session_id(args)
     if not session_id:
-        return base._err("session_id ist erforderlich")
+        return base._err("hunt_id ist erforderlich — Session-ID aus bughunt(op=start)")
     session, error = _load_session(core, session_id)
     if error:
         return error

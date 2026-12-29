@@ -112,7 +112,7 @@ code_impact(path="src/service.py", line=42)
 ```python
 # code-intel finds dead code → scout scans automatically
 analysis_deadcode(path="src/")
-bug_hunt_scan(session_id="...", patterns=["analysis"])
+bug_hunt_scan(hunt_id="...", patterns=["analysis"])
 ```
 
 ### Einstellungen
@@ -138,11 +138,11 @@ Details, API und Deploy-Fallen: `references/dashboard-einstellungen.md`.
 
 <!-- README_AUTO -->
 
-[![Version](https://img.shields.io/badge/version-0.6.166-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-7383%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-11-orange.svg)]()
+[![Version](https://img.shields.io/badge/version-0.6.167-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-7407%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-11-orange.svg)]()
 
-**Version:** 0.6.166
+**Version:** 0.6.167
 
-**Tests:** 7383 tests
+**Tests:** 7407 tests
 
 **Tools (74):**
 
@@ -237,18 +237,15 @@ Details, API und Deploy-Fallen: `references/dashboard-einstellungen.md`.
 
 ### Recent Changelog
 
-## [0.6.166] — 2026-12-29
+## [0.6.167] — 2026-12-29
 
-Policy-Middleware: Source-Code laeuft ueber code_intel (Plan
-`codeintel-policy-middleware`, `references/adoption-policy-2026-12.md`).
-Gemessen 15.-29.12. (state.db): 888 code_*-Calls gegen 27.111 Datei-/Terminal-
-Calls (1:30); 82 % aller read_file-Calls gehen auf Source, nur ~9 % mit
-Edit-Absicht; 934 Guard-Blocks mit ~7 % Konversion, 151/179 read_file-Blocks
-endeten in gechunktem read_file(offset/limit) (die Blockmeldung erlaubte den
-Zeilenbereich). Der Guard blockierte und zeigte den Ausweg — jetzt ersetzt die
-`tool_execution`-Middleware den Aufruf mit einem Erfolg statt einer
-Fehlermeldung.
-Volle Suite 7235 passed / 43 skipped, Coverage 91 %.
+Bughunt im Hermes-Kontext wieder benutzbar: Der Host reicht seine eigene
+Session-ID (`local-<sha256>`, 70 Zeichen) als `session_id`-kwarg in jeden
+Tool-Call; der Dispatcher ueberschrieb damit das Agent-Argument und der
+Handler lehnte die ID ab (Regex max. 64 Zeichen, dazu „Session unlesbar …
+Die Datei bleibt erhalten"). In fts5_memory-Bughunt Runde 30 waren
+`op=list`/`op=finding`/`op=triage` so nicht aufrufbar (38 Findings nur
+ueber direkte Handler-Aufrufe erreichbar).
 
 
 <!-- END README_AUTO -->

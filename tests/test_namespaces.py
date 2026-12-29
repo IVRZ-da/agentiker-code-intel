@@ -481,3 +481,86 @@ class TestSteeringSection:
             pass
 
         ci._register_steering_section(_OldCtx())
+
+
+# ─── Host-Kontext vs Agent-Argumente ─────────────────────────────────────────
+
+
+class TestHostContext:
+    """Hermes schickt seine session_id (local-<sha256>) als kwarg in jeden Call.
+
+    Ein gleichnamiges Agent-Argument muss gewinnen; die Host-Session-ID bleibt
+    fuer die Pfadaufloesung (Session-cwd) erhalten.
+    """
+
+    HOST_SID = "local-" + "ab" * 32
+    HUNT_SID = "6038c12b-159"
+
+    @staticmethod
+    def _spec(fake_catalog, monkeypatch):
+        monkeypatch.setitem(ns.GROUPS, "code_search", {"description": "d", "ops": ["alpha", "beta"]})
+        return ns.build_tool_specs(fake_catalog)[0]
+
+    def test_agent_session_id_wins_over_host_kwarg(self, fake_catalog, monkeypatch):
+        seen: dict = {}
+
+        def capture(args):
+            seen.update(args)
+            return json.dumps({"status": "ok"})
+
+        fake_catalog["code_alpha"]["handler"] = capture
+        spec = self._spec(fake_catalog, monkeypatch)
+        out = json.loads(spec["handler"](
+            {"op": "alpha", "path": "/x.py", "session_id": self.HUNT_SID},
+            session_id=self.HOST_SID,
+        ))
+        assert out["status"] == "ok"
+        assert seen["session_id"] == self.HUNT_SID
+
+    def test_host_context_reaches_handler_when_agent_sets_nothing(self, fake_catalog, monkeypatch):
+        seen: dict = {}
+
+        def capture(args):
+            seen.update(args)
+            return json.dumps({"status": "ok"})
+
+        fake_catalog["code_alpha"]["handler"] = capture
+        spec = self._spec(fake_catalog, monkeypatch)
+        json.loads(spec["handler"]({"op": "alpha", "path": "/x.py"}, session_id=self.HOST_SID))
+        assert seen["session_id"] == self.HOST_SID
+
+    def test_path_resolution_uses_host_session_id(self, fake_catalog, monkeypatch):
+        calls: list = []
+
+        def fake_resolve(raw, session_id=None):
+            calls.append(session_id)
+            return raw
+
+        import importlib
+
+        paths_mod = importlib.import_module("code_intel._paths")
+        monkeypatch.setattr(paths_mod, "resolve_session_relative_path", fake_resolve)
+        spec = self._spec(fake_catalog, monkeypatch)
+        spec["handler"](
+            {"op": "alpha", "path": "sub/x.py", "session_id": self.HUNT_SID},
+            session_id=self.HOST_SID,
+        )
+        assert calls == [self.HOST_SID]
+
+    def test_batch_path_resolution_uses_host_session_id(self, fake_catalog, monkeypatch):
+        calls: list = []
+
+        def fake_resolve(raw, session_id=None):
+            calls.append(session_id)
+            return raw
+
+        import importlib
+
+        paths_mod = importlib.import_module("code_intel._paths")
+        monkeypatch.setattr(paths_mod, "resolve_session_relative_path", fake_resolve)
+        spec = self._spec(fake_catalog, monkeypatch)
+        spec["handler"](
+            {"op": "batch", "ops": [{"op": "alpha", "path": "sub/x.py"}]},
+            session_id=self.HOST_SID,
+        )
+        assert calls == [self.HOST_SID]

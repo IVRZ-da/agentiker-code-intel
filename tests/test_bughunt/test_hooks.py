@@ -90,7 +90,7 @@ class TestSessionContext:
             assert s.session_id in result
             assert "Aktive Session" in result
             # R9-32: die Empfehlung nennt die session_id.
-            assert f'session_id="{s.session_id}"' in result
+            assert f'hunt_id="{s.session_id}"' in result
         finally:
             tracker.reset()
 
@@ -131,7 +131,7 @@ class TestSessionContext:
             assert own.session_id in result
             assert other.session_id in result
             assert "/own" in result and "/fremd" in result
-            assert "session_id explizit" in result
+            assert "hunt_id explizit" in result
         finally:
             core.get_tracker().reset()
 

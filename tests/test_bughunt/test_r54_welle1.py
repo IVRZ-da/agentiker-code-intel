@@ -46,8 +46,8 @@ class TestBughuntGroupHelp:
     def test_group_help_names_bughunt_required_fields(self):
         payload = _call(_bughunt_handler(), {"op": "help"})
         text = payload["help"]
-        assert "op=export  required: session_id" in text
-        assert "op=list  required: session_id" in text
+        assert "op=export  required: hunt_id" in text
+        assert "op=list  required: hunt_id" in text
         # Code-Metadaten (tier) duerfen hier nicht durchschlagen.
         assert "tier 3" not in text
 
@@ -56,12 +56,12 @@ class TestBughuntGroupHelp:
         text = payload["help"]
         assert "tool bughunt" in text
         assert "code_meta" not in text
-        assert "required: session_id" in text
+        assert "required: hunt_id" in text
 
     def test_missing_required_hint_is_not_unknown_op(self):
         payload = _call(_bughunt_handler(), {"op": "list"})
         assert payload["status"] == "error"
-        assert "requires session_id" in payload["error"]
+        assert "requires hunt_id" in payload["error"]
         hint = payload.get("help", "")
         assert "unbekannter op" not in hint
         assert "op=list" in hint
@@ -110,7 +110,7 @@ class TestSessionContextWording:
         try:
             result = session_context()
             assert "zuletzt gestartete" not in result
-            assert "session_id ist Pflicht" in result
+            assert "hunt_id ist Pflicht" in result
             assert own.session_id in result and other.session_id in result
         finally:
             for s in (own, other):

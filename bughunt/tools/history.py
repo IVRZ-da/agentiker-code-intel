@@ -9,15 +9,21 @@ def bug_hunt_history(args: dict, **kwargs) -> str:
     🔴 F3/F4: Erweiterte History mit analysis_timeline + code_git_blame.
     """
     core = base._get_core()
-    session_id = str(args.get("session_id") or "").strip()
-    # Hermes reicht seine eigene Session-ID (Präfix "local-") als Argument durch, auch wenn das
-    # Tool ohne sie aufgerufen wird. Das ist keine Bughunt-Session und kein Tippfehler des
-    # Nutzers — ohne diese Ausnahme antwortet history immer mit "Session … nicht gefunden".
-    if session_id.startswith("local-"):
-        session_id = ""
+    session_id = base.hunt_session_id(args)
+    # 0.6.167: hunt_session_id ignoriert die Host-Session-ID (local-…) bereits
+    # im session_id-Fallback; ein explizit uebergebenes local-… ist eine
+    # ungueltige hunt_id und wird unten als solche gemeldet statt verschluckt.
     if session_id:
         session = core.load_session(session_id)
         if not session:
+            try:
+                from ..core.persistence import session_id_validation_error
+
+                invalid = session_id_validation_error(session_id)
+            except Exception:
+                invalid = None
+            if invalid:
+                return base._err(invalid)
             try:
                 from ..core.persistence import session_load_error
 
@@ -51,7 +57,7 @@ def bug_hunt_history(args: dict, **kwargs) -> str:
     result: dict = {
         "sessions": sessions[:limit], "count": min(len(sessions), limit),
         "instruction": (
-            "Für Details: bug_hunt_history(session_id='...'). "
+            "Für Details: bug_hunt_history(hunt_id='...'). "
             "Fuer die Hunt-Historie: fts5_memory_search(query=..., scope='bughunt')."
         ),
     }
