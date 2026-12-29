@@ -323,6 +323,42 @@ def _read_file_replacement(args: Any, session_id: str) -> Optional[str]:
     return _OVERVIEW_RESULT.format(path=raw_path, payload=payload)
 
 
+_SEARCH_RESULT = (
+    "[code_intel] search_files(\"{pattern}\", \"{path}\") — Bezeichnersuche auf "
+    "Source liefert code_search-Treffer mit Symbolkontext statt eines Fehlers.\n"
+    "{payload}"
+)
+
+
+def _search_files_replacement(args: Any, session_id: str) -> Optional[str]:
+    """R3: search_files-Bezeichnersuche auf Source -> code_search-Treffer (Erfolg)."""
+    args = _as_dict(args)
+    if decide_search(args) != "code_search":
+        return None
+    pattern = str(args.get("pattern") or "").strip()
+    raw_path = str(args.get("path") or ".")
+    resolved = _resolve_target(raw_path, session_id)
+    if not resolved:
+        return None
+    try:
+        from . import hooks
+
+        if hooks._BUILD_ARTIFACTS.search(resolved.replace("\\", "/")):
+            return None
+        if os.path.isdir(resolved):
+            if not hooks._dir_has_source(resolved):
+                return None
+        elif not hooks._SRC_EXT.search(resolved):
+            return None
+        payload = hooks._search_replacement(resolved, pattern)
+        if not payload:
+            return None
+        hooks._record_guard_usage("search", {"session_id": session_id})
+        return _SEARCH_RESULT.format(pattern=pattern, path=raw_path, payload=payload)
+    except Exception:  # noqa: BLE001 — Policy darf nie werfen
+        return None
+
+
 def on_tool_execution(
     tool_name: str,
     args: Any,
@@ -344,9 +380,12 @@ def on_tool_execution(
     except Exception:  # noqa: BLE001
         enabled = False
 
-    if enabled and tool_name == "read_file":
+    if enabled and tool_name in ("read_file", "search_files"):
         try:
-            replacement = _read_file_replacement(args, sid)
+            if tool_name == "read_file":
+                replacement = _read_file_replacement(args, sid)
+            else:
+                replacement = _search_files_replacement(args, sid)
         except Exception:  # noqa: BLE001 — Policy darf nie werfen
             replacement = None
         if replacement is not None:

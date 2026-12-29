@@ -1658,7 +1658,10 @@ def _guard_concrete_call(command: str, kwargs: dict | None) -> str:
         return ""
     stripped = _strip_quoted(command or "")
     if _GREP.search(stripped.lower()):
-        pm = _GREP_PATTERN_RE.search(stripped) or _GREP_PATTERN_RE.search(command or "")
+        # Zuerst im ROHTEXT suchen: _strip_quoted entfernt das gequotete Muster
+        # ("grep -n \"alpha\" mod.py" -> "grep -n  mod.py"), sonst gaelte der
+        # Pfad ("mod.py") als Suchbegriff (R4-Befund p3).
+        pm = _GREP_PATTERN_RE.search(command or "") or _GREP_PATTERN_RE.search(stripped)
         if pm:
             pattern = pm.group(1) or pm.group(2) or pm.group(3) or ""
             if _PLAIN_IDENT.match(pattern):
@@ -1684,6 +1687,64 @@ def _replacement_payload(command: str, kwargs: dict | None = None) -> str:
     if resolved is None:
         return ""
     return _overview_payload(resolved, path)
+
+
+def _grep_dir_arg(command: str, pattern_match: re.Match) -> str:
+    """Pfad-Token nach dem Muster, wenn keine Source-Datei im Kommando steht.
+
+    ``grep -rn foo .`` / ``grep -rn foo src/``: ``_guard_source_path`` verlangt
+    eine Endung und findet hier nichts. Erster plausibler Token reicht ("./",
+    "src/", "src", relativ oder absolut).
+    """
+    tail = _strip_quoted(command or "")[pattern_match.end():]
+    for tok in tail.split():
+        tok = tok.strip("\"'").rstrip(";")
+        if not tok or tok.startswith("-") or "|" in tok or ">" in tok:
+            continue
+        if tok in (".", "./", ".."):
+            return tok
+        if "/" in tok and not tok.startswith("~"):
+            return tok
+    return ""
+
+
+def _grep_hit_payload(command: str, kwargs: dict | None = None) -> str:
+    """Bei einfachem grep mit nacktem Bezeichner: code_search-Treffer als Payload.
+
+    Ergaenzt den Overview-Payload (``_replacement_payload``) um das Suchergebnis:
+    ``grep -n alpha mod.py`` blockt mit den Treffern statt nur der Uebersicht.
+    Regex-Muster, Glob-Pfade und Fehler -> ``""`` (Guard blockt weiter, nur ohne
+    Treffer-Payload). Best effort, wirft nie.
+    """
+    try:
+        stripped = _strip_quoted(command or "")
+        if not _GREP.search(stripped.lower()):
+            return ""
+        # Roh-Text zuerst: gequotete Muster fallen bei _strip_quoted weg und der
+        # naechste Token (der Pfad) wuerde sonst als query enden.
+        pm = _GREP_PATTERN_RE.search(command or "") or _GREP_PATTERN_RE.search(stripped)
+        if not pm:
+            return ""
+        pattern = pm.group(1) or pm.group(2) or pm.group(3) or ""
+        if not _PLAIN_IDENT.match(pattern):
+            return ""
+        raw_path = _guard_source_path(command or "")
+        if raw_path and ("*" in raw_path or "{" in raw_path):
+            raw_path = ""
+        if not raw_path:
+            raw_path = _grep_dir_arg(command or "", pm)
+        if not raw_path:
+            return ""
+        resolved = _resolve_guard_path(raw_path, kwargs or {})
+        if resolved is None:
+            return ""
+        if os.path.isdir(resolved) and not _dir_has_source(resolved):
+            return ""
+        if _BUILD_ARTIFACTS.search(resolved.replace("\\", "/")):
+            return ""
+        return _search_replacement(resolved, pattern)
+    except Exception:  # noqa: BLE001 — Guard darf nie brechen
+        return ""
 
 
 def on_grep_guard(**kwargs: Any) -> Optional[dict]:
@@ -1722,9 +1783,15 @@ def on_grep_guard(**kwargs: Any) -> Optional[dict]:
     if concrete:
         message = message + "\nKonkret fuer diesen Aufruf:\n" + concrete
     payload = _replacement_payload(command, kwargs)
+    usage_op = ""
     if payload:
         message = message + "\n\n" + payload
-        _record_guard_usage(
-            "search" if 'op="search"' in concrete else "overview", kwargs
-        )
+        usage_op = "search" if 'op="search"' in concrete else "overview"
+    if is_grep:
+        hits = _grep_hit_payload(command, kwargs)
+        if hits:
+            message = message + "\n\n" + hits
+            usage_op = "search"
+    if usage_op:
+        _record_guard_usage(usage_op, kwargs)
     return {"action": "block", "message": message}
