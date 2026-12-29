@@ -160,6 +160,20 @@ def _register_command_and_hooks(ctx: PluginContext) -> None:  # noqa: F821
     ctx.register_hook("pre_llm_call", on_pre_llm_call)
     ctx.register_hook("pre_tool_call", on_grep_guard)
 
+    # Policy-Middleware (Plan codeintel-policy-middleware, p2): read_file auf
+    # Source liefert eine code_search-Uebersicht statt Dateitext; Zeilenbereiche
+    # erst nach code_search/code_lsp-Ticket. Aeltere Hosts ohne
+    # register_middleware ueberspringen das (Plugin darf nicht sterben).
+    try:
+        from . import policy as policy_mod
+
+        if hasattr(ctx, "register_middleware"):
+            ctx.register_middleware("tool_execution", policy_mod.on_tool_execution)
+    except Exception as exc:  # noqa: BLE001
+        logging.getLogger("agentiker_code_intel").warning(
+            "policy-Middleware nicht registriert: %s", exc
+        )
+
     # Nutzungs-Messung (0.6.34): zählt pro Dispatcher + op, damit "wird kaum
     # genutzt" künftig eine Zahl hat statt eines Gefühls.
     from . import usage as usage_mod

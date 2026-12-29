@@ -22,11 +22,12 @@ policy nicht importieren (Zyklus), Aufrufer importieren Helfer lazy.
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import threading
 import time
-from typing import Any, Optional
+from typing import Any, Callable, Optional
 
 # Build-Artefakte: per AST nicht rekonstruierbar -> nie ersetzen. Wie
 # hooks._BUILD_ARTIFACTS, plus .venv/ und __pycache__/.
@@ -189,3 +190,180 @@ def decide_search(args: Optional[dict]) -> str:
     if not pattern or not PLAIN_IDENT_RE.match(pattern):
         return "passthrough"
     return "code_search"
+
+
+# ---------------------------------------------------------------------------
+# Middleware (p2): tool_execution — read_file-Ersatz, Ticket-Pflicht
+# ---------------------------------------------------------------------------
+
+_STORE: Optional[TicketStore] = None
+_STORE_LOCK = threading.Lock()
+
+# Tools, die ein Ticket auf eine Datei ausstellen (R2).
+_TICKET_TOOLS = ("code_search", "code_lsp")
+
+_OVERVIEW_RESULT = (
+    "[code_intel] {path} — Dateitext wird von der Policy nicht geliefert "
+    "(Source-Code laeuft ueber code_intel).\n"
+    "{payload}\n"
+    "Zeilen lesen: ein Ticket entsteht durch code_search op=\"overview\" "
+    "path=\"{path}\" (oder code_lsp) in dieser Session; danach ist "
+    "read_file(offset=1, limit=120) erlaubt."
+)
+
+
+def ticket_store() -> TicketStore:
+    """Prozessweiter Ticket-Store (Singleton; ``reset_ticket_store()`` fuer Tests)."""
+    global _STORE
+    with _STORE_LOCK:
+        if _STORE is None:
+            _STORE = TicketStore()
+        return _STORE
+
+
+def reset_ticket_store() -> None:
+    """Ticket-Store verwerfen (nur Tests/Neuinitialisierung)."""
+    global _STORE
+    with _STORE_LOCK:
+        _STORE = None
+
+
+def _looks_like_error(result: Any) -> bool:
+    """True, wenn ein Tool-Ergebnis einen Fehler meldet (dann kein Ticket)."""
+    if not isinstance(result, str):
+        return False
+    head = result[:500]
+    if '"status": "error"' in head or '"status":"error"' in head:
+        return True
+    if "❌ Error" in head or "Tree-sitter not available" in head:
+        return True
+    return head.lstrip().startswith("Error:")
+
+
+def _as_dict(raw: Any) -> dict:
+    """JSON-String oder dict -> dict (sonst leer)."""
+    if isinstance(raw, dict):
+        return raw
+    if isinstance(raw, str):
+        try:
+            parsed = json.loads(raw)
+        except ValueError:
+            return {}
+        return parsed if isinstance(parsed, dict) else {}
+    return {}
+
+
+def _ticket_targets(tool_name: Any, args: Any) -> list[str]:
+    """Datei-Pfade, die ein erfolgreicher code_*-Call 'angefasst' hat.
+
+    Direkt (code_search/code_lsp) oder ueber die tool_call-Bridge
+    (``{"calls": [{"name": ..., "arguments": {...}}]}``).
+    """
+    targets: list[str] = []
+    if tool_name in _TICKET_TOOLS:
+        args = _as_dict(args)
+        path = args.get("path")
+        if isinstance(path, str) and path.strip():
+            targets.append(path.strip())
+        return targets
+    if tool_name == "tool_call":
+        calls = _as_dict(args).get("calls") or []
+        if isinstance(calls, str):
+            try:
+                calls = json.loads(calls)
+            except ValueError:
+                calls = []
+        if isinstance(calls, list):
+            for call in calls:
+                if not isinstance(call, dict) or call.get("name") not in _TICKET_TOOLS:
+                    continue
+                inner = _as_dict(call.get("arguments"))
+                path = inner.get("path")
+                if isinstance(path, str) and path.strip():
+                    targets.append(path.strip())
+    return targets
+
+
+def _resolve_target(raw: str, session_id: str) -> Optional[str]:
+    """Path zum Ticket-Schluessel aufloesen (Session-cwd-aware); None bei Fehler."""
+    try:
+        from .hooks import _resolve_guard_path
+
+        return _resolve_guard_path(raw, {"session_id": session_id})
+    except Exception:  # noqa: BLE001 — Policy darf nie werfen
+        return None
+
+
+def _record_tickets(session_id: str, targets: list[str]) -> None:
+    store = ticket_store()
+    for raw in targets:
+        resolved = _resolve_target(raw, session_id)
+        if resolved and os.path.isfile(resolved):
+            store.record(session_id, resolved)
+
+
+def _read_file_replacement(args: Any, session_id: str) -> Optional[str]:
+    """R1/R2: Ersatztext fuer read_file auf Source ohne (gueltiges) Ticket."""
+    args = _as_dict(args)
+    raw_path = args.get("path")
+    if not isinstance(raw_path, str) or not raw_path.strip():
+        return None
+    resolved = _resolve_target(raw_path, session_id)
+    if resolved is None:
+        return None
+    has_ticket = ticket_store().has(session_id, resolved)
+    if decide_read(resolved, args, has_ticket=has_ticket) != "overview":
+        return None
+    from .hooks import _overview_payload, _record_guard_usage
+
+    payload = _overview_payload(resolved, raw_path)
+    if not payload:
+        return None
+    _record_guard_usage("overview", {"session_id": session_id})
+    return _OVERVIEW_RESULT.format(path=raw_path, payload=payload)
+
+
+def on_tool_execution(
+    tool_name: str,
+    args: Any,
+    next_call: Callable[[Any], Any],
+    session_id: str = "",
+    **kwargs: Any,
+) -> Any:
+    """tool_execution-Middleware: read_file auf Source -> code_intel-Ersatz.
+
+    Vertrag des Hosts (hermes_cli/middleware.py): ``next_call(args)`` genau
+    einmal rufen ODER weglassen und ein Ergebnis liefern (= Ersatz, kein Fehler).
+    Eine Exception NACH ``next_call`` wird vom Host re-raised — deshalb steht
+    ``next_call`` nie in einem try, das nochmal ruft. Alles andere ist fail-open.
+    """
+    sid = str(session_id or "")
+    enabled = False
+    try:
+        enabled = policy_enabled()
+    except Exception:  # noqa: BLE001
+        enabled = False
+
+    if enabled and tool_name == "read_file":
+        try:
+            replacement = _read_file_replacement(args, sid)
+        except Exception:  # noqa: BLE001 — Policy darf nie werfen
+            replacement = None
+        if replacement is not None:
+            return replacement
+
+    targets: list[str] = []
+    if enabled:
+        try:
+            targets = _ticket_targets(tool_name, args)
+        except Exception:  # noqa: BLE001
+            targets = []
+
+    result = next_call(args)
+    if targets:
+        try:
+            if not _looks_like_error(result):
+                _record_tickets(sid, targets)
+        except Exception:  # noqa: BLE001 — Ticket-Pflege darf nie werfen
+            pass
+    return result
