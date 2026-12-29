@@ -30,14 +30,18 @@ MANIFEST = PLUGIN_ROOT / "plugin.yaml"
 
 
 class _HookRecorder:
-    """Records hooks/commands; everything else is a no-op."""
+    """Records hooks/middleware/commands; everything else is a no-op."""
 
     def __init__(self) -> None:
         self.hooks: list[str] = []
+        self.middleware: list[str] = []
         self.commands: list[str] = []
 
     def register_hook(self, name: str, callback=None, **kwargs) -> None:
         self.hooks.append(name)
+
+    def register_middleware(self, kind: str, callback=None, **kwargs) -> None:
+        self.middleware.append(str(kind))
 
     def register_command(self, name: str, **kwargs) -> None:
         self.commands.append(name)
@@ -104,6 +108,31 @@ def test_declares_every_registered_hook(manifest):
         f"provides_hooks declares hooks that are never registered: {sorted(declared - registered)}"
     )
     assert registered, "expected _register_command_and_hooks to register at least one hook"
+
+
+def test_declares_every_registered_middleware(manifest):
+    """Middleware registered in _register_command_and_hooks must be declared.
+
+    ``hermes plugins validate`` diffs registered middleware kinds against
+    ``provides_middleware``; an undeclared kind is a hard catalog failure.
+    """
+    from code_intel import _register_command_and_hooks
+
+    recorder = _HookRecorder()
+    _register_command_and_hooks(recorder)
+
+    declared = set(manifest.get("provides_middleware") or [])
+    registered = set(recorder.middleware)
+
+    assert registered - declared == set(), (
+        "middleware registered but not declared in provides_middleware: "
+        f"{sorted(registered - declared)}"
+    )
+    assert declared - registered == set(), (
+        f"provides_middleware declares kinds that are never registered: "
+        f"{sorted(declared - registered)}"
+    )
+    assert registered == {"tool_execution"}
 
 
 # ─── Legacy mode (deliberately not catalog-ready) ────────────────────────────
