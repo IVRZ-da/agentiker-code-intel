@@ -79,6 +79,20 @@ mjs cjs ts tsx mts cts rs rt antt go java c cpp cc cxx h hpp).
   oder Source-Datei); Doku-Verzeichnisse bleiben unberuehrt.
 - Non-Source lesen bleibt frei (read_file unveraendert).
 
+## Aktivierung (live 2026-12-29) — p7
+
+- Gateway-Neustart durch Johannes: `hermes gateway restart` 22:49:50/51 CET,
+  MainPID 3847367. Release-Commit `cae502f` 21:39:08 CET.
+- Verify: `ActiveEnterTimestamp` (22:49:51) >= Commit-Zeit (21:39:08),
+  `systemctl --user is-active hermes-gateway` = active -> OK.
+- Installierte Version `~/.hermes/plugins/code_intel/VERSION` = 0.6.166,
+  `policy.py` 21:18, `plugin.yaml` `provides_middleware` vorhanden.
+- Smoke im live-Prozess (PID 3847367, journalctl zeigt die Guard-Logs aus genau
+  dieser PID): `read_file` auf `_atomic.py` ohne offset/limit liefert die
+  code_search-Uebersicht statt Dateitext; `terminal | grep` auf Source und
+  Shell-Lesen einer Source-Datei werden geblockt (Payload mit Ersatzaufrufen).
+- Keine Plugin-Ladefehler fuer code_intel im Gateway-Log seit Neustart.
+
 ## Messplan (Abnahme, Wiedervorlage 2027-01-05)
 1. `python3 ~/.hermes/scripts/code_intel_adoption.py --last 7` plus
    read_file-auf-Source-Quote aus `~/.hermes/state.db` (Fenster 7 d).
