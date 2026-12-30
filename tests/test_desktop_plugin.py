@@ -117,3 +117,15 @@ def test_projects_schreib_ui():
     assert "children: 'Wirklich löschen'" in src
     assert "ctx.rest('/projects/cleanup', { method: 'POST', body: { dry_run: false } })" in src
     assert "children: 'Fehler: ' + formError" in src
+
+
+def test_projects_detail_listen():
+    """t12: Detail zeigt Plaene und Bughunt-Sessions (Deckel 20)."""
+    src = _src()
+    assert "title: 'Pläne'" in src
+    assert "title: 'Bughunt-Sessions'" in src
+    assert "p.plans_detail" in src and "p.bughunt_detail" in src
+    assert "(planDetail.items || []).slice(0, 20)" in src
+    assert "(sessionDetail.items || []).slice(0, 20)" in src
+    assert "children: 'Keine Pläne.'" in src
+    assert "children: 'Keine Sessions.'" in src

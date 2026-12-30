@@ -138,11 +138,11 @@ Details, API und Deploy-Fallen: `references/dashboard-einstellungen.md`.
 
 <!-- README_AUTO -->
 
-[![Version](https://img.shields.io/badge/version-0.6.173-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-7919%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-11-orange.svg)]()
+[![Version](https://img.shields.io/badge/version-0.6.174-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-7922%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-11-orange.svg)]()
 
-**Version:** 0.6.173
+**Version:** 0.6.174
 
-**Tests:** 7919 tests
+**Tests:** 7922 tests
 
 **Tools (76):**
 
@@ -239,19 +239,24 @@ Details, API und Deploy-Fallen: `references/dashboard-einstellungen.md`.
 
 ### Recent Changelog
 
-## [0.6.173] — 2026-12-30
+## [0.6.174] — 2026-12-30
 
-Projektverwaltung Welle 1 (Plan `codeintel-projektverwaltung-2026-12-30`, t01–t06):
-Projekt-Bridge auf Hermes `projects.db` (Fallback JSON), Status-Aggregator je Projekt,
-code_meta-Ops `projects`/`project`, Dashboard-API `GET /projects` + `GET /projects/{slug}`,
-Desktop-Seite „Projekte" (Route `/projects`, Sidebar-Nav). Read-only; Aktionen folgen 0.6.174.
+Projektverwaltung Welle 2 (Plan `codeintel-projektverwaltung-2026-12-30`, t07–t11):
+schreibende Aktionen create/use, Discovery-Scan, Cache-Cleanup (dry-run Default),
+Schreib-UI in der Desktop-Seite `Projekte`.
 
-### [added] Projekt-Bridge liest Hermes projects.db mit JSON-Fallback (t01)
-- `projects_bridge.py`: lazy Import von `hermes_cli.projects_db` (list_projects,
-  get_project, project_for_path, get_active_id; connect_closing nur wenn DB existiert),
-  Fallback `$HERMES_HOME/plugin-data/agentiker-code-intel/projects/projects.json`,
-  gemeinsamer Vertrag (id, slug, name, folders[], primary_path, archived, source).
-  Keine Paket-Relativimporte (Dashboard laedt per `_load_module`).
+### [added] create + use in Bridge, Op und API (t07)
+- `projects_bridge.create_project`/`use_project` (Hermes `projects.db` bzw. Fallback-JSON,
+  atomarer Write): Name/Pfad-Validierung, Duplikat-Guard (409/conflict mit bestehendem Slug),
+  Slugify mit `-2`/`-3`-Suffix, `BridgeError(code)` invalid|conflict|not_found|unavailable.
+- `code_project` action=create|use (+ path), `POST /projects`, `POST /projects/{slug}/use`.
+
+### [added] Discovery-Scan (t08)
+- `projects_discover.py`: bounded Scan (Tiefe 4, max 4000 Dirs, max 200 Kandidaten,
+  Skip-/Hidden-Ordner) nach `.git`/Manifest-Markern unter `~/dev` und `~/projekte`;
+  `already_registered` gegen registrierte Ordner; read-only.
+- `code_project` action=discover (path=Roots) und `GET /projects/discover?roots=` (Route vor
+  `/projects/{slug}`).
 
 
 <!-- END README_AUTO -->

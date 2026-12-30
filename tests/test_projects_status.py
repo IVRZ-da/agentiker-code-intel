@@ -390,6 +390,10 @@ def test_project_status_end_to_end(tmp_path, monkeypatch):
     assert st["cache_mb"] == round(st["index"]["bytes"] / 1_000_000, 2)
     assert st["bughunt"] == {"sessions": 2, "findings": 3, "open_findings": 2}
     assert st["plans"] == {"total": 2, "open": 1}
+    assert st["plans_detail"]["total"] == 2
+    assert st["plans_detail"]["items"][0]["finished"] is False
+    assert st["bughunt_detail"]["total"] == 2
+    assert len(st["bughunt_detail"]["items"]) == 2
 
 
 def test_project_status_ohne_existierende_ordner(tmp_path):
@@ -460,3 +464,65 @@ def test_build_projects_status_ohne_projekte():
         "projects": [], "active_slug": None, "count": 0,
         "generated_at": result["generated_at"], "cache": {"hit": False, "age_s": 0.0},
     }
+
+
+# ── Detail-Listen (t12) ──────────────────────────────────────────────────────
+
+
+def test_plan_detail_deckel_und_sortierung():
+    plans = [
+        {
+            "plan_id": f"p{i:02d}",
+            "goal": f"Ziel {i}",
+            "repos": ["/proj/a"],
+            "finished": i % 2 == 0,
+            "current_task": "t1",
+            "done": i,
+            "total_tasks": 20,
+            "created": f"2026-12-{i:02d}T10:00:00+00:00",
+        }
+        for i in range(25)
+    ]
+    detail = status_mod._plan_detail_for(["/proj/a"], plans)
+    assert detail["total"] == 25
+    assert detail["limit"] == status_mod._DETAIL_LIMIT == 20
+    assert detail["truncated"] is True
+    assert len(detail["items"]) == 20
+    # 12 offene (ungerade i), dann 13 fertige; jeweils neueste zuerst.
+    assert detail["items"][0]["plan_id"] == "p23"
+    assert detail["items"][0]["finished"] is False
+    assert detail["items"][0]["done"] == 23
+    assert detail["items"][11]["plan_id"] == "p01"
+    assert detail["items"][12]["plan_id"] == "p24"
+    assert detail["items"][12]["finished"] is True
+    assert status_mod._plan_detail_for(["/fremd"], plans) == {
+        "total": 0, "limit": 20, "truncated": False, "items": [],
+    }
+
+
+def test_bughunt_detail_deckel_sortierung_und_unterordner():
+    sessions = [
+        {
+            "session_id": f"s{i:02d}",
+            "project": "/proj/a",
+            "status": "closed" if i % 3 == 0 else "open",
+            "started_at": f"2026-11-{i + 1:02d}T08:00:00",
+            "findings": i,
+            "open_findings": i % 4,
+        }
+        for i in range(25)
+    ]
+    sessions.append({
+        "session_id": "sub1", "project": "/proj/a/sub", "status": "open",
+        "started_at": "2026-10-01T00:00:00", "findings": 2, "open_findings": 1,
+    })
+    sessions.append({"session_id": "none", "project": None, "findings": 1, "open_findings": 1})
+
+    detail = status_mod._bughunt_detail_for(["/proj/a"], sessions)
+    assert detail["total"] == 26
+    assert detail["truncated"] is True
+    assert len(detail["items"]) == 20
+    assert detail["items"][0]["session_id"] == "s24"
+    assert detail["items"][0]["started_at"] == "2026-11-25T08:00:00"
+    assert detail["items"][0]["findings"] == 24
+    assert status_mod._bughunt_detail_for(["/fremd"], sessions)["total"] == 0

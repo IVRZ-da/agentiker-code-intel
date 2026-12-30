@@ -554,6 +554,10 @@ function ProjectsPage({ ctx }) {
     const idx = p.index || {};
     const plans = p.plans || {};
     const bh = p.bughunt || {};
+    const planDetail = p.plans_detail || {};
+    const planItems = (planDetail.items || []).slice(0, 20);
+    const sessionDetail = p.bughunt_detail || {};
+    const sessionItems = (sessionDetail.items || []).slice(0, 20);
     return jsxs('div', { className: 'flex h-full flex-col gap-2 p-3 text-sm overflow-auto', children: [
       head,
       jsx('button', {
@@ -580,6 +584,28 @@ function ProjectsPage({ ctx }) {
           ...kv('Pläne offen/gesamt', String(plans.open || 0) + '/' + String(plans.total || 0)),
           ...kv('Findings offen', String(bh.open_findings || 0)),
         ] }),
+      }),
+      jsxs(Card, {
+        title: 'Pläne',
+        badge: jsx(Badge, { text: String(planDetail.total || 0) + ' gesamt' }),
+        children: planItems.length === 0
+          ? jsx('div', { className: 'text-xs opacity-70', children: 'Keine Pläne.' })
+          : jsx('div', { className: 'flex flex-col gap-1 text-xs', children: planItems.map((pl) => jsxs('div', { className: 'flex items-center gap-2', children: [
+              jsx(Badge, { text: pl.finished ? 'fertig' : 'offen' }),
+              jsx('span', { className: 'flex-1', children: pl.goal || pl.plan_id }),
+              jsx('span', { className: 'opacity-60', children: String(pl.done || 0) + '/' + String(pl.total_tasks || 0) }),
+            ] }, pl.plan_id)) }),
+      }),
+      jsxs(Card, {
+        title: 'Bughunt-Sessions',
+        badge: jsx(Badge, { text: String(sessionDetail.total || 0) + ' gesamt' }),
+        children: sessionItems.length === 0
+          ? jsx('div', { className: 'text-xs opacity-70', children: 'Keine Sessions.' })
+          : jsx('div', { className: 'flex flex-col gap-1 text-xs', children: sessionItems.map((se) => jsxs('div', { className: 'flex items-center gap-2', children: [
+              jsx(Badge, { text: se.status || 'session' }),
+              jsx('span', { className: 'font-mono flex-1', children: se.session_id }),
+              jsx('span', { className: 'opacity-60', children: String(se.open_findings || 0) + '/' + String(se.findings || 0) + ' offen' }),
+            ] }, se.session_id)) }),
       }),
     ] });
   }

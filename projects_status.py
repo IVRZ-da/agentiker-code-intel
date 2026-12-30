@@ -66,6 +66,9 @@ _MAX_VERSION_FILE = 262144
 _MAX_SYMIDX_READ = 8 * 1024 * 1024
 _MAX_VERIFY = 8
 
+#: Deckel fuer Detail-Listen (Plaene, Bughunt-Sessions) je Projekt (t12).
+_DETAIL_LIMIT = 20
+
 _JS_LOCKFILES = (
     ("pnpm-lock.yaml", "pnpm"), ("bun.lockb", "bun"), ("bun.lock", "bun"),
     ("yarn.lock", "yarn"), ("package-lock.json", "npm"),
@@ -350,7 +353,8 @@ def _index_info(folder: str) -> dict[str, Any]:
 
 
 def _load_bughunt_sessions() -> list[dict[str, Any]]:
-    """Sessions als [{project, findings, open_findings}]; kaputte Dateien werden uebersprungen."""
+    """Sessions als [{session_id, project, findings, open_findings, status, started_at}];
+    kaputte Dateien werden uebersprungen."""
     out: list[dict[str, Any]] = []
     try:
         files = sorted(_sessions_dir().glob("*.json"))
@@ -375,12 +379,20 @@ def _load_bughunt_sessions() -> list[dict[str, Any]]:
                 status = str(finding.get("status") or "open").lower() if isinstance(finding, dict) else "open"
                 if status not in _BUGHUNT_CLOSED:
                     open_count += 1
-        out.append({"project": project, "findings": total, "open_findings": open_count})
+        out.append({
+            "session_id": str(data.get("session_id") or path.stem),
+            "project": project,
+            "findings": total,
+            "open_findings": open_count,
+            "status": str(data.get("status") or "").lower(),
+            "started_at": str(data.get("started_at") or ""),
+        })
     return out
 
 
 def _load_plans() -> list[dict[str, Any]]:
-    """Plaene als [{repos, finished}]; kaputte Dateien werden uebersprungen."""
+    """Plaene als [{plan_id, goal, repos, finished, done, total_tasks, current_task, created}];
+    kaputte Dateien werden uebersprungen."""
     out: list[dict[str, Any]] = []
     try:
         files = sorted(_plans_dir().glob("*.json"))
@@ -402,13 +414,23 @@ def _load_plans() -> list[dict[str, Any]]:
             repos.append(single)
         if not repos:
             continue
-        tasks = data.get("tasks") if isinstance(data.get("tasks"), dict) else {}
+        raw_tasks = data.get("tasks")
+        tasks: dict[str, Any] = raw_tasks if isinstance(raw_tasks, dict) else {}
         task_statuses = [str(t.get("status") or "pending").lower() for t in tasks.values() if isinstance(t, dict)]
         status = str(data.get("status") or "").lower()
         finished = status in _PLAN_FINISHED_STATUSES or (
             bool(task_statuses) and all(s in _PLAN_CLOSED_TASKS for s in task_statuses)
         )
-        out.append({"repos": repos, "finished": finished})
+        out.append({
+            "plan_id": str(data.get("plan_id") or path.stem),
+            "goal": str(data.get("goal") or ""),
+            "repos": repos,
+            "finished": finished,
+            "done": sum(1 for s in task_statuses if s in _PLAN_CLOSED_TASKS),
+            "total_tasks": sum(1 for t in tasks.values() if isinstance(t, dict)),
+            "current_task": data.get("current_task") if isinstance(data.get("current_task"), str) else None,
+            "created": str(data.get("created") or data.get("created_at") or ""),
+        })
     return out
 
 
@@ -436,6 +458,64 @@ def _plan_counts_for(folders: Iterable[str], plans: Iterable[dict[str, Any]]) ->
             if not plan.get("finished"):
                 open_count += 1
     return {"total": total, "open": open_count}
+
+
+def _plan_detail_for(folders: Iterable[str], plans: Iterable[dict[str, Any]]) -> dict[str, Any]:
+    """Offene Plaene zuerst (neueste zuerst), Deckel ``_DETAIL_LIMIT``."""
+    folders = list(folders)
+    matched = [
+        plan for plan in plans
+        if any(_folder_owns(folder, repo) for folder in folders for repo in (plan.get("repos") or []))
+    ]
+    matched.sort(key=lambda p: str(p.get("created") or ""), reverse=True)
+    matched.sort(key=lambda p: bool(p.get("finished")))
+    items = [
+        {
+            "plan_id": plan.get("plan_id"),
+            "goal": plan.get("goal"),
+            "finished": bool(plan.get("finished")),
+            "current_task": plan.get("current_task"),
+            "done": int(plan.get("done", 0)),
+            "total_tasks": int(plan.get("total_tasks", 0)),
+            "created": plan.get("created"),
+        }
+        for plan in matched[:_DETAIL_LIMIT]
+    ]
+    return {
+        "total": len(matched),
+        "limit": _DETAIL_LIMIT,
+        "truncated": len(matched) > _DETAIL_LIMIT,
+        "items": items,
+    }
+
+
+def _bughunt_detail_for(folders: Iterable[str], sessions: Iterable[dict[str, Any]]) -> dict[str, Any]:
+    """Sessions zu einem Projekt (neueste zuerst), Deckel ``_DETAIL_LIMIT``."""
+    folders = list(folders)
+    matched = []
+    for session in sessions:
+        project = session.get("project")
+        if not isinstance(project, str):
+            continue
+        if any(_folder_owns(folder, project) for folder in folders):
+            matched.append(session)
+    matched.sort(key=lambda s: str(s.get("started_at") or ""), reverse=True)
+    items = [
+        {
+            "session_id": session.get("session_id"),
+            "status": session.get("status"),
+            "started_at": session.get("started_at"),
+            "findings": int(session.get("findings", 0)),
+            "open_findings": int(session.get("open_findings", 0)),
+        }
+        for session in matched[:_DETAIL_LIMIT]
+    ]
+    return {
+        "total": len(matched),
+        "limit": _DETAIL_LIMIT,
+        "truncated": len(matched) > _DETAIL_LIMIT,
+        "items": items,
+    }
 
 
 # ── Status je Projekt ────────────────────────────────────────────────────────
@@ -487,6 +567,8 @@ def project_status(
         "index": {"bytes": index_bytes, "folders": index_folders},
         "bughunt": _bughunt_counts_for(folders, sessions_list),
         "plans": _plan_counts_for(folders, plans_list),
+        "plans_detail": _plan_detail_for(folders, plans_list),
+        "bughunt_detail": _bughunt_detail_for(folders, sessions_list),
         "cache_mb": round(index_bytes / 1_000_000, 2),
     }
 
