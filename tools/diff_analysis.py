@@ -52,27 +52,72 @@ CODE_DIFF_ANALYSIS_SCHEMA = {
 }
 
 
+def _diff_spec(base: str, head: str) -> str:
+    """git-diff-Spec: ``base..head`` fuer Ref-Vergleich, sonst ``base`` = Arbeitsbaum.
+
+    t6: ``head`` war Default ``HEAD``; ``git diff main..HEAD`` ignorierte alles
+    Uncommittete — der Review bezog sich nur auf Commits.
+    """
+    if not head or str(head).upper() == "HEAD":
+        return base
+    return f"{base}..{head}"
+
+
+def _untracked_files(repo: Path) -> list:
+    """Unverfolgte Dateien (nur im Arbeitsbaum-Modus relevant)."""
+    r = subprocess.run(
+        ["git", "ls-files", "--others", "--exclude-standard"],
+        cwd=str(repo), capture_output=True, text=True, timeout=30,
+    )
+    if r.returncode != 0:
+        return []
+    return [f for f in r.stdout.split("\n") if f.strip()]
+
+
+def _diff_for_path(repo: Path, base: str, head: str, fpath: str) -> str:
+    """Diff eines Files; unverfolgte Dateien via --no-index gegen /dev/null."""
+    spec = _diff_spec(base, head)
+    r = subprocess.run(
+        ["git", "diff", "--end-of-options", spec, "--", fpath],
+        cwd=str(repo), capture_output=True, text=True, timeout=30,
+    )
+    out = r.stdout
+    if not out.strip() and spec == base:
+        r2 = subprocess.run(
+            ["git", "diff", "--no-index", "--", "/dev/null", fpath],
+            cwd=str(repo), capture_output=True, text=True, timeout=30,
+        )
+        out = r2.stdout
+    return out
+
+
 def _git_diff_files(repo: Path, base: str, head: str) -> tuple[list, str]:
     """Get list of changed files between two refs — ``(files, error)``.
 
     R28-05: ein Git-Fehler wurde zu ``[]`` und der Aufrufer meldete
     "No changes detected". Der Fehler muss beim Aufrufer ankommen.
     """
+    spec = _diff_spec(base, head)
     result = subprocess.run(
-        ["git", "diff", "--name-only", "--end-of-options", f"{base}..{head}"],
+        ["git", "diff", "--name-only", "--end-of-options", spec],
         cwd=str(repo),
         capture_output=True, text=True, timeout=30,
     )
     if result.returncode != 0:
         detail = (result.stderr or "").strip()[:200]
         return [], f"git diff failed (exit {result.returncode}): {detail or 'no stderr'}"
-    return [f for f in result.stdout.strip().split("\n") if f], ""
+    files = [f for f in result.stdout.strip().split("\n") if f]
+    if spec == base:
+        for f in _untracked_files(repo):
+            if f not in files:
+                files.append(f)
+    return files, ""
 
 
 def _git_diff_stat(repo: Path, base: str, head: str) -> str:
     """Get git diff --stat output."""
     result = subprocess.run(
-        ["git", "diff", "--stat", "--end-of-options", f"{base}..{head}"],
+        ["git", "diff", "--stat", "--end-of-options", _diff_spec(base, head)],
         cwd=str(repo),
         capture_output=True, text=True, timeout=30,
     )
@@ -165,7 +210,11 @@ def code_diff_analysis_tool(
     if diff_error:
         return fmt_err(diff_error)
     if not changed_files:
-        return fmt_ok({"files_changed": 0, "summary": "No changes detected"})
+        return fmt_ok({
+            "files_changed": 0, "summary": "No changes detected",
+            "base": base, "head": head,
+            "includes_working_tree": _diff_spec(base, head) == base,
+        })
 
     # Get diff stat
     diff_stat = _git_diff_stat(repo, base, head)
@@ -183,12 +232,8 @@ def code_diff_analysis_tool(
             results.append({"file": fpath, "status": "deleted"})
             continue
 
-        # Get the diff for this file
-        diff_result = subprocess.run(
-            ["git", "diff", "--end-of-options", f"{base}..{head}", "--", fpath],
-            cwd=str(repo), capture_output=True, text=True, timeout=30,
-        )
-        diff_text = diff_result.stdout
+        # Get the diff for this file (Arbeitsbaum + unverfolgte Dateien)
+        diff_text = _diff_for_path(repo, base, head, fpath)
 
         # Count added/removed lines
         added = sum(1 for _l in diff_text.split("\n") if _l.startswith("+") and not _l.startswith("+++"))
@@ -218,6 +263,7 @@ def code_diff_analysis_tool(
     report = {
         "base": base,
         "head": head,
+        "includes_working_tree": _diff_spec(base, head) == base,
         "files_changed": len(changed_files),
         "files_analyzed": min(len(changed_files), max_files),
         "stats": {

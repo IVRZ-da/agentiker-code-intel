@@ -54,25 +54,59 @@ CODE_REVIEW_ASSISTANT_SCHEMA = {
 }
 
 
+def _diff_spec(base: str, head: str) -> str:
+    """``base..head`` fuer Ref-Vergleich, ``base`` = Arbeitsbaum (t6)."""
+    if not head or str(head).upper() == "HEAD":
+        return base
+    return f"{base}..{head}"
+
+
+def _untracked_files(repo: Path) -> list:
+    r = subprocess.run(
+        ["git", "ls-files", "--others", "--exclude-standard"],
+        cwd=str(repo), capture_output=True, text=True, timeout=30,
+    )
+    if r.returncode != 0:
+        return []
+    return [f for f in r.stdout.split("\n") if f.strip()]
+
+
 def _git_changed_files(repo: Path, base: str, head: str) -> tuple[list, str]:
-    """Get list of changed files between two refs — ``(files, error)`` (R28-05)."""
+    """Get list of changed files between two refs — ``(files, error)`` (R28-05).
+
+    t6: bei Default-head (``HEAD``) zaehlt der Arbeitsbaum (inkl. unverfolgter Dateien).
+    """
+    spec = _diff_spec(base, head)
     result = subprocess.run(
-        ["git", "diff", "--name-only", "--end-of-options", f"{base}..{head}"],
+        ["git", "diff", "--name-only", "--end-of-options", spec],
         cwd=str(repo), capture_output=True, text=True, timeout=30,
     )
     if result.returncode != 0:
         detail = (result.stderr or "").strip()[:200]
         return [], f"git diff failed (exit {result.returncode}): {detail or 'no stderr'}"
-    return [f.strip() for f in result.stdout.split("\n") if f.strip()], ""
+    files = [f.strip() for f in result.stdout.split("\n") if f.strip()]
+    if spec == base:
+        for f in _untracked_files(repo):
+            if f not in files:
+                files.append(f)
+    return files, ""
 
 
 def _git_diff_for_file(repo: Path, base: str, head: str, file_path: str) -> str:
-    """Get diff for a single file."""
+    """Get diff for a single file (Arbeitsbaum; unverfolgt via --no-index)."""
+    spec = _diff_spec(base, head)
     result = subprocess.run(
-        ["git", "diff", "--end-of-options", f"{base}..{head}", "--", file_path],
+        ["git", "diff", "--end-of-options", spec, "--", file_path],
         cwd=str(repo), capture_output=True, text=True, timeout=30,
     )
-    return result.stdout
+    out = result.stdout
+    if not out.strip() and spec == base:
+        r2 = subprocess.run(
+            ["git", "diff", "--no-index", "--", "/dev/null", file_path],
+            cwd=str(repo), capture_output=True, text=True, timeout=30,
+        )
+        out = r2.stdout
+    return out
 
 
 def _check_added_imports(diff_text: str) -> list:
@@ -256,6 +290,7 @@ def code_review_assistant_tool(
         "summary": {
             "base": base,
             "head": head,
+            "includes_working_tree": _diff_spec(base, head) == base,
             "files_changed": len(changed_files),
             "files_reviewed": min(len(changed_files), max_files),
             "total_issues": total_issues,

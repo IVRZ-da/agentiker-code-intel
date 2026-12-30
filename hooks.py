@@ -2033,9 +2033,9 @@ _COMMIT_RE = re.compile(r"\bgit\b(?:\s+-C\s+\S+)?\s+commit\b")
 _COMMIT_GATE_MESSAGE = (
     "🚫 code_intel Commit-Gate: Source-Aenderungen ohne code_review in dieser Session "
     "({count} Datei(en): {sample}).\n"
-    "Erst pruefen, dann committen:\n"
-    '  code_review op="diff_analysis" path="<repo>"       Diff gegen Base reviewen\n'
-    '  code_review op="review_assistant" path="<repo>"    Review-Bericht\n'
+    "Erst pruefen, dann committen (Diff enthaelt den Arbeitsbaum, nicht nur Commits):\n"
+    '  code_review op="diff_analysis" path="<repo>"       Diff inkl. uncommitteter Aenderungen\n'
+    '  code_review op="review_assistant" path="<repo>"    Review-Bericht (Arbeitsbaum)\n'
     "Docs-only-Commits und CODE_INTEL_POLICY=0 sind frei.\n"
 )
 

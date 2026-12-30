@@ -93,13 +93,18 @@ class TestGitRefs:
         assert "unknown base ref" in data["error"]
 
     @pytest.mark.parametrize("op", ["diff_analysis", "review_assistant"])
-    def test_head_equals_head_is_no_changes(self, dispatch, op):
+    def test_head_equals_head_meint_arbeitsbaum(self, dispatch, op):
+        # t6: head=HEAD heisst jetzt "Arbeitsbaum seit base" (vorher HEAD..HEAD = leer,
+        # damit waren uncommittete Aenderungen unsichtbar).
         out = dispatch["code_review"]({
             "op": op, "path": str(PLUGIN), "base": "HEAD", "head": "HEAD",
         })
         data = json.loads(out)
         assert data["status"] == "ok", data
-        assert "No changes" in json.dumps(data)
+        wt = data.get("includes_working_tree")
+        if wt is None:
+            wt = (data.get("summary") or {}).get("includes_working_tree")
+        assert wt is True, data
 
     def test_unknown_branch_in_pr_impact_is_an_error(self, dispatch):
         out = dispatch["code_review"]({
