@@ -10,6 +10,8 @@ Routen:
   GET  /status    Settings (Wert + Quelle env|config|default), Read-only-Status, Usage-Kurzstatistik
   GET  /usage     ?days=1..90: per_day, by_tool, by_op, errors_by_tool_op, guard_by_tool, sessions, error_rate
   GET  /events    letzte 20 Guard-Eingriffe und Fehler (neueste zuerst)
+  GET  /health    Betriebsstatus: Index-/Cache-Verzeichnisse, LSP-Prozesse, bughunt-Tickets,
+                  Neustart-Bedarf (Gateway-Start vs. Plugin-mtime), Log-Pfad
   PUT  /settings  {"values": {key: wert, ...}} — Whitelist + Typpruefung, schreibt in
                   plugins.entries.agentiker-code-intel.settings.<key>
 """
@@ -19,6 +21,9 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
+import re
+import shutil
+import subprocess
 import threading
 import time
 from datetime import datetime, timedelta, timezone
@@ -349,3 +354,241 @@ def put_settings(body: SettingsUpdate) -> dict[str, Any]:
             raise HTTPException(status_code=500, detail=f"{key}: {exc}; geschrieben: {written}") from None
         written.append(key)
     return {"ok": True, "written": written, "settings": _settings.describe()}
+
+
+# --- /health (P2) ----------------------------------------------------------
+
+_HEALTH_INDEX_DIRS = ("callgraph", "search", "code_graph", "cache")
+_HEALTH_FILES = ("hooks.py", "__init__.py")
+_HEALTH_TICKETS_TTL = 60.0
+_HEALTH_TICKETS_CACHE: dict[str, Any] = {"key": None, "at": 0.0, "value": None}
+_HEALTH_TICKETS_LOCK = threading.Lock()
+# bughunt-Status, die als erledigt gelten (alles andere zaehlt als offen)
+_TICKET_CLOSED = ("fixed", "verified", "false_positive", "wont_fix", "closed")
+
+
+def _iso(ts: float | None) -> str | None:
+    if ts is None:
+        return None
+    return datetime.fromtimestamp(ts, tz=timezone.utc).isoformat(timespec="seconds")
+
+
+def _health_data_root() -> Path:
+    """<hermes-home>/plugin-data/agentiker-code-intel (gleiche Quelle wie _paths)."""
+    home = os.environ.get("HERMES_HOME") or str(Path.home() / ".hermes")
+    return Path(home) / "plugin-data" / PLUGIN_ID
+
+
+def _dir_stats(path: Path) -> dict[str, Any]:
+    files = 0
+    total = 0
+    newest: float | None = None
+    exists = path.is_dir()
+    if exists:
+        try:
+            for p in path.rglob("*"):
+                try:
+                    if not p.is_file():
+                        continue
+                    st = p.stat()
+                except OSError:
+                    continue
+                files += 1
+                total += st.st_size
+                if newest is None or st.st_mtime > newest:
+                    newest = st.st_mtime
+        except OSError:
+            pass
+    return {"exists": exists, "files": files, "bytes": total, "newest_mtime": _iso(newest)}
+
+
+def _health_index(root: Path) -> dict[str, Any]:
+    dirs: dict[str, Any] = {}
+    total_files = 0
+    total_bytes = 0
+    for name in _HEALTH_INDEX_DIRS:
+        stats = _dir_stats(root / name)
+        dirs[name] = stats
+        total_files += stats["files"]
+        total_bytes += stats["bytes"]
+    return {"available": root.is_dir(), "root": str(root), "dirs": dirs,
+            "total_files": total_files, "total_bytes": total_bytes}
+
+
+def _process_cmdlines() -> list[str]:
+    """cmdline aller laufenden Prozesse (Linux /proc); Fehler -> leere Liste."""
+    out: list[str] = []
+    try:
+        entries = list(Path("/proc").iterdir())
+    except OSError:
+        return out
+    for entry in entries:
+        if not entry.name.isdigit():
+            continue
+        try:
+            raw = (entry / "cmdline").read_bytes()
+        except OSError:
+            continue
+        if raw:
+            out.append(raw.replace(b"\x00", b" ").decode("utf-8", "replace").strip())
+    return out
+
+
+def _lsp_commands() -> list[str]:
+    """Server-Kommandos aus lsp/bridge/server.py (_LANGUAGE_SERVERS) — Datei lesen
+    statt Modul importieren: ein Import des Plugin-Pakets wuerde dessen Registrierung
+    im Dashboard-Prozess ausfuehren."""
+    src = (PLUGIN_DIR / "lsp" / "bridge" / "server.py").read_text(encoding="utf-8")
+    return sorted(set(re.findall(r'"command":\s*"([^"]+)"', src)))
+
+
+def _health_lsp() -> dict[str, Any]:
+    try:
+        commands = _lsp_commands()
+        cmdlines = _process_cmdlines()
+        rows = []
+        for cmd in commands:
+            running = sum(1 for line in cmdlines if _matches_command(line, cmd))
+            try:
+                installed = shutil.which(cmd) is not None
+            except Exception:  # noqa: BLE001
+                installed = False
+            rows.append({"command": cmd, "installed": installed, "running": running})
+        return {"available": True, "servers": rows, "active": sum(r["running"] for r in rows)}
+    except Exception as exc:  # noqa: BLE001 — /health wirft nie
+        return {"available": False, "servers": [], "active": 0,
+                "reason": f"{type(exc).__name__}: {exc}"}
+
+
+def _matches_command(line: str, cmd: str) -> bool:
+    """True, wenn ein Token der Kommandozeile genau *cmd* ist oder als Basename
+    endet — kein Substring-Match (kurze Namen wie 'ccls'/'antt' waeren sonst
+    in Pfaden/Argumenten faelschlich gefunden)."""
+    for tok in line.split():
+        if tok == cmd or Path(tok).name == cmd:
+            return True
+    return False
+
+
+def _health_tickets(root: Path) -> dict[str, Any]:
+    sessions_dir = root / "bughunt" / "sessions"
+    key = str(sessions_dir)
+    now = time.time()
+    with _HEALTH_TICKETS_LOCK:
+        cached = _HEALTH_TICKETS_CACHE
+        if cached["key"] == key and cached["value"] is not None \
+                and now - cached["at"] < _HEALTH_TICKETS_TTL:
+            return dict(cached["value"])
+    out: dict[str, Any] = {"available": False, "sessions": 0, "open_sessions": 0,
+                           "findings": 0, "open_findings": 0}
+    if not sessions_dir.is_dir():
+        out["reason"] = "kein bughunt/sessions-Verzeichnis"
+        return out
+    sessions = open_sessions = findings = open_findings = 0
+    for path in sorted(sessions_dir.glob("*.json")):
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if not isinstance(data, dict):
+            continue
+        sessions += 1
+        if str(data.get("status") or "").lower() not in _TICKET_CLOSED:
+            open_sessions += 1
+        items = data.get("findings")
+        if not isinstance(items, list):
+            continue
+        for finding in items:
+            if not isinstance(finding, dict):
+                continue
+            findings += 1
+            if str(finding.get("status") or "open").lower() not in _TICKET_CLOSED:
+                open_findings += 1
+    out.update({"available": True, "sessions": sessions, "open_sessions": open_sessions,
+                "findings": findings, "open_findings": open_findings})
+    with _HEALTH_TICKETS_LOCK:
+        _HEALTH_TICKETS_CACHE.update({"key": key, "at": now, "value": dict(out)})
+    return out
+
+
+def _gateway_start_time() -> float | None:
+    """Startzeit des Gateway-Prozesses als Unix-Zeit; None wenn systemctl nichts liefert."""
+    result = subprocess.run(
+        ["systemctl", "--user", "--timestamp=unix", "show", "-p", "ActiveEnterTimestamp",
+         "--value", "hermes-gateway"],
+        capture_output=True, text=True, timeout=3, check=False,
+    )
+    raw = (result.stdout or "").strip().lstrip("@")
+    if not raw:
+        return None
+    try:
+        return float(raw)
+    except ValueError:
+        return None
+
+
+def _health_restart(plugin_dir: Path) -> dict[str, Any]:
+    out: dict[str, Any] = {"available": False, "restart_pending": None, "gateway_started": None,
+                           "plugin_newest": None, "newest_file": None, "reason": None}
+    try:
+        newest_ts: float | None = None
+        newest_file: str | None = None
+        for name in _HEALTH_FILES:
+            try:
+                ts = (plugin_dir / name).stat().st_mtime
+            except OSError:
+                continue
+            if newest_ts is None or ts > newest_ts:
+                newest_ts = ts
+                newest_file = name
+        if newest_ts is None:
+            out["reason"] = "Plugin-Dateien hooks.py/__init__.py nicht gefunden"
+            return out
+        out["plugin_newest"] = _iso(newest_ts)
+        out["newest_file"] = newest_file
+        try:
+            started = _gateway_start_time()
+        except Exception as exc:  # noqa: BLE001
+            out["reason"] = f"systemctl: {type(exc).__name__}: {exc}"
+            return out
+        if started is None:
+            out["reason"] = "systemctl lieferte keine Startzeit"
+            return out
+        out["gateway_started"] = _iso(started)
+        out["restart_pending"] = bool(started < newest_ts)
+        out["available"] = True
+    except Exception as exc:  # noqa: BLE001 — /health wirft nie
+        out["reason"] = f"{type(exc).__name__}: {exc}"
+    return out
+
+
+def _health_logs() -> dict[str, Any]:
+    home = Path(os.environ.get("HERMES_HOME") or (Path.home() / ".hermes"))
+    path = home / "logs" / "agent.log"
+    return {"path": str(path), "exists": path.is_file(),
+            "hint": "journalctl --user -u hermes-gateway -n 200"}
+
+
+def _health_safe(fn: Any, *args: Any) -> Any:
+    try:
+        return fn(*args)
+    except Exception as exc:  # noqa: BLE001 — /health wirft nie
+        return {"available": False, "reason": f"{type(exc).__name__}: {exc}"}
+
+
+@router.get("/health")
+def get_health() -> dict[str, Any]:
+    """Betriebsstatus: Index-/Cache-Verzeichnisse, LSP-Prozesse, bughunt-Tickets,
+    Neustart-Bedarf (Gateway-Start vs. mtime von hooks.py/__init__.py) und Log-Pfad.
+    Wirft nie: jeder Block meldet Fehler als available:false + reason."""
+    root = _health_data_root()
+    return {
+        "available": True,
+        "at": _iso(time.time()),
+        "index": _health_safe(_health_index, root),
+        "lsp": _health_safe(_health_lsp),
+        "tickets": _health_safe(_health_tickets, root),
+        "restart": _health_safe(_health_restart, PLUGIN_DIR),
+        "logs": _health_safe(_health_logs),
+        "now": int(time.time()),
+    }

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -383,3 +384,235 @@ def test_events_include_session_id(api):
     ev = api["client"].get("/events").json()
     assert ev["errors"][0]["session_id"] == "sess-42"
     assert ev["guards"][0]["session_id"] == "sess-7"
+
+
+# --- /health (t08) ---------------------------------------------------------
+
+def _make_health_dirs(home: Path) -> Path:
+    root = home / "plugin-data" / "agentiker-code-intel"
+    for name in ("callgraph", "search", "code_graph", "cache"):
+        d = root / name
+        d.mkdir(parents=True, exist_ok=True)
+        (d / "a.bin").write_bytes(b"x" * 10)
+    sessions = root / "bughunt" / "sessions"
+    sessions.mkdir(parents=True, exist_ok=True)
+    (sessions / "s1.json").write_text(json.dumps({"status": "open", "findings": [
+        {"status": "open"}, {"status": "fixed"}, {"status": "triaged"}]}), encoding="utf-8")
+    (sessions / "s2.json").write_text(json.dumps({"status": "closed", "findings": []}), encoding="utf-8")
+    return root
+
+
+def test_health_reports_index_lsp_tickets_and_restart(api, monkeypatch):
+    module = api["module"]
+    root = _make_health_dirs(api["home"])
+    monkeypatch.setattr(module, "_process_cmdlines",
+                        lambda: ["pylsp --stdio", "node typescript-language-server --stdio"])
+    monkeypatch.setattr(module, "_gateway_start_time", lambda: 1000.0)
+    data = api["client"].get("/health").json()
+    assert data["available"] is True
+    idx = data["index"]
+    assert idx["available"] is True
+    assert idx["root"] == str(root)
+    assert idx["total_files"] == 4
+    assert idx["total_bytes"] == 40
+    assert idx["dirs"]["search"]["files"] == 1
+    assert idx["dirs"]["search"]["newest_mtime"] is not None
+    lsp = data["lsp"]
+    assert lsp["available"] is True
+    assert lsp["active"] == 2
+    by_cmd = {r["command"]: r for r in lsp["servers"]}
+    assert by_cmd["pylsp"]["running"] == 1
+    assert by_cmd["typescript-language-server"]["running"] == 1
+    tk = data["tickets"]
+    assert tk["available"] is True
+    assert tk["sessions"] == 2
+    assert tk["open_sessions"] == 1
+    assert tk["findings"] == 3
+    assert tk["open_findings"] == 2
+    rs = data["restart"]
+    assert rs["available"] is True
+    assert rs["restart_pending"] is True
+    assert rs["gateway_started"] is not None
+    assert data["logs"]["path"].endswith("agent.log")
+
+
+def test_health_restart_no_pending_when_gateway_newer(api, monkeypatch):
+    module = api["module"]
+    _make_health_dirs(api["home"])
+    monkeypatch.setattr(module, "_gateway_start_time", lambda: 4102444800.0)
+    monkeypatch.setattr(module, "_process_cmdlines", lambda: [])
+    rs = api["client"].get("/health").json()["restart"]
+    assert rs["available"] is True
+    assert rs["restart_pending"] is False
+
+
+def test_health_restart_unavailable_without_systemctl(api, monkeypatch):
+    module = api["module"]
+    _make_health_dirs(api["home"])
+    monkeypatch.setattr(module, "_gateway_start_time", lambda: None)
+    monkeypatch.setattr(module, "_process_cmdlines", lambda: [])
+    rs = api["client"].get("/health").json()["restart"]
+    assert rs["available"] is False
+    assert rs["restart_pending"] is None
+    assert "systemctl" in (rs["reason"] or "")
+
+
+def test_health_restart_picks_newest_plugin_file(api, tmp_path, monkeypatch):
+    module = api["module"]
+    pdir = tmp_path / "plugin"
+    pdir.mkdir()
+    hooks = pdir / "hooks.py"
+    hooks.write_text("x", encoding="utf-8")
+    os.utime(hooks, (1000.0, 1000.0))
+    init = pdir / "__init__.py"
+    init.write_text("x", encoding="utf-8")
+    os.utime(init, (2000.0, 2000.0))
+    monkeypatch.setattr(module, "_gateway_start_time", lambda: 1500.0)
+    rs = module._health_restart(pdir)
+    assert rs["available"] is True
+    assert rs["newest_file"] == "__init__.py"
+    assert rs["restart_pending"] is True
+
+
+def test_health_tickets_missing_dir_is_not_an_error(api, monkeypatch):
+    module = api["module"]
+    monkeypatch.setattr(module, "_process_cmdlines", lambda: [])
+    monkeypatch.setattr(module, "_gateway_start_time", lambda: 1000.0)
+    data = api["client"].get("/health").json()
+    assert data["available"] is True
+    assert data["tickets"]["available"] is False
+    assert data["tickets"]["reason"]
+    assert data["index"]["available"] is False
+
+
+def test_health_tickets_cached_until_ttl(api, monkeypatch):
+    module = api["module"]
+    root = _make_health_dirs(api["home"])
+    monkeypatch.setattr(module, "_process_cmdlines", lambda: [])
+    monkeypatch.setattr(module, "_gateway_start_time", lambda: 1000.0)
+    first = api["client"].get("/health").json()["tickets"]
+    assert first["sessions"] == 2
+    (root / "bughunt" / "sessions" / "s3.json").write_text(
+        json.dumps({"status": "open", "findings": []}), encoding="utf-8")
+    second = api["client"].get("/health").json()["tickets"]
+    assert second["sessions"] == 2
+    monkeypatch.setattr(module, "_HEALTH_TICKETS_TTL", 0.0)
+    third = api["client"].get("/health").json()["tickets"]
+    assert third["sessions"] == 3
+
+
+def test_health_never_raises_when_helper_fails(api, monkeypatch):
+    module = api["module"]
+
+    def boom(*_args, **_kwargs):
+        raise RuntimeError("kaputt")
+
+    monkeypatch.setattr(module, "_health_index", boom)
+    monkeypatch.setattr(module, "_health_lsp", boom)
+    monkeypatch.setattr(module, "_health_tickets", boom)
+    monkeypatch.setattr(module, "_health_restart", boom)
+    resp = api["client"].get("/health")
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["available"] is True
+    for name in ("index", "lsp", "tickets", "restart"):
+        assert data[name]["available"] is False
+        assert "kaputt" in data[name]["reason"]
+
+
+def test_gateway_start_time_parses_unix_with_at_prefix(api, monkeypatch):
+    """systemd 257 liefert '@1798640499' — ohne lstrip('@') war restart immer unavailable."""
+    module = api["module"]
+
+    class _Result:
+        def __init__(self, stdout):
+            self.stdout = stdout
+
+    monkeypatch.setattr(module.subprocess, "run", lambda *a, **k: _Result("@1798640499\n"))
+    assert module._gateway_start_time() == 1798640499.0
+    monkeypatch.setattr(module.subprocess, "run", lambda *a, **k: _Result("1798640499"))
+    assert module._gateway_start_time() == 1798640499.0
+    monkeypatch.setattr(module.subprocess, "run", lambda *a, **k: _Result(""))
+    assert module._gateway_start_time() is None
+    monkeypatch.setattr(module.subprocess, "run", lambda *a, **k: _Result("morgen"))
+    assert module._gateway_start_time() is None
+
+
+def test_health_tickets_handles_broken_json_and_non_list_findings(api, monkeypatch):
+    module = api["module"]
+    root = _make_health_dirs(api["home"])
+    sessions = root / "bughunt" / "sessions"
+    (sessions / "broken.json").write_text("{kein json", encoding="utf-8")
+    (sessions / "nodict.json").write_text("[]", encoding="utf-8")
+    (sessions / "int_findings.json").write_text(
+        json.dumps({"status": "open", "findings": 5}), encoding="utf-8")
+    (sessions / "mixed.json").write_text(
+        json.dumps({"status": "open", "findings": [{"status": "open"}, "kein-dict"]}), encoding="utf-8")
+    monkeypatch.setattr(module, "_HEALTH_TICKETS_TTL", 0.0)
+    tk = module._health_tickets(root)
+    assert tk["available"] is True
+    assert tk["sessions"] == 4          # s1, s2, int_findings, mixed
+    assert tk["open_sessions"] == 3     # int_findings + mixed + s1
+    assert tk["findings"] == 4          # s1 (3) + mixed (1)
+    assert tk["open_findings"] == 3
+
+
+def test_dir_stats_counts_nested_files_and_empty_dir(api):
+    module = api["module"]
+    root = _make_health_dirs(api["home"])
+    nested = root / "callgraph" / "sub"
+    nested.mkdir()
+    (nested / "b.bin").write_bytes(b"y" * 5)
+    idx = module._health_index(root)
+    assert idx["dirs"]["callgraph"]["files"] == 2
+    assert idx["dirs"]["callgraph"]["bytes"] == 15
+    assert idx["dirs"]["search"]["newest_mtime"] is not None
+    (root / "cache" / "a.bin").unlink()
+    idx2 = module._health_index(root)
+    assert idx2["dirs"]["cache"]["exists"] is True
+    assert idx2["dirs"]["cache"]["files"] == 0
+    assert idx2["dirs"]["cache"]["newest_mtime"] is None
+
+
+def test_health_logs_exists_flag(api):
+    module = api["module"]
+    assert module._health_logs()["exists"] is False
+    logs = api["home"] / "logs"
+    logs.mkdir()
+    (logs / "agent.log").write_text("x", encoding="utf-8")
+    out = module._health_logs()
+    assert out["exists"] is True
+    assert out["path"] == str(logs / "agent.log")
+
+
+def test_health_tickets_cache_key_is_per_root(api):
+    module = api["module"]
+    root1 = _make_health_dirs(api["home"])
+    root2 = api["home"] / "other" / "plugin-data" / "agentiker-code-intel"
+    s2 = root2 / "bughunt" / "sessions"
+    s2.mkdir(parents=True)
+    (s2 / "only.json").write_text(json.dumps({"status": "open", "findings": [{"status": "open"}]}),
+                                  encoding="utf-8")
+    assert module._health_tickets(root1)["sessions"] == 2
+    assert module._health_tickets(root2)["sessions"] == 1
+
+
+def test_health_safe_wraps_exception(api):
+    module = api["module"]
+
+    def boom():
+        raise ZeroDivisionError("division by zero")
+
+    out = module._health_safe(boom)
+    assert out["available"] is False
+    assert "ZeroDivisionError" in out["reason"]
+
+
+def test_matches_command_uses_whole_token(api):
+    module = api["module"]
+    assert module._matches_command("python3 -m pylsp", "pylsp") is True
+    assert module._matches_command("/usr/bin/pylsp --stdio", "pylsp") is True
+    assert module._matches_command("node .../typescript-language-server --stdio",
+                                   "typescript-language-server") is True
+    assert module._matches_command("/home/jo/proj/antt.py --stdio", "antt") is False
+    assert module._matches_command("pytest tests/test_antt.py", "antt") is False
