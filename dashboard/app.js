@@ -6,7 +6,22 @@
   // Kein dist/-Ordner: plugin-deploy schliesst "dist" aus, daher app.js.
 
   var SDK = window.__HERMES_PLUGIN_SDK__;
-  if (!SDK) return;
+  if (!SDK) {
+    // Ohne SDK kein React: sichtbarer Hinweis statt weissem Tab (reines DOM).
+    try {
+      if (typeof document !== "undefined") {
+        var hint = document.createElement("div");
+        hint.setAttribute("data-hermes-plugin", "agentiker-code-intel");
+        hint.style.cssText = "padding:16px;font-size:13px;line-height:1.5;";
+        hint.textContent =
+          "Code-Intel-Plugin: Das Dashboard-SDK ist nicht geladen — dieser Tab kann nicht angezeigt werden. " +
+          "Bitte die Seite neu laden (F5); bleibt der Hinweis, Hermes/Plugin aktualisieren.";
+        var host = (document.currentScript && document.currentScript.parentNode) || document.body;
+        if (host && host.appendChild) host.appendChild(hint);
+      }
+    } catch (e) { /* mehr ist ohne SDK nicht moeglich */ }
+    return;
+  }
 
   var React = SDK.React;
   var h = React.createElement;
@@ -20,6 +35,7 @@
   var Select = C.Select, SelectOption = C.SelectOption, Separator = C.Separator;
 
   var BASE = "/api/plugins/agentiker-code-intel";
+  var MSG_TIMEOUT_MS = 4000;
 
   var GUARD_KEYS = ["grep_guard", "read_file_guard", "search_files_guard"];
   var POLICY_KEYS = ["policy_enforce", "transform_enabled"];
@@ -37,6 +53,9 @@
   }
 
   function putSettings(values) {
+    if (typeof SDK.fetchJSON !== "function") {
+      return Promise.reject(new Error("Dashboard-SDK ohne fetchJSON — bitte Hermes aktualisieren"));
+    }
     return SDK.fetchJSON(BASE + "/settings", {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
@@ -75,14 +94,20 @@
         ),
         h("div", { className: "text-xs text-muted-foreground mt-1" }, meta.description || "")
       ),
-      h(Button, {
-        size: "sm",
-        outlined: !effective,
-        ghost: effective,
-        disabled: disabled,
-        onClick: function () { if (!disabled) onToggle(key, !stored); },
-        title: title,
-      }, effective ? "AN" : "AUS")
+      props.confirming
+        ? h("div", { className: "flex items-center gap-2", style: { flex: "0 0 auto" } },
+            h("span", { className: "text-xs text-destructive" }, "grep_guard wirklich ausschalten?"),
+            h(Button, { size: "sm", outlined: true, disabled: busy, onClick: props.onConfirm }, "Ja, ausschalten"),
+            h(Button, { size: "sm", ghost: true, disabled: busy, onClick: props.onCancel }, "Abbrechen")
+          )
+        : h(Button, {
+            size: "sm",
+            outlined: !effective,
+            ghost: effective,
+            disabled: disabled,
+            onClick: function () { if (!disabled) onToggle(key, !stored); },
+            title: title,
+          }, effective ? "AN" : "AUS")
     );
   }
 
@@ -97,6 +122,13 @@
     var isEnv = meta.source === "env";
     var ok = textOk(props);
     var disabled = busy || isEnv;
+    var value = String(props.value == null ? "" : props.value).trim();
+    var stored = String(props.stored == null ? "" : props.stored).trim();
+    var dirty = value !== stored;
+    var canSave = ok && dirty && !disabled;
+    var title = isEnv
+      ? ENV_TITLE
+      : (!ok ? "Wert ungültig (Zahl erwartet)" : (!dirty ? "keine Änderung" : "speichern"));
     return h("div", { className: "flex items-start justify-between gap-4 py-2" },
       h("div", { className: "min-w-0" },
         h("div", { className: "flex items-center gap-2 flex-wrap" },
@@ -118,9 +150,9 @@
         h(Button, {
           size: "sm",
           outlined: true,
-          disabled: disabled || !ok,
-          title: isEnv ? ENV_TITLE : (ok ? "speichern" : "Wert ungueltig (Zahl erwartet)"),
-          onClick: function () { if (!disabled && ok) onSave(key, String(props.value || "").trim()); },
+          disabled: !canSave,
+          title: title,
+          onClick: function () { if (canSave) onSave(key, value); },
         }, "Speichern")
       )
     );
@@ -192,6 +224,53 @@
     );
   }
 
+  function errorCard(err) {
+    var msg = String(err && err.message ? err.message : (err || "unbekannt"));
+    return h(Card, null,
+      h(CardHeader, null, h(CardTitle, null, "Code Intel")),
+      h(CardContent, null,
+        h("div", { className: "text-sm text-destructive" },
+          "Der Tab ist beim Anzeigen auf einen Fehler gestoßen: " + msg),
+        h("div", { className: "text-xs text-muted-foreground mt-2" },
+          "Gespeichert wurde nichts geändert. Seite neu laden; hilft das nicht, das Plugin-Log prüfen."),
+        h(Button, {
+          size: "sm",
+          outlined: true,
+          onClick: function () {
+            if (typeof location !== "undefined" && typeof location.reload === "function") location.reload();
+          },
+        }, "Seite neu laden")
+      )
+    );
+  }
+
+  // Error-Boundary: ein Render-Fehler zeigt eine Karte statt eines weissen Tabs.
+  function makeBoundary(inner) {
+    var R = SDK.React;
+    if (R && typeof R.Component === "function") {
+      function ErrorBoundary(props) {
+        R.Component.call(this, props);
+        this.state = { hasError: false, error: null };
+      }
+      ErrorBoundary.prototype = Object.create(R.Component.prototype);
+      ErrorBoundary.prototype.constructor = ErrorBoundary;
+      ErrorBoundary.getDerivedStateFromError = function (error) { return { hasError: true, error: error }; };
+      ErrorBoundary.prototype.componentDidCatch = function (error) {
+        try {
+          if (typeof console !== "undefined" && console.error) console.error("agentiker-code-intel", error);
+        } catch (e) { /* Log ist optional */ }
+      };
+      ErrorBoundary.prototype.render = function () {
+        if (this.state && this.state.hasError) return errorCard(this.state.error);
+        return h(inner, this.props || {});
+      };
+      return ErrorBoundary;
+    }
+    return function FallbackBoundary() {
+      try { return inner(); } catch (e) { return errorCard(e); }
+    };
+  }
+
   function CodeIntelPage() {
     var st = useState(null);
     var status = st[0], setStatus = st[1];
@@ -203,8 +282,14 @@
     var message = ms[0], setMessage = ms[1];
     var dr = useState({});
     var draft = dr[0], setDraft = dr[1];
+    var cf = useState(null);
+    var confirmKey = cf[0], setConfirmKey = cf[1];
 
     var load = useCallback(function () {
+      if (typeof SDK.fetchJSON !== "function") {
+        setError("Dashboard-SDK ohne fetchJSON — bitte Hermes aktualisieren");
+        return;
+      }
       SDK.fetchJSON(BASE + "/status")
         .then(function (data) {
           setStatus(data);
@@ -235,12 +320,24 @@
           }
           setError(null);
           setMessage("gespeichert");
+          if (typeof setTimeout === "function") {
+            setTimeout(function () { setMessage(null); }, MSG_TIMEOUT_MS);
+          }
         })
         .catch(function (e) {
           setError(String(e && e.message ? e.message : e));
         })
         .then(function () { setBusy(false); });
     }, [status]);
+
+    var toggle = useCallback(function (key, value) {
+      var meta = (status && status.settings && status.settings[key]) || {};
+      if (key === "grep_guard" && meta.value && !value) {
+        setConfirmKey(key);
+        return;
+      }
+      save(makeObj(key, value));
+    }, [status, save]);
 
     if (error && !status) {
       return h(Card, null,
@@ -294,7 +391,10 @@
               busy: busy,
               effective: effective,
               masterOff: masterOff,
-              onToggle: function (k, v) { save(makeObj(k, v)); },
+              confirming: confirmKey === key,
+              onConfirm: function () { setConfirmKey(null); save(makeObj(key, false)); },
+              onCancel: function () { setConfirmKey(null); },
+              onToggle: toggle,
             });
           }),
           h(Separator, null),
@@ -312,7 +412,7 @@
               skey: key,
               meta: s[key] || {},
               busy: busy,
-              onToggle: function (k, v) { save(makeObj(k, v)); },
+              onToggle: toggle,
             });
           }),
           h(Separator, null),
@@ -321,6 +421,7 @@
             skey: "ticket_ttl_min",
             meta: s.ticket_ttl_min || {},
             value: draft.ticket_ttl_min || "",
+            stored: s.ticket_ttl_min && s.ticket_ttl_min.value != null ? String(s.ticket_ttl_min.value) : "",
             placeholder: "60",
             required: true,
             busy: busy,
@@ -351,6 +452,7 @@
             skey: "backup_dir",
             meta: s.backup_dir || {},
             value: draft.backup_dir || "",
+            stored: s.backup_dir && s.backup_dir.value ? s.backup_dir.value : "",
             placeholder: "leer = Standardpfad",
             busy: busy,
             onChange: function (v) { setDraft(Object.assign({}, draft, { backup_dir: v })); },
@@ -392,5 +494,5 @@
     );
   }
 
-  window.__HERMES_PLUGINS__.register("agentiker-code-intel", CodeIntelPage);
+  window.__HERMES_PLUGINS__.register("agentiker-code-intel", makeBoundary(CodeIntelPage));
 })();
