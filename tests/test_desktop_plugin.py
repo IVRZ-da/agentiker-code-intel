@@ -81,3 +81,19 @@ def test_node_syntax_check(tmp_path):
     copy.write_text(_src(), encoding="utf-8")
     proc = subprocess.run(["node", "--check", str(copy)], capture_output=True, text=True)
     assert proc.returncode == 0, proc.stderr
+
+
+def test_projects_seite_und_nav():
+    """t05: Route /projects + Nav 'Projekte' mit Liste/Detail aus der Dashboard-API."""
+    src = _src()
+    assert "function ProjectsPage({ ctx })" in src
+    assert "ctx.rest('/projects')" in src
+    assert "ctx.rest('/projects/' + encodeURIComponent(slug))" in src
+    assert "data: { path: '/projects' }" in src
+    assert "label: 'Projekte'" in src
+    assert "codicon: 'repo'" in src
+    assert "Lade Projekte" in src
+    assert "Zurück zur Liste" in src
+    assert "Keine Projekte registriert." in src
+    assert "id: 'projects-page'" in src
+    assert "id: 'projects-nav'" in src

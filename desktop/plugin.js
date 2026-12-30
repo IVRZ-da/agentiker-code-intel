@@ -391,6 +391,154 @@ function CodeIntelSettings({ ctx }) {
   ] });
 }
 
+function ProjectsPage({ ctx }) {
+  const [data, setData] = useState(null);
+  const [error, setError] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [detail, setDetail] = useState(null);
+  const [detailError, setDetailError] = useState(null);
+  const reqRef = useRef(0);
+  const detailRef = useRef(0);
+
+  function refresh() {
+    const id = ++reqRef.current;
+    setBusy(true);
+    ctx.rest('/projects')
+      .then((res) => {
+        if (id !== reqRef.current) return;
+        setData(res);
+        setError(null);
+      })
+      .catch((e) => {
+        if (id === reqRef.current) setError(String(e && e.message ? e.message : e));
+      })
+      .then(() => {
+        if (id === reqRef.current) setBusy(false);
+      });
+  }
+
+  useEffect(() => { refresh(); }, []);
+
+  function openDetail(slug) {
+    const id = ++detailRef.current;
+    setDetailError(null);
+    ctx.rest('/projects/' + encodeURIComponent(slug))
+      .then((res) => {
+        if (id === detailRef.current) setDetail(res);
+      })
+      .catch((e) => {
+        if (id === detailRef.current) {
+          setDetail(null);
+          setDetailError(String(e && e.message ? e.message : e));
+        }
+      });
+  }
+
+  function backToList() {
+    detailRef.current += 1;
+    setDetail(null);
+    setDetailError(null);
+  }
+
+  if (!data && !error) {
+    return jsx('div', { className: 'p-4 text-sm opacity-70', children: 'Lade Projekte…' });
+  }
+  if (!data) {
+    return jsxs('div', { className: 'p-4 text-sm', children: [
+      jsx('div', { className: 'text-xs', children: 'Fehler: ' + error }),
+      jsx('button', {
+        type: 'button',
+        className: 'mt-2 px-2 py-1 rounded border text-xs',
+        onClick: () => refresh(),
+        children: 'Erneut laden',
+      }),
+    ] });
+  }
+
+  const projects = data.projects || [];
+  const head = jsxs('div', { className: 'flex items-center gap-2 flex-wrap', children: [
+    jsx('div', { className: 'text-base font-medium', children: 'Projekte' }),
+    jsx(Badge, { text: String(projects.length) + ' Projekte' }),
+    data.active_slug ? jsx(Badge, { text: 'aktiv: ' + data.active_slug }) : null,
+    jsx('div', { className: 'flex-1' }),
+    jsx('button', {
+      type: 'button',
+      className: 'px-2 py-1 rounded border text-xs',
+      disabled: busy,
+      onClick: () => refresh(),
+      children: busy ? 'lädt…' : 'Aktualisieren',
+    }),
+  ] });
+
+  if (detail && detail.project) {
+    const p = detail.project;
+    const git = p.git || {};
+    const idx = p.index || {};
+    const plans = p.plans || {};
+    const bh = p.bughunt || {};
+    return jsxs('div', { className: 'flex h-full flex-col gap-2 p-3 text-sm overflow-auto', children: [
+      head,
+      jsx('button', {
+        type: 'button',
+        className: 'px-2 py-1 rounded border text-xs self-start',
+        onClick: () => backToList(),
+        children: 'Zurück zur Liste',
+      }),
+      jsxs(Card, {
+        title: p.name || p.slug,
+        badge: p.active ? jsx(Badge, { text: 'aktiv' }) : null,
+        children: jsxs('div', { className: 'grid grid-cols-2 gap-x-4 gap-y-1 text-xs', children: [
+          ...kv('Slug', p.slug),
+          ...kv('Quelle', detail.backend || p.source),
+          ...kv('Ordner', (p.folders || []).join(', ')),
+          ...kv('Version', p.version ? p.version.value : null),
+          ...kv('Branch', git.branch),
+          ...kv('Änderungen', git.dirty),
+          ...kv('Ahead/Behind', String(git.ahead || 0) + '/' + String(git.behind || 0)),
+          ...kv('Letzter Commit', git.head_date ? (git.head_date + ' ' + (git.head_subject || '')) : null),
+          ...kv('Sprachen', ((p.stack || {}).languages || []).join(', ')),
+          ...kv('Verify', (p.verify_commands || []).join('; ')),
+          ...kv('Index', String(idx.bytes || 0) + ' B (' + String(p.cache_mb || 0) + ' MB)'),
+          ...kv('Pläne offen/gesamt', String(plans.open || 0) + '/' + String(plans.total || 0)),
+          ...kv('Findings offen', String(bh.open_findings || 0)),
+        ] }),
+      }),
+    ] });
+  }
+
+  const cards = projects.map((p) => jsxs(Card, {
+    title: (p.name || p.slug) + (p.active ? ' ★' : ''),
+    badge: p.archived ? jsx(Badge, { text: 'archiviert' }) : null,
+    children: jsxs('div', { className: 'flex flex-col gap-1', children: [
+      jsxs('div', { className: 'grid grid-cols-2 gap-x-4 gap-y-1 text-xs', children: [
+        ...kv('Slug', p.slug),
+        ...kv('Pfad', p.path),
+        ...kv('Version', p.version),
+        ...kv('Branch', p.branch),
+        ...kv('Sprachen', (p.languages || []).join(', ')),
+        ...kv('Index', String(p.index_mb || 0) + ' MB'),
+        ...kv('Pläne offen', p.plans_open),
+        ...kv('Findings offen', p.findings_open),
+      ] }),
+      jsx('button', {
+        type: 'button',
+        className: 'px-2 py-1 rounded border text-xs self-start',
+        onClick: () => openDetail(p.slug),
+        children: 'Details',
+      }),
+    ] }),
+  }, p.slug || p.id));
+
+  return jsxs('div', { className: 'flex h-full flex-col gap-2 p-3 text-sm overflow-auto', children: [
+    head,
+    error ? jsx('div', { className: 'text-xs', children: 'Fehler: ' + error }) : null,
+    detailError ? jsx('div', { className: 'text-xs', children: 'Detail-Fehler: ' + detailError }) : null,
+    projects.length === 0
+      ? jsx('div', { className: 'text-xs opacity-70', children: 'Keine Projekte registriert.' })
+      : jsx('div', { className: 'flex flex-col gap-2', children: cards }),
+  ] });
+}
+
 function register(ctx) {
   const disposers = [];
   disposers.push(ctx.registerMany([
@@ -404,6 +552,17 @@ function register(ctx) {
       id: 'nav',
       area: SIDEBAR_NAV_AREA,
       data: { path: '/code-intel', label: 'Code Intel', codicon: 'pulse' },
+    },
+    {
+      id: 'projects-page',
+      area: ROUTES_AREA,
+      data: { path: '/projects' },
+      render: () => jsx(ProjectsPage, { ctx }),
+    },
+    {
+      id: 'projects-nav',
+      area: SIDEBAR_NAV_AREA,
+      data: { path: '/projects', label: 'Projekte', codicon: 'repo' },
     },
   ]));
   if (typeof ctx.registerSettingsPage === 'function') {
