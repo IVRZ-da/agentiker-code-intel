@@ -216,6 +216,107 @@ def _fallback_reference_callers(target, line, character, lang):
     return callers
 
 
+def _identifier_for_line(target: str, line: int, character, lang) -> str:
+    """Symbolname an ``line`` (Spalte oder Symboltabelle)."""
+    try:
+        from .heuristics import _extract_identifier
+
+        ident = _extract_identifier(str(target), int(line), character) or ""
+    except Exception:  # noqa: BLE001
+        ident = ""
+    if ident:
+        return ident
+    try:
+        from ..tools.symbols_extractor import _symbols_extract_single
+
+        symbols, _total, _skip = _symbols_extract_single(
+            Path(target), lang, None, None, False, None
+        )
+        for sym in symbols:
+            if sym.get("line") == int(line) and sym.get("name"):
+                return str(sym["name"])
+    except Exception:  # noqa: BLE001
+        pass
+    return ""
+
+
+def _comment_or_string_line(file_path: str, line: int) -> bool:
+    """True, wenn ``line`` in Kommentar/Docstring/String liegt (kein Call-Site-Kandidat).
+
+    t4: Der Text-Fallback zaehlte Doku-Zeilen als Aufrufer (Probe 2026-12-30:
+    ``_write_guard.py:10``, Docstring „ruft vorher guard_write()“). Python: tokenize,
+    andere Sprachen: Zeilenanfang-Heuristik.
+    """
+    if not file_path or not line:
+        return False
+    try:
+        raw_text = Path(file_path).read_text(encoding="utf-8", errors="ignore")
+    except OSError:
+        return False
+    lines = raw_text.splitlines()
+    if not (1 <= int(line) <= len(lines)):
+        return False
+    raw = lines[int(line) - 1]
+    stripped = raw.strip()
+    if Path(file_path).suffix.lower() == ".py":
+        import io
+        import tokenize
+
+        first_nonspace = len(raw) - len(raw.lstrip())
+        try:
+            for tok in tokenize.generate_tokens(io.StringIO(raw_text).readline):
+                t_start, t_end = tok.start, tok.end
+                if not (t_start[0] <= int(line) <= t_end[0]):
+                    continue
+                if tok.type == tokenize.STRING:
+                    if t_start[0] < int(line) or t_start[1] == first_nonspace:
+                        return True
+                elif tok.type == tokenize.COMMENT:
+                    if t_start[0] == int(line) and t_start[1] <= first_nonspace:
+                        return True
+        except (tokenize.TokenError, IndentationError):
+            return False
+        return False
+    return stripped.startswith(("#", "//", "*", "/*", "--"))
+
+
+def _callers_from_callgraph(target: str, line: int, character, lang) -> List[dict]:
+    """t4: Aufrufer aus der Callgraph-DB (incoming ``calls``-Kanten)."""
+    try:
+        from .. import _call_graph as cg
+    except Exception:  # noqa: BLE001
+        return []
+    identifier = _identifier_for_line(target, line, character, lang)
+    if not identifier:
+        return []
+    try:
+        root = cg._project_root_for(target)
+        data = cg.callers_of(root, identifier, depth=1)
+    except Exception:  # noqa: BLE001
+        return []
+    out: List[dict] = []
+    for entry in data.get("direct") or []:
+        fpath = str(entry.get("file") or "")
+        ln = entry.get("line")
+        if not fpath or not isinstance(ln, int):
+            continue
+        text = ""
+        try:
+            file_lines = _cached_read_lines(fpath)
+            if 1 <= ln <= len(file_lines):
+                text = file_lines[ln - 1][:120]
+        except Exception:  # noqa: BLE001
+            pass
+        out.append({
+            "file": fpath,
+            "line": ln,
+            "column": None,
+            "text": text,
+            "caller": entry.get("caller"),
+        })
+    return out
+
+
 def code_callers_tool(
     path: str,
     line: Optional[int] = None,
@@ -279,6 +380,28 @@ def code_callers_tool(
         if added:
             fallback = list(fallback) + added
             method = "fallback_heuristic+ast" if fallback != added else "ast_fallback"
+    # t4: Callgraph-DB als vierte Quelle (incoming calls). Sie kennt Kanten aus
+    # einem echten Parser statt Textzeilen und ist damit robuster als der
+    # Zeilen-Filter, wenn kein LSP-Server laeuft.
+    db_extra = _callers_from_callgraph(str(target), line, character, lang)
+
+    def _ckey(entry: dict) -> tuple:
+        try:
+            return (str(Path(str(entry.get("file") or "")).resolve()), entry.get("line"))
+        except Exception:  # noqa: BLE001
+            return (str(entry.get("file") or ""), entry.get("line"))
+
+    if db_extra:
+        seen = {_ckey(c) for c in fallback}
+        added = [c for c in db_extra if _ckey(c) not in seen]
+        if added:
+            fallback = list(fallback) + added
+            method = "callgraph+" + method
+    # Docstring-/Kommentar-Zeilen sind keine Aufrufstellen (Probe: _write_guard.py:10).
+    fallback = [
+        c for c in fallback
+        if not _comment_or_string_line(str(c.get("file") or ""), int(c.get("line") or 0))
+    ]
     if not fallback:
         return fmt_ok({
             "path": str(target), "query": {"line": line},

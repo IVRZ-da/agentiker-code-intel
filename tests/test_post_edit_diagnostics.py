@@ -160,11 +160,20 @@ class TestUnusedAnhang:
         assert "n4" not in out
 
     def test_output_mode_is_restored(self, monkeypatch):
-        from code_intel import _fmt
+        import sys
 
-        # Der Test prueft die Modus-Wiederherstellung, nicht das Zeitbudget:
-        # unter Volllast (Coverage-Lauf, xdist) riss der 0.8-s-Timeout den
-        # gepatchten Fake weg -> Flake in der Volllauf-Suite.
+        # Der Hook holt _fmt zur Laufzeit aus sys.modules (``from ._fmt import …``).
+        # ``from code_intel import _fmt`` liefert dagegen das Attribut am Paket, das
+        # nach einem sys.modules-Tausch (conftest-Mock vs. echtes Modul, andere
+        # Testdatei im selben Worker) auf ein anderes Modul zeigen kann -> 'panel'
+        # statt 'json' im Vollauf. Deshalb beide Seiten aus EINER Quelle.
+        _fmt = sys.modules.get("code_intel._fmt")
+        if _fmt is None:  # pragma: no cover — conftest installiert den Mock
+            from code_intel import _fmt  # type: ignore[no-redef]
+
+        # Zeitbudget pinnen: der Test prueft die Modus-Wiederherstellung, nicht das
+        # Zeitbudget — unter Volllast (Coverage-Lauf) kann der kurze Thread-Timeout
+        # den gepatchten Fake abschneiden.
         monkeypatch.setattr(hooks, "_AUTO_DIAG_TIMEOUT_S", 30.0)
         monkeypatch.setattr(hooks, "_AUTO_UNUSED_TIMEOUT_S", 30.0)
 
