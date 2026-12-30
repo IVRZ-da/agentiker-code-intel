@@ -12,6 +12,7 @@ from typing import Any
 from .._fmt import fmt_err, fmt_ok
 from .. import projects_status as _status
 from .. import projects_discover as _discover
+from .. import projects_cleanup as _cleanup
 
 logger = logging.getLogger(__name__)
 
@@ -41,8 +42,9 @@ CODE_PROJECT_SCHEMA = {
         "type": "object",
         "properties": {
             "query": {"type": "string", "description": "Projekt: Slug/id/Name/Pfad; create: Name"},
-            "action": {"type": "string", "enum": ["show", "create", "use", "discover"], "description": "Aktion (Default show)"},
+            "action": {"type": "string", "enum": ["show", "create", "use", "discover", "cleanup"], "description": "Aktion (Default show)"},
             "path": {"type": "string", "description": "Ordnerpfad fuer create; optional Roots (Komma) fuer discover"},
+            "dry_run": {"type": "boolean", "description": "cleanup: nur Vorschau (Default true)"},
         },
         "required": ["query"],
     },
@@ -134,8 +136,9 @@ def _action_error(exc: Exception, prefix: str) -> str:
     return fmt_err(f"{prefix}: {getattr(exc, 'message', None) or exc}")
 
 
-def code_project_tool(query: str = "", action: str = "show", path: str = "") -> str:
-    """Projekt-Detail (show) oder Aktion create/use als JSON."""
+def code_project_tool(query: str = "", action: str = "show", path: str = "",
+                      dry_run: Any = True) -> str:
+    """Projekt-Detail (show) oder Aktion create/use/discover/cleanup als JSON."""
     act = str(action or "show").strip().lower() or "show"
     text = str(query or "").strip()
     if act == "show":
@@ -183,7 +186,17 @@ def code_project_tool(query: str = "", action: str = "show", path: str = "") -> 
         except Exception as exc:  # noqa: BLE001
             return fmt_err(f"Discovery fehlgeschlagen: {exc}")
         return fmt_ok(result)
-    return fmt_err(f"Unbekannte action: {action} (erlaubt: show, create, use, discover)")
+    if act == "cleanup":
+        dry = dry_run if isinstance(dry_run, bool) else str(dry_run).strip().lower() not in (
+            "0", "false", "no", "off", "",
+        )
+        try:
+            bridge = _status._load_bridge()
+            result = _cleanup.cleanup_cache(dry_run=dry, bridge=bridge)
+        except Exception as exc:  # noqa: BLE001
+            return fmt_err(f"Cleanup fehlgeschlagen: {exc}")
+        return fmt_ok(result)
+    return fmt_err(f"Unbekannte action: {action} (erlaubt: show, create, use, discover, cleanup)")
 
 
 def _handle_code_projects(args: dict, **kw: Any) -> str:
@@ -198,4 +211,5 @@ def _handle_code_project(args: dict, **kw: Any) -> str:
         query=args.get("query", ""),
         action=args.get("action", "show"),
         path=args.get("path", ""),
+        dry_run=args.get("dry_run", True),
     )

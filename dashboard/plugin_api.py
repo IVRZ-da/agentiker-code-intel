@@ -60,6 +60,7 @@ _profiles = _load_module("_profiles.py", "code_intel_profiles")
 _projects_bridge = _load_module("projects_bridge.py", "code_intel_projects_bridge")
 _projects_status = _load_module("projects_status.py", "code_intel_projects_status")
 _projects_discover = _load_module("projects_discover.py", "code_intel_projects_discover")
+_projects_cleanup = _load_module("projects_cleanup.py", "code_intel_projects_cleanup")
 
 
 class SettingsUpdate(BaseModel):
@@ -733,3 +734,18 @@ def use_project(slug: str) -> dict[str, Any]:
     except Exception as exc:  # noqa: BLE001
         raise HTTPException(status_code=_bridge_error_status(exc), detail=_bridge_error_text(exc)) from None
     return {"ok": True, "project": record, "active_id": active_id}
+
+
+class ProjectCleanup(BaseModel):
+    dry_run: bool = True
+
+
+@router.post("/projects/cleanup")
+def cleanup_projects(body: ProjectCleanup | None = None) -> dict[str, Any]:
+    """Cache-Cleanup: Default nur Vorschau (dry_run=true), loescht nur mit dry_run=false."""
+    dry = True if body is None else bool(body.dry_run)
+    try:
+        result = _projects_cleanup.cleanup_cache(dry_run=dry, bridge=_projects_bridge)
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=500, detail=f"Cleanup fehlgeschlagen: {exc}") from None
+    return result

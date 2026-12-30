@@ -233,3 +233,26 @@ def test_get_projects_discover_nicht_von_slug_verschluckt(api):
     assert data["count"] == 1
     assert data["candidates"][0]["name"] == "repo"
     assert data["error"] is None
+
+
+def test_post_projects_cleanup_dry_run_und_delete(api):
+    home = api["home"]
+    search = home / "search"
+    search.mkdir(parents=True, exist_ok=True)
+    orphan = search / "search_cafebabe0000.db"
+    orphan.write_text("x", encoding="utf-8")
+
+    preview = api["client"].post("/projects/cleanup", json={})
+    assert preview.status_code == 200
+    data = preview.json()
+    assert data["dry_run"] is True and data["count"] == 1
+    assert orphan.exists()
+
+    done = api["client"].post("/projects/cleanup", json={"dry_run": False})
+    assert done.status_code == 200
+    assert done.json()["deleted"] == 1
+    assert not orphan.exists()
+
+    no_body = api["client"].post("/projects/cleanup")
+    assert no_body.status_code == 200
+    assert no_body.json()["dry_run"] is True

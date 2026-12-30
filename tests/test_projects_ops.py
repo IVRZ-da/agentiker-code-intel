@@ -276,3 +276,27 @@ def test_project_action_discover(tmp_path):
 
     again = _loads(projects_tool.code_project_tool(query="egal", action="discover", path=str(dev)))
     assert again["candidates"][0]["already_registered"] is True
+
+
+def test_project_action_cleanup(tmp_path):
+    search_dir = status_mod._search_dir()
+    search_dir.mkdir(parents=True, exist_ok=True)
+    orphan = search_dir / "search_deadbeef0000.db"
+    orphan.write_text("x", encoding="utf-8")
+
+    preview = _loads(projects_tool.code_project_tool(query="", action="cleanup"))
+    assert preview["status"] == "ok"
+    assert preview["dry_run"] is True
+    assert preview["count"] == 1
+    assert orphan.exists()
+
+    done = _loads(projects_tool.code_project_tool(query="", action="cleanup", dry_run=False))
+    assert done["status"] == "ok"
+    assert done["dry_run"] is False
+    assert done["deleted"] == 1
+    assert not orphan.exists()
+
+    handled = _loads(projects_tool._handle_code_project({
+        "query": "", "action": "cleanup", "dry_run": False,
+    }))
+    assert handled["status"] == "ok"
