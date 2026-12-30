@@ -97,6 +97,38 @@ if (process.env.CI_NOSDK === "1") {
       per_day: per_day, top_tools: { code_search: 8, code_lsp: 2 },
     };
   }
+  function makeHealth() {
+    if (process.env.CI_HEALTH_OFF === "1") {
+      return { available: true,
+        index: { available: false, root: "/x", dirs: {}, total_files: 0, total_bytes: 0 },
+        lsp: { available: false, servers: [], active: 0, reason: "kaputt" },
+        tickets: { available: false, reason: "kein bughunt/sessions-Verzeichnis" },
+        restart: { available: false, restart_pending: null, reason: "systemctl lieferte keine Startzeit" },
+        logs: { path: "/home/jo/.hermes/logs/agent.log", exists: false,
+          hint: "journalctl --user -u hermes-gateway -n 200" } };
+    }
+    const pending = process.env.CI_RESTART_OFF === "1" ? false : true;
+    return {
+      available: true,
+      index: { available: true, root: "/data", dirs: {
+        callgraph: { exists: true, files: 12, bytes: 24117248, newest_mtime: "2026-12-30T10:00:00+00:00" },
+        search: { exists: true, files: 4, bytes: 37748736, newest_mtime: "2026-12-30T09:00:00+00:00" },
+        code_graph: { exists: true, files: 60, bytes: 1887436, newest_mtime: null },
+        cache: { exists: true, files: 4, bytes: 17825792, newest_mtime: "2026-12-30T08:00:00+00:00" },
+      }, total_files: 80, total_bytes: 81579212 },
+      lsp: { available: true, active: 2, servers: [
+        { command: "pylsp", installed: true, running: 2 },
+        { command: "typescript-language-server", installed: true, running: 0 },
+        { command: "rust-analyzer", installed: false, running: 0 },
+      ] },
+      tickets: { available: true, sessions: 101, open_sessions: 56, findings: 11288, open_findings: 504 },
+      restart: { available: true, restart_pending: pending,
+        gateway_started: "2026-12-30T14:21:39+00:00", plugin_newest: "2026-12-30T16:29:00+00:00",
+        newest_file: "hooks.py", reason: null },
+      logs: { path: "/home/jo/.hermes/logs/agent.log", exists: true,
+        hint: "journalctl --user -u hermes-gateway -n 200" },
+    };
+  }
   const store = [];
   let hookIndex = 0;
   let pendingEffects = [];
@@ -160,6 +192,10 @@ if (process.env.CI_NOSDK === "1") {
         if (String(url).indexOf("/usage") >= 0) {
           const m = /days=(\d+)/.exec(String(url));
           return Promise.resolve(makeUsage(m ? parseInt(m[1], 10) : 7));
+        }
+        if (String(url).indexOf("/health") >= 0) {
+          if (process.env.CI_HEALTH_ERR === "1") return Promise.reject(new Error("health kaputt"));
+          return Promise.resolve(makeHealth());
         }
         return Promise.resolve(STATUS);
       },
@@ -608,6 +644,7 @@ def test_lade_zustand_vor_effekten():
     data = _run_stub()
     before = "\n".join(data["beforeText"])
     assert "Lade Nutzung…" in before
+    assert "Lade Betriebsstatus…" in before
     assert "Kein Usage-Log verfügbar." not in before
 
 
@@ -639,3 +676,62 @@ def test_usage_unavailable_zeigt_hinweis():
     data = _run_stub(CI_USAGE_OFF="1")
     text = "\n".join(data["text"])
     assert "Kein Usage-Log verfügbar." in text
+
+
+def test_betrieb_karte_zeigt_index_lsp_tickets_und_log():
+    if shutil.which("node") is None:
+        pytest.skip("node nicht installiert")
+    data = _run_stub(CI_CLICK="tab:erweitert")
+    assert data["after"] is not None
+    txt = "\n".join(data["after"]["text"])
+    assert "Betrieb" in txt
+    assert "Neustart ausstehend" in txt
+    assert "Index & Cache" in txt
+    assert "callgraph" in txt
+    assert "12 Dateien" in txt
+    assert "23 MB" in txt
+    assert "36 MB" in txt
+    assert "1.8 MB" in txt
+    assert "Summe 77.8 MB in 80 Dateien (/data)" in txt
+    assert "LSP-Server aktiv: 2" in txt
+    assert "pylsp" in txt
+    assert "x2" in txt
+    assert "typescript-language-server" not in txt
+    assert "rust-analyzer" not in txt
+    assert "Sessions 101 (56 offen), Findings 11288 (504 offen)" in txt
+    assert "Gateway-Start 2026-12-30T14:21:39+00:00" in txt
+    assert "neueste Plugin-Datei hooks.py" in txt
+    assert "/home/jo/.hermes/logs/agent.log" in txt
+    assert "journalctl --user -u hermes-gateway -n 200" in txt
+
+
+def test_betrieb_kein_neustart_noetig():
+    if shutil.which("node") is None:
+        pytest.skip("node nicht installiert")
+    data = _run_stub(CI_RESTART_OFF="1")
+    txt = "\n".join(data["text"])
+    assert "Neustart ausstehend" not in txt
+    assert "kein Neustart nötig" in txt
+
+
+def test_betrieb_fehlerzweige():
+    if shutil.which("node") is None:
+        pytest.skip("node nicht installiert")
+    data = _run_stub(CI_HEALTH_OFF="1")
+    txt = "\n".join(data["text"])
+    assert "Neustart ausstehend" not in txt
+    assert "kein Neustart nötig" not in txt
+    assert "Index-Verzeichnis nicht gefunden" in txt
+    assert "nicht verfügbar: kaputt" in txt
+    assert "nicht verfügbar: kein bughunt/sessions-Verzeichnis" in txt
+    assert "nicht verfügbar: systemctl lieferte keine Startzeit" in txt
+    assert "(fehlt)" in txt
+
+
+def test_betrieb_health_fehler_zeigt_karte():
+    if shutil.which("node") is None:
+        pytest.skip("node nicht installiert")
+    data = _run_stub(CI_HEALTH_ERR="1")
+    txt = "\n".join(data["text"])
+    assert "Fehler: health kaputt" in txt
+    assert "Lade Betriebsstatus…" not in txt

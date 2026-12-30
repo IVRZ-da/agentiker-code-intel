@@ -283,6 +283,22 @@
     };
   }
 
+  var INDEX_DIRS = ["callgraph", "search", "code_graph", "cache"];
+
+  function fmtBytes(n) {
+    n = Number(n) || 0;
+    if (n >= 1073741824) return (Math.round((n / 1073741824) * 10) / 10) + " GB";
+    if (n >= 1048576) {
+      var mb = Math.round((n / 1048576) * 10) / 10;
+      return (mb >= 1024 ? (Math.round((n / 1073741824) * 10) / 10) + " GB" : mb + " MB");
+    }
+    if (n >= 1024) {
+      var kb = Math.round((n / 1024) * 10) / 10;
+      return (kb >= 1024 ? (Math.round((n / 1048576) * 10) / 10) + " MB" : kb + " KB");
+    }
+    return Math.round(n) + " B";
+  }
+
   function CodeIntelPage() {
     var st = useState(null);
     var status = st[0], setStatus = st[1];
@@ -304,6 +320,12 @@
     var usageError = ue[0], setUsageError = ue[1];
     var ua = useState(0);
     var usageAt = ua[0], setUsageAt = ua[1];
+    var he0 = useState(null);
+    var health = he0[0], setHealth = he0[1];
+    var hhe = useState(null);
+    var healthError = hhe[0], setHealthError = hhe[1];
+    var hha = useState(0);
+    var healthAt = hha[0], setHealthAt = hha[1];
 
     var load = useCallback(function () {
       if (typeof SDK.fetchJSON !== "function") {
@@ -335,8 +357,20 @@
         .catch(function (e) { setUsageError(String(e && e.message ? e.message : e)); });
     }, []);
 
+    var loadHealth = useCallback(function () {
+      if (typeof SDK.fetchJSON !== "function") return;
+      SDK.fetchJSON(BASE + "/health")
+        .then(function (data) {
+          setHealth(data);
+          setHealthError(null);
+          setHealthAt(Date.now());
+        })
+        .catch(function (e) { setHealthError(String(e && e.message ? e.message : e)); });
+    }, []);
+
     useEffect(function () { load(); }, [load]);
     useEffect(function () { loadUsage(days); }, [loadUsage, days]);
+    useEffect(function () { loadHealth(); }, [loadHealth]);
 
     useEffect(function () {
       if (typeof document === "undefined" || typeof setInterval !== "function") return undefined;
@@ -345,6 +379,7 @@
         if (document.visibilityState === "hidden") return;
         load();
         loadUsage(days);
+        loadHealth();
       }
       function start() { if (!timer) timer = setInterval(tick, 30000); }
       function stop() { if (timer) { clearInterval(timer); timer = null; } }
@@ -355,7 +390,7 @@
         stop();
         if (typeof document.removeEventListener === "function") document.removeEventListener("visibilitychange", onVis);
       };
-    }, [load, loadUsage, days]);
+    }, [load, loadUsage, days, loadHealth]);
 
     var save = useCallback(function (values) {
       setBusy(true);
@@ -412,12 +447,20 @@
     var usage = status.usage || {};
     var ro = status.readonly || {};
     var masterOn = s.grep_guard ? !!s.grep_guard.value : true;
+    var hh = health || {};
+    var hidx = hh.index || {};
+    var hlsp = hh.lsp || {};
+    var htk = hh.tickets || {};
+    var hrs = hh.restart || {};
+    var hlog = hh.logs || {};
+    var restartPending = !healthError && !!hrs.restart_pending;
 
     var kopfCard = h(Card, null,
         h(CardHeader, null,
           h(CardTitle, { className: "flex items-center gap-2 flex-wrap" },
             "Code Intel",
             h(Badge, { tone: "outline" }, "v" + (status.version || "?")),
+            restartPending ? h(Badge, { tone: "warning" }, "Neustart ausstehend") : null,
             message ? h(Badge, { tone: "success" }, message) : null
           )
         ),
@@ -510,6 +553,77 @@
             onChange: function (v) { setDraft(Object.assign({}, draft, { backup_dir: v })); },
             onSave: function (k, v) { save(makeObj(k, v)); },
           })
+        )
+    );
+
+    var betriebCard = h(Card, null,
+        h(CardHeader, null,
+          h(CardTitle, { className: "flex items-center gap-2 flex-wrap" },
+            "Betrieb",
+            restartPending
+              ? h(Badge, { tone: "warning" }, "Neustart ausstehend")
+              : (hrs.available && !healthError && hrs.restart_pending === false
+                  ? h(Badge, { tone: "outline" }, "kein Neustart nötig") : null),
+            h(Badge, { tone: "outline" },
+              "Stand: " + (healthAt ? agoText(new Date(healthAt).toISOString()) : "-"))
+          )
+        ),
+        h(CardContent, null,
+          healthError ? h("div", { className: "text-xs text-destructive" }, "Fehler: " + healthError) : null,
+          health === null && !healthError
+            ? h("div", { className: "text-xs text-muted-foreground" }, "Lade Betriebsstatus…")
+            : healthError
+            ? null
+            : h("div", { className: "text-xs" },
+                h("div", { className: "text-muted-foreground" }, "Index & Cache"),
+                !hidx.available
+                  ? h("div", { className: "text-muted-foreground mt-1" },
+                      "Index-Verzeichnis nicht gefunden" + (hidx.reason ? ": " + hidx.reason : ""))
+                  : h("div", { className: "mt-1" },
+                      INDEX_DIRS.map(function (d) {
+                        var st = (hidx.dirs || {})[d] || {};
+                        return h("div", { key: d, className: "flex gap-4" },
+                          h("span", { className: "font-mono" }, d),
+                          h("span", null, fmtBytes(st.bytes)),
+                          h("span", { className: "text-muted-foreground" }, String(st.files || 0) + " Dateien"),
+                          h("span", { className: "text-muted-foreground" },
+                            st.newest_mtime ? "zuletzt " + agoText(st.newest_mtime) : "-")
+                        );
+                      }),
+                      h("div", { className: "mt-1" },
+                        "Summe " + fmtBytes(hidx.total_bytes) + " in " + String(hidx.total_files || 0) +
+                        " Dateien" + (hidx.root ? " (" + hidx.root + ")" : ""))
+                    ),
+                h("div", { className: "text-muted-foreground mt-3" }, "LSP"),
+                h("div", { className: "mt-1" },
+                  hlsp.available
+                    ? ("LSP-Server aktiv: " + String(hlsp.active || 0))
+                    : ("nicht verfügbar" + (hlsp.reason ? ": " + hlsp.reason : ""))),
+                hlsp.available
+                  ? (hlsp.servers || []).filter(function (r) { return r.running; }).map(function (r) {
+                      return h("div", { key: r.command, className: "flex gap-4" },
+                        h("span", { className: "font-mono" }, r.command),
+                        h("span", { className: "text-muted-foreground" }, "x" + String(r.running)));
+                    })
+                  : null,
+                h("div", { className: "text-muted-foreground mt-3" }, "Tickets (bughunt)"),
+                h("div", { className: "mt-1" },
+                  htk.available
+                    ? ("Sessions " + String(htk.sessions || 0) + " (" + String(htk.open_sessions || 0) +
+                        " offen), Findings " + String(htk.findings || 0) + " (" + String(htk.open_findings || 0) +
+                        " offen)")
+                    : ("nicht verfügbar" + (htk.reason ? ": " + htk.reason : ""))),
+                h("div", { className: "text-muted-foreground mt-3" }, "Neustart"),
+                h("div", { className: "mt-1" },
+                  hrs.available
+                    ? ("Gateway-Start " + (hrs.gateway_started || "?") +
+                        ", neueste Plugin-Datei " + (hrs.newest_file || "?") + " " + (hrs.plugin_newest || "?"))
+                    : ("nicht verfügbar" + (hrs.reason ? ": " + hrs.reason : ""))),
+                h("div", { className: "text-muted-foreground mt-3" }, "Log"),
+                h("div", { className: "mt-1 font-mono" },
+                  (hlog.path || "-") + (hlog.exists ? "" : " (fehlt)")),
+                hlog.hint ? h("div", { className: "text-muted-foreground" }, hlog.hint) : null
+              )
         )
     );
 
@@ -659,7 +773,7 @@
           pane("uebersicht", active, [kopfCard, statusCard]),
           pane("guards", active, [guardsCard, policyCard]),
           pane("nutzung", active, [usageCard]),
-          pane("erweitert", active, [protokollCard])
+          pane("erweitert", active, [protokollCard, betriebCard])
         ];
       })
     );
