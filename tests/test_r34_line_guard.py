@@ -71,7 +71,7 @@ def test_hint_points_to_the_symbol_listing():
 def test_handlers_reject_missing_line(handler, op):
     out = handler({"path": TARGET})
     assert f"code_{op}:" in out
-    assert "required" in out
+    assert "required" in out or "line or symbol" in out
 
 
 @pytest.mark.parametrize("handler", [_handle_code_callers, _handle_code_callees])
@@ -88,6 +88,7 @@ def test_callers_passes_guard_when_symbol_is_given(monkeypatch):
     assert th._handle_code_callers({"path": TARGET, "symbol": "target"}) == "TOOL-WAS-CALLED"
 
 
-def test_references_rejects_symbol_even_though_other_ops_support_it():
+def test_references_accepts_symbol_since_p1_t7():
+    # t7: references/definition loesen symbol= im Handler in line/character auf.
     out = _handle_code_references({"path": TARGET, "symbol": "target"})
-    assert "symbol is not supported here" in out
+    assert "symbol is not supported here" not in out

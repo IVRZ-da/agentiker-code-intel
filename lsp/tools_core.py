@@ -805,7 +805,7 @@ CODE_DEFINITION_SCHEMA = {
     "description": (
         "Navigate to the original declaration/definition of a symbol using LSP. "
         "Tells you WHERE a function, class, variable, or type is defined. "
-        "Requires a file path and the line where the symbol reference appears. "
+        "Pass the file path plus line= (position of the reference) or symbol= (name). "
         "Uses pyright/pylsp for Python, typescript-language-server for TS/JS (cross-file resolution). "
         "Falls back to AST-based search if LSP is unavailable."
     ),
@@ -814,10 +814,11 @@ CODE_DEFINITION_SCHEMA = {
         "properties": {
             "path": {"type": "string", "description": "Absolute file path containing the symbol reference"},
             "line": {"type": "integer", "description": "1-based line number where the symbol appears"},
+            "symbol": {"type": "string", "description": "Symbol name (resolved to its declaration line when line is omitted)"},
             "character": {"type": "integer", "description": "1-based column position of the symbol (optional, auto-detected)"},
             "language": {"type": "string", "description": "Language override (e.g. 'python'). Auto-detected from extension."},
         },
-        "required": ["path", "line"],
+        "required": ["path"],
     },
 }
 
@@ -826,7 +827,7 @@ CODE_REFERENCES_SCHEMA = {
     "description": (
         "Find ALL project-wide usages/references of a symbol using LSP. "
         "Shows every file and line where a function, class, variable, or type is used. "
-        "Requires a file path and the line where the symbol is defined or referenced. "
+        "Pass the file path plus line= (position) or symbol= (name — resolved to its declaration line). "
         "Uses pyright/pylsp for Python, typescript-language-server for TS/JS (cross-file resolution). "
         "Falls back to text-based search if LSP is unavailable."
     ),
@@ -835,13 +836,14 @@ CODE_REFERENCES_SCHEMA = {
         "properties": {
             "path": {"type": "string", "description": "Absolute file or directory path"},
             "line": {"type": "integer", "description": "1-based line number where the symbol appears"},
+            "symbol": {"type": "string", "description": "Symbol name (resolved to its declaration line when line is omitted)"},
             "character": {"type": "integer", "description": "1-based column position of the symbol (optional, auto-detected)"},
             "language": {"type": "string", "description": "Language override (e.g. 'python'). Auto-detected from extension."},
             "include_declaration": {"type": "boolean", "description": "Include the symbol's own declaration in results (default: True)"},
             "group_by_file": {"type": "boolean", "description": "Group references by file and truncate line text to save tokens (default: False)"},
             "max_results": {"type": "integer", "description": "Maximum references to return (default: 0 = unlimited)"},
         },
-        "required": ["path", "line"],
+        "required": ["path"],
     },
 }
 

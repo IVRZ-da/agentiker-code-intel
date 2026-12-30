@@ -484,7 +484,7 @@ def _build_intent_hint(paths: list[str], ops_hint: str = "") -> str:
             "## code_intel (Code-Frage)",
             f'code_search op="overview"|"symbols" path="{path}"',
             f'code_lsp op="diagnostics" path="{path}"',
-            f'code_lsp op="references" path="{path}" line=<Zeilennr>',
+            f'code_lsp op="references" path="{path}" symbol="<sym>"',
             f'code_graph op="callers" path="{path}" symbol="<sym>"',
             f'code_edit op="replace_body" path="{path}" symbol="<sym>" '
             f'new_body="<Definition>" dry_run=true',
@@ -507,7 +507,7 @@ def _build_intent_hint(paths: list[str], ops_hint: str = "") -> str:
     blocks = [
         call_line("code_search", {"op": "overview", "path": path}),
         call_line("code_lsp", {"op": "diagnostics", "path": path}),
-        call_line("code_lsp", {"op": "references", "path": path, "line": "<Zeilennr>"}),
+        call_line("code_lsp", {"op": "references", "path": path, "symbol": "<sym>"}),
         call_line("code_graph", {"op": "callers", "path": path, "symbol": "<sym>"}),
         call_line("code_edit", {"op": "replace_body", "path": path, "symbol": "<sym>",
                                 "new_body": "<Definition>", "dry_run": True}),

@@ -34,8 +34,9 @@ _LINE_HINT = (
 def _require_line(args, op: str, *, allow_symbol: bool = False) -> Optional[str]:
     """R34-E1: ein fehlendes ``line`` lief mit ``lsp_line=-1`` zu ``status: ok`` durch.
 
-    ``references``/``definition``/``hover``/``highlight``/``type_hierarchy`` sind
-    LSP-Primitiven und kennen kein ``symbol`` (siehe ``op_meta._REQUIRED_ANY``).
+    ``references``/``definition`` erhalten ``symbol=`` vom Handler aufgeloest
+    (t7: ``_symbol_resolved_args``, hier kommt dann ``line`` an);
+    ``hover``/``highlight``/``type_hierarchy`` kennen kein ``symbol``.
     ``callers``/``callees``/``call_hierarchy`` loesen Symbole selbst auf und
     duerfen ohne ``line`` laufen.
     """
@@ -141,8 +142,40 @@ def _handle_code_document_symbols(args, **kw):
     )
 
 
+def _symbol_resolved_args(args, op: str):
+    """t7: ``symbol=`` fuer ``definition``/``references`` in line/character aufloesen.
+
+    Gibt ``(args, error)`` zurueck. ``line`` hat Vorrang; ohne ``line`` wird der
+    Name ueber denselben Weg wie ``code_edit op=rename`` zur Zeile aufgeloest
+    (``resolve_symbol_position``).
+    """
+    if not args.get("symbol") or args.get("line") not in (None, ""):
+        return args, None
+    path = args.get("path", "")
+    target = Path(path).expanduser().resolve()
+    if not target.exists():
+        return args, fmt_err(f"Path not found: {path}")
+    line, detected_char, resolve_error = resolve_symbol_position(
+        str(target), str(args.get("symbol")), args.get("language")
+    )
+    if resolve_error or not line:
+        return args, fmt_err(
+            resolve_error
+            or f"code_{op}: symbol {args.get('symbol')!r} not found in {path} — "
+               "code_search op=symbols lists the names"
+        )
+    merged = dict(args)
+    merged["line"] = int(line)
+    if not args.get("character"):
+        merged["character"] = detected_char
+    return merged, None
+
+
 def _handle_code_definition(args, **kw):
-    if (problem := _require_line(args, "definition")) is not None:
+    args, _sym_err = _symbol_resolved_args(args, "definition")
+    if _sym_err is not None:
+        return _sym_err
+    if (problem := _require_line(args, "definition", allow_symbol=True)) is not None:
         return problem
     return code_definition_tool(
         path=args.get("path", ""),
@@ -153,7 +186,10 @@ def _handle_code_definition(args, **kw):
 
 
 def _handle_code_references(args, **kw):
-    if (problem := _require_line(args, "references")) is not None:
+    args, _sym_err = _symbol_resolved_args(args, "references")
+    if _sym_err is not None:
+        return _sym_err
+    if (problem := _require_line(args, "references", allow_symbol=True)) is not None:
         return problem
     return code_references_tool(
         path=args.get("path", ""),

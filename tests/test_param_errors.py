@@ -79,7 +79,7 @@ class TestRequiredMessage:
         assert 'path=<pfad>' in out["error"], out["error"]
 
     def test_missing_integer_gets_n_placeholder(self, dispatch):
-        out = json.loads(dispatch["code_lsp"]({"op": "references", "path": "a.py"}))
+        out = json.loads(dispatch["code_lsp"]({"op": "hover", "path": "a.py"}))
         assert out["status"] == "error"
         assert 'line=<N>' in out["error"], out["error"]
 
