@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import logging
 import os
 import re
 import shutil
@@ -39,6 +40,7 @@ USAGE_DAYS = 7
 _USAGE_MAX_BYTES = 5 * 1024 * 1024
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
 
 
 def _load_module(filename: str, module_name: str) -> Any:
@@ -55,6 +57,8 @@ def _load_module(filename: str, module_name: str) -> Any:
 
 _settings = _load_module("_settings.py", "code_intel_settings")
 _profiles = _load_module("_profiles.py", "code_intel_profiles")
+_projects_bridge = _load_module("projects_bridge.py", "code_intel_projects_bridge")
+_projects_status = _load_module("projects_status.py", "code_intel_projects_status")
 
 
 class SettingsUpdate(BaseModel):
@@ -592,3 +596,86 @@ def get_health() -> dict[str, Any]:
         "logs": _health_safe(_health_logs),
         "now": int(time.time()),
     }
+
+
+# --- /projects (Projektverwaltung, t04) --------------------------------------
+
+
+def _project_summary(status: dict[str, Any]) -> dict[str, Any]:
+    """Kompakte Listenzeile (gleiche Felder wie tools/projects_tool._summarize)."""
+    git = status.get("git") or {}
+    return {
+        "id": status.get("id"),
+        "slug": status.get("slug"),
+        "name": status.get("name"),
+        "active": bool(status.get("active")),
+        "archived": bool(status.get("archived")),
+        "path": status.get("primary_path"),
+        "folders": status.get("folders") or [],
+        "version": (status.get("version") or {}).get("value"),
+        "branch": git.get("branch"),
+        "dirty": git.get("dirty"),
+        "languages": (status.get("stack") or {}).get("languages") or [],
+        "index_mb": status.get("cache_mb"),
+        "plans_open": (status.get("plans") or {}).get("open"),
+        "findings_open": (status.get("bughunt") or {}).get("open_findings"),
+    }
+
+
+def _safe_projects_status() -> dict[str, Any]:
+    """build_projects_status mit Isolation: ein kaputtes Projekt bricht die Liste nicht."""
+    try:
+        return _projects_status.build_projects_status()
+    except Exception as exc:  # noqa: BLE001 — Fallback auf Einzelabfragen
+        logger.warning("projects_status gesamt fehlgeschlagen: %s", exc)
+    try:
+        projects = _projects_bridge.list_projects(include_archived=False)
+        active_id = _projects_bridge.get_active_id()
+    except Exception as exc:  # noqa: BLE001 — Register nicht lesbar
+        logger.warning("projects_bridge nicht lesbar: %s", exc)
+        return {"projects": [], "active_slug": None, "count": 0}
+    statuses: list[dict[str, Any]] = []
+    active_slug = None
+    for project in projects:
+        try:
+            status = _projects_status.project_status(project, active_id=active_id)
+        except Exception as exc:  # noqa: BLE001 — einzelnes Projekt ueberspringen
+            logger.warning("Projektstatus %s fehlgeschlagen: %s", project.get("slug"), exc)
+            continue
+        statuses.append(status)
+        if status.get("active"):
+            active_slug = status.get("slug")
+    return {"projects": statuses, "active_slug": active_slug, "count": len(statuses)}
+
+
+@router.get("/projects")
+def get_projects() -> dict[str, Any]:
+    """Projektliste: kompakte Uebersicht je Projekt, active_slug, Plugin-Version."""
+    result = _safe_projects_status()
+    projects = result.get("projects") or []
+    return {
+        "count": len(projects),
+        "active_slug": result.get("active_slug"),
+        "version": _version(),
+        "generated_at": result.get("generated_at"),
+        "projects": [_project_summary(status) for status in projects],
+    }
+
+
+@router.get("/projects/{slug}")
+def get_project(slug: str) -> dict[str, Any]:
+    """Status-Detail eines Projekts (Slug oder id); 404 wenn unbekannt."""
+    token = str(slug or "").strip()
+    try:
+        project = _projects_bridge.get_project(token) if token else None
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=500, detail=f"Projektregister nicht lesbar: {exc}") from None
+    if project is None:
+        raise HTTPException(status_code=404, detail=f"Projekt nicht gefunden: {token}")
+    try:
+        active_id = _projects_bridge.get_active_id()
+        status = _projects_status.project_status(project, active_id=active_id)
+        backend = _projects_bridge.backend_info().get("backend")
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=500, detail=f"Projektstatus fehlgeschlagen: {exc}") from None
+    return {"project": status, "backend": backend, "version": _version()}
