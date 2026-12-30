@@ -138,11 +138,11 @@ Details, API und Deploy-Fallen: `references/dashboard-einstellungen.md`.
 
 <!-- README_AUTO -->
 
-[![Version](https://img.shields.io/badge/version-0.6.171-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-7820%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-11-orange.svg)]()
+[![Version](https://img.shields.io/badge/version-0.6.172-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-7850%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-11-orange.svg)]()
 
-**Version:** 0.6.171
+**Version:** 0.6.172
 
-**Tests:** 7820 tests
+**Tests:** 7850 tests
 
 **Tools (74):**
 
@@ -237,22 +237,18 @@ Details, API und Deploy-Fallen: `references/dashboard-einstellungen.md`.
 
 ### Recent Changelog
 
-## [0.6.171] — 2026-12-30
+## [0.6.172] — 2026-12-30
 
-Nutzungsanalyse P1+P2 (Plan `codeintel-nutzung-p1p2-2026-12-30`, 13 Tasks):
-Guard-Falschpositive (25,5 % der Terminal-Blocks) beseitigt, Ersatz-Payloads fuer
-grep/Shell-Read, kuerzere Blocktexte, Nudge-Filter, read_file-Bereichsanfragen,
-kompakte symbols/overview-Antworten, Falsch-Dispatcher-Umleitung, Query-Syntaxhints,
-ehrlicher Index-Abgleich; 30d-Basis: `code_*` 3.289 Calls = 3,3 %, code-nahe Quote
-11 % (Ziel 25 %), 2.255 Guard-Blocks, 33 ungueltige ops, 56/168 Query-Fehler.
-Details: `references/nutzungsanalyse-2026-12-30.md` (Wiedervorlage 2027-01-13).
+Dashboard-Tab-Ausbau (Plan `codeintel-dashboard-tab-ausbau-2026-12-30`, 12 Tasks):
+Firecrawl zaehlt nicht mehr als code_intel-Call, alle 9 Settings im Tab, env-/Master-Anzeige,
+Inline-Bestaetigung fuer `grep_guard`, Error-Boundary + SDK-Fallback, neue Routen `GET /usage`,
+`GET /events` und `GET /health`, Nutzungskarte mit Sparkline/7-30-Tagen/Auto-Refresh 30 s,
+Betriebs-Karte (Index/Cache, LSP, bughunt-Tickets, Neustart-Check, Log-Pfad) mit Badge
+„Neustart ausstehend", Desktop-SDK-Paket `desktop/plugin.js` (Route `/code-intel`,
+Sidebar-Nav, Settings-Seite).
 
-### [fixed] Guard-Falschpositive Terminal (t1)
-- Interpreter-/pytest-Ausgabe in `head`/`tail` nicht mehr als Shell-Read blocken
-  (Pipe = stdin), Heredoc-Body vor Loop-Erkennung strippen, `git <cmd> | grep` und
-  Interpreter-Ausgabe `| grep` freigeben, `find -name '*.py'` ohne xargs-Read frei.
-- Messbezug: 422 von 1.658 Terminal-Blocks FP (A 304, B 61, E 25, D 23, C 9).
-- `tests/test_guard_false_positives.py`.
+### [fixed] Firecrawl nicht mehr als code_intel-Call zaehlen (t01)
+- `_usage_snapshot` filtert `plugin != "code_intel"` (vorher wurde auch `firecrawl` gezaehlt).
 
 
 <!-- END README_AUTO -->
