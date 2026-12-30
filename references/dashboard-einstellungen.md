@@ -1,24 +1,32 @@
-# Dashboard-Einstellungen (seit 0.6.158)
+# Dashboard-Einstellungen (seit 0.6.158, Tab-Ausbau 0.6.172)
 
 code_intel hat einen eigenen Tab **Code Intel** im Hermes-Dashboard
 (`http://127.0.0.1:9119/code-intel`, extern `https://hermes.agentiker.de/code-intel`)
 und deklariert seine Schalter zusaetzlich als `config_schema` in `plugin.yaml`
-(sichtbar im Desktop/TUI-Plugins-Hub).
+(sichtbar im Desktop/TUI-Plugins-Hub). Seit 0.6.172 zusaetzlich Desktop-SDK-Haelfte
+`desktop/plugin.js` (Route `/code-intel`, Sidebar-Nav, Settings-Seite).
 
 ## Einstellungen
 
 | Key | Typ | Default | Env-Variable | wirkt |
 |---|---|---|---|---|
-| `grep_guard` | bool | `true` | `CODE_INTEL_GREP_GUARD` | sofort |
+| `grep_guard` | bool | `true` | `CODE_INTEL_GREP_GUARD` | sofort (Master) |
 | `read_file_guard` | bool | `true` | `CODE_INTEL_READ_FILE_GUARD` | sofort |
 | `search_files_guard` | bool | `true` | `CODE_INTEL_SEARCH_FILES_GUARD` | sofort |
+| `policy_enforce` | bool | `true` | `CODE_INTEL_POLICY` | sofort |
+| `transform_enabled` | bool | `true` | `CODE_INTEL_TRANSFORM` | sofort |
+| `eager_tools` | str (CSV der Dispatcher) | `code_search,code_lsp,code_graph,code_edit,code_review,code_git,code_meta,bughunt` | `CODE_INTEL_EAGER_TOOLS` | Neustart |
+| `ticket_ttl_min` | str (Zahl) | `60` | `CODE_INTEL_TICKET_TTL_MIN` | sofort |
 | `log_level` | str (DEBUG/INFO/WARNING/ERROR/CRITICAL) | `WARNING` | `CODE_INTEL_LOG_LEVEL` | Neustart |
 | `backup_dir` | str | leer (= `~/.hermes/cache/scratch/code_intel_backups`) | `CODE_INTEL_BACKUP_DIR` | sofort |
 
 `grep_guard` ist der Master: aus schaltet `read_file_guard` und `search_files_guard` mit ab.
+Im Tab zeigt ein Badge „durch Master aus" den effektiven Wert; der Schalter toggelt den
+gespeicherten Wert. Bei `source: env` ist der Schalter disabled (Badge „env gewinnt —
+Aenderung wirkt nicht"). `grep_guard` AN->AUS verlangt eine Inline-Bestaetigung.
 
 Nicht als Einstellung gedacht (nur Anzeige im Status): `CODE_INTEL_NAMESPACES`
-(7 Dispatcher vs. Einzeltools) und `CODE_INTEL_TOOL_PROFILE` — beide brauchen einen
+(Dispatcher vs. Einzeltools) und `CODE_INTEL_TOOL_PROFILE` — beide brauchen einen
 Plugin-Reload, den es im Dashboard nicht gibt.
 
 ## Precedence
@@ -56,6 +64,26 @@ faellt auf den Default `WARNING` zurueck. Lesen aus env/config bleibt tolerant (
   (value, source, type, default, live, label, description, env, choices), `readonly`
   (namespaces, tool_profile), `usage` (7 Tage aus `~/.hermes/logs/plugin-usage.jsonl`,
   `origin=guard` getrennt als `guard_served`, Cache auf mtime/size, max. 5 MB vom Ende).
+  Gezaehlt wird nur `plugin == "code_intel"` (Firecrawl nicht mehr, seit 0.6.172).
+- `GET /api/plugins/agentiker-code-intel/usage?days=1..90` (Default 7) -> `available`, `days`,
+  `now`, `calls`, `errors`, `error_rate`, `guard_served`, `sessions`, `by_tool`, `by_op`,
+  `guard_by_tool`, `errors_by_tool_op[]` (tool, op, count), `per_day[]` (date, calls, errors,
+  guard), `top_tools`. Aggregat inkrementell ueber Offset/Groesse/mtime (`RLock`, 5-MB-Tail,
+  Reset bei Rotation/Fehler). `days` ausserhalb 1..90 -> 400.
+- `GET /api/plugins/agentiker-code-intel/events` -> `available`, `guards[]` und `errors[]`
+  (je die letzten 20, inkl. `ts`, `tool`, `op`).
+- `GET /api/plugins/agentiker-code-intel/health` -> wirft nie; jeder Block einzeln in
+  `_health_safe` (`available: false` + `reason` bei Fehler):
+  - `index`: `available`, `root`, `dirs{callgraph|search|code_graph|cache: {exists, files,
+    bytes, newest_mtime}}`, `total_files`, `total_bytes` (Root `~/.hermes/plugin-data/agentiker-code-intel`).
+  - `lsp`: `available`, `servers[{command, installed, running}]` (Kommandos aus
+    `lsp/bridge/server.py`), `active` (laufende Bridges).
+  - `tickets`: `available`, `sessions`, `open_sessions`, `findings`, `open_findings`
+    (bughunt-Sessions, TTL-Cache 60 s + Lock).
+  - `restart`: `available`, `restart_pending`, `gateway_started` (systemd
+    `ActiveEnterTimestamp`, `@`-Praefix gestrippt), `plugin_newest`, `newest_file`
+    (neueste mtime von `hooks.py`/`__init__.py`).
+  - `logs`: `path`, `exists`, `hint`.
 - `PUT /api/plugins/agentiker-code-intel/settings` mit `{"values": {"<key>": <wert>}}`:
   Whitelist + Typpruefung (Validierungsfehler = nichts geschrieben), schreibt ueber
   `hermes_cli.plugins_state.save_plugin_setting("agentiker-code-intel", (key,), wert)`.
@@ -63,7 +91,28 @@ faellt auf den Default `WARNING` zurueck. Lesen aus env/config bleibt tolerant (
   Keys (`geschrieben: [...]`). Fehler: 400 (unbekannt/Typ), 403 (managed install),
   503 (`plugins_state` fehlt), 500 (sonst).
 
-Beide Routen liegen hinter der Dashboard-Auth (Cookie).
+Alle Routen liegen hinter der Dashboard-Auth (Cookie).
+
+## Frontend
+
+- `dashboard/app.js` (Web-Tab, CJS-IIFE ueber `window.__HERMES_PLUGIN_SDK__`, kein Build):
+  Tabs „Uebersicht" | „Nutzung" | „Erweitert" ueber die Render-Prop-API des SDK
+  (`Tabs(defaultValue, (active, setActive) => …)`, `TabsTrigger {value, active, onClick}`,
+  kein `TabsContent`); Karten in `pane(name, active, children)` (`hidden`).
+  Uebersicht: Guards, Policy & Auto-Begleiter (`policy_enforce`, `transform_enabled`,
+  `ticket_ttl_min`, `eager_tools` mit 8 Dispatcher-Buttons), Protokoll & Backups
+  (`log_level`, `backup_dir`), Status. Nutzung: Kennzahlen, Sparkline-Bars, 7/30-Tage,
+  Fehler-/Guard-Tabellen, „Stand: vor X", Auto-Refresh 30 s (nur sichtbares Dokument,
+  `visibilitychange` + Cleanup). Erweitert: Protokoll/Backups + Betriebskarte (Index & Cache,
+  LSP, Tickets, Neustart, Log-Pfad) + Badge „Neustart ausstehend" (tone warning).
+  Error-Boundary (`makeBoundary`), Hinweis-Div ohne SDK, Auto-Clear (4 s), Inline-Bestaetigung.
+- `desktop/plugin.js` (Desktop-SDK-Paket, seit 0.6.172): default export
+  `{ id: 'agentiker-code-intel', name: 'Code Intel', register(ctx) }`; Route `/code-intel`
+  (`ROUTES_AREA`), Sidebar-Nav (`SIDEBAR_NAV_AREA`, `codicon: 'pulse'`), Settings-Seite
+  `ctx.registerSettingsPage({id:'settings', …})` (Guard `typeof … === 'function'`);
+  `onDispose` raeumt die Disposer auf. Daten ueber `ctx.rest('/status' | '/usage?days=N' |
+  '/events' | '/health' | PUT '/settings')`. Importe nur `@hermes/plugin-sdk`, `react`,
+  `react/jsx-runtime`; UI als `jsx()/jsxs()`, kein JSX-Syntax, kein `dist/`.
 
 ## Deploy-Fallen
 
@@ -104,4 +153,5 @@ Ohne Cookie liefert auch ein unbekannter Plugin-Pfad 401 (Auth-Middleware vor de
 (`200` vs. `404` fuer einen erfundenen Namen) ist der belastbare Test.
 
 Tests: `tests/test_settings_resolver.py`, `tests/test_settings_wiring.py`,
-`tests/test_dashboard_api.py`, `tests/test_dashboard_ui.py` (node-Stub-SDK).
+`tests/test_dashboard_api.py`, `tests/test_dashboard_ui.py` (node-Stub-SDK),
+`tests/test_desktop_plugin.py` (Desktop-SDK-Haelfte, `node --check` auf `.mjs`-Kopie).

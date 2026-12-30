@@ -1,5 +1,69 @@
 # Changelog
 
+## [0.6.172] — 2026-12-30
+
+Dashboard-Tab-Ausbau (Plan `codeintel-dashboard-tab-ausbau-2026-12-30`, 12 Tasks):
+Firecrawl zaehlt nicht mehr als code_intel-Call, alle 9 Settings im Tab, env-/Master-Anzeige,
+Inline-Bestaetigung fuer `grep_guard`, Error-Boundary + SDK-Fallback, neue Routen `GET /usage`,
+`GET /events` und `GET /health`, Nutzungskarte mit Sparkline/7-30-Tagen/Auto-Refresh 30 s,
+Betriebs-Karte (Index/Cache, LSP, bughunt-Tickets, Neustart-Check, Log-Pfad) mit Badge
+„Neustart ausstehend", Desktop-SDK-Paket `desktop/plugin.js` (Route `/code-intel`,
+Sidebar-Nav, Settings-Seite).
+
+### [fixed] Firecrawl nicht mehr als code_intel-Call zaehlen (t01)
+- `_usage_snapshot` filtert `plugin != "code_intel"` (vorher wurde auch `firecrawl` gezaehlt).
+
+### [added] 9 Settings, env-Quelle, Master-Anzeige, Inline-Bestaetigung (t02–t04)
+- Tab zeigt alle 9 Keys (`grep_guard`, `read_file_guard`, `search_files_guard`,
+  `policy_enforce`, `transform_enabled`, `eager_tools`, `ticket_ttl_min`, `log_level`,
+  `backup_dir`), je mit Quelle aus `GET /status`; env-Quelle disabled mit Badge „env gewinnt".
+- Master `grep_guard` aus markiert die abhaengigen Guards als „durch Master aus" (effektiver
+  Wert, Toggle schaltet den gespeicherten Wert).
+- Auto-Clear der Statusmeldung (4 s), Inline-Bestaetigung vor `grep_guard` AN→AUS,
+  dirty-State + „Wert ungueltig", echte UTF-8-Umlaute, `backup_dir`-Normalisierung.
+
+### [added] Error-Boundary und SDK-Fallback (t05)
+- `makeBoundary` (React-Klassenkomponente, `getDerivedStateFromError`) faengt Render-Fehler;
+  ohne `window.__HERMES_PLUGIN_SDK__` erscheint ein Hinweis-Div statt einer leeren Seite.
+
+### [added] GET /usage?days=1..90 und GET /events (t06)
+- Inkrementelles Aggregat (`_usage_report`): Filter `plugin == "code_intel"`, Event-Zeilen und
+  leere Tools zaehlen nicht, Guard getrennt als `guard_served`; State-Cache ueber Offset,
+  Groesse UND mtime (copytruncate/Rotation), `RLock`, 5-MB-Tail, Cache-Reset bei Fehler.
+- `days` ausserhalb 1..90 -> 400. `events`: letzte 20 Guards/Fehler.
+
+### [added] Tabs, Nutzungskarte, Auto-Refresh (t07)
+- Tabs ueber die Render-Prop-API des SDK (`Tabs(defaultValue, (active, setActive) => …)`,
+  `TabsTrigger {value, active, onClick}`); Karten in `pane` mit `hidden`.
+- Nutzungskarte: Kennzahlen, Sparkline-Bars, 7/30-Tage-Umschalter, Fehler- nach Tool/Op,
+  Guard-Tabelle, „Stand: vor X", Auto-Refresh 30 s nur bei sichtbarem Dokument.
+- Effekt-Split (Status/Usage/Health), explizites `days` in jedem Pfad, Lade-Zustand vor dem
+  ersten Render.
+
+### [added] GET /health (t08)
+- Bloecke `index` (callgraph/search/code_graph/cache: Dateien, Bytes, newest_mtime, Summe),
+  `lsp` (Kommandos aus `lsp/bridge/server.py`, installed/running je Server, active),
+  `tickets` (bughunt-Sessions/Findings offen, TTL-Cache 60 s + Lock), `restart`
+  (Gateway-Start via `systemctl --user --timestamp=unix`, `@`-Praefix gestrippt, vs. neueste
+  mtime `hooks.py`/`__init__.py`), `logs`; jeder Block in `_health_safe` -> `available:false`
+  + `reason`, die Route wirft nie.
+
+### [added] Betriebs-Karte und Neustart-Badge (t09)
+- Tab „Erweitert": Betriebskarte mit Index & Cache (je Dir Bytes/Dateien/zuletzt + Summe),
+  LSP-Servern, bughunt-Tickets, Neustart-Vergleich, Log-Pfad + journalctl-Hinweis.
+- Badge „Neustart ausstehend" (tone warning) in Kopf- und Betriebskarte; „kein Neustart
+  noetig" nur bei `available && restart_pending === false`; beide an `!healthError` gekoppelt.
+
+### [added] Desktop-SDK-Paket desktop/plugin.js (t10)
+- `export default { id: 'agentiker-code-intel', name, register(ctx) }`; Route `/code-intel`
+  (`ROUTES_AREA`), Sidebar-Nav (`SIDEBAR_NAV_AREA`, codicon `pulse`), Settings-Seite via
+  `ctx.registerSettingsPage` (Guard fuer aeltere Hosts); `onDispose` raeumt alle Disposer auf.
+- Daten ueber `ctx.rest('/status' | '/usage?days=N' | '/events' | '/health' | PUT '/settings')`;
+  Importe nur `@hermes/plugin-sdk`, `react`, `react/jsx-runtime`; UI als `jsx()/jsxs()`
+  (kein JSX-Syntax, kein Build/dist); Request-Generation gegen ueberlappende Refreshes.
+- `tests/test_desktop_plugin.py` (Statik, Import-Allowlist, `node --check` auf `.mjs`-Kopie).
+
+
 ## [0.6.171] — 2026-12-30
 
 Nutzungsanalyse P1+P2 (Plan `codeintel-nutzung-p1p2-2026-12-30`, 13 Tasks):
