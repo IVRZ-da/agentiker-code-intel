@@ -85,6 +85,26 @@ Ziel: Anteil code-naher Arbeit mit code_intel (Ziel 25 %) und weniger Reibung
   grep-Payload, Blocktext knapp, Nudge fehlt).
 - t13: 14d-Nachmessung und Verdict.
 
+## Deploy + Smoke 0.6.171 (t12)
+
+- Commit `53e901e` (release 0.6.171), alle 16 Pre-Commit-Checks gruen (372 Tests + 7.616 Release-Suite,
+  Coverage 91 %, Schema 8 Tools / 27.313 Zeichen ≈ 6.828 Tokens).
+- `plugin-deploy code_intel`: 0.6.170 → 0.6.171, `swapped in`, reloaded 69 Plugins/3 Adapter,
+  8 Tools erreichbar; Live-VERSION `0.6.171` (Live-Dir `~/.hermes/plugins/code_intel`).
+- Smoke (gegen Live-Dateien in frischem Prozess):
+  - `classify_terminal_command('python3 skript.py | tail -5') == allow` ✓
+  - `classify_terminal_command('git log | grep x') == allow` ✓
+  - grep-Block-Payload inline: `_grep_hit_payload('grep -rn classify_terminal_command hooks.py')`
+    liefert Trefferliste (267 Zeichen, Treffer `1961: def classify_terminal_command`) ✓
+  - Nudge: `_is_code_losing_call('read_file', 'x.md') == False` (Markdown zaehlt nicht) ✓
+  - Blocktext knapp / Nudge nach `write_file` neuer Datei: durch Pre-Commit-Tests
+    `test_guard_*`/`test_nudge_*` abgedeckt (372 passed) ✓
+- Gateway: `systemctl --user is-active hermes-gateway` = active (ActiveEnterTimestamp 15:21:39,
+  vor Deploy). **Offen:** Neustart durch Johannes von aussen (Gateway-Lebenszyklus ausserhalb der
+  Gateway-Session), damit der laufende Prozess die neuen Handler-/Hook-Module und Tool-Schemata
+  laedt; bis dahin laufen im laufenden Prozess noch die alten Module (0.6.170), die Live-Dateien
+  sind 0.6.171.
+
 ## Wiedervorlage
 
 Wiedervorlage: **2027-01-13** — 14d-Nachmessung mit `code_intel_adoption.py --last 14` und `--json`
