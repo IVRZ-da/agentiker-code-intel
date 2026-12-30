@@ -126,10 +126,11 @@ def test_status_usage_counts_guard_separately(api):
     ])
     usage = api["client"].get("/status").json()["usage"]
     assert usage["available"] is True
-    assert usage["calls"] == 3          # 2 code_intel + 1 firecrawl, alter Eintrag faellt raus
+    assert usage["calls"] == 2          # nur code_intel; firecrawl und alter Eintrag fallen raus
     assert usage["guard_served"] == 1
     assert usage["errors"] == 1
     assert usage["top_tools"]["code_search"] == 1
+    assert "mcp__firecrawl__firecrawl_search" not in usage["top_tools"]
 
 
 def test_status_usage_missing_log_is_not_an_error(api):

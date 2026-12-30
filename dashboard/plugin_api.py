@@ -92,7 +92,8 @@ def _parse_ts(raw: Any) -> float | None:
 
 
 def _usage_snapshot(days: int = USAGE_DAYS) -> dict[str, Any]:
-    """Kurzstatistik aus plugin-usage.jsonl (gecacht auf mtime/size). Wirft nie."""
+    """Kurzstatistik aus plugin-usage.jsonl (gecacht auf mtime/size). Zaehlt nur
+    plugin == code_intel (Firecrawl-Zeilen im selben Log bleiben aussen vor). Wirft nie."""
     path = _usage_path()
     try:
         st = path.stat()
@@ -122,7 +123,7 @@ def _usage_snapshot(days: int = USAGE_DAYS) -> dict[str, Any]:
                 ts = _parse_ts(rec.get("ts"))
                 if ts is None or ts < cutoff:
                     continue
-                if rec.get("plugin") not in ("code_intel", "firecrawl"):
+                if rec.get("plugin") != "code_intel":
                     continue
                 tool = str(rec.get("tool") or "")
                 if rec.get("origin") == "guard":
