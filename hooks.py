@@ -142,7 +142,17 @@ def on_transform_tool_result(**kwargs: Any) -> Optional[str]:
         # EINE Zeile, danach ist pending leer. Fuer Nicht-Edit-Tools ist das die
         # einzige Aenderung (sonst unveraendert None).
         if isinstance(result, str):
-            nudge = _nudge_take(kwargs.get("session_id"))
+            if tool_name.startswith("code_"):
+                # t4 R2: bei code_*-Tools läuft transform_tool_result VOR
+                # post_tool_call — ein pending Nudge darf nicht am code_*-Ergebnis
+                # haengen und keinen Session-Slot verbrauchen.
+                st = _NUDGE_STATE.get(str(kwargs.get("session_id") or "-"))
+                if st:
+                    st["pending"] = ""
+                    st["streak"] = 0
+                nudge = ""
+            else:
+                nudge = _nudge_take(kwargs.get("session_id"))
             if nudge:
                 result = result + "\n" + nudge
                 if tool_name not in _AUTO_EDIT_TOOLS or not isinstance(args, dict):
@@ -204,7 +214,7 @@ _code_keywords = (
 
 # Strenger als _code_keywords: loest den Kurzhinweis im Haupt-Agenten aus.
 # Bewusst konservativ — der Text landet in JEDEM passenden Turn im Prompt.
-_SRC_EXTS = "tsx|jsx|mjs|cjs|py|ts|js|go|rs|rt|java|vue|svelte|css|scss|rb|php|sql"
+_SRC_EXTS = "tsx|jsx|mjs|cjs|py|ts|js|go|rs|rt|kt|java|vue|svelte|css|scss|rb|php|sql"
 
 _CODE_INTENT_RE = re.compile(
     r"(?i)(code[ _-]?intel|codebasis|codebase|quellcode"
@@ -725,18 +735,63 @@ def _session_cwd(session_id: str) -> str:
         return ""
 
 
-def _resolve_guard_path(raw_path: str, kwargs: dict) -> Optional[str]:
-    """Pfad fuer den Guard aufloesen: relative zuerst ueber die Session-cwd.
+_CD_RE = re.compile(
+    r"(?:^|[;&|(]\s*)cd(?:\s+-[LP]+)?\s+(?:--\s+)?"
+    r"(?:'([^']+)'|\"([^\"]+)\"|([^\s;&|]+))"
+)
+
+
+def _cd_base_dir(command: str, kwargs: dict | None, upto: int | None = None) -> str:
+    """Verzeichnis, in dem ein ``cd <dir> && …``-Kommando laeuft.
+
+    Verarbeitet cd-Wechsel der Reihe nach (``cd /repo && cd src && grep …``
+    -> /repo/src) und beruecksichtigt nur cds VOR ``upto`` (ein ``cd /other``
+    NACH dem grep darf dessen Basis nicht aendern). ``cd -P``/``cd --`` sind
+    erlaubt. Ohne cd-Ziel: Session-cwd (oder Prozess-cwd).
+    """
+    base = _session_cwd(str((kwargs or {}).get("session_id") or "")) or os.getcwd()
+    text = (command or "")[:(upto if upto is not None else len(command or ""))]
+    mask = _quote_mask(text)
+    for m in _CD_RE.finditer(text):
+        cd_pos = text.find("cd", m.start(), m.end())
+        if cd_pos >= 0 and mask[cd_pos]:
+            continue  # "&& cd /tmp" in Anfuehrungszeichen ist kein cd
+        raw = m.group(1) or m.group(2) or m.group(3) or ""
+        if not raw or raw == "-":
+            continue
+        target = os.path.expanduser(raw)
+        if not os.path.isabs(target):
+            target = os.path.join(base, target)
+        target = os.path.normpath(target)
+        if os.path.isdir(target):
+            base = target
+    return base
+
+
+def _resolve_guard_path(
+    raw_path: str, kwargs: dict, command: str = "", at: int | None = None
+) -> Optional[str]:
+    """Pfad fuer den Guard aufloesen: cd-Ziel, Session-cwd, dann Prozess-cwd.
 
     ``_resolve_file_path`` nimmt das Prozess-cwd des Gateways (~/.hermes) —
-    fuer Sessions mit anderem cwd (Subagent im Projekt) waere ``"."`` oder
-    ``"big.py"`` damit der falsche Bezug (fail-open). Nur wenn die Session-cwd
-    den Pfad nicht trifft, gilt die normale Aufloesung.
+    fuer ``cd /repo && grep foo src/a.ts`` oder Subagenten im Projekt waere das
+    falsch (Payload blieb leer, 30d: 4,5 % Grep-Payload). Deshalb zuerst das
+    cd-Ziel des Kommandos (an Position ``at``), dann die Session-cwd, erst
+    danach die normale Aufloesung.
     """
+    if raw_path.startswith("~"):
+        raw_path = os.path.expanduser(raw_path)
     if not os.path.isabs(raw_path):
-        cwd = _session_cwd(str(kwargs.get("session_id") or ""))
+        bases: list[str] = []
+        if command:
+            bases.append(_cd_base_dir(command, kwargs, upto=at))
+        cwd = _session_cwd(str((kwargs or {}).get("session_id") or ""))
         if cwd:
-            candidate = os.path.abspath(os.path.join(cwd, raw_path))
+            bases.append(cwd)
+        for base in bases:
+            if not base:
+                continue
+            candidate = os.path.abspath(os.path.join(base, raw_path))
             if os.path.exists(candidate):
                 return candidate
     return _resolve_file_path(raw_path)
@@ -1092,7 +1147,7 @@ def _child_intent_hint(kwargs: dict) -> Optional[str]:
 # im Kommando steht, und nie bei Build-/Test-/Git-/System-Kontexten.
 
 _SRC_EXT = re.compile(
-    r"\.(py|ts|tsx|js|jsx|mjs|cjs|go|rs|java|kt|rb|php|vue|svelte|sql)\b"
+    r"\.(py|ts|tsx|js|jsx|mjs|cjs|go|rs|rt|java|kt|rb|php|vue|svelte|css|scss|sql)\b"
 )
 # Kontexte, in denen grep im Terminal korrekt ist.
 _ALLOWED = re.compile(
@@ -1126,6 +1181,11 @@ _BUILD_ARTIFACTS = re.compile(
     r"node_modules|\bdist/|\.next/|\bbuild/|vendor/|\.min\.|\btarget/|\.bundle\."
 )
 
+# Kurzform (t3): Ursache + EIN konkreter Aufruf. Die 4-zeilige Menuekarte
+# (_GUARD_MESSAGE) haengt nur noch dran, wenn kein konkreter Aufruf ableitbar
+# ist (30d: 2568 Blocks = 4,8 Mio Zeichen, Ø ~1870 Zeichen; Ziel Ø <= 900).
+_GUARD_SHORT = "🚫 code_intel Guard: `terminal | grep` auf Source-Code ist gesperrt."
+
 _GUARD_MESSAGE = (
     "🚫 code_intel Guard: `terminal | grep` auf Source-Code ist gesperrt.\n"
     "Nutze stattdessen — ein Aufruf, praeziser, gleiche Kosten:\n"
@@ -1156,6 +1216,11 @@ def _guard_enabled() -> bool:
 # 201-300). Schwelle deshalb auf 120: kleine Dateien (<=120 Zeilen) bleiben frei,
 # alles darueber braucht einen Zeilenbereich oder die Uebersicht.
 _READ_FILE_GUARD_MIN_LINES = 120
+
+_READ_FILE_GUARD_SHORT = (
+    "🚫 code_intel Guard: ganze Source-Datei ({lines} Zeilen) ist gesperrt.\n"
+    'Zeilenbereich: read_file(path="{path}", offset=1, limit=120)'
+)
 
 _READ_FILE_GUARD_MESSAGE = (
     "🚫 code_intel Guard: ganze Source-Datei ({lines} Zeilen) ist gesperrt.\n"
@@ -1214,11 +1279,12 @@ def _read_file_guard(kwargs: dict) -> Optional[dict]:
     _logger.warning(
         "code_intel read_file guard blocked: %s (%d Zeilen)", raw_path[:120], lines
     )
-    message = _READ_FILE_GUARD_MESSAGE.format(path=raw_path, lines=lines)
     payload = _overview_payload(resolved, raw_path)
     if payload:
-        message = message + "\n\n" + payload
+        message = _READ_FILE_GUARD_SHORT.format(path=raw_path, lines=lines) + "\n\n" + payload
         _record_guard_usage("overview", kwargs)
+    else:
+        message = _READ_FILE_GUARD_MESSAGE.format(path=raw_path, lines=lines)
     return {"action": "block", "message": message}
 
 
@@ -1231,12 +1297,9 @@ def _read_file_guard(kwargs: dict) -> Optional[dict]:
 # ``code_search op=search`` als Wortsuche mit Symbolkontext liefert.
 _PLAIN_IDENT = re.compile(r"^[A-Za-z_][\w.]*$")
 
-_SEARCH_FILES_GUARD_MESSAGE = (
+_SEARCH_FILES_GUARD_SHORT = (
     "🚫 code_intel Guard: Suche nach einem Bezeichner ist gesperrt (Regex bleibt frei).\n"
-    "Gleiche Treffer, plus Symbolkontext, in einem Aufruf:\n"
-    '  code_search op="search" query="{pattern}" path="{path}"\n'
-    '  code_search op="symbols" path="<datei>" pattern="{pattern}"\n'
-    "Abschalten: CODE_INTEL_SEARCH_FILES_GUARD=0"
+    '  code_search op="search" query="{pattern}" path="{path}"'
 )
 
 
@@ -1281,20 +1344,95 @@ def _dir_has_source_near(path: str) -> bool:
 
 
 def _search_replacement(path: str, pattern: str) -> str:
-    """Die Treffer gleich mitliefern — best effort, nie den Guard aufhalten."""
+    """Die Treffer gleich mitliefern — best effort, nie den Guard aufhalten.
+
+    Gecacht in ``_REPLACEMENT_CACHE`` (Datei-Stempel bzw. 30-s-Fenster fuer
+    Verzeichnisse): derselbe Block-Aufruf in einer Session kostet keinen
+    zweiten code_search-Lauf.
+    """
     try:
+        try:
+            if os.path.isdir(path):
+                stamp = (0, int(time.time() // 30))
+            else:
+                st = os.stat(path)
+                stamp = (st.st_mtime_ns, st.st_size)
+        except OSError:
+            stamp = (0, int(time.time() // 30))
+        key = ("search", path, pattern)
+        cached = _REPLACEMENT_CACHE.get(key)
+        if cached and cached[0] == stamp:
+            return cached[1]
+        from ._fmt import reset_output_mode, set_output_mode
         from .tools.search_extractor import code_search_tool
 
-        body = code_search_tool(path=path, query=pattern, max_results=20)
+        # json-Modus: im Default-Format ("panel") sind die ersten ~450 Zeichen
+        # nur der Rich-Box-Kopf — bei _REPLACEMENT_MAX_CHARS=450 fehlten die
+        # Trefferzeilen komplett (Review t3). JSON lesen, selbst knapp formatieren.
+        token = set_output_mode("json")
+        try:
+            body = code_search_tool(path=path, query=pattern, max_results=20)
+        finally:
+            reset_output_mode(token)
         if not isinstance(body, str) or not body or "❌ Error" in body:
             return ""
-        cut = body[:1800]
-        if len(body) > 1800:
-            cut = cut.rsplit("\n", 1)[0] + "\n… (gekuerzt)"
-        return (
+        try:
+            data = json.loads(body)
+        except ValueError:
+            return ""
+        if not isinstance(data, dict) or data.get("status") == "error":
+            return ""
+        results = data.get("results") or []
+        header = (
             f'--- code_search op="search" query="{pattern}" path="{path}" '
-            "(Ergebnis schon hier, kein Turn noetig) ---\n" + cut
+            "(Ergebnis schon hier, kein Turn noetig) ---\n"
         )
+        is_dir = os.path.isdir(path)
+        base = path.rstrip("/") + "/"
+        lines: list[str] = []
+        used = 0
+        shown = 0
+        for r in results:
+            if not isinstance(r, dict):
+                continue
+            rpath = str(r.get("path") or r.get("file") or "")
+            rline = r.get("line")
+            rtext = " ".join(str(r.get("text") or "").split())
+            if not rtext and rline is None:
+                continue
+            if len(rtext) > 120:
+                rtext = rtext[:117] + "..."
+            disp = ""
+            if rpath and (is_dir or rpath != path):
+                # Verzeichnis-Treffer ohne Dateipfad sind nicht zuordenbar
+                # (Review t3 R2): Pfad relativ zur Suchwurzel voranstellen.
+                disp = rpath[len(base):] if rpath.startswith(base) else rpath
+            loc = ":".join(x for x in (disp, str(rline) if rline is not None else "") if x)
+            item = f"{loc}: {rtext}" if loc else rtext
+            # 32 Zeichen fuer den moeglichen Footer freihalten, damit die
+            # Kappung ihn nicht abschneidet (Review t3 R2 low).
+            if lines and used + len(item) + 1 + 32 > _REPLACEMENT_MAX_CHARS:
+                break
+            lines.append(item)
+            used += len(item) + 1
+            shown += 1
+        if not lines:
+            count = int(data.get("match_count") or 0)
+            if not count:
+                return ""
+            lines.append(f"{count} Treffer (ohne Zeileninfo)")
+            shown = 0
+        rest = len(results) - shown
+        if rest > 0:
+            lines.append(f"… ({rest} weitere; gekuerzt)")
+        cut = "\n".join(lines)
+        if len(cut) > _REPLACEMENT_MAX_CHARS:
+            cut = cut[: _REPLACEMENT_MAX_CHARS - 1].rstrip() + "…"
+        text = header + cut
+        _REPLACEMENT_CACHE[key] = (stamp, text)
+        if len(_REPLACEMENT_CACHE) > _REPLACEMENT_CACHE_MAX:
+            _REPLACEMENT_CACHE.pop(next(iter(_REPLACEMENT_CACHE)), None)
+        return text
     except Exception:  # noqa: BLE001 — Ersatz darf nie brechen
         return ""
 
@@ -1325,7 +1463,7 @@ def _search_files_guard(kwargs: dict) -> Optional[dict]:
     _logger.warning(
         "code_intel search_files guard blocked: %s in %s", pattern[:60], raw_path[:120]
     )
-    message = _SEARCH_FILES_GUARD_MESSAGE.format(pattern=pattern, path=raw_path)
+    message = _SEARCH_FILES_GUARD_SHORT.format(pattern=pattern, path=raw_path)
     payload = _search_replacement(resolved, pattern)
     if payload:
         message = message + "\n\n" + payload
@@ -1429,19 +1567,33 @@ def _strip_heredocs(command: str) -> str:
     return "\n".join(kept)
 
 
-# R26-05: Heredoc an eine Shell/einen Interpreter = ausgefuehrter Code.
-_EXECUTOR_RE = re.compile(
-    r"\b(bash|sh|zsh|dash|ksh|fish|python3?|node|perl|ruby|php)\b"
-)
+# R26-05: Heredoc an eine Shell = ausgefuehrter Shell-Code (bleibt sichtbar).
+_SHELL_NAMES = ("bash", "sh", "zsh", "dash", "ksh", "fish")
 
 
-def _heredoc_to_executor(command: str) -> bool:
-    """True, wenn ein Heredoc an eine Shell/einen Interpreter geht (R26-05)."""
+def _heredoc_to_shell(command: str) -> bool:
+    """True, wenn ein Heredoc an eine SHELL geht (nicht an python/node/...).
+
+    R26-05: ``bash <<EOF`` fuehrt den Body als Shell aus — der Body ist Code
+    und muss geprueft werden. Der Body von ``python3 <<PY`` ist dagegen
+    Python-Programm: ``for x in y`` oder ein ``.py``-Pfad darin ist weder ein
+    Shell-Loop noch ein Shell-Read. Vorher blockte der Guard genau solche
+    Kommandos (Adoption-Analyse 2026-12-30: 61 von 1.658 Terminal-Blocks).
+
+    Kommando = erste Token der letzten Stufe vor ``<<`` (``bash -c x && python3
+    <<PY`` ist Python, ``python3 sh.py <<PY`` auch — ``sh`` im Dateinamen zaehlt
+    nicht) oder ein Pipe-Nachlauf ``<<EOF | bash`` (Review t1 Runde 4).
+    """
     for line in command.split("\n"):
-        if _heredoc_delimiter(line):
-            head = line.split("<<", 1)[0]
-            if _EXECUTOR_RE.search(head):
-                return True
+        if not _heredoc_delimiter(line):
+            continue
+        head = line.split("<<", 1)[0].lower()
+        stage = _strip_quoted(re.split(r"&&|\|\||;|\|", head)[-1])
+        if any(os.path.basename(w.strip("(){}")) in _SHELL_NAMES for w in stage.split()):
+            return True
+        after = line.split("<<", 1)[1]
+        if re.search(r"\|\s*(?:bash|sh|zsh|dash|ksh|fish)\b", after):
+            return True
     return False
 
 
@@ -1505,9 +1657,16 @@ def _split_segments(command: str, split_pipes: bool = True) -> list[str]:
 # das der read_file-Guard ausdruecklich erlaubt; und 566 von 775 grep-Blocks
 # sind Regex-/Selektionsabfragen, die code_search op=search nicht liefert
 # (der search_files-Guard laesst Regex aus demselben Grund frei).
+# Optionen mit Wert als eigenem Token: ``-A 80``, ``--include *.py``. Ohne das
+# las die Muster-Erkennung ``80`` als Suchmuster und der Guard liess
+# ``grep -A 80 alpha src/app.py`` durch (Review t2).
+_GREP_OPT_VAL = (
+    r"(?:-[ABCmd]|--(?:context|after-context|before-context|include|exclude|"
+    r"exclude-dir|max-count|directories))(?:\s+|=)(?:\S+|\"[^\"]*\"|'[^']*')"
+)
 _GREP_INVOCATION_RE = re.compile(
     r"\b(?:grep|egrep|fgrep|rg|ripgrep)\b"
-    r"(?P<flags>(?:\s+--?[\w-]+(?:=\S+)?)*)\s+"
+    rf"(?P<flags>(?:\s+(?:{_GREP_OPT_VAL}|--?[\w-]+(?:=\S+)?))*)\s+"
     r"(?:\"(?P<dq>[^\"\n]+)\"|'(?P<sq>[^'\n]+)'|(?P<bare>(?!-)[^\s|;'\"]+))"
 )
 # Flags, die regex-/selektionsbasiert sind: code_search op=search liefert das
@@ -1582,6 +1741,129 @@ def _grep_unit_replaceable(unit: str) -> bool:
     return _grep_invocation_replaceable(invocations[0])
 
 
+def _grep_segment_recursive(segment: str) -> bool:
+    """True, wenn dieses Segment einen rekursiven grep/rg/git-grep faehrt.
+
+    ``grep -r``/``-R``, ``--recursive``, ``--directories=recurse``,
+    ``grep -d recurse``, ``rg``/``ripgrep`` und ``git [-C dir] grep`` scannen
+    das Verzeichnis. Geprueft werden ALLE Flags, nicht nur das erste Kurzflag
+    (Review t1 Runde 3).
+    """
+    low = _strip_quoted(segment).lower()
+    if re.search(r"\bgit\b[^|;]*\bgrep\b", low):
+        return True
+    if re.search(r"\b(?:grep|egrep|fgrep)\b[^|;]*-d\s*recurse\b", low):
+        return True
+    mask = _quote_mask(segment)
+    for m in _GREP_INVOCATION_RE.finditer(segment):
+        if mask[m.start()]:
+            continue
+        if re.match(r"^(rg|ripgrep)\b", m.group(0).lower()):
+            return True
+        for tok in (m.group("flags") or "").split():
+            if tok.startswith("--"):
+                key, _, val = tok.partition("=")
+                if key in ("--recursive", "--dereference-recursive"):
+                    return True
+                if key == "--directories" and val == "recurse":
+                    return True
+            elif tok.startswith("-") and ("r" in tok[1:] or "R" in tok[1:]):
+                return True
+    return False
+
+
+def _pipe_upstream_reads_source(upstream: str) -> bool:
+    """True, wenn ein Upstream-Glied der Pipe Source-Code liest.
+
+    ``cat src/app.ts | grep foo``: ja. ``./run.py | head -5 | grep foo``: nein —
+    head liest hier STDIN (Interpreter-Ausgabe), keine Datei (Review t1 R3).
+    """
+    for stage in upstream.split("|"):
+        low = _strip_quoted(stage).lower()
+        if (_READ_CMD.search(low) or _GREP.search(low)) and (
+            _SRC_EXT.search(low) or _grep_segment_recursive(stage)
+        ):
+            return True
+    return False
+
+
+def _grep_filters_stdin(unit: str, invocations: list[re.Match]) -> bool:
+    """True, wenn der grep-Aufruf seine Eingabe aus einer Pipe liest.
+
+    ``python3 x.py 2>&1 | grep ERR`` oder ``./run.py | grep foo``: grep filtert
+    die Ausgabe eines Programms, die ``.py``-Endung im Kommando ist das
+    ausgefuehrte Skript — kein Source-Scan. ``cat src/app.ts | grep foo``
+    bleibt blockiert, weil davor ein Source-Lesekommando steht (das ist ein
+    Scan durch die Hintertuer). ``grep foo src/app.py`` hat ein Dateiargument
+    und ist kein Filter.
+    """
+    if not invocations:
+        return False
+    m = invocations[0]
+    # Rekursives grep/rg/git grep ohne Pfadargument durchsucht das cwd — kein
+    # Filter auf stdin (Review t1 Runde 2: ``echo hi | grep -rn foo``).
+    if re.match(r"^(rg|ripgrep)\b", m.group(0).lower()):
+        return False
+    for tok in (m.group("flags") or "").split():
+        if tok.startswith("--"):
+            key, _, val = tok.partition("=")
+            if key in ("--recursive", "--dereference-recursive"):
+                return False
+            if key == "--directories" and val == "recurse":
+                return False
+        elif tok.startswith("-") and ("r" in tok[1:] or "R" in tok[1:]):
+            return False
+    before = unit[:m.start()]
+    if "|" not in before:
+        return False
+    upstream_raw = before.rsplit("|", 1)[0]
+    upstream = _strip_quoted(upstream_raw).lower()
+    if re.search(r"\bgit\b[^|;]*\bgrep\b", upstream):
+        return False
+    if re.search(r"\b(xargs|parallel|find)\b", upstream):
+        return False
+    if _pipe_upstream_reads_source(upstream_raw):
+        return False
+    # Eigenes Dateiargument nach dem Muster? Dann ist grep der Scan selbst.
+    # Redirects (``> out.txt``, ``2>&1``) und Kommentare sind keine Dateiarg.
+    after = unit[m.end():].split("|", 1)[0]
+    after = re.sub(r"\d*[><]{1,2}\s*\S*", " ", after).split("#", 1)[0]
+    for tok in after.split():
+        tok = tok.strip("\"'").rstrip(";")
+        if not tok or tok.startswith(("-", "2>", ">", "<")):
+            continue
+        return False
+    return True
+
+
+def _grep_tail_stages_scan(unit: str, invocations: list[re.Match]) -> bool:
+    """True, wenn NACH dem Filter-grep noch ein Scan im Pipe-Verbund steht.
+
+    ``./run.py | grep foo | grep bar src/app.py`` und
+    ``./run.py | grep foo | grep -r bar``: der erste grep ist ein Filter, die
+    spaeteren Stufen scannen aber Source (Review t1 Runde 4).
+    """
+    if not invocations:
+        return False
+    for stage in unit[invocations[0].end():].split("|")[1:]:
+        if not _GREP.search(_strip_quoted(stage).lower()):
+            continue
+        if _grep_segment_recursive(stage):
+            return True
+        mask = _quote_mask(stage)
+        for mm in _GREP_INVOCATION_RE.finditer(stage):
+            if mask[mm.start()]:
+                continue
+            after = stage[mm.end():].split("|", 1)[0]
+            after = re.sub(r"\d*[><]{1,2}\s*\S*", " ", after)
+            for tok in after.split():
+                tok = tok.strip("\"'").rstrip(";")
+                if tok and not tok.startswith(("-", "#")) and _SRC_PATH_RE.search(tok):
+                    return True
+            break
+    return False
+
+
 _RANGE_READ_WORDS = frozenset({"head", "tail", "sed"})
 
 
@@ -1608,20 +1890,61 @@ def _range_read_only(raw_seg: str) -> bool:
     return True
 
 
+def _range_read_source_path(command: str) -> str:
+    """Source-Datei, die ein Zeilenbereichs-Kommando (head/tail/sed -n) liest.
+
+    ``python3 skript.py 2>&1 | tail -70``: hier liest ``tail`` STDIN aus der
+    Pipe; der ``.py``-Pfad ist das ausgefuehrte Programm, nicht das Leseziel.
+    Gezaehlt wird nur ein Segment, dessen Lesekommando eine Source-Datei als
+    Argument hat (``head -20 src/app.py``, ``sed -n '1,20p' x.ts``).
+    """
+    command = command or ""
+    if not _heredoc_to_shell(command):
+        command = _strip_heredocs(command)
+    for seg in _split_segments(command):
+        if _BUILD_ARTIFACTS.search(seg):
+            continue
+        if not _range_read_only(seg):
+            continue
+        if not re.search(r"\b(head|tail|sed)\b", _strip_quoted(seg).lower()):
+            continue
+        # Pfad aus dem ROH-Segment: ``head -20 'src/app.py'`` verliert den
+        # Pfad, wenn man vorher _strip_quoted anwendet (Review-Befund t1 high).
+        for tok in seg.split():
+            tok = tok.strip(";")
+            core = tok.strip("\"'")
+            if not core or core.startswith("-"):
+                continue
+            if core.lower() in ("head", "tail", "sed"):
+                continue
+            m = _SRC_PATH_RE.search(core)
+            if m:
+                return m.group(0)
+    return ""
+
+
 def _range_source_read_unlicensed(command: str, kwargs: dict | None) -> bool:
     """t4/R6: Zeilenbereichs-Read per Shell auf Source ohne Ticket.
 
-    ``head -20``/``tail -5``/``sed -n '1,20p'`` sind dieselbe Operation wie
-    ``read_file(offset, limit)`` — und brauchen wie diese ein Ticket der Session
-    (code_search/code_lsp auf die Datei). Ohne Ticket darf das Kommando nicht am
-    Ticket-System vorbeilaufen. Nicht aufloesbare Pfade bleiben fail-open.
+    ``head -20``/``tail -5``/``sed -n '1,20p'`` auf eine Source-Datei brauchen
+    weiterhin ein Ticket der Session (code_search/code_lsp auf die Datei) —
+    diese Shell-Regel ist bewusst strenger als read_file: read_file-Zeilen-
+    bereiche sind seit t5 ohne Ticket erlaubt, Shell-Zeilenbereichs-Reads
+    werden ohne Ticket geblockt (Ticket-Pflicht statt read_file-Vergleich).
+    Nicht aufloesbare Pfade bleiben fail-open.
+
+    Gezaehlt wird nur, was wirklich eine Source-Datei liest
+    (``_range_read_source_path``): Interpreter-Ausgabe in ``head``/``tail``
+    (``python3 x.py | tail -70``) ist kein Shell-Read — das war der groesste
+    Falschpositiv-Block (Adoption-Analyse 2026-12-30: 304 von 1.658).
     """
-    if not _range_read_only(command):
+    raw_path = _range_read_source_path(command)
+    if not raw_path:
         return False
-    if not (_SRC_PATH_RE.search(command) or _SRC_EXT.search(command.lower())):
-        return False
-    raw_path = _guard_source_path(command)
-    resolved = _resolve_guard_path(raw_path, kwargs or {}) if raw_path else None
+    at = command.find(raw_path)
+    resolved = _resolve_guard_path(
+        raw_path, kwargs or {}, command=command, at=(at if at >= 0 else None)
+    )
     if not resolved:
         return False
     try:
@@ -1648,10 +1971,11 @@ def classify_terminal_command(command: str) -> str:
        auf einer Source-Datei. Gemessen 2026-12-02: 5.923 solche Aufrufe in
        30 Tagen — der groesste Einzelblock, den der alte Guard nicht sah.
     """
-    # R26-05: ``bash <<EOF`` fuehrt den Body aus — er ist Code, kein Zitat.
-    # Nur bei einem Text-Empfaenger (cat, tee, …) darf gestrippt werden.
     command = command or ""
-    if not _heredoc_to_executor(command):
+    # R26-05, praezisiert 30.12.: ``bash <<EOF`` fuehrt den Body als Shell aus
+    # (bleibt sichtbar). Der Body von ``python3 <<PY`` ist Python-Programm —
+    # ``for x in y`` und ``.py``-Pfade darin sind kein Shell-Loop/Shell-Read.
+    if not _heredoc_to_shell(command):
         command = _strip_heredocs(command)
     stripped = _strip_quoted(command)
     low = stripped.lower()
@@ -1686,6 +2010,16 @@ def classify_terminal_command(command: str) -> str:
             # keine Regex-/Selektionsflags). Regex-/Filter-greps bleiben frei.
             if not _grep_unit_replaceable(unit):
                 continue
+            # Filter auf fremder Ausgabe (``python3 x.py | grep ERR``) ist kein
+            # Source-Scan: Eingabe ist der Pipe-Strom, nicht eine Datei.
+            _inv = [
+                mm for mm in _GREP_INVOCATION_RE.finditer(unit)
+                if not _quote_mask(unit)[mm.start()]
+            ]
+            if _grep_filters_stdin(unit, _inv):
+                if _grep_tail_stages_scan(unit, _inv):
+                    return "block"
+                continue
             # R10-18: "find . -name '*.py' | xargs grep foo" — die Source-Endung
             # steht in Anfuehrungszeichen und wird von _strip_quoted entfernt,
             # grep laeuft ausserhalb. Bei find/xargs zaehlt die ungefilterte Form.
@@ -1695,24 +2029,21 @@ def classify_terminal_command(command: str) -> str:
                 return "block"
             # Source-Endung in derselben Pipeline — aber nur ausserhalb von
             # Anfuehrungszeichen: `cat src/app.ts | grep …` ist ein Code-Scan,
-            # `python3 -c "…app.py…" | grep …` nicht (R9A-06).
-            if _SRC_EXT.search(unit_stripped):
+            # `python3 -c "…app.py…" | grep …` nicht (R9A-06). Ein GANZ
+            # gequoteter Source-Pfad (`grep -n foo "src/app.py"`) zaehlt aber:
+            # den fand der Guard vorher nicht und liess ihn durch (t2).
+            if _SRC_EXT.search(unit_stripped) or _QUOTED_SRC_PATH_RE.search(unit):
                 return "block"
-            for segment in re.split(r"\|\||&&|;|\|", unit_stripped):
-                if not _GREP.search(segment):
+            for raw_segment in re.split(r"\|\||&&|;|\|", unit):
+                if not _GREP.search(_strip_quoted(raw_segment).lower()):
                     continue
-                grep_flag = re.search(r"\bgrep\s+(-[a-z]+)", segment)
                 # R26-02: ``git grep`` ist immer rekursiv; es hat nur kein ``-r``,
-                # an dem die Erkennung haengen koennte.
-                recursive_cmd = (
-                    bool(grep_flag and "r" in grep_flag.group(1))
-                    or bool(re.search(r"\brg\b", segment))
-                    or bool(re.search(r"\bgit\s+grep\b", segment))
-                )
-                # Ein rekursiver Lauf ist immer ein Baum-Scan — `src/` wie `.`.
-                if recursive_cmd:
+                # an dem die Erkennung haengen koennte. Alle Flags pruefen.
+                if _grep_segment_recursive(raw_segment):
                     return "block"
-        return "allow"
+        # Kein sofortiges allow: andere Units derselben Zeile (``python3 x.py |
+        # grep foo ; cat src/app.ts``) muessen weiter die Lese-Pruefung sehen
+        # (Review t1 Runde 3).
 
     # Lese-Kommando auf einer Source-Datei. Geprueft wird je Segment:
     # ``python3 x.py | head -40`` bleibt frei (head konsumiert Programmausgabe),
@@ -1759,15 +2090,35 @@ def classify_terminal_command(command: str) -> str:
         if _SRC_PATH_RE.search(raw_seg) or _SRC_EXT.search(low_seg):
             return "block"
     # `find … -name '*.ts' | xargs cat` — Endung steht im Quote, cat laeuft
-    # ausserhalb. Gleiche Regel wie im grep-Zweig (R10-18).
+    # ausserhalb. Gleiche Regel wie im grep-Zweig (R10-18). Geblockt wird nur,
+    # wenn die Funde auch GELESEN werden: ``find . -name '*.py' | head -20`` ist
+    # ein Listing (Adoption-Analyse 30.12.: 9 Fehlblocks).
     if (
         re.search(r"\b(find|xargs|parallel)\b", low)
         and _SRC_EXT.search(command.lower())
         and not _range_read_only(command)
     ):
-        return "block"
+        _readers = (
+            r"cat|sed|head|tail|awk|nl|bat|less|more|tac|strings|grep|rg|"
+            r"perl|python3?|node|ruby|php"
+        )
+        if re.search(
+            rf"\b(?:xargs|parallel)\b[^\n]*\b(?:{_readers})\b"
+            rf"|(?:^|\s)-(?:exec|execdir)\b[^\n]*\b(?:{_readers})\b",
+            command.lower(),
+        ) or (
+            re.search(
+                r"\b(?:while|until)\s+"
+                r"(?:[A-Za-z_][A-Za-z0-9_]*=(?:\S*|'[^']*'|\"[^\"]*\")\s+)*read\b",
+                command.lower(),
+            )
+            and (_READ_CMD.search(command.lower()) or _GREP.search(command.lower()))
+        ):
+            return "block"
     return "allow"
 
+
+_READ_GUARD_SHORT = "🚫 code_intel Guard: Source-Datei per Shell lesen ist gesperrt."
 
 _READ_GUARD_MESSAGE = (
     "🚫 code_intel Guard: Source-Datei per Shell lesen ist gesperrt.\n"
@@ -1785,7 +2136,11 @@ _READ_GUARD_MESSAGE = (
 # Aufruf keinen Turn kostet (Scout-Prinzip: ein Turn statt drei).
 _REPLACEMENT_CACHE: dict = {}
 _REPLACEMENT_CACHE_MAX = 32
-_REPLACEMENT_MAX_CHARS = 1800
+# t3: Payload-Budget gesenkt (1800 -> 450). Blockmeldungen waren 30d im Schnitt
+# 1074 Zeichen (read_file/search_files ~2200, weil der Payload dominierte);
+# Ziel Ø <= 900 bei gleicher Konkretheit. 450 Zeichen Symboluebersicht /
+# Trefferliste reichen fuer den ersten Griff, der Rest ist ein Aufruf.
+_REPLACEMENT_MAX_CHARS = 450
 
 
 def _overview_payload(resolved: str, display_path: str) -> str:
@@ -1846,12 +2201,12 @@ def _overview_payload(resolved: str, display_path: str) -> str:
 # schlichter Bezeichner taugt als code_search-query (Regex waere dort Text).
 _GREP_PATTERN_RE = re.compile(
     r"\b(?:grep|egrep|fgrep|rg|ripgrep)\b"
-    r"(?:\s+--?[\w-]+(?:=\S+)?)*\s+"
+    rf"(?:\s+(?:{_GREP_OPT_VAL}|--?[\w-]+(?:=\S+)?))*\s+"
     r"(?:\"([^\"\n]+)\"|'([^'\n]+)'|((?!-)[^\s|;'\"]+))"
 )
 # Source-Pfad in Anfuehrungszeichen (z. B. grep -rn foo "src/app.ts").
 _QUOTED_SRC_PATH_RE = re.compile(
-    r"""['"]([\w./@~{}-]+\.(?:tsx|jsx|mjs|cjs|py|ts|js|go|rs|java|vue|svelte|rb|php|sql))['"]"""
+    r"""['"]([\w./@~{}-]+\.(?:tsx|jsx|mjs|cjs|py|ts|js|go|rs|rt|kt|java|vue|svelte|css|scss|rb|php|sql))['"]"""
 )
 
 
@@ -1862,6 +2217,85 @@ def _guard_source_path(command: str) -> str:
         return m.group(0)
     m = _QUOTED_SRC_PATH_RE.search(command or "")
     return m.group(1) if m else ""
+
+
+# Flags, nach denen ein Wert-Token folgt (``-A 80``, ``--include *.py``).
+_READER_OPT_WITH_VALUE = frozenset({
+    "-A", "-B", "-C", "-m", "-e", "-f", "-d",
+    "--context", "--after-context", "--before-context", "--include",
+    "--exclude", "--exclude-dir", "--color", "--max-count",
+})
+
+
+def _segment_path_tokens(segment: str) -> list[str]:
+    """Kandidaten-Tokens aus einem Shell-Segment (quotes/Globs/Flags beachtet)."""
+    out: list[str] = []
+    skip_next = False
+    for raw_tok in segment.split():
+        core = raw_tok.strip(";").strip("\"'")
+        if skip_next:
+            skip_next = False
+            continue
+        if core in _READER_OPT_WITH_VALUE:
+            skip_next = True
+            continue
+        if not core or core.startswith("-"):
+            continue
+        if any(ch in core for ch in ("*", "{", "}", "$", "`")):
+            continue
+        out.append(core)
+    return out
+
+
+def _first_segment_source_path(command: str) -> tuple[str, int]:
+    """Erster Source-Pfad aus einem Les-/grep-Segment + Segmentposition."""
+    command = command or ""
+    for seg in _split_segments(command):
+        low = _strip_quoted(seg).lower()
+        if not (_READ_CMD.search(low) or _GREP.search(low)):
+            continue
+        for core in _segment_path_tokens(seg):
+            m = _SRC_PATH_RE.search(core)
+            if m:
+                pos = command.find(seg)
+                return m.group(0), (pos if pos >= 0 else 0)
+    return "", 0
+
+
+def _grep_target_path(command: str, pm: re.Match) -> str:
+    """Pfad/Verzeichnis, das DER grep-Aufruf scannt (nach dem Muster).
+
+    ``cd /repo && grep -n foo -A 80 src/a.ts`` -> ``src/a.ts`` (nicht ``-A``
+    oder ``80``); ``grep -rn foo src/ | head`` -> ``src/``; Globs -> ``""``.
+    """
+    cmd = command or ""
+    tail = cmd[pm.end():]
+    end = len(tail)
+    for sep in ("&&", "||", ";", "|", "\n"):
+        pos = tail.find(sep)
+        if pos != -1:
+            end = min(end, pos)
+    skip_next = False
+    for raw_tok in tail[:end].split():
+        core = raw_tok.strip(";").strip("\"'").strip("()")
+        if skip_next:
+            skip_next = False
+            continue
+        if core in _READER_OPT_WITH_VALUE:
+            skip_next = True
+            continue
+        if not core or core.startswith("-") or core in ("|", "&&", "||", ";", ">", "<"):
+            continue
+        if any(ch in core for ch in ("*", "{", "}", "$", "`")):
+            continue
+        if core.isdigit():
+            continue
+        m_src = _SRC_PATH_RE.search(core)
+        if m_src:
+            return m_src.group(0)
+        if "/" in core or core in (".", "..") or core.lower().endswith((".md", ".json", ".yaml", ".yml", ".txt", ".log")):
+            return core
+    return ""
 
 
 def _record_guard_usage(op: str, kwargs: Optional[dict]) -> None:
@@ -1890,7 +2324,10 @@ def _guard_concrete_call(command: str, kwargs: dict | None) -> str:
     raw_path = _guard_source_path(command)
     if not raw_path or "*" in raw_path or "{" in raw_path:
         return ""
-    resolved = _resolve_guard_path(raw_path, kwargs or {})
+    at = (command or "").find(raw_path)
+    resolved = _resolve_guard_path(
+        raw_path, kwargs or {}, command=command or "", at=(at if at >= 0 else None)
+    )
     if resolved is None:
         return ""
     stripped = _strip_quoted(command or "")
@@ -1904,26 +2341,36 @@ def _guard_concrete_call(command: str, kwargs: dict | None) -> str:
             if _PLAIN_IDENT.match(pattern):
                 return (
                     f'  code_search op="search" query="{pattern}" '
-                    f'path="{raw_path}"'
+                    f'path="{resolved}"'
                 )
-    return f'  code_search op="overview" path="{raw_path}"'
+    return f'  code_search op="overview" path="{resolved}"'
 
 
 def _replacement_payload(command: str, kwargs: dict | None = None) -> str:
     """Symboluebersicht der betroffenen Datei, gecappt — oder ``""``.
 
     Nur best effort: ein Fehler hier darf den Guard nie aufhalten.
-    Relative Pfade loesen wie im read_file-/search_files-Guard zuerst ueber
-    die Session-cwd auf (sonst bewertet das Gateway-cwd ~/.hermes sie).
+    Der Pfad kommt aus dem Les-/grep-Segment (quotes, ``cd``-Ziel), erst danach
+    gilt die alte globale Source-Pfad-Suche als Fallback.
     """
-    m = _SRC_PATH_RE.search(_strip_quoted(command or ""))
-    if not m:
-        return ""
-    path = m.group(0)
-    resolved = _resolve_guard_path(path, kwargs or {})
+    command = command or ""
+    path, seg_pos = _first_segment_source_path(command)
+    if not path:
+        m = _SRC_PATH_RE.search(_strip_quoted(command))
+        if not m:
+            return ""
+        path = m.group(0)
+        if "*" in path or "{" in path:
+            return ""
+        seg_pos = m.start()
+    resolved = _resolve_guard_path(path, kwargs or {}, command=command, at=seg_pos)
     if resolved is None:
         return ""
-    return _overview_payload(resolved, path)
+    if _BUILD_ARTIFACTS.search(resolved.replace("\\", "/")):
+        return ""
+    # Display-Pfad = absoluter aufgeloester Pfad: ``path="mod.py"`` aus
+    # ``cd /repo && cat mod.py`` wuerde gegen das Gateway-cwd laufen (t2-Review).
+    return _overview_payload(resolved, resolved)
 
 
 def _grep_dir_arg(command: str, pattern_match: re.Match) -> str:
@@ -1948,10 +2395,10 @@ def _grep_dir_arg(command: str, pattern_match: re.Match) -> str:
 def _grep_hit_payload(command: str, kwargs: dict | None = None) -> str:
     """Bei einfachem grep mit nacktem Bezeichner: code_search-Treffer als Payload.
 
-    Ergaenzt den Overview-Payload (``_replacement_payload``) um das Suchergebnis:
-    ``grep -n alpha mod.py`` blockt mit den Treffern statt nur der Uebersicht.
-    Regex-Muster, Glob-Pfade und Fehler -> ``""`` (Guard blockt weiter, nur ohne
-    Treffer-Payload). Best effort, wirft nie.
+    Ersetzt seit t3 den Overview-Payload (``_replacement_payload``) statt ihn
+    zu ergaenzen: ``grep -n alpha mod.py`` blockt mit den Treffern statt mit
+    Uebersicht + Trefferliste. Regex-Muster, Glob-Pfade und Fehler -> ``""``
+    (Guard blockt weiter, nur ohne Treffer-Payload). Best effort, wirft nie.
     """
     try:
         stripped = _strip_quoted(command or "")
@@ -1965,17 +2412,23 @@ def _grep_hit_payload(command: str, kwargs: dict | None = None) -> str:
         pattern = pm.group(1) or pm.group(2) or pm.group(3) or ""
         if not _PLAIN_IDENT.match(pattern):
             return ""
-        raw_path = _guard_source_path(command or "")
+        raw_path = _grep_target_path(command or "", pm)
         if raw_path and ("*" in raw_path or "{" in raw_path):
             raw_path = ""
+        if not raw_path:
+            raw_path = _guard_source_path(command or "")
+            if raw_path and ("*" in raw_path or "{" in raw_path):
+                raw_path = ""
         if not raw_path:
             raw_path = _grep_dir_arg(command or "", pm)
         if not raw_path:
             return ""
-        resolved = _resolve_guard_path(raw_path, kwargs or {})
+        resolved = _resolve_guard_path(
+            raw_path, kwargs or {}, command=command or "", at=pm.start()
+        )
         if resolved is None:
             return ""
-        if os.path.isdir(resolved) and not _dir_has_source(resolved):
+        if os.path.isdir(resolved) and not _dir_has_source_near(resolved):
             return ""
         if _BUILD_ARTIFACTS.search(resolved.replace("\\", "/")):
             return ""
@@ -2009,8 +2462,9 @@ def on_grep_guard(**kwargs: Any) -> Optional[dict]:
     if not isinstance(command, str) or not command:
         return None
     if classify_terminal_command(command) != "block":
-        # t4/R6: Zeilenbereichs-Read auf Source (head/tail/sed -n) braucht wie
-        # read_file(offset, limit) ein Ticket; sonst in den Block-Zweig.
+        # t4/R6: Zeilenbereichs-Read per Shell (head/tail/sed -n) braucht ein
+        # Ticket (code_search/code_lsp); read_file-Zeilenbereiche sind seit t5
+        # dagegen ohne Ticket erlaubt. Ohne Ticket in den Block-Zweig.
         if not _range_source_read_unlicensed(command, kwargs):
             return None
     # WARNING, nicht INFO: der Gateway-Logger laesst INFO nicht durch, damit war
@@ -2021,17 +2475,22 @@ def on_grep_guard(**kwargs: Any) -> Optional[dict]:
     message = _GUARD_MESSAGE if is_grep else _READ_GUARD_MESSAGE
     concrete = _guard_concrete_call(command, kwargs)
     if concrete:
-        message = message + "\nKonkret fuer diesen Aufruf:\n" + concrete
-    payload = _replacement_payload(command, kwargs)
+        message = (
+            (_GUARD_SHORT if is_grep else _READ_GUARD_SHORT)
+            + "\nKonkret fuer diesen Aufruf:\n"
+            + concrete
+        )
+    hits = _grep_hit_payload(command, kwargs) if is_grep else ""
+    payload = "" if hits else _replacement_payload(command, kwargs)
     usage_op = ""
-    if payload:
+    if hits:
+        # Trefferliste ersetzt die Overview-Zweitkopie: bei grep-Blocks standen
+        # sonst BEIDE Payloads in der Meldung (t3: Ø 1074 -> Ziel Ø <= 900).
+        message = message + "\n\n" + hits
+        usage_op = "search"
+    elif payload:
         message = message + "\n\n" + payload
         usage_op = "search" if 'op="search"' in concrete else "overview"
-    if is_grep:
-        hits = _grep_hit_payload(command, kwargs)
-        if hits:
-            message = message + "\n\n" + hits
-            usage_op = "search"
     if usage_op:
         _record_guard_usage(usage_op, kwargs)
     return {"action": "block", "message": message}
@@ -2325,12 +2784,27 @@ def auto_index_hint(
 # ---------------------------------------------------------------------------
 # post_tool_call zaehlt code-lose Calls je Session; beim 3. in Folge legt er einen
 # Nudge an, den transform_tool_result an das NAECHSTE Ergebnis anhaengt (eine Zeile).
-# Danach Drossel (fruehestens 5 Calls spaeter), max 6 pro Session.
+# Danach Drossel (fruehestens 5 Calls spaeter), max 3 pro Session (t4: war 6,
+# Nudge zaehlte 4x fälschlich — Plan-/MD-Reads und neue Scratch-Dateien).
 _NUDGE_TOOLS = frozenset({"read_file", "search_files", "patch", "write_file"})
 _NUDGE_THRESHOLD = 3
 _NUDGE_COOLDOWN = 5
-_NUDGE_MAX_PER_SESSION = 6
+_NUDGE_MAX_PER_SESSION = 3
 _NUDGE_STATE: dict[str, dict[str, Any]] = {}
+# Grobe Symbol-Erkennung fuer write_file-Inhalte: ohne Definition ist eine frisch
+# geschriebene Datei kein code_edit-Kandidat (kein replace_body-Hinweis).
+_DEF_RE = re.compile(
+    r"(?m)^\s*(?:pub(?:\([^)]*\))?\s+)?(?:export\s+(?:default\s+)?)?(?:async\s+)?"
+    r"(?:def|class|function|func|fun|fn|struct|interface|type|impl|"
+    r"const|let|var|public|private|protected|static)\b"
+)
+
+
+def _nudge_path(tool_name: str, args: dict) -> str:
+    p = args.get("path")
+    if isinstance(p, str) and p.strip():
+        return p.strip()
+    return ""
 
 
 def reset_nudge_state() -> None:
@@ -2342,7 +2816,7 @@ def _nudge_state(session_id: Any) -> dict[str, Any]:
     return _NUDGE_STATE.setdefault(
         str(session_id or "-"),
         {"streak": 0, "since": 0, "emitted": 0, "pending": "",
-         "last_path": "", "last_tool": ""},
+         "last_path": "", "last_tool": "", "seen_paths": set()},
     )
 
 
@@ -2351,12 +2825,28 @@ def _nudge_take(session_id: Any) -> str:
     if state and state.get("pending"):
         line = str(state["pending"])
         state["pending"] = ""
+        # t4: Slot erst zaehlen, wenn der Hinweis wirklich ausgeliefert wurde
+        # (verworfenes pending nach code_* verbraucht kein Session-Budget).
+        state["emitted"] = int(state.get("emitted") or 0) + 1
         return line
     return ""
 
 
 def _is_code_losing_call(tool_name: str, args: dict) -> bool:
     if tool_name in _NUDGE_TOOLS:
+        path = _nudge_path(tool_name, args)
+        if path:
+            low = path.lower()
+            if _BUILD_ARTIFACTS.search(path.replace("\\", "/")):
+                return False
+            if tool_name == "search_files":
+                # Verzeichnis/Repo-Root ('.', 'src', 'repo/') ist Source-Suche
+                # und zaehlt; nur eine Datei mit Nicht-Source-Endung nicht.
+                base = low.replace("\\", "/").rstrip("/").rsplit("/", 1)[-1]
+                if base not in (".", "..") and "." in base and not _SRC_EXT.search(base):
+                    return False
+            elif not _SRC_EXT.search(low):
+                return False          # .md/.json/Plan-Dateien zaehlen nicht
         return True
     if tool_name == "terminal":
         cmd = args.get("command")
@@ -2367,8 +2857,9 @@ def _is_code_losing_call(tool_name: str, args: dict) -> bool:
 
 def _nudge_line(last_path: str, last_tool: str = "") -> str:
     if last_path and _SRC_EXT.search(last_path.lower()):
-        if last_tool in ("patch", "write_file"):
-            # t11: Datei-Aenderungen bekommen den Edit-Pfad, nicht overview.
+        if last_tool == "patch":
+            # t11: echte Aenderungen bekommen den Edit-Pfad, nicht overview.
+            # t4: write_file nie replace_body — auf neue Dateien passt das nicht.
             return (
                 f"code_intel nudge: {_NUDGE_THRESHOLD} code-lose Aufrufe in Folge — "
                 f'Datei-Aenderung: naechster Schritt code_edit op="replace_body" '
@@ -2396,7 +2887,23 @@ def on_nudge_post_tool_call(**kwargs: Any) -> None:
         state["since"] += 1
         if tool_name.startswith("code_"):
             state["streak"] = 0
+            state["pending"] = ""  # t4: Nudge nach code_*-Aufruf verwerfen
             return
+        if tool_name == "write_file":
+            content = args.get("content")
+            no_symbols = isinstance(content, str) and not _DEF_RE.search(content)
+            raw_key = _nudge_path(tool_name, args)
+            path_key = os.path.abspath(os.path.expanduser(raw_key)) if raw_key else ""
+            seen = state.get("seen_paths")
+            if not isinstance(seen, set):
+                seen = state["seen_paths"] = set()
+            first_seen = bool(path_key) and path_key not in seen
+            if path_key:
+                seen.add(path_key)
+            if no_symbols:
+                return  # Datei ohne Symbole: kein Code-Edit-Kandidat
+            if first_seen:
+                return  # neu angelegte Datei zaehlt nicht
         if not _is_code_losing_call(tool_name, args):
             return
         state["streak"] += 1
@@ -2417,6 +2924,5 @@ def on_nudge_post_tool_call(**kwargs: Any) -> None:
             state["pending"] = _nudge_line(last, str(state.get("last_tool") or ""))
             state["since"] = 0
             state["streak"] = 0
-            state["emitted"] += 1
     except Exception:  # noqa: BLE001 — Zaehler darf nie werfen
         pass

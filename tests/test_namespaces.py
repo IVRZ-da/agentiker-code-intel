@@ -281,9 +281,12 @@ class TestHelp:
         assert "op=search" in payload["help"]
 
     def test_missing_op_carries_group_help(self, catalog):
+        # t7: ohne op faellt code_search auf seinen Default (search) zurueck;
+        # fehlende Pflichtfelder liefern weiter die Op-Hilfe + Hinweissatz.
         payload = json.loads(self._handler(catalog)({}))
         assert payload["status"] == "error"
-        assert "op=help query=<op>" in payload["help"]
+        assert "op fehlte — Default 'search'" in payload.get("note", "")
+        assert "op=search" in payload["help"]
 
     def test_schema_description_mentions_help(self, catalog):
         specs = {spec["name"]: spec for spec in ns.build_tool_specs(catalog)}

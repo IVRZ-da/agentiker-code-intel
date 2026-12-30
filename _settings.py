@@ -107,8 +107,9 @@ SETTINGS: dict[str, dict[str, Any]] = {
         "label": "Ticket-TTL (Minuten)",
         "description": (
             "Gueltigkeit eines code_intel-Tickets in Minuten (als Text, Default 60): "
-            "nach code_search/code_lsp auf eine Datei sind read_file-Zeilenbereiche "
-            "so lange frei. Unlesbarer Wert = 60."
+            "nach code_search/code_lsp auf eine Datei sind Shell-Zeilenbereichs-"
+            "Reads (head/tail/sed -n) auf diese Datei so lange erlaubt; read_file-"
+            "Zeilenbereiche sind ohnehin ohne Ticket frei. Unlesbarer Wert = 60."
         ),
     },
     "log_level": {

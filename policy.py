@@ -155,20 +155,25 @@ class TicketStore:
             return len(self._tickets)
 
 
-def decide_read(path: Any, args: Optional[dict], *, has_ticket: bool) -> str:
+def decide_read(path: Any, args: Optional[dict], *, has_ticket: bool = False) -> str:
     """Regel R1/R2: ``"overview"`` (Ersatz liefern) oder ``"passthrough"``.
 
     * kein Source (Doku, YAML, JSON, Logs, nicht unterstuetzte Sprache,
       Build-Artefakt) -> passthrough
-    * ganzer Read (ohne ``offset``/``limit``) -> overview
-    * Zeilenbereich -> nur mit Ticket passthrough, sonst overview
+    * Zeilenbereich (``offset`` oder ``limit`` gesetzt) -> passthrough
+      (t5: Bereichsabruf ist erlaubt, auch ohne Ticket; die ersetzte
+      Volltext-Meldung sagte das bereits zu — 77 Blocks/30d widersprachen)
+    * ganzer Read (weder ``offset`` noch ``limit``) -> overview, auch mit Ticket
+
+    ``has_ticket`` bleibt nur als API-kompatibles Argument erhalten und hat
+    fuer read_file keine Wirkung mehr (Tickets gelten dem Shell-Zeilenbereich).
     """
     if not is_source_file(path):
         return "passthrough"
     if not isinstance(args, dict):
         args = {}
     has_range = bool(args.get("offset")) or bool(args.get("limit"))
-    if has_range and has_ticket:
+    if has_range:
         return "passthrough"
     return "overview"
 
@@ -207,9 +212,8 @@ _OVERVIEW_RESULT = (
     "[code_intel] {path} — Dateitext wird von der Policy nicht geliefert "
     "(Source-Code laeuft ueber code_intel).\n"
     "{payload}\n"
-    "Zeilen lesen: ein Ticket entsteht durch code_search op=\"overview\" "
-    "path=\"{path}\" (oder code_lsp) in dieser Session; danach ist "
-    "read_file(offset=1, limit=120) erlaubt."
+    "Zeilen lesen: read_file(offset=1, limit=120) ist jederzeit erlaubt "
+    "(kein Ticket noetig)."
 )
 
 
@@ -411,8 +415,7 @@ def _read_file_replacement(args: Any, session_id: str) -> Optional[str]:
     resolved = _resolve_target(raw_path, session_id)
     if resolved is None:
         return None
-    has_ticket = ticket_store().has(session_id, resolved)
-    if decide_read(resolved, args, has_ticket=has_ticket) != "overview":
+    if decide_read(resolved, args) != "overview":
         return None
     from .hooks import _overview_payload, _record_guard_usage
 

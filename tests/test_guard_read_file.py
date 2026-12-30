@@ -46,9 +46,13 @@ def test_large_file_full_read_is_blocked(hooks, tmp_path):
 
     assert verdict is not None, "400-Zeilen-Datei ohne offset/limit muss blocken"
     assert verdict["action"] == "block"
+    # t3: ganze Meldung inkl. Payload gedeckelt (Ziel Ø <= 900 Zeichen)
+    assert len(verdict["message"]) <= 950, len(verdict["message"])
     assert "read_file" in verdict["message"]
     assert "offset=1, limit=120" in verdict["message"]
-    assert "CODE_INTEL_READ_FILE_GUARD=0" in verdict["message"]
+    assert 'code_search op="overview"' in verdict["message"]
+    # t3: Kurzform bei vorhandenem Uebersicht-Payload (Menuekarte nur als Fallback)
+    assert "CODE_INTEL_READ_FILE_GUARD=0" not in verdict["message"]
 
 
 def test_block_ships_overview(hooks, tmp_path):

@@ -209,17 +209,19 @@ def test_decide_read_non_source_is_passthrough(policy):
     assert policy.decide_read(None, {}, has_ticket=False) == "passthrough"
 
 
-def test_decide_read_range_needs_ticket(policy):
+def test_decide_read_range_passthrough_without_ticket(policy):
     target = "src/app.py"
     args = {"offset": 1, "limit": 120}
-    assert policy.decide_read(target, args, has_ticket=False) == "overview"
+    # t5: Zeilenbereich ist erlaubt, Ticket nicht mehr noetig.
+    assert policy.decide_read(target, args, has_ticket=False) == "passthrough"
     assert policy.decide_read(target, args, has_ticket=True) == "passthrough"
 
 
 def test_decide_read_range_with_either_key(policy):
     assert policy.decide_read("src/app.py", {"limit": 50}, has_ticket=True) == "passthrough"
     assert policy.decide_read("src/app.py", {"offset": 1}, has_ticket=True) == "passthrough"
-    assert policy.decide_read("src/app.py", {"offset": 1}, has_ticket=False) == "overview"
+    assert policy.decide_read("src/app.py", {"offset": 1}, has_ticket=False) == "passthrough"
+    assert policy.decide_read("src/app.py", {"limit": 1}, has_ticket=False) == "passthrough"
 
 
 def test_decide_read_full_file_blocked_even_with_ticket(policy):

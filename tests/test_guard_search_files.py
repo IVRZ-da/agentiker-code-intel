@@ -162,3 +162,19 @@ def test_relative_path_uses_session_cwd(hooks, repo, monkeypatch):
 
     assert verdict is not None and verdict["action"] == "block"
     assert "Ergebnis schon hier" in verdict["message"]
+
+
+def test_directory_hits_keep_file_path(hooks, repo):
+    """Review t3 R2: Verzeichnis-Treffer muessen Dateipfad zeigen (a.py:1: …)."""
+    (repo / "sub").mkdir()
+    (repo / "sub" / "helper.py").write_text("detect_language = 1\n", encoding="utf-8")
+
+    verdict = hooks.on_grep_guard(
+        tool_name="search_files",
+        args={"pattern": "detect_language", "path": str(repo), "target": "content"},
+    )
+
+    assert verdict is not None and verdict["action"] == "block"
+    msg = verdict["message"]
+    assert "app.py:" in msg
+    assert "sub/helper.py:" in msg

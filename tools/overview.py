@@ -239,7 +239,25 @@ def _format_overview_tree(
                 }.get(child["kind"], "•")
                 lines.append(f"{c_prefix}{c_icon} {child['kind']} {child['name']} ({_c_line})")
 
-    return "\n".join(lines)
+    text = "\n".join(lines)
+    # t6: grosse Bäume kompakt: Variablen nicht einzeln auflisten, Budget ~4,4k,
+    # Hinweis auf depth (vorher kürzte cap_output wild auf 80/24 Einträge).
+    from .._limits import COMPACT_TRIGGER_CHARS, compact_overview_entries
+
+    if len(text) <= COMPACT_TRIGGER_CHARS:
+        return text
+    entries, rest, omitted_vars = compact_overview_entries(symbols, depth)
+    out = [f"📄 {p.name} ({lang_display}, {total_lines} lines, kompakt)"]
+    out.extend(entries)
+    if rest:
+        out.append(f"  … {rest} weitere (depth=0|1|2 steuert die Tiefe)")
+    if omitted_vars:
+        out.append(
+            f"  ({omitted_vars} Variablen nicht einzeln aufgelistet — "
+            'code_search op="symbols" kind="variable" fuer alle)'
+        )
+    out.append("  Hinweis: depth=0|1|2 steuert die Tiefe (0 = nur Top-Level).")
+    return "\n".join(out)
 
 
 # ---------------------------------------------------------------------------
@@ -323,7 +341,12 @@ def code_overview_tool(
             # R45-C-09: `count` zaehlte nur die Dateien mit status=ok — bei 8
             # Dateien und einer Fehlerantwort stand oben `count: 7`, `status: ok`
             # und kein Hinweis auf den inneren Fehler.
-            _failed = [f for f in files if f.get("status") != "ok"]
+            # t6 R2: kompaktierte Dateien (status=partial, compact=True) sind
+            # KEINE Fehler — frueher landeten sie in failed_count/errors.
+            _failed = [
+                f for f in files
+                if f.get("status") == "error" or f.get("error")
+            ]
             payload = {
                 "status": "partial" if _failed else "ok",
                 "path": str(target),
@@ -417,6 +440,42 @@ def code_overview_tool(
                     )
             except Exception:  # noqa: BLE001
                 pass
+        from .._limits import COMPACT_TRIGGER_CHARS, compact_overview_entries, json_size
+
+        if json_size(payload) > COMPACT_TRIGGER_CHARS:
+            entries, rest, omitted_vars = compact_overview_entries(symbols, depth)
+            compact_payload = {
+                "status": "partial" if rest else "ok",
+                "path": str(target),
+                "language": lang_key,
+                "total_lines": total_lines,
+                "depth": depth,
+                "compact": True,
+                "symbols": entries,
+                "symbol_count": len(entries),
+                "omitted_variables": omitted_vars,
+            }
+            # t6 R2: Syntax-Warnung des Original-Payloads erhalten und mit dem
+            # Kompakt-/depth-Hinweis zusammenfuehren (nicht ersetzen).
+            for key in ("syntax_errors", "syntax_error", "message"):
+                if key in payload:
+                    compact_payload[key] = payload[key]
+            hint = (
+                "kompakt: Variablen nicht einzeln aufgelistet; depth=0|1|2 "
+                "steuert die Tiefe (0 = nur Top-Level), language= erzwingt die Sprache."
+            )
+            if payload.get("syntax_errors") and payload.get("hint"):
+                hint += " " + str(payload["hint"])
+            if rest:
+                compact_payload["truncated"] = {
+                    "dropped": rest,
+                    "of": len(entries) + rest,
+                    "reason": "compact_budget",
+                    "hint": "depth=0|1|2 oder language= schraenkt ein",
+                }
+                hint += f" {rest} weitere Eintraege — depth=0|1|2."
+            compact_payload["hint"] = hint
+            return fmt_json(compact_payload)
         return fmt_json(payload)
     return _format_overview_tree(str(target), symbols, lang_key, total_lines, depth=depth)
 

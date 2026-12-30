@@ -1,5 +1,87 @@
 # Changelog
 
+## [0.6.171] — 2026-12-30
+
+Nutzungsanalyse P1+P2 (Plan `codeintel-nutzung-p1p2-2026-12-30`, 13 Tasks):
+Guard-Falschpositive (25,5 % der Terminal-Blocks) beseitigt, Ersatz-Payloads fuer
+grep/Shell-Read, kuerzere Blocktexte, Nudge-Filter, read_file-Bereichsanfragen,
+kompakte symbols/overview-Antworten, Falsch-Dispatcher-Umleitung, Query-Syntaxhints,
+ehrlicher Index-Abgleich; 30d-Basis: `code_*` 3.289 Calls = 3,3 %, code-nahe Quote
+11 % (Ziel 25 %), 2.255 Guard-Blocks, 33 ungueltige ops, 56/168 Query-Fehler.
+Details: `references/nutzungsanalyse-2026-12-30.md` (Wiedervorlage 2027-01-13).
+
+### [fixed] Guard-Falschpositive Terminal (t1)
+- Interpreter-/pytest-Ausgabe in `head`/`tail` nicht mehr als Shell-Read blocken
+  (Pipe = stdin), Heredoc-Body vor Loop-Erkennung strippen, `git <cmd> | grep` und
+  Interpreter-Ausgabe `| grep` freigeben, `find -name '*.py'` ohne xargs-Read frei.
+- Messbezug: 422 von 1.658 Terminal-Blocks FP (A 304, B 61, E 25, D 23, C 9).
+- `tests/test_guard_false_positives.py`.
+
+### [added] Ersatz-Payload fuer grep-Guard und Shell-Read-Block (t2)
+- grep-Block mit Bezeichner+Pfad fuehrt `code_search` inline aus (gecappt ~1.800
+  Zeichen, `_REPLACEMENT_CACHE`, `usage.record_guard_served`) und haengt die Treffer
+  an; Shell-Read-Pfadaufloesung robuster (Segment-Pfad, session_cwd, Quotes).
+- Messbezug: grep 4,5 %, Shell-Read 10,5 % -> Niveau Bezeichner 89,5 %.
+- `tests/test_guard_grep_payload.py`, `tests/test_guard_terminal_payload.py`.
+
+### [changed] Blocknachrichten kuerzen (t3)
+- Ursache-Zeile + EIN konkreter Aufruf statt 4-Zeilen-Menuekarte (Menue nur ohne
+  ableitbaren Aufruf). Messbezug: 2.568 Meldungen = 4,8 Mio Zeichen, Ø ~1.870 ->
+  Ziel <= 900 Zeichen.
+
+### [fixed] Nudge-Filter (t4)
+- Zaehlt nur Source-Pfade (read_file/search_files auf .md/.json/Plaene nicht,
+  terminal-grep nur Source); `write_file` auf NEU angelegte Dateien bekommt keinen
+  `code_edit replace_body`-Hinweis; pending nach `code_*`-Call verworfen; max. 3
+  Nudges/Session. `tests/test_nudge_filter.py`, `tests/test_nudge_hint.py`,
+  `tests/test_p2_nudge.py`.
+
+### [fixed] read_file-Bereichsanfragen durchlassen (t5)
+- read_file mit offset/limit auf Source wird durchgelassen (Ticket wie bisher oder
+  automatisch ueber Inline-overview); nur Ganzdatei-Dumps bleiben policy-ersetzt.
+  Messbezug: 77 Blocks/30d mit offset/limit. `tests/test_policy_range_read.py`,
+  `tests/test_policy_middleware.py`.
+
+### [changed] symbols/overview kompakt statt Ratio-Deckel (t6)
+- `op=symbols` respektiert `max_results` (vorher harte 24-Grenze); Kompaktmodus mit
+  Dicts `name/line/kind/end_line` (ohne variable/end_line), Budget 4.400 serialisierte
+  Zeichen, Rest-Hinweis `pattern=<substr>/kind=<kind>`; `status=ok` wie im Normalpfad;
+  Syntax-Warnung bleibt erhalten; overview kompakt (Variablen nicht einzeln) mit
+  `depth`-Hinweis und erhaltenem Syntax-Hinweis.
+- Messbezug: 284/582 partial, overview 3.464 / symbols 2.162 vs search 492 Tok.
+- `tests/test_compact_truncation.py`, `tests/test_symbols.py`, `tests/test_code_overview.py`.
+
+### [added] Falsch-Dispatcher-Ops umleiten (t7)
+- Exakter Treffer in genau einer anderen Gruppe leitet automatisch um
+  (`code_search op=references/diagnostics -> code_lsp`, `unused_finder -> code_review`,
+  `code_meta op=stats -> bughunt`, `code_lsp op=rename -> code_edit`) mit note
+  `op gehoert zu <gruppe> — dort ausgefuehrt`; Suffix-Alias in derselben Gruppe
+  (`blame -> git_blame`); Mehrbesitzer nennen Kandidatengruppen; fehlende op (`""`/`-`)
+  faellt auf Default `code_search: search` zurueck; Host-Kontext/Pfadaufloesung,
+  Nutzer-`session_id`-Alias und op-eigenes Format bleiben erhalten.
+- Messbezug: 33 ungueltige op-Calls (1,0 %), 8x `-`.
+- `tests/test_cross_dispatcher_ops.py`, `tests/test_namespaces.py`.
+
+### [fixed] Query-Syntaxfehler mit Zeile/Spalte, Beispiel und Symbol-Hinweis (t8)
+- Query wird vor dem Parsen einmalig kompiliert; bei Syntaxfehler `query_error` mit
+  Zeile/Spalte (1-basiert + row/column 0-basiert), `example_query` der Datei-Sprache
+  (tsx -> typescript) und `Fuer Symbolnamen: op=symbols/search`; Text-Fallback
+  (status ok, `tree_sitter_error`) und Fehlerzweig angereichert, Hints gemergt;
+  leeres Verzeichnis validiert vorab (nur ohne unterstuetzte Dateien).
+- Messbezug: 56 von 168 Query-Fehlern = 33 % `Invalid tree-sitter query`.
+- `tests/test_query_syntax_hint.py`, `tests/test_query_smoke.py`.
+
+### [fixed] Index-Abgleich im Adoption-Report (t9)
+- Store zaehlt distinct Dateipfade je Projekt (`store_files`/`store_projects`);
+  Status-`files_total` wird gegen dieselben indexierten Projekte verglichen
+  (`status_compare_files`: 1.620 = 1.620 statt 1.620 vs. 2.331 Knoten); Warnung
+  `Statusdatei veraltet` bei Alter > 48 h; REPOS um `dev/fts5_memory` und
+  `dev/delegation_profile_router` ergaenzt.
+
+### [docs] Nutzungsanalyse (t10)
+- `references/nutzungsanalyse-2026-12-30.md` mit 30d-Kennzahlen, P1/P2-Massnahmen,
+  Test-/Messbezug und Wiedervorlage 2027-01-13 (14d-Nachmessung t13).
+
 ## [0.6.170] — 2026-12-30
 
 Adoption P1+P2 (Plan `2026-12-30-code-intel-adoption-p1-p2-6-defekte-stee`, 12 Tasks):

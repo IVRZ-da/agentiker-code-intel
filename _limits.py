@@ -438,3 +438,166 @@ def cap_output(
         key for key in data if key not in _STUB_CONTROL_KEYS
     )[:20]
     return _fit_stub(meta, limit)
+
+
+# ---------------------------------------------------------------------------
+# Kompaktmodus fuer grosse symbols/overview-Antworten (t6)
+# ---------------------------------------------------------------------------
+
+#: Ab dieser JSON-Groesse wechseln symbols/overview auf den Kompaktmodus
+#: (Name:Zeile, ohne Signatur). Vorher kuerzte cap_output die Symbolliste per
+#: Ratio auf ~24 Eintraege, egal was max_results sagte.
+COMPACT_TRIGGER_CHARS = 5500
+#: Zeichenbudget der kompakten Namensliste (tatsaechlich serialisiert, inkl.
+#: Schluessel/Quotes/Komma; ~4,2k Zeichen damit 90 Symbole mit end_line in
+#: das Dispatcher-Limit (op_meta max_tokens*4 = 6000, MAX_OUTPUT_BYTES 8192)
+#: mit Reserve passen).
+COMPACT_BUDGET_CHARS = 4400
+_COMPACT_HINT = "pattern=<substr> oder kind=<kind> schraenkt ein"
+
+
+def json_size(data) -> int:
+    """Groesse der kompakten JSON-Darstellung in Zeichen."""
+    import json
+
+    try:
+        return len(json.dumps(data, ensure_ascii=False, separators=(",", ":")))
+    except (TypeError, ValueError):
+        return 0
+
+
+def compact_symbols_payload(
+    meta: dict, symbols: list, total: Optional[int] = None
+) -> dict:
+    """Kompakte symbols-Antwort: Dicts mit ``name``, ``line``, ``kind`` (ohne
+    ``variable``), ``end_line`` (ohne ``variable``) — ohne Signatur/Body, bis das
+    Budget an tatsaechlich serialisierten Zeichen erschoepft ist.
+
+    Die Symbolliste wird in der Reihenfolge des Ergebnisses gefuellt (respektiert
+    also max_results aus dem Handler); was nicht mehr ins Budget passt, wird als
+    Rest gezaehlt und ueber ``pattern=``/``kind=``-Hinweis erreichbar gemacht.
+    """
+    entries: list[dict] = []
+    used = 0
+    for sym in symbols:
+        if not isinstance(sym, dict):
+            continue
+        name = str(sym.get("name", "?"))
+        line = sym.get("line")
+        kind = sym.get("kind")
+        # t6 R3: kompakte Eintraege bleiben Dicts (Consumer wie hooks/policy/
+        # symbol_tests/completion erwarten .get("name"/"line"/"kind")).
+        entry: dict = {"name": name}
+        if line is not None:
+            entry["line"] = line
+        # kind/end_line "variable" weglassen: kein code_edit-/Impact-Kandidat
+        # (spart Budget); end_line ist fuer Consumer wie _tests_find_symbol_name
+        # und lsp completion Pflicht, sonst verdecken innere Variablen das Symbol.
+        if kind and kind != "variable":
+            entry["kind"] = kind
+        if kind != "variable" and sym.get("end_line") is not None:
+            entry["end_line"] = sym["end_line"]
+        raw = json.dumps(entry, ensure_ascii=False, separators=(",", ":"))
+        cost = len(raw) + 1
+        if used + cost > COMPACT_BUDGET_CHARS and entries:
+            break  # Prefix bleibt erhalten (kein Loch in der Liste)
+        entries.append(entry)
+        used += cost
+    found = total if isinstance(total, int) and not isinstance(total, bool) and total > 0 else len(symbols)
+    found = max(found, len(symbols))
+    missing = max(0, found - len(entries))
+    missing_by_max = max(0, found - len(symbols))
+    missing_by_budget = max(0, len(symbols) - len(entries))
+    # Vertrag wie im Normalpfad (t6 R3): symbols meldet single-file status ok,
+    # auch wenn max_results/Budget kappt — die Kappung steht in truncated.
+    out: dict = {"status": "ok"}
+    for key in ("path", "language", "total_lines"):
+        if key in meta:
+            out[key] = meta[key]
+    out["compact"] = True
+    out["symbols"] = entries
+    out["symbol_count"] = len(entries)
+    out["total_symbols"] = found
+    hints: list[str] = []
+    if missing:
+        if missing_by_budget:
+            reason = "compact_budget"
+            msg = f"{missing} weitere — pattern=<substr> oder kind=<kind>"
+            if missing_by_max:
+                msg += f" (max_results kappte {missing_by_max})"
+            hints.append(msg)
+        else:
+            reason = "max_results"
+            hints.append(
+                f"{missing} weitere — max_results erhoeht oder "
+                "pattern=<substr>/kind=<kind>"
+            )
+        out["truncated"] = {
+            "dropped": missing,
+            "of": found,
+            "reason": reason,
+            "hint": _COMPACT_HINT,
+            "missing_by_max_results": missing_by_max,
+            "missing_by_budget": missing_by_budget,
+        }
+    # t6 R2: Syntax-Warnung aus _syntax_note nie im Kompaktmodus verlieren
+    # (grosse Dateien mit Parse-Fehlern sind genau die unsicheren Faelle).
+    if meta.get("syntax_errors"):
+        out["syntax_errors"] = True
+        warn = str(meta.get("hint") or "")
+        if warn:
+            hints.append(warn)
+        elif meta.get("warning"):
+            hints.append(str(meta["warning"]))
+    if hints:
+        out["hint"] = " ".join(hints)
+    return out
+
+
+def compact_overview_entries(
+    symbols: list, depth: int = 1
+) -> tuple[list[str], int, int]:
+    """Kompakte overview-Zeilen: Variablen auslassen, Budget ~4,4k Zeichen
+    (Strings inkl. Quotes/Komma gezaehlt).
+
+    Rueckgabe: (Zeilen, nicht mehr aufgenommene Eintraege, ausgelassene Variablen).
+    """
+    entries: list[str] = []
+    rest = 0
+    omitted_vars = 0
+    used = 0
+    full = False
+
+    def add(text: str) -> None:
+        nonlocal used, rest, full
+        cost = len(text) + 3  # JSON-String: Quotes + Komma
+        if full or (used + cost > COMPACT_BUDGET_CHARS and entries):
+            full = True  # Prefix-Semantik: danach nichts mehr aufnehmen
+            rest += 1
+            return
+        entries.append(text)
+        used += cost
+
+    for sym in symbols:
+        if not isinstance(sym, dict):
+            continue
+        if sym.get("kind") == "variable":
+            omitted_vars += 1
+        else:
+            add(f"{sym.get('kind', 'symbol')} {sym.get('name', '?')}:{sym.get('line', '?')}")
+        children = sym.get("children") or []
+        if not isinstance(children, list):
+            continue
+        for child in children:
+            if not isinstance(child, dict):
+                continue
+            if child.get("kind") == "variable":
+                omitted_vars += 1
+                continue
+            if depth <= 0:
+                continue
+            add(
+                f"  {child.get('kind', 'member')} {child.get('name', '?')}:"
+                f"{child.get('line', '?')}"
+            )
+    return entries, rest, omitted_vars

@@ -294,7 +294,7 @@ def _format_symbols_output(
             sig = sig[:117] + "..."
         lines.append(f"  L{sym['line']:>4d}  {sym['name']}  {sig}")
 
-    return fmt_result({
+    payload = {
         "status": "ok",
         "path": file_path,
         "language": lang_key,
@@ -304,7 +304,16 @@ def _format_symbols_output(
         "formatted": "\n".join(lines),
         **_truncation,
         **_syntax_note(file_path, lang_key, total_lines),
-    }, raw=_raw)
+    }
+    # t6: grosse Ergebnislisten nicht per cap_output auf ~24 Symbole schrumpfen —
+    # kompakter Modus (Dicts name/line/kind/end_line ohne Signatur) bis ~4,4k
+# serialisierte Zeichen, Rest-Hinweis.
+    from .._limits import COMPACT_TRIGGER_CHARS, compact_symbols_payload, json_size
+
+    probe = {k: v for k, v in payload.items() if k != "formatted"}
+    if json_size(probe) > COMPACT_TRIGGER_CHARS:
+        return fmt_result(compact_symbols_payload(payload, symbols, total), raw=_raw)
+    return fmt_result(payload, raw=_raw)
 
 
 # ---------------------------------------------------------------------------

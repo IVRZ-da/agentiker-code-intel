@@ -138,11 +138,11 @@ Details, API und Deploy-Fallen: `references/dashboard-einstellungen.md`.
 
 <!-- README_AUTO -->
 
-[![Version](https://img.shields.io/badge/version-0.6.170-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-7598%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-11-orange.svg)]()
+[![Version](https://img.shields.io/badge/version-0.6.171-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-7764%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-11-orange.svg)]()
 
-**Version:** 0.6.170
+**Version:** 0.6.171
 
-**Tests:** 7598 tests
+**Tests:** 7764 tests
 
 **Tools (74):**
 
@@ -237,20 +237,22 @@ Details, API und Deploy-Fallen: `references/dashboard-einstellungen.md`.
 
 ### Recent Changelog
 
-## [0.6.170] — 2026-12-30
+## [0.6.171] — 2026-12-30
 
-Adoption P1+P2 (Plan `2026-12-30-code-intel-adoption-p1-p2-6-defekte-stee`, 12 Tasks):
-die 8 Dispatcher sind ohne Umweg nutzbar (alle eager), der Guard erfasst die gemessenen
-Luecken, Zyklen-/Hot-Spot-/Todo-Listen sind ehrlich. Messlage 7d vorher: `code_*` 632 Calls
-gegen `patch` 1213 / `write_file` 603 / `read_file` 2975 (Source-Edit-Verhaeltnis 1156:4 =
-0,35 %), grep-Guard 66 von 493 Code-greps geblockt, Nudge schlug immer `overview` vor.
+Nutzungsanalyse P1+P2 (Plan `codeintel-nutzung-p1p2-2026-12-30`, 13 Tasks):
+Guard-Falschpositive (25,5 % der Terminal-Blocks) beseitigt, Ersatz-Payloads fuer
+grep/Shell-Read, kuerzere Blocktexte, Nudge-Filter, read_file-Bereichsanfragen,
+kompakte symbols/overview-Antworten, Falsch-Dispatcher-Umleitung, Query-Syntaxhints,
+ehrlicher Index-Abgleich; 30d-Basis: `code_*` 3.289 Calls = 3,3 %, code-nahe Quote
+11 % (Ziel 25 %), 2.255 Guard-Blocks, 33 ungueltige ops, 56/168 Query-Fehler.
+Details: `references/nutzungsanalyse-2026-12-30.md` (Wiedervorlage 2027-01-13).
 
-### [fixed] Steering fuer Subagenten (t1)
-- `_STEERING_NAMESPACED`: alle 8 Dispatcher direkt, Verbot von `tool_call` fuer sie,
-  Source-Edit-Regel (`code_edit`; `patch`/`write_file` nur fuer Nicht-Code oder
-  Multi-Symbol-Hunks), `code_search op=overview` (~300 Zeichen) statt `read_file`.
-  Vorher standen dort „other six are deferred" und ein `tool_call`-Beispiel.
-- `tests/test_p1_steering.py`.
+### [fixed] Guard-Falschpositive Terminal (t1)
+- Interpreter-/pytest-Ausgabe in `head`/`tail` nicht mehr als Shell-Read blocken
+  (Pipe = stdin), Heredoc-Body vor Loop-Erkennung strippen, `git <cmd> | grep` und
+  Interpreter-Ausgabe `| grep` freigeben, `find -name '*.py'` ohne xargs-Read frei.
+- Messbezug: 422 von 1.658 Terminal-Blocks FP (A 304, B 61, E 25, D 23, C 9).
+- `tests/test_guard_false_positives.py`.
 
 
 <!-- END README_AUTO -->

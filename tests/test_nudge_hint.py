@@ -96,7 +96,7 @@ class TestNudge:
         _post("read_file", {"path": "a.py"})
         assert _take() is not None
 
-    def test_max_six_per_session(self):
+    def test_max_three_per_session(self):
         emitted = 0
         for _ in range(12):
             for _ in range(3):
@@ -105,7 +105,7 @@ class TestNudge:
                 emitted += 1
             for _ in range(5):
                 _post("skill_view", {})
-        assert emitted == 6
+        assert emitted == 3
 
     def test_generic_nudge_without_path(self):
         for _ in range(3):

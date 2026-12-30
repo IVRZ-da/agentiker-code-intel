@@ -218,11 +218,88 @@ def _resolve_preset(preset: str, lang_key: str) -> Optional[str]:
 def _ts_query_example(lang_key: str) -> str:
     """Beispiel-Query fuer Fehlermeldungen (Fallback: function_calls/Python)."""
     presets = _CODE_SEARCH_PRESETS.get("function_calls") or {}
+    if lang_key == "tsx" and presets.get("typescript"):
+        # t8 R1: tsx-Dateien nutzen die typescript-Grammatik; ohne Alias war das
+        # Python-Beispiel fuer tsx ungueltig ("Invalid node type call").
+        return presets["typescript"]
     return (
         presets.get(lang_key)
         or presets.get("python")
         or "(call function: (identifier) @func) @call"
     )
+
+
+def _ts_query_error_details(error_text: str, lang_key: str) -> dict:
+    """Strukturierte Query-Syntaxfehler-Details (t8).
+
+    Extrahiert Zeile/Spalte aus der tree-sitter-Meldung ("Invalid syntax at
+    row 0, column 6"), nennt eine gueltige Beispiel-Query der Datei-Sprache und
+    verweist fuer Symbolnamen auf op=symbols/search.
+    """
+    import re as _re
+
+    text = str(error_text or "")
+    match = _re.search(r"row\s+(\d+)\s*,\s*column\s+(\d+)", text)
+    row = int(match.group(1)) if match else None
+    col = int(match.group(2)) if match else None
+    example = _ts_query_example(lang_key)
+    where = (
+        f"Zeile {row + 1}, Spalte {col + 1} (tree-sitter row {row}, column {col})"
+        if row is not None and col is not None
+        else "Zeile/Spalte unbekannt"
+    )
+    hint = (
+        f"Query-Syntaxfehler: {where}. Gueltiges Beispiel fuer {lang_key}: "
+        f"query={example!r} (oder preset='function_calls', pattern='<name>'). "
+        'Fuer Symbolnamen: op=symbols/search (code_search op="symbols" pattern=<name>) '
+        "oder op=search pattern=<name>."
+    )
+    return {
+        "message": text,
+        "language": lang_key,
+        "row": row,
+        "column_zero_based": col,
+        "line": row + 1 if row is not None else None,
+        "column": col + 1 if col is not None else None,
+        "example_query": example,
+        "hint": hint,
+    }
+
+
+def validate_query_syntax(query: str, lang_key: str) -> Optional[dict]:
+    """Validiert eine tree-sitter-Query vor dem Lauf; None = syntaktisch ok."""
+    if not query or not str(query).strip():
+        return None
+    try:
+        from tree_sitter import Query
+        lang = _get_language(lang_key)
+        if lang is None:
+            return None
+        Query(lang, query)
+        return None
+    except Exception as exc:  # noqa: BLE001 — Compile-Fehler ist ein Befund
+        return _ts_query_error_details(str(exc), lang_key)
+
+
+def _with_query_error_fields(data: dict, details: Optional[dict]) -> dict:
+    """Haengt query_error/example_query/hint an eine Fallback-Antwort an (t8)."""
+    if not details:
+        return data
+    data["query_error"] = details
+    data["example_query"] = details.get("example_query")
+    _prev = str(data.get("hint") or "").strip()
+    _new = str(details.get("hint") or "").strip()
+    data["hint"] = f"{_prev} {_new}".strip() if _prev else _new
+    if details.get("line") is not None:
+        data["query_error_text"] = (
+            f"Zeile {details['line']}, Spalte {details['column']}: "
+            f"{details.get('message', '')}"
+        )
+    else:
+        data["query_error_text"] = (
+            f"Zeile/Spalte unbekannt: {details.get('message', '')}"
+        )
+    return data
 
 
 def code_search_tool(
@@ -353,31 +430,38 @@ def _code_search_single_file(
     if parser is None or lang is None:
         return fmt_err(f"No tree-sitter grammar for {lang_key}")
 
-    source = target.read_bytes()
-    tree = parser.parse(source)
-
+    # t8: Query vor dem Parsen kompilieren (eine Compile-Stufe, kein doppeltes
+    # Query(lang, ...)), Fehler mit Zeile/Spalte + Beispiel-Query +
+    # Hinweis auf op=symbols/search; Textsuche als Rueckfall wie seit 0.6.152.
     try:
         from tree_sitter import Query, QueryCursor
         ts_query = Query(lang, query_str)
     except Exception as e:
-        # Ein Bezeichner ist kein tree-sitter-Pattern. Auf einer EINZELNEN
-        # Datei war das bis 0.6.70 eine Sackgasse ("Invalid tree-sitter
-        # query") — genau der Aufruf, den der Intent-Hint mit path=<datei>
-        # bewirbt. Seit 0.6.152 auch fuer Queries mit ( oder @ (z. B. "foo("):
-        # ein Kompilierfehler ist keine Antwort, die Textsuche schon.
+        details = _ts_query_error_details(str(e), lang_key)
         ident = (query or "").strip()
         if ident:
             return _identifier_search_in_file(
                 target, ident, max_results, _raw, lang_key,
                 literal=not _is_plain_identifier(ident),
                 tree_sitter_error=str(e),
+                query_details=details,
             )
         example = _ts_query_example(lang_key)
-        return fmt_err(
-            f"Invalid tree-sitter query: {e}. Example for {lang_key}: "
-            f"query={example!r} (or preset='function_calls', pattern='<name>'). "
-            f'Fuer einen Symbolnamen in dieser Datei: op="symbols" path="{target}".'
+        _where = (
+            f"Zeile {details['line']}, Spalte {details['column']}"
+            if details.get("line") is not None
+            else "Zeile/Spalte unbekannt"
         )
+        return fmt_err(
+            f"Invalid tree-sitter query: {e}. {_where} ({lang_key}). "
+            f"Example for {lang_key}: "
+            f"query={example!r} (or preset='function_calls', pattern='<name>'). "
+            'Fuer Symbolnamen: op=symbols/search (code_search op="symbols" '
+            f'path="{target}" pattern="<name>").'
+        )
+
+    source = target.read_bytes()
+    tree = parser.parse(source)
 
     qc = QueryCursor(ts_query)
     results = []
@@ -438,6 +522,7 @@ def _identifier_search_in_file(
     literal: bool = False,
     tree_sitter_error: Optional[str] = None,
     note: Optional[str] = None,
+    query_details: Optional[dict] = None,
 ) -> str:
     """Wortsuche in EINER Datei — Fallback fuer ``op=search`` auf einer Datei.
 
@@ -482,6 +567,7 @@ def _identifier_search_in_file(
         # Frueher endete das als Fehler mit "use search_files" — jetzt Textsuche
         # plus sichtbarer Kompilierfehler, damit das Modell die Query korrigieren kann.
         data["tree_sitter_error"] = str(tree_sitter_error)[:200]
+    data = _with_query_error_fields(data, query_details)
     return json.dumps(data) if _raw else fmt_ok(data)
 
 
@@ -493,6 +579,7 @@ def _identifier_search(
     language: Optional[str] = None,
     literal: bool = False,
     tree_sitter_error: Optional[str] = None,
+    query_details: Optional[dict] = None,
 ) -> str:
     """Wortsuche nach einem Bezeichner — Fallback fuer ``op=search``.
 
@@ -577,6 +664,9 @@ def _identifier_search(
             "match_count ist der Ausgabe-Deckel (max_results), nicht die Zahl "
             "der Vorkommen. Fuer die Gesamtzahl max_results erhoehen."
         )
+    # t8 R1: nach dem truncated-Hinweis anhängen, damit der Syntax-Hinweis
+    # (op=symbols/search) nicht ueberschrieben wird (merge).
+    data = _with_query_error_fields(data, query_details)
     return json.dumps(data) if _raw else fmt_ok(data)
 
 
@@ -606,14 +696,21 @@ def _code_search_directory(
     _probe = _resolve_query(query, preset, pattern, "python", str(target))
     if _looks_like_error_payload(_probe):
         return _probe
+    # t8 R1: kaputte Query auch in einem Verzeichnis ohne passende Dateien
+    # erkennen (nicht erst, wenn eine Datei geparst wird).
+    _pre_details = None
+    if query and str(query).strip():
+        _pre_details = validate_query_syntax(query, language or "python")
 
     results = []
     files_scanned = 0
+    supported_files = 0
     # ``0`` heisst ueberall „unbegrenzt“ (R8-17). Vorher brach die Schleife
     # sofort ab und meldete "No matches", waehrend op=symbols mit demselben
     # Wert alle Treffer lieferte.
     remaining = max_results if isinstance(max_results, int) and max_results > 0 else 10**9
     query_errors: list[str] = []
+    query_error_details: Optional[dict] = None
     scan_truncated = False
     walked = 0
     scan_stats: dict = {}
@@ -636,6 +733,7 @@ def _code_search_directory(
         file_lang = detect_language(str(file_path), language)
         if file_lang is None:
             continue
+        supported_files += 1
 
         file_matches = _search_single_file(file_path, file_lang, query, preset,
                                             pattern, remaining)
@@ -646,8 +744,15 @@ def _code_search_directory(
         # ein Verzeichnis ohne Treffer meldete "0 Dateien gescannt".
         files_scanned += 1
         if file_matches.get("error"):
-            if file_matches["error"] not in query_errors:
-                query_errors.append(file_matches["error"])
+            _raw_err = str(file_matches["error"])
+            if _raw_err not in query_errors:
+                query_errors.append(_raw_err)
+            if query_error_details is None:
+                _lang_prefix, _sep, _msg = _raw_err.partition(": ")
+                _err_lang = _lang_prefix if _sep and _lang_prefix in _EXT_TO_LANG.values() else (language or file_lang)
+                query_error_details = _ts_query_error_details(
+                    _msg if _sep else _raw_err, _err_lang
+                )
             continue
 
         results.extend(file_matches["results"])
@@ -670,14 +775,42 @@ def _code_search_directory(
                 target, ident, max_results, _raw, language,
                 literal=not _is_plain_identifier(ident),
                 tree_sitter_error=query_errors[0] if query_errors else None,
+                query_details=query_error_details,
             )
-        example = _ts_query_example(language or "python")
+        _details = query_error_details or _ts_query_error_details(
+            query_errors[0] if query_errors else "Invalid tree-sitter query",
+            language or "python",
+        )
+        example = _details.get("example_query") or _ts_query_example(language or "python")
+        _where = (
+            f"Zeile {_details['line']}, Spalte {_details['column']}."
+            if _details.get("line") is not None
+            else "Zeile/Spalte unbekannt."
+        )
         return fmt_err(
             "code_search: query rejected by tree-sitter — "
             + query_errors[0]
-            + f". Example: query={example!r} or preset='function_calls' / "
-            + "pattern='<name>'. Fuer einen Symbolnamen: "
-            + "code_search op=\"symbols\" path=<datei|verzeichnis>."
+            + f". {_where}"
+            + f" Example: query={example!r} or preset='function_calls' / "
+            + "pattern='<name>'. Fuer Symbolnamen: op=symbols/search "
+            + '(code_search op="symbols" path=<datei|verzeichnis> pattern="<name>").'
+        )
+
+    if not results and _pre_details and supported_files == 0:
+        # t8 R1: leeres Verzeichnis/nur Textdateien — die kaputte Query ist
+        # trotzdem ein Syntaxfehler, kein "No matches".
+        _example = _pre_details.get("example_query") or _ts_query_example(language or "python")
+        _where = (
+            f"Zeile {_pre_details['line']}, Spalte {_pre_details['column']}"
+            if _pre_details.get("line") is not None
+            else "Zeile/Spalte unbekannt"
+        )
+        return fmt_err(
+            f"Invalid tree-sitter query: {_pre_details.get('message')}. {_where} "
+            f"({_pre_details.get('language')}). Example: query={_example!r} or "
+            "preset='function_calls' / pattern='<name>'. Fuer Symbolnamen: "
+            'op=symbols/search (code_search op="symbols" path=<datei|verzeichnis> '
+            'pattern="<name>").'
         )
 
     if not results:

@@ -44,11 +44,15 @@ def test_patch_streak_suggests_code_edit():
     assert 'code_search op="overview"' not in out, out
 
 
-def test_write_file_streak_suggests_code_edit():
-    for _ in range(3):
-        _post("write_file", {"path": "src/new.py"})
+def test_write_file_streak_never_suggests_replace_body():
+    # t4: erste write_file auf neuen Pfad zaehlt nicht; danach zaehlt es,
+    # bekommt aber NIE den code_edit replace_body-Hinweis.
+    for i in range(4):
+        _post("write_file", {"path": "src/new.py", "content": f"def f{i}():\n    pass\n"})
     out = _take()
-    assert out is not None and 'code_edit op="replace_body"' in out, out
+    assert out is not None
+    assert "replace_body" not in out, out
+    assert 'code_search op="overview" path="src/new.py"' in out, out
 
 
 def test_read_streak_still_suggests_overview():

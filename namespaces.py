@@ -524,6 +524,50 @@ _CROSS_GROUP_HINT_OPS = frozenset({
     "replace_body", "git_blame", "diff_analysis", "unused_finder",
 })
 
+#: Default-Op, wenn der Aufrufer gar keine op mitschickt ("" oder "-").
+#: Messbasis 30d: 8 Calls mit op '-' auf code_search.
+_DEFAULT_OPS: dict[str, str] = {"code_search": "search"}
+
+
+def _append_forward_note(result: Any, note: str) -> str:
+    """Haengt einen Umleitungs-/Default-Satz an eine Handler-Antwort an."""
+    if isinstance(result, dict):
+        data = dict(result)
+        _old = data.get("note")
+        data["note"] = f"{_old} {note}".strip() if _old else note
+        return json.dumps(data, ensure_ascii=False)
+    text = str(result)
+    try:
+        data = json.loads(text)
+    except (json.JSONDecodeError, TypeError):
+        return text.rstrip() + "\n" + note
+    if isinstance(data, dict):
+        _old = data.get("note")
+        data["note"] = f"{_old} {note}".strip() if _old else note
+        return json.dumps(data, ensure_ascii=False)
+    return text.rstrip() + "\n" + note
+
+
+def _registered_ops(group: str, catalog: dict[str, dict[str, Any]]) -> list[str]:
+    return [
+        op for op in GROUPS[group]["ops"]
+        if _op_tool_name(group, op) in catalog and op not in _EDITOR_ONLY_OPS
+    ]
+
+
+def _cross_group_owners(op: str, group: str, catalog: dict[str, dict[str, Any]]) -> list[str]:
+    """Alle anderen Gruppen, die ``op`` exakt besitzen (t7)."""
+    return [
+        other for other in GROUPS
+        if other != group and op in _registered_ops(other, catalog)
+    ]
+
+
+def _cross_group_owner(op: str, group: str, catalog: dict[str, dict[str, Any]]) -> str:
+    """Gruppe, in der ``op`` existiert (genau eine), sonst "" (t7)."""
+    owners = _cross_group_owners(op, group, catalog)
+    return owners[0] if len(owners) == 1 else ""
+
 
 def _foreign_group_hints(group: str, ops: list[str]) -> str:
     own = set(ops)
@@ -574,11 +618,28 @@ def _narrow_fields(tool: dict) -> str:
 
     Der Hinweistext war fest verdrahtet (``path=, depth=, limit=``) und nannte
     bei ``code_search`` ein Feld, das es dort nicht gibt (R9C-12). Jetzt kommen
-    die Namen aus dem Schema des Ops.
+    die Namen aus dem Schema des Ops; Pflichtfelder (``path``) werden nicht als
+    Verkleinerungshebel genannt (t6: "narrow with path=" war sinnlos, weil path
+    Pflicht ist).
     """
-    props = ((tool.get("schema") or {}).get("parameters") or {}).get("properties") or {}
-    names = [name for name in props if name not in ("op", "format")]
-    return ", ".join(f"{name}=" for name in names[:4]) or "path="
+    schema = tool.get("schema") or {}
+    params = schema.get("parameters") or {}
+    props = params.get("properties") or {}
+    required = set(params.get("required") or ())
+    names = [
+        name for name in props
+        if name not in ("op", "format") and name not in required
+    ]
+    return ", ".join(f"{name}=" for name in names[:4]) or "pattern="
+
+
+def _narrow_hint(group: str, op: str, tool: dict) -> str:
+    """Opspezifischer Verkleinerungs-Hinweis fuer truncated-Antworten (t6)."""
+    if group == "code_search" and op == "symbols":
+        return "pattern=<substr> oder kind=<kind>"
+    if group == "code_search" and op == "overview":
+        return "depth=0|1|2 oder language="
+    return f"narrow with {_narrow_fields(tool)}"
 
 
 def _reconcile_count(out: str) -> str:
@@ -1235,17 +1296,18 @@ def _make_handler(
     all_props: dict[str, Any] = _param_meta(catalog, ops, group)
     _adv_ops: list[str] = list(advanced_ops) if advanced_ops is not None else _advanced_ops(group)
 
-    def _op_owns_format(op_name: str) -> bool:
+    def _op_owns_format(op_name: str, grp: Optional[str] = None) -> bool:
         """True, wenn das Ziel-Op selbst einen Parameter ``format`` deklariert.
 
         ``code_dependency_graph`` deklariert ``format`` mit enum
         ``mermaid|tree``. Das Steuerfeld darf diesen Namen dann nicht
-        abfangen, sonst fällt die Op still auf ihr Default-Format zurück.
+        abfangen, sonst faellt die Op still auf ihr Default-Format zurueck.
+        ``grp``: Ziel-Gruppe bei Umleitung (t7 R1).
         """
-        params = ((catalog.get(_op_tool_name(group, op_name)) or {}).get("schema") or {}).get("parameters") or {}
+        params = ((catalog.get(_op_tool_name(grp or group, op_name)) or {}).get("schema") or {}).get("parameters") or {}
         return "format" in (params.get("properties") or {})
 
-    def _format_problem(op_name: str, value: Any) -> Optional[str]:
+    def _format_problem(op_name: str, value: Any, grp: Optional[str] = None) -> Optional[str]:
         """R52-22: ein gesetztes ``format`` muss Ausgabemodus oder Op-Enum sein.
 
         Vorher blieb ``format="bogus"`` als unbekanntes Feld im Payload und
@@ -1256,8 +1318,8 @@ def _make_handler(
             return None
         if str(value).strip().lower() in _OUTPUT_MODES:
             return None
-        if _op_owns_format(op_name):
-            params = ((catalog.get(_op_tool_name(group, op_name)) or {}).get("schema") or {}).get("parameters") or {}
+        if _op_owns_format(op_name, grp):
+            params = ((catalog.get(_op_tool_name(grp or group, op_name)) or {}).get("schema") or {}).get("parameters") or {}
             spec = (params.get("properties") or {}).get("format") or {}
             enum = {str(a) for a in (spec.get("enum") or [])}
             if str(value) in enum:
@@ -1300,11 +1362,18 @@ def _make_handler(
             if isinstance(_sub, str) and _sub.strip():
                 fmt_probe = _sub.strip()
         candidate = payload.get("format")
-        fmt_problem = _format_problem(fmt_probe, candidate)
+        # t7 R1: Format-Pruefung am Ziel-Op einer Umleitung ausrichten
+        # (code_meta op=report format=markdown gehoert bughunt report).
+        _fmt_group = group
+        if fmt_probe and fmt_probe not in ops and fmt_probe not in ("help", "batch", "advanced"):
+            _fmt_owner = _cross_group_owner(fmt_probe, group, catalog)
+            if _fmt_owner:
+                _fmt_group = _fmt_owner
+        fmt_problem = _format_problem(fmt_probe, candidate, _fmt_group)
         if fmt_problem is not None:
             return _error(f"{group}: {fmt_problem}")
         mode_flag = None
-        if op_name in ("", "help") or not _op_owns_format(fmt_probe):
+        if op_name in ("", "help") or not _op_owns_format(fmt_probe, _fmt_group):
             # R10-13: nur bekannte Ausgabemodi werden geschluckt. Ein Wert wie
             # format="tree" (Parameter von call_hierarchy) gehoert der Op, nicht
             # dem Ausgabemodus — vorher wurde er still zu JSON und der Agent
@@ -1321,7 +1390,20 @@ def _make_handler(
                 mode_flag = payload.pop("format")
         token = set_output_mode(mode_flag if mode_flag not in (None, "") else raw_flag)
         try:
-            return _run(payload, host_session_id=host_session_id)
+            # t7: fehlende op ("", "-") faellt auf den Dispatcher-Default
+            # (code_search: search) zurueck — mit Hinweissatz in der Antwort.
+            _pre_op = str(payload.get("op") or "").strip()
+            _default_used = ""
+            if _pre_op in ("", "-") and group in _DEFAULT_OPS:
+                _default_used = _DEFAULT_OPS[group]
+                payload["op"] = _default_used
+            _out = _run(payload, host_session_id=host_session_id, host_context=kwargs)
+            if _default_used:
+                _out = _append_forward_note(
+                    _out,
+                    f"op fehlte — Default '{_default_used}' in {group} ausgefuehrt",
+                )
+            return _out
         except Exception as exc:  # noqa: BLE001 — kein Handler darf den Turn sprengen
             # R33-B1/B2/A9: ein Handler-Fehler ist eine Antwort, kein Traceback.
             # Vorher verliessen KeyError (timeline), NotADirectoryError
@@ -1333,8 +1415,10 @@ def _make_handler(
         finally:
             reset_output_mode(token)
 
-    def _run(payload: dict, host_session_id: str = "") -> str:
+    def _run(payload: dict, host_session_id: str = "",
+             host_context: Optional[dict] = None) -> str:
         op = str(payload.pop("op", "") or "").strip()
+        _alias_note = ""
 
         if op == "batch":
             # Ein Call, mehrere Fragen — nimmt terminal das Argument, ein
@@ -1403,7 +1487,8 @@ def _make_handler(
                         continue
                     merged[k] = v
                 merged.update({k: v for k, v in sub.items() if v is not None})
-                out = _run(merged, host_session_id=host_session_id)
+                out = _run(merged, host_session_id=host_session_id,
+                           host_context=host_context)
                 try:
                     decoded: Any = json.loads(out)
                 except (ValueError, TypeError):
@@ -1515,10 +1600,51 @@ def _make_handler(
                 hint=_group_help(group, ops, catalog),
             )
         if op not in ops:
-            return _error(
-                f"{group}: unknown op '{op}'. One of: {', '.join(list(ops) + ['batch'])}",
-                hint=_group_help(group, ops, catalog),
-            )
+            # t7: falscher Dispatcher -> automatisch umleiten.
+            # 1) exakter Treffer in genau einer anderen Gruppe hat Vorrang
+            #    (code_lsp op=rename -> code_edit rename, nicht prepare_rename).
+            _owner = _cross_group_owner(op, group, catalog)
+            if _owner:
+                _other_ops = _registered_ops(_owner, catalog)
+                _other_handler = _make_handler(_owner, _other_ops, catalog)
+                # t7 R2: Host-Kontext als kwargs weitergeben (Ziel braucht
+                # host_session_id fuer die Pfadaufloesung), aber Host-Werte
+                # nicht als Nutzer-Argumente im Payload mitschleppen; ein vom
+                # Aufrufer gesetztes session_id bleibt als Hunt-Alias erhalten.
+                _host_ctx = dict(host_context or {})
+                _call_payload: dict[str, Any] = {}
+                for _k, _v in payload.items():
+                    if _k in _CONTEXT_FIELDS and _host_ctx.get(_k) == _v:
+                        continue
+                    _call_payload[_k] = _v
+                _call_payload["op"] = op
+                # t7 R2: Format nur setzen, wenn das Ziel-Op kein eigenes
+                # format deklariert (sonst Default mermaid/tree erhalten).
+                if "format" not in _call_payload and not _op_owns_format(op, _owner):
+                    from ._fmt import json_mode as _json_mode
+                    _call_payload["format"] = "json" if _json_mode() else "panel"
+                _fwd = _other_handler(_call_payload, **_host_ctx)
+                return _append_forward_note(
+                    _fwd, f"op gehoert zu {_owner} — dort ausgefuehrt"
+                )
+            _owners = _cross_group_owners(op, group, catalog)
+            if len(_owners) > 1:
+                return _error(
+                    f"{group}: op '{op}' does not exist here; it exists in multiple "
+                    f"groups: {', '.join(_owners)} — call the right dispatcher.",
+                    hint=_group_help(group, ops, catalog),
+                )
+            # 2) gleiche Gruppe: eindeutiger Suffix-Alias (blame -> git_blame)
+            _aliases = [o for o in ops if o.endswith("_" + op)]
+            if len(_aliases) == 1:
+                op = _aliases[0]
+                _alias_note = f"op gehoert zu {group} — dort ausgefuehrt"
+                payload["op"] = op
+            else:
+                return _error(
+                    f"{group}: unknown op '{op}'. One of: {', '.join(list(ops) + ['batch'])}",
+                    hint=_group_help(group, ops, catalog),
+                )
 
         # 0.6.152 (Adoption B1): relatives ``path`` gegen die Session-cwd aufloesen,
         # bevor Pflicht-/Existenz-Checks das Prozess-cwd (~/.hermes) anwenden.
@@ -1722,12 +1848,15 @@ def _make_handler(
                 limit = min(limit, max_tokens * 4)
             # Harte Obergrenze: eine 85-KB-Antwort kostet ~21k Tokens und macht
             # das Tool fuer den Agenten teurer als terminal|grep (siehe _limits).
-            return _ensure_status(_reconcile_count(cap_output(
+            _final = _ensure_status(_reconcile_count(cap_output(
                 out,
                 limit=limit,
                 max_items=max_items,
-                hint=f"{group} op={op}: narrow with {_narrow_fields(tool)}",
+                hint=f"{group} op={op}: {_narrow_hint(group, op, tool)}",
             )))
+            if _alias_note:
+                _final = _append_forward_note(_final, _alias_note)
+            return _final
         except Exception as exc:  # a broken op must not kill the whole tool
             logger.warning("code_intel namespaces: op %s failed: %s", op, exc)
             return _error(f"{group}: op '{op}' failed: {exc}")

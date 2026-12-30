@@ -138,3 +138,59 @@ def test_grep_hit_payload_skips_build_artifacts(hooks, tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
 
     assert hooks._grep_hit_payload("grep -n alpha node_modules/pkg/index.js", {}) == ""
+
+
+# ── t3: Blocktexte kuerzen ─────────────────────────────────────────────────
+
+
+def test_block_message_short_when_concrete(hooks, tmp_path, monkeypatch):
+    (tmp_path / "mod.py").write_text("def alpha(a):\n    return a\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path.parent)
+
+    out = hooks.on_grep_guard(
+        tool_name="terminal",
+        args={"command": f"cd {tmp_path} && grep -n alpha mod.py"},
+    )
+    assert out
+    head = out["message"].split("\n\n", 1)[0]
+    assert len(head) <= 350, len(head)
+    assert "Konkret fuer diesen Aufruf:" in head
+    assert "Nutze stattdessen" not in head
+    assert "Abschalten" not in head
+
+
+def test_block_message_full_menu_without_concrete(hooks, tmp_path):
+    # tmp_path enthaelt "pytest-of-…" -> \bpytest\b in _ALLOWED laesst durch
+    import tempfile
+
+    work = tempfile.mkdtemp(prefix="ci_t3_")
+    missing = f"{work}/gibtsnicht.py"
+    out = hooks.on_grep_guard(
+        tool_name="terminal", args={"command": f"cat {missing}"}
+    )
+    assert out
+    # kein konkreter Aufruf ableitbar -> Menuekarte bleibt als Fallback
+    assert "Nimm den Aufruf, der dasselbe liefert" in out["message"]
+    assert "Ergebnis schon hier" not in out["message"]
+
+
+def test_block_message_with_payload_is_capped(hooks, tmp_path, monkeypatch):
+    # Bezeichner "alpha" an Wortgrenzen (Fallback-Textsuche), viele/lange Zeilen
+    many = "\n".join(
+        f"alpha = value_{i:02d}_padding_padding_padding_padding" for i in range(80)
+    )
+    (tmp_path / "big.py").write_text(many + "\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path.parent)
+
+    out = hooks.on_grep_guard(
+        tool_name="terminal",
+        args={"command": f"cd {tmp_path} && grep -n alpha big.py"},
+    )
+    assert out
+    msg = out["message"]
+    # Pfad steht in Konkret-Zeile UND Payload-Header; tiefer tmp_path ~110 Zeichen
+    # -> Deckel grosszuegig, gemessener Ø liegt bei ~680 Zeichen (Ziel <= 900).
+    assert len(msg) <= 1050, len(msg)
+    assert "Ergebnis schon hier" in msg
+    assert "gekuerzt" in msg
+    assert "1:" in msg  # Trefferzeile mit Zeilennummer, nicht nur der Panel-Kopf

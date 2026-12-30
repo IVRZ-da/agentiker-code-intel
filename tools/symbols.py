@@ -211,14 +211,32 @@ def _format_symbols_output(
             sig = sig[:117] + "..."
         lines.append(f"  L{sym['line']:>4d}  {sym['name']}  {sig}")
 
-    return fmt_result({
+    syntax: dict = {}
+    try:
+        if file_path and source_has_syntax_errors(file_path, lang_key):
+            syntax["syntax_errors"] = True
+            syntax["hint"] = (
+                "The parser found syntax errors in this file — symbols may be "
+                "partial or invented. Read the file before trusting them."
+            )
+    except Exception:  # noqa: BLE001 — Syntax-Hinweis darf Formatierung nie kippen
+        syntax = {}
+    payload = {
         "path": file_path,
         "language": lang_key,
         "total_lines": total_lines,
         "symbol_count": len(symbols),
         "symbols": symbols,
         "formatted": "\n".join(lines),
-    }, raw=_raw)
+        **syntax,
+    }
+    # t6: Kompaktmodus fuer grosse Ergebnislisten (Spiegel zu symbols_extractor).
+    from .._limits import COMPACT_TRIGGER_CHARS, compact_symbols_payload, json_size
+
+    probe = {k: v for k, v in payload.items() if k != "formatted"}
+    if json_size(probe) > COMPACT_TRIGGER_CHARS:
+        return fmt_result(compact_symbols_payload(payload, symbols, None), raw=_raw)
+    return fmt_result(payload, raw=_raw)
 
 
 # ---------------------------------------------------------------------------
