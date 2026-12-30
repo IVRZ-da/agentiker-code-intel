@@ -257,3 +257,22 @@ def test_project_action_fehler(tmp_path):
 
     bad_action = _loads(projects_tool.code_project_tool(query="x", action="loeschen"))
     assert bad_action["status"] == "error" and "action" in bad_action["error"]
+
+
+def test_project_action_discover(tmp_path):
+    dev = tmp_path / "dev"
+    (dev / "repo-x" / ".git").mkdir(parents=True)
+
+    data = _loads(projects_tool.code_project_tool(query="egal", action="discover", path=str(dev)))
+    assert data["status"] == "ok"
+    assert data["count"] == 1
+    assert data["candidates"][0]["name"] == "repo-x"
+    assert data["candidates"][0]["already_registered"] is False
+
+    created = _loads(projects_tool.code_project_tool(
+        query="Repo X", action="create", path=str(dev / "repo-x"),
+    ))
+    assert created["status"] == "ok"
+
+    again = _loads(projects_tool.code_project_tool(query="egal", action="discover", path=str(dev)))
+    assert again["candidates"][0]["already_registered"] is True

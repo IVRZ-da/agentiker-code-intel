@@ -221,3 +221,15 @@ def test_post_projects_anlegen_use_und_validierung(api):
     listing = api["client"].get("/projects").json()
     assert listing["count"] == 1
     assert listing["active_slug"] == "mein-projekt"
+
+
+def test_get_projects_discover_nicht_von_slug_verschluckt(api):
+    home = api["home"]
+    dev = home / "dev"
+    (dev / "repo" / ".git").mkdir(parents=True)
+    resp = api["client"].get("/projects/discover", params={"roots": str(dev)})
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["count"] == 1
+    assert data["candidates"][0]["name"] == "repo"
+    assert data["error"] is None

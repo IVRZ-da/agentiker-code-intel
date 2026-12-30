@@ -59,6 +59,7 @@ _settings = _load_module("_settings.py", "code_intel_settings")
 _profiles = _load_module("_profiles.py", "code_intel_profiles")
 _projects_bridge = _load_module("projects_bridge.py", "code_intel_projects_bridge")
 _projects_status = _load_module("projects_status.py", "code_intel_projects_status")
+_projects_discover = _load_module("projects_discover.py", "code_intel_projects_discover")
 
 
 class SettingsUpdate(BaseModel):
@@ -660,6 +661,19 @@ def get_projects() -> dict[str, Any]:
         "generated_at": result.get("generated_at"),
         "projects": [_project_summary(status) for status in projects],
     }
+
+
+@router.get("/projects/discover")
+def discover_projects(roots: str = "") -> dict[str, Any]:
+    """Registrierungs-Vorschlaege (read-only): Git-Repos/Marker unter den Roots."""
+    root_list = [part.strip() for part in str(roots or "").split(",") if part.strip()][:5] or None
+    try:
+        result = _projects_discover.discover_projects(root_list, bridge=_projects_bridge)
+    except Exception as exc:  # noqa: BLE001 — Diagnose statt 500
+        logger.warning("discover fehlgeschlagen: %s", exc)
+        return {"count": 0, "truncated": False, "candidates": [], "error": str(exc)}
+    result["error"] = None
+    return result
 
 
 @router.get("/projects/{slug}")

@@ -11,6 +11,7 @@ from typing import Any
 
 from .._fmt import fmt_err, fmt_ok
 from .. import projects_status as _status
+from .. import projects_discover as _discover
 
 logger = logging.getLogger(__name__)
 
@@ -40,8 +41,8 @@ CODE_PROJECT_SCHEMA = {
         "type": "object",
         "properties": {
             "query": {"type": "string", "description": "Projekt: Slug/id/Name/Pfad; create: Name"},
-            "action": {"type": "string", "enum": ["show", "create", "use"], "description": "Aktion (Default show)"},
-            "path": {"type": "string", "description": "Ordnerpfad fuer action=create"},
+            "action": {"type": "string", "enum": ["show", "create", "use", "discover"], "description": "Aktion (Default show)"},
+            "path": {"type": "string", "description": "Ordnerpfad fuer create; optional Roots (Komma) fuer discover"},
         },
         "required": ["query"],
     },
@@ -174,7 +175,15 @@ def code_project_tool(query: str = "", action: str = "show", path: str = "") -> 
         except Exception as exc:  # noqa: BLE001
             return _action_error(exc, "Projekt nicht aktiviert")
         return fmt_ok({"project": record, "active": True})
-    return fmt_err(f"Unbekannte action: {action} (erlaubt: show, create, use)")
+    if act == "discover":
+        roots = [part.strip() for part in str(path or "").split(",") if part.strip()] or None
+        try:
+            bridge = _status._load_bridge()
+            result = _discover.discover_projects(roots, bridge=bridge)
+        except Exception as exc:  # noqa: BLE001
+            return fmt_err(f"Discovery fehlgeschlagen: {exc}")
+        return fmt_ok(result)
+    return fmt_err(f"Unbekannte action: {action} (erlaubt: show, create, use, discover)")
 
 
 def _handle_code_projects(args: dict, **kw: Any) -> str:
