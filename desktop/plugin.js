@@ -397,6 +397,13 @@ function ProjectsPage({ ctx }) {
   const [busy, setBusy] = useState(false);
   const [detail, setDetail] = useState(null);
   const [detailError, setDetailError] = useState(null);
+  const [formName, setFormName] = useState('');
+  const [formPath, setFormPath] = useState('');
+  const [formError, setFormError] = useState(null);
+  const [message, setMessage] = useState(null);
+  const [actionError, setActionError] = useState(null);
+  const [discover, setDiscover] = useState(null);
+  const [cleanup, setCleanup] = useState(null);
   const reqRef = useRef(0);
   const detailRef = useRef(0);
 
@@ -438,6 +445,77 @@ function ProjectsPage({ ctx }) {
     detailRef.current += 1;
     setDetail(null);
     setDetailError(null);
+  }
+
+  function errText(e) {
+    return String(e && e.message ? e.message : e);
+  }
+
+  function createProject() {
+    const name = String(formName || '').trim();
+    if (!name) {
+      setFormError('Name fehlt');
+      return;
+    }
+    ctx.rest('/projects', { method: 'POST', body: { name: name, path: formPath || undefined } })
+      .then((res) => {
+        setFormName('');
+        setFormPath('');
+        setFormError(null);
+        setMessage('Projekt angelegt: ' + (res.project && res.project.slug ? res.project.slug : name));
+        refresh();
+      })
+      .catch((e) => setFormError(errText(e)));
+  }
+
+  function activate(slug) {
+    ctx.rest('/projects/' + encodeURIComponent(slug) + '/use', { method: 'POST' })
+      .then(() => {
+        setActionError(null);
+        setMessage('Aktiv: ' + slug);
+        refresh();
+      })
+      .catch((e) => setActionError(errText(e)));
+  }
+
+  function runDiscover() {
+    ctx.rest('/projects/discover')
+      .then((res) => {
+        setActionError(null);
+        setDiscover(res);
+      })
+      .catch((e) => setActionError(errText(e)));
+  }
+
+  function registerCandidate(c) {
+    ctx.rest('/projects', { method: 'POST', body: { name: c.name, path: c.path } })
+      .then(() => {
+        setActionError(null);
+        setMessage('Registriert: ' + c.name);
+        refresh();
+        runDiscover();
+      })
+      .catch((e) => setActionError(errText(e)));
+  }
+
+  function previewCleanup() {
+    ctx.rest('/projects/cleanup', { method: 'POST', body: {} })
+      .then((res) => {
+        setActionError(null);
+        setCleanup(res);
+      })
+      .catch((e) => setActionError(errText(e)));
+  }
+
+  function runCleanup() {
+    ctx.rest('/projects/cleanup', { method: 'POST', body: { dry_run: false } })
+      .then((res) => {
+        setActionError(null);
+        setCleanup(res);
+        setMessage('Gelöscht: ' + String(res.deleted || 0) + ' Dateien');
+        refresh();
+      })
+      .catch((e) => setActionError(errText(e)));
   }
 
   if (!data && !error) {
@@ -520,19 +598,106 @@ function ProjectsPage({ ctx }) {
         ...kv('Pläne offen', p.plans_open),
         ...kv('Findings offen', p.findings_open),
       ] }),
-      jsx('button', {
-        type: 'button',
-        className: 'px-2 py-1 rounded border text-xs self-start',
-        onClick: () => openDetail(p.slug),
-        children: 'Details',
-      }),
+      jsxs('div', { className: 'flex gap-2', children: [
+        jsx('button', {
+          type: 'button',
+          className: 'px-2 py-1 rounded border text-xs',
+          onClick: () => openDetail(p.slug),
+          children: 'Details',
+        }),
+        p.active
+          ? null
+          : jsx('button', {
+              type: 'button',
+              className: 'px-2 py-1 rounded border text-xs',
+              onClick: () => activate(p.slug),
+              children: 'Aktiv setzen',
+            }),
+      ] }),
     ] }),
   }, p.slug || p.id));
+
+  const createCard = jsxs(Card, { title: 'Projekt anlegen', children: jsxs('div', { className: 'flex flex-col gap-1', children: [
+    formError ? jsx('div', { className: 'text-xs', children: 'Fehler: ' + formError }) : null,
+    jsxs('div', { className: 'flex gap-2 flex-wrap', children: [
+      jsx('input', {
+        className: 'rounded border px-2 py-1 text-xs w-44',
+        placeholder: 'Name',
+        value: formName,
+        onChange: (ev) => setFormName(ev.target.value),
+      }),
+      jsx('input', {
+        className: 'rounded border px-2 py-1 text-xs w-64',
+        placeholder: 'Pfad (Ordner)',
+        value: formPath,
+        onChange: (ev) => setFormPath(ev.target.value),
+      }),
+      jsx('button', {
+        type: 'button',
+        className: 'px-2 py-1 rounded border text-xs',
+        onClick: () => createProject(),
+        children: 'Anlegen',
+      }),
+    ] }),
+  ] }) });
+
+  const discoverCard = jsxs(Card, { title: 'Discovery', children: jsxs('div', { className: 'flex flex-col gap-1 text-xs', children: [
+    jsx('button', {
+      type: 'button',
+      className: 'px-2 py-1 rounded border text-xs self-start',
+      onClick: () => runDiscover(),
+      children: 'Discovery starten',
+    }),
+    discover
+      ? jsx('div', { className: 'opacity-70', children: String(discover.count || 0) + ' Kandidaten' + (discover.truncated ? ' (gekürzt)' : '') })
+      : null,
+    discover && discover.candidates && discover.candidates.length
+      ? jsx('div', { className: 'flex flex-col gap-1', children: discover.candidates.slice(0, 20).map((c) => jsxs('div', { className: 'flex items-center gap-2', children: [
+          jsx('span', { className: 'font-mono flex-1', children: c.path }),
+          c.already_registered
+            ? jsx(Badge, { text: 'registriert' })
+            : jsx('button', {
+                type: 'button',
+                className: 'px-2 py-1 rounded border text-xs',
+                onClick: () => registerCandidate(c),
+                children: 'Registrieren',
+              }),
+        ] }, c.path)) })
+      : null,
+  ] }) });
+
+  const cleanupCard = jsxs(Card, { title: 'Cache-Cleanup', children: jsxs('div', { className: 'flex flex-col gap-1 text-xs', children: [
+    jsx('button', {
+      type: 'button',
+      className: 'px-2 py-1 rounded border text-xs self-start',
+      onClick: () => previewCleanup(),
+      children: 'Vorschau',
+    }),
+    cleanup
+      ? jsx('div', { children: 'Kandidaten: ' + String(cleanup.count || 0) + ' (' + String(cleanup.bytes || 0) + ' B)' + (cleanup.dry_run ? '' : ' — gelöscht: ' + String(cleanup.deleted || 0)) })
+      : null,
+    cleanup && cleanup.dry_run && cleanup.count > 0
+      ? jsx('button', {
+          type: 'button',
+          className: 'px-2 py-1 rounded border text-xs self-start',
+          onClick: () => runCleanup(),
+          children: 'Wirklich löschen',
+        })
+      : null,
+    cleanup && cleanup.items && cleanup.items.length
+      ? jsx('div', { className: 'flex flex-col gap-0.5', children: cleanup.items.slice(0, 10).map((it) => jsx('div', { className: 'font-mono', children: String(it.reason) + ' ' + String(it.path) }, it.path)) })
+      : null,
+  ] }) });
 
   return jsxs('div', { className: 'flex h-full flex-col gap-2 p-3 text-sm overflow-auto', children: [
     head,
     error ? jsx('div', { className: 'text-xs', children: 'Fehler: ' + error }) : null,
     detailError ? jsx('div', { className: 'text-xs', children: 'Detail-Fehler: ' + detailError }) : null,
+    message ? jsx('div', { className: 'text-xs opacity-70', children: message }) : null,
+    actionError ? jsx('div', { className: 'text-xs', children: 'Fehler: ' + actionError }) : null,
+    createCard,
+    discoverCard,
+    cleanupCard,
     projects.length === 0
       ? jsx('div', { className: 'text-xs opacity-70', children: 'Keine Projekte registriert.' })
       : jsx('div', { className: 'flex flex-col gap-2', children: cards }),

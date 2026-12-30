@@ -97,3 +97,23 @@ def test_projects_seite_und_nav():
     assert "Keine Projekte registriert." in src
     assert "id: 'projects-page'" in src
     assert "id: 'projects-nav'" in src
+
+
+def test_projects_schreib_ui():
+    """t10: Anlegen-Formular, Aktiv setzen, Discovery-Liste, Cleanup-Vorschau."""
+    src = _src()
+    assert "title: 'Projekt anlegen'" in src
+    assert "placeholder: 'Name'" in src
+    assert "placeholder: 'Pfad (Ordner)'" in src
+    assert "children: 'Anlegen'" in src
+    assert "children: 'Aktiv setzen'" in src
+    assert "encodeURIComponent(slug) + '/use', { method: 'POST' }" in src
+    assert "ctx.rest('/projects', { method: 'POST', body: { name: name, path: formPath || undefined } })" in src
+    assert "children: 'Discovery starten'" in src
+    assert "ctx.rest('/projects/discover')" in src
+    assert "children: 'Registrieren'" in src
+    assert "children: 'Vorschau'" in src
+    assert "ctx.rest('/projects/cleanup', { method: 'POST', body: {} })" in src
+    assert "children: 'Wirklich löschen'" in src
+    assert "ctx.rest('/projects/cleanup', { method: 'POST', body: { dry_run: false } })" in src
+    assert "children: 'Fehler: ' + formError" in src
