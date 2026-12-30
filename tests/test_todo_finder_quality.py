@@ -42,14 +42,15 @@ def repo(tmp_path, monkeypatch):
     return tmp_path
 
 
-def _result(path) -> dict:
-    raw = code_todo_finder_tool(path=str(path))
+def _result(path, **kw) -> dict:
+    raw = code_todo_finder_tool(path=str(path), **kw)
     start = raw.find("{")
     return json.loads(raw[start:]) if start >= 0 else {"raw": raw}
 
 
 def test_only_comment_markers_survive(repo):
-    data = _result(repo)
+    # t8: Doku zaehlt nur mit include_docs=True (Default: Code-Endungen)
+    data = _result(repo, include_docs=True)
     by_file = {}
     for f in data["findings"]:
         by_file.setdefault(f["file"], []).append(f["text"])

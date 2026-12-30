@@ -75,11 +75,13 @@ _COMMENT_MARKERS = ("#", "//", "/*", "*/", "<!--", "--", ";", "%", "*")
 #: Dateitypen ohne Kommentar-Syntax: dort genuegt das Marker-Wort.
 _PROSE_EXTENSIONS = (".md", ".txt", ".rst", ".adoc")
 
+#: Default nur Code — Prosa (.md/.txt/.rst/.adoc) ist Rauschen (7d-Messung: 42
+#: Treffer, fast alle aus CHANGELOG.md/references/*.md). Doku kommt per
+#: ``include_docs=True`` oder explizit in ``include_extensions``.
 _EXTENSIONS = [
     ".py", ".js", ".ts", ".tsx", ".jsx", ".go", ".rs", ".rt", ".java",
     ".c", ".cpp", ".h", ".hpp", ".rb", ".php",
     ".yaml", ".yml", ".json", ".toml",
-    ".md", ".txt",
     ".css", ".scss",
 ]
 
@@ -116,9 +118,12 @@ def code_todo_finder_tool(
     path: str,
     include_patterns: Optional[List[str]] = None,
     include_extensions: Optional[List[str]] = None,
+    include_docs: bool = False,
 ) -> str:
     """Scan a project for TODO/FIXME/HACK/XXX comments.
 
+    Default: Code-Endungen (``_EXTENSIONS``) — Doku (.md/.txt/.rst/.adoc) nur
+    mit ``include_docs=True`` oder explizit in ``include_extensions``.
     Uses git grep (if available) or falls back to recursive grep.
     """
     # Typ am Eingang pruefen — vor dem Git-Root-Check, sonst bekommt der
@@ -168,7 +173,11 @@ def code_todo_finder_tool(
         return fmt_err(f"Path not found: {path}")
 
     patterns = include_patterns or _TODO_PATTERNS
-    exts = include_extensions or _EXTENSIONS
+    exts = list(include_extensions) if include_extensions else list(_EXTENSIONS)
+    if include_docs:
+        for _ext in _PROSE_EXTENSIONS:
+            if _ext not in exts:
+                exts.append(_ext)
 
     try:
         # Build git grep command: Wortgrenzen, case-sensitive (sonst matcht
@@ -263,6 +272,7 @@ CODE_TODO_FINDER_SCHEMA = {
     "description": (
         "Scan a project for TODO, FIXME, HACK, XXX, and WORKAROUND comments "
         "using git grep. Results are grouped by file with line numbers. "
+        "Code files only by default; docs (.md/.txt) need include_docs=true. "
         "Useful for technical debt assessment and code review preparation."
     ),
     "parameters": {
@@ -280,7 +290,11 @@ CODE_TODO_FINDER_SCHEMA = {
             "include_extensions": {
                 "type": "array",
                 "items": {"type": "string"},
-                "description": "File extensions to include (default: .py, .ts, .js, .go, .rs, etc.).",
+                "description": "File extensions to include (default: code only — .py, .ts, .js, .go, .rs, .yaml …; docs only if listed here).",
+            },
+            "include_docs": {
+                "type": "boolean",
+                "description": "Also scan prose files (.md, .txt, .rst, .adoc) — off by default (doc noise).",
             },
         },
         "required": ["path"],
@@ -652,6 +666,7 @@ def _handle_code_todo_finder(args, **kw):
         path=args.get("path", ""),
         include_patterns=args.get("include_patterns"),
         include_extensions=args.get("include_extensions"),
+        include_docs=bool(args.get("include_docs", False)),
     )
 
 

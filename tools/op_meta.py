@@ -51,7 +51,7 @@ _ROWS: tuple[tuple[Any, ...], ...] = (
     ("overview", "code_search", 1, ("path",), ("depth", "language", "max_files"), 80, 2000, "Datei-Uebersicht: Klassen/Funktionen je Sprache, Zaehler", ("symbols",)),
     ("query", "code_search", 1, ("intent",), ("language", "line", "path"), 50, 2000, "Treffer nach Intent (symbols/text/graph), je Fundstelle", ("capsule", "definition")),
     ("search_by_error", "code_search", 2, ("path", "error"), ("language", "max_files", "max_findings", "timeout"), 50, 2000, "Treffer als JSON-Liste", ()),
-    ("todo_finder", "code_search", 1, ("path",), ("include_extensions", "include_patterns"), 200, 1500, "Treffer als JSON-Liste", ()),
+    ("todo_finder", "code_search", 1, ("path",), ("include_docs", "include_extensions", "include_patterns"), 200, 1500, "Treffer als JSON-Liste", ()),
     ("capsule", "code_search", 1, ("path",), ("include_tests", "language", "line", "symbol"), None, 1500, "Signatur + Docstring + Top-Referenzen (line oder symbol)", ("explain", "references")),
     ("explain", "code_search", 1, ("path",), ("language", "line", "symbol"), None, 1200, "Symbol mit Kontext: Signatur, Body-Ausschnitt, Aufrufer (line oder symbol)", ("references", "callers")),
     ("definition", "code_lsp", 1, ("path",), ("character", "language", "line", "symbol"), 50, 2000, "Definitionsort: path, line, character", ("references", "callers")),
