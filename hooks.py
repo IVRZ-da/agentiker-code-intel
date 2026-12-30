@@ -2326,7 +2326,8 @@ def reset_nudge_state() -> None:
 def _nudge_state(session_id: Any) -> dict[str, Any]:
     return _NUDGE_STATE.setdefault(
         str(session_id or "-"),
-        {"streak": 0, "since": 0, "emitted": 0, "pending": "", "last_path": ""},
+        {"streak": 0, "since": 0, "emitted": 0, "pending": "",
+         "last_path": "", "last_tool": ""},
     )
 
 
@@ -2349,8 +2350,16 @@ def _is_code_losing_call(tool_name: str, args: dict) -> bool:
     return False
 
 
-def _nudge_line(last_path: str) -> str:
+def _nudge_line(last_path: str, last_tool: str = "") -> str:
     if last_path and _SRC_EXT.search(last_path.lower()):
+        if last_tool in ("patch", "write_file"):
+            # t11: Datei-Aenderungen bekommen den Edit-Pfad, nicht overview.
+            return (
+                f"code_intel nudge: {_NUDGE_THRESHOLD} code-lose Aufrufe in Folge — "
+                f'Datei-Aenderung: naechster Schritt code_edit op="replace_body" '
+                f'path="{last_path}" symbol="<name>" new_body=<Definition> '
+                '(dry_run=true) oder op="refactor" fuer Muster.'
+            )
         return (
             f"code_intel nudge: {_NUDGE_THRESHOLD} code-lose Aufrufe in Folge — "
             f'naechster Schritt: code_search op="overview" path="{last_path}" '
@@ -2376,6 +2385,7 @@ def on_nudge_post_tool_call(**kwargs: Any) -> None:
         if not _is_code_losing_call(tool_name, args):
             return
         state["streak"] += 1
+        state["last_tool"] = tool_name
         last = args.get("path") if isinstance(args.get("path"), str) else ""
         if not last and isinstance(args.get("command"), str):
             last = _guard_source_path(args["command"])
@@ -2389,7 +2399,7 @@ def on_nudge_post_tool_call(**kwargs: Any) -> None:
             and state["emitted"] < _NUDGE_MAX_PER_SESSION
             and (state["emitted"] == 0 or state["since"] >= _NUDGE_COOLDOWN)
         ):
-            state["pending"] = _nudge_line(last)
+            state["pending"] = _nudge_line(last, str(state.get("last_tool") or ""))
             state["since"] = 0
             state["streak"] = 0
             state["emitted"] += 1
