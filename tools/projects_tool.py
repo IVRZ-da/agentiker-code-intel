@@ -33,13 +33,15 @@ CODE_PROJECTS_SCHEMA = {
 CODE_PROJECT_SCHEMA = {
     "name": "code_project",
     "description": (
-        "Status-Detail eines Coding-Projekts (query = Name, Slug oder Pfad): Git, Version, "
-        "Stack, Verify-Kommandos, Index, Plaene, Findings."
+        "Projekt-Detail (action=show) oder Aktion: create (query=Name, path=Ordner) / "
+        "use (query=Slug oder id) im Hermes-Projektregister."
     ),
     "parameters": {
         "type": "object",
         "properties": {
-            "query": {"type": "string", "description": "Projekt: Name, Slug oder Pfad"},
+            "query": {"type": "string", "description": "Projekt: Slug/id/Name/Pfad; create: Name"},
+            "action": {"type": "string", "enum": ["show", "create", "use"], "description": "Aktion (Default show)"},
+            "path": {"type": "string", "description": "Ordnerpfad fuer action=create"},
         },
         "required": ["query"],
     },
@@ -127,27 +129,52 @@ def _find_project(bridge: Any, query: str) -> dict[str, Any] | None:
     return None
 
 
-def code_project_tool(query: str = "") -> str:
-    """Status-Detail eines Projekts als JSON."""
+def _action_error(exc: Exception, prefix: str) -> str:
+    return fmt_err(f"{prefix}: {getattr(exc, 'message', None) or exc}")
+
+
+def code_project_tool(query: str = "", action: str = "show", path: str = "") -> str:
+    """Projekt-Detail (show) oder Aktion create/use als JSON."""
+    act = str(action or "show").strip().lower() or "show"
     text = str(query or "").strip()
-    if not text:
-        return fmt_err("query fehlt: Projektname, Slug oder Pfad angeben")
-    try:
-        bridge = _status._load_bridge()
-        project = _find_project(bridge, text)
-        if project is None:
-            slugs = [str(p.get("slug")) for p in bridge.list_projects(include_archived=True)][:12]
-            suffix = f" (verfuegbar: {', '.join(slugs)})" if slugs else ""
-            return fmt_err(f"Projekt nicht gefunden: {text}{suffix}")
-        active_id = bridge.get_active_id()
-        backend = bridge.backend_info().get("backend")
-    except Exception as exc:  # noqa: BLE001
-        return fmt_err(f"Projektregister nicht lesbar: {exc}")
-    try:
-        status = _status.project_status(project, active_id=active_id)
-    except Exception as exc:  # noqa: BLE001
-        return fmt_err(f"Projektstatus fehlgeschlagen: {exc}")
-    return fmt_ok({"project": status, "backend": backend})
+    if act == "show":
+        if not text:
+            return fmt_err("query fehlt: Projektname, Slug oder Pfad angeben")
+        try:
+            bridge = _status._load_bridge()
+            project = _find_project(bridge, text)
+            if project is None:
+                slugs = [str(p.get("slug")) for p in bridge.list_projects(include_archived=True)][:12]
+                suffix = f" (verfuegbar: {', '.join(slugs)})" if slugs else ""
+                return fmt_err(f"Projekt nicht gefunden: {text}{suffix}")
+            active_id = bridge.get_active_id()
+            backend = bridge.backend_info().get("backend")
+        except Exception as exc:  # noqa: BLE001
+            return fmt_err(f"Projektregister nicht lesbar: {exc}")
+        try:
+            status = _status.project_status(project, active_id=active_id)
+        except Exception as exc:  # noqa: BLE001
+            return fmt_err(f"Projektstatus fehlgeschlagen: {exc}")
+        return fmt_ok({"project": status, "backend": backend})
+    if act == "create":
+        if not text:
+            return fmt_err("query fehlt: Projektname angeben")
+        try:
+            bridge = _status._load_bridge()
+            record = bridge.create_project(text, [path] if str(path or "").strip() else None)
+        except Exception as exc:  # noqa: BLE001
+            return _action_error(exc, "Projekt nicht angelegt")
+        return fmt_ok({"project": record, "created": True})
+    if act == "use":
+        if not text:
+            return fmt_err("query fehlt: Slug oder id angeben")
+        try:
+            bridge = _status._load_bridge()
+            record = bridge.use_project(text)
+        except Exception as exc:  # noqa: BLE001
+            return _action_error(exc, "Projekt nicht aktiviert")
+        return fmt_ok({"project": record, "active": True})
+    return fmt_err(f"Unbekannte action: {action} (erlaubt: show, create, use)")
 
 
 def _handle_code_projects(args: dict, **kw: Any) -> str:
@@ -158,4 +185,8 @@ def _handle_code_projects(args: dict, **kw: Any) -> str:
 
 
 def _handle_code_project(args: dict, **kw: Any) -> str:
-    return code_project_tool(query=args.get("query", ""))
+    return code_project_tool(
+        query=args.get("query", ""),
+        action=args.get("action", "show"),
+        path=args.get("path", ""),
+    )

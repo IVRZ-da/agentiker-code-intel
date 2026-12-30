@@ -183,3 +183,41 @@ def test_project_detail_bridge_fehler_500(api):
     resp = api["client"].get("/projects/alpha")
     assert resp.status_code == 500
     assert "register kaputt" in resp.json()["detail"]
+
+
+def test_post_projects_anlegen_use_und_validierung(api):
+    home = api["home"]
+    root = home / "proj"
+    root.mkdir()
+
+    resp = api["client"].post("/projects", json={"name": "Mein Projekt", "path": str(root)})
+    assert resp.status_code == 200, resp.text
+    data = resp.json()
+    assert data["ok"] is True
+    assert data["project"]["slug"] == "mein-projekt"
+    project_id = data["project"]["id"]
+
+    duplicate = api["client"].post("/projects", json={"name": "Noch eins", "path": str(root)})
+    assert duplicate.status_code == 409
+    assert "mein-projekt" in duplicate.json()["detail"]
+
+    empty = api["client"].post("/projects", json={"name": "  ", "path": str(root)})
+    assert empty.status_code == 400
+
+    without_path = api["client"].post("/projects", json={"name": "Ohne Pfad"})
+    assert without_path.status_code == 400
+
+    bad_path = api["client"].post("/projects", json={"name": "Falsch", "path": str(home / "fehlt")})
+    assert bad_path.status_code == 400
+
+    use = api["client"].post("/projects/mein-projekt/use")
+    assert use.status_code == 200
+    assert use.json()["ok"] is True
+    assert use.json()["active_id"] == project_id
+
+    missing = api["client"].post("/projects/gibts-nicht/use")
+    assert missing.status_code == 404
+
+    listing = api["client"].get("/projects").json()
+    assert listing["count"] == 1
+    assert listing["active_slug"] == "mein-projekt"

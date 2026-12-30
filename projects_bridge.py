@@ -22,12 +22,17 @@ import importlib
 import json
 import logging
 import os
+import re
+import secrets
+import time
 from pathlib import Path
 from typing import Any, Optional
 
 logger = logging.getLogger(__name__)
 
 PLUGIN_ID = "agentiker-code-intel"
+#: Version des Fallback-JSON-Formats.
+_FALLBACK_VERSION = 1
 #: Funktionen, die das Hermes-Modul mitbringen muss, um als Backend zu gelten.
 _HERMES_API = ("connect_closing", "list_projects", "get_project", "project_for_path", "get_active_id")
 #: Optionale Textfelder aus dem Hermes-Projektmodell.
@@ -309,3 +314,155 @@ def active_project() -> Optional[dict[str, Any]]:
     """Projekt-Datensatz des aktiven Projekts oder None."""
     active = get_active_id()
     return get_project(active) if active else None
+
+
+# ── Schreibende API (Welle 2, t07) ───────────────────────────────────────────
+
+
+class BridgeError(Exception):
+    """Anwenderfehler der Bridge; ``code`` in invalid|conflict|not_found|unavailable."""
+
+    def __init__(self, code: str, message: str) -> None:
+        super().__init__(message)
+        self.code = code
+        self.message = message
+
+
+_SLUG_CLEAN = re.compile(r"[^a-z0-9]+")
+_SLUG_MAX = 64
+
+
+def _slugify(name: str) -> str:
+    base = _SLUG_CLEAN.sub("-", str(name or "").strip().lower()).strip("-")
+    return (base or "projekt")[:_SLUG_MAX].strip("-") or "projekt"
+
+
+def _write_fallback(data: dict[str, Any]) -> None:
+    """Fallback-JSON atomar schreiben (tmp + os.replace)."""
+    path = fallback_store_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".tmp")
+    payload = {
+        "version": _FALLBACK_VERSION,
+        "projects": data.get("projects") or [],
+        "active_id": data.get("active_id"),
+    }
+    tmp.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    os.replace(tmp, path)
+
+
+def _validate_create(name: Any, folders: Any) -> tuple[str, list[str]]:
+    """Name + Ordner pruefen; gibt (Name, normierte, existierende Ordner) zurueck."""
+    clean_name = str(name or "").strip()
+    if not clean_name:
+        raise BridgeError("invalid", "Projektname darf nicht leer sein")
+    entries = [folders] if isinstance(folders, str) else list(folders or [])
+    clean: list[str] = []
+    for raw in entries:
+        text = str(raw or "").strip()
+        if not text:
+            continue
+        normalized = _norm_path(text)
+        if not normalized:
+            continue
+        if not os.path.isdir(normalized):
+            raise BridgeError("invalid", f"Pfad ist kein Verzeichnis: {text}")
+        if normalized not in clean:
+            clean.append(normalized)
+    if not clean:
+        raise BridgeError("invalid", "Mindestens ein Ordnerpfad wird benoetigt")
+    return clean_name, clean
+
+
+def create_project(
+    name: Any,
+    folders: Any = None,
+    *,
+    primary_path: Any = None,
+    description: Any = None,
+) -> dict[str, Any]:
+    """Projekt anlegen (Hermes-Register oder Fallback-JSON); gibt den Datensatz zurueck."""
+    clean_name, clean_folders = _validate_create(name, folders)
+    primary = _norm_path(primary_path) if primary_path else clean_folders[0]
+    if primary not in clean_folders:
+        if not os.path.isdir(primary):
+            raise BridgeError("invalid", f"Pfad ist kein Verzeichnis: {primary_path}")
+        clean_folders.insert(0, primary)
+    text = str(description).strip() if description is not None else ""
+    description_value = text or None
+    existing = project_for_path(primary, include_archived=True)
+    if existing is not None:
+        raise BridgeError("conflict", f"Pfad gehoert bereits zu Projekt '{existing.get('slug')}'")
+    mod = _hermes_db()
+    if mod is not None:
+        create = getattr(mod, "create_project", None)
+        if not callable(create):
+            raise BridgeError("unavailable", "Hermes-Projektmodul ohne create_project")
+        try:
+            with mod.connect_closing(projects_db_path()) as conn:
+                pid = create(conn, name=clean_name, folders=clean_folders,
+                             primary_path=primary, description=description_value)
+                record = _hermes_project_dict(mod.get_project(conn, pid))
+        except Exception as exc:  # noqa: BLE001
+            message = str(exc)
+            if "already belongs" in message:
+                raise BridgeError("conflict", message) from exc
+            raise BridgeError("invalid", message) from exc
+        if record is None:
+            raise BridgeError("unavailable", "Projekt wurde angelegt, ist aber nicht lesbar")
+        return record
+    data = _read_fallback()
+    used = {str(p.get("slug") or "").lower() for p in data["projects"] if isinstance(p, dict)}
+    slug = _slugify(clean_name)
+    if slug in used:
+        base = slug
+        suffix = 2
+        while f"{base}-{suffix}" in used:
+            suffix += 1
+        slug = f"{base}-{suffix}"
+    now = int(time.time())
+    raw = {
+        "id": "p_" + secrets.token_hex(4),
+        "slug": slug,
+        "name": clean_name,
+        "description": description_value,
+        "primary_path": primary,
+        "archived": False,
+        "created_at": now,
+        "folders": [
+            {"path": folder, "label": None, "is_primary": folder == primary, "added_at": now}
+            for folder in clean_folders
+        ],
+    }
+    data["projects"].append(raw)
+    _write_fallback(data)
+    record = _normalize_project(raw, "fallback")
+    if record is None:  # pragma: no cover - raw ist immer gueltig
+        raise BridgeError("unavailable", "Projekt konnte nicht normalisiert werden")
+    return record
+
+
+def use_project(token: Any) -> dict[str, Any]:
+    """Aktives Projekt setzen (Hermes ``active_id`` bzw. Fallback-JSON)."""
+    key = str(token or "").strip()
+    if not key:
+        raise BridgeError("invalid", "Projekt (Slug oder id) fehlt")
+    project = get_project(key)
+    if project is None:
+        raise BridgeError("not_found", f"Projekt nicht gefunden: {key}")
+    project_id = str(project.get("id") or "")
+    mod = _hermes_db()
+    if mod is not None:
+        setter = getattr(mod, "set_active", None)
+        if not callable(setter):
+            raise BridgeError("unavailable", "Hermes-Projektmodul ohne set_active")
+        try:
+            with mod.connect_closing(projects_db_path()) as conn:
+                setter(conn, project_id)
+        except Exception as exc:  # noqa: BLE001
+            raise BridgeError("unavailable", f"Projekt konnte nicht aktiviert werden: {exc}") from exc
+        return project
+    data = _read_fallback()
+    data["active_id"] = project_id
+    _write_fallback(data)
+    return project

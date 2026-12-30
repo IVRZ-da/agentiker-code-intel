@@ -679,3 +679,43 @@ def get_project(slug: str) -> dict[str, Any]:
     except Exception as exc:  # noqa: BLE001
         raise HTTPException(status_code=500, detail=f"Projektstatus fehlgeschlagen: {exc}") from None
     return {"project": status, "backend": backend, "version": _version()}
+
+
+class ProjectCreate(BaseModel):
+    name: str
+    path: str | None = None
+    description: str | None = None
+
+
+def _bridge_error_status(exc: Exception) -> int:
+    code = str(getattr(exc, "code", "") or "")
+    return {"invalid": 400, "conflict": 409, "not_found": 404, "unavailable": 503}.get(code, 500)
+
+
+def _bridge_error_text(exc: Exception) -> str:
+    return str(getattr(exc, "message", None) or exc)
+
+
+@router.post("/projects")
+def create_project(body: ProjectCreate) -> dict[str, Any]:
+    """Projekt anlegen (Name + Ordnerpfad); 400 ungueltig, 409 Duplikat."""
+    name = str(body.name or "").strip()
+    if not name:
+        raise HTTPException(status_code=400, detail="Projektname darf nicht leer sein")
+    folders = [body.path] if body.path else None
+    try:
+        record = _projects_bridge.create_project(name, folders, description=body.description)
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=_bridge_error_status(exc), detail=_bridge_error_text(exc)) from None
+    return {"ok": True, "project": record}
+
+
+@router.post("/projects/{slug}/use")
+def use_project(slug: str) -> dict[str, Any]:
+    """Projekt aktiv setzen (active_id); 404 unbekannt."""
+    try:
+        record = _projects_bridge.use_project(slug)
+        active_id = _projects_bridge.get_active_id()
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=_bridge_error_status(exc), detail=_bridge_error_text(exc)) from None
+    return {"ok": True, "project": record, "active_id": active_id}

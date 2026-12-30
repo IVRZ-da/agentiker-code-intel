@@ -210,3 +210,50 @@ def test_handle_funktionen(tmp_path):
 
     detail = _loads(projects_tool._handle_code_project({"query": "alpha"}))
     assert detail["status"] == "ok" and detail["project"]["slug"] == "alpha"
+
+
+def test_project_action_create_und_use(tmp_path):
+    root = tmp_path / "neu"
+    root.mkdir()
+    created = _loads(projects_tool.code_project_tool(query="Mein Tool", action="create", path=str(root)))
+    assert created["status"] == "ok" and created["created"] is True
+    assert created["project"]["slug"] == "mein-tool"
+
+    listed = _loads(projects_tool.code_projects_tool(query="mein-tool"))
+    assert listed["count"] == 1
+
+    used = _loads(projects_tool.code_project_tool(query="mein-tool", action="use"))
+    assert used["status"] == "ok" and used["active"] is True
+
+    detail = _loads(projects_tool.code_project_tool(query="mein-tool"))
+    assert detail["status"] == "ok"
+    assert detail["project"]["active"] is True
+
+    handled = _loads(projects_tool._handle_code_project({
+        "query": "mein-tool", "action": "use",
+    }))
+    assert handled["status"] == "ok"
+
+
+def test_project_action_fehler(tmp_path):
+    root = tmp_path / "d"
+    root.mkdir()
+
+    no_path = _loads(projects_tool.code_project_tool(query="Ohne Pfad", action="create"))
+    assert no_path["status"] == "error" and "Ordner" in no_path["error"]
+
+    no_name = _loads(projects_tool.code_project_tool(query="", action="create", path=str(root)))
+    assert no_name["status"] == "error" and "query" in no_name["error"]
+
+    _loads(projects_tool.code_project_tool(query="Eins", action="create", path=str(root)))
+    duplicate = _loads(projects_tool.code_project_tool(query="Zwei", action="create", path=str(root)))
+    assert duplicate["status"] == "error" and "eins" in duplicate["error"]
+
+    unknown = _loads(projects_tool.code_project_tool(query="gibts-nicht", action="use"))
+    assert unknown["status"] == "error" and "nicht gefunden" in unknown["error"]
+
+    no_use_name = _loads(projects_tool.code_project_tool(query="", action="use"))
+    assert no_use_name["status"] == "error"
+
+    bad_action = _loads(projects_tool.code_project_tool(query="x", action="loeschen"))
+    assert bad_action["status"] == "error" and "action" in bad_action["error"]

@@ -416,3 +416,200 @@ def test_hermes_liste_mit_dict_statt_project(home, monkeypatch):
     listed = bridge.list_projects()
     assert listed[0]["slug"] == "dict-projekt"
     assert listed[0]["source"] == "hermes"
+
+
+# ─── Schreibende API: create/use (t07) ──────────────────────────────────────
+
+
+def test_fallback_create_project_und_slug_kollision(home, tmp_path):
+    d1, d2 = tmp_path / "eins", tmp_path / "zwei"
+    d1.mkdir()
+    d2.mkdir()
+    first = bridge.create_project("Mein Projekt!", [str(d1)], description="  Beschreibung  ")
+    assert first["slug"] == "mein-projekt"
+    assert first["id"].startswith("p_")
+    assert first["source"] == "fallback"
+    assert first["description"] == "Beschreibung"
+    assert first["folders"][0] == {
+        "path": str(d1), "label": None, "is_primary": True, "added_at": first["folders"][0]["added_at"],
+    }
+    second = bridge.create_project("Mein Projekt", [str(d2)])
+    assert second["slug"] == "mein-projekt-2"
+    listed = bridge.list_projects()
+    assert [p["slug"] for p in listed] == ["mein-projekt", "mein-projekt-2"]
+
+
+def test_fallback_create_guards(home, tmp_path):
+    folder = tmp_path / "ordner"
+    folder.mkdir()
+    file_path = tmp_path / "datei.txt"
+    file_path.write_text("x", encoding="utf-8")
+
+    with pytest.raises(bridge.BridgeError) as err:
+        bridge.create_project("", [str(folder)])
+    assert err.value.code == "invalid"
+
+    with pytest.raises(bridge.BridgeError) as err:
+        bridge.create_project("Ohne Ordner", None)
+    assert err.value.code == "invalid"
+
+    with pytest.raises(bridge.BridgeError) as err:
+        bridge.create_project("Fehlt", [str(tmp_path / "gibts-nicht")])
+    assert err.value.code == "invalid"
+
+    with pytest.raises(bridge.BridgeError) as err:
+        bridge.create_project("Datei", [str(file_path)])
+    assert err.value.code == "invalid"
+
+    bridge.create_project("Erstes", [str(folder)])
+    with pytest.raises(bridge.BridgeError) as err:
+        bridge.create_project("Zweites", [str(folder)])
+    assert err.value.code == "conflict"
+    assert "erstes" in err.value.message
+
+    nested = folder / "unter"
+    nested.mkdir()
+    with pytest.raises(bridge.BridgeError) as err:
+        bridge.create_project("Drittes", [str(nested)])
+    assert err.value.code == "conflict"
+
+
+def test_fallback_create_aus_kaputter_datei(home, fallback_file, tmp_path):
+    folder = tmp_path / "d"
+    folder.mkdir()
+    fallback_file.write_text("kein json", encoding="utf-8")
+    record = bridge.create_project("Neu", [str(folder)])
+    assert record["slug"] == "neu"
+    assert [p["slug"] for p in bridge.list_projects()] == ["neu"]
+    raw = json.loads(fallback_file.read_text(encoding="utf-8"))
+    assert raw["version"] == 1 and len(raw["projects"]) == 1
+
+
+def test_fallback_use_project(home, tmp_path):
+    d1, d2 = tmp_path / "eins", tmp_path / "zwei"
+    d1.mkdir()
+    d2.mkdir()
+    first = bridge.create_project("Eins", [str(d1)])
+    second = bridge.create_project("Zwei", [str(d2)])
+    assert bridge.get_active_id() is None
+
+    record = bridge.use_project("ZWEI")
+    assert record["id"] == second["id"]
+    assert bridge.get_active_id() == second["id"]
+    assert bridge.active_project()["slug"] == "zwei"
+
+    with pytest.raises(bridge.BridgeError) as err:
+        bridge.use_project("gibts-nicht")
+    assert err.value.code == "not_found"
+
+    with pytest.raises(bridge.BridgeError) as err:
+        bridge.use_project("   ")
+    assert err.value.code == "invalid"
+    assert bridge.get_active_id() == second["id"]
+    assert first["id"] != second["id"]
+
+
+def _write_fake_module(monkeypatch, *, create_impl=None, set_active_impl=None, name="hermes_cli.projects_db"):
+    mod = types.ModuleType(name)
+
+    @contextlib.contextmanager
+    def connect_closing(db_path=None):
+        yield object()
+
+    def list_projects(conn, include_archived=False):
+        return []
+
+    def get_project(conn, token):
+        if token in ("p_new", "neu"):
+            return FakeProject(_raw_project(
+                "p_new", "neu", "Neu",
+                folders=[{"path": "/x", "label": None, "is_primary": True, "added_at": 1}],
+            ))
+        return None
+
+    def project_for_path(conn, path, include_archived=False):
+        return None
+
+    def get_active_id(conn):
+        return None
+
+    mod.connect_closing = connect_closing
+    mod.list_projects = list_projects
+    mod.get_project = get_project
+    mod.project_for_path = project_for_path
+    mod.get_active_id = get_active_id
+    if create_impl is not None:
+        mod.create_project = create_impl
+    if set_active_impl is not None:
+        mod.set_active = set_active_impl
+    monkeypatch.setitem(sys.modules, name, mod)
+    monkeypatch.setattr(sys.modules["hermes_cli"], "projects_db", mod, raising=False)
+    return mod
+
+
+def test_hermes_create_und_use(home, monkeypatch, tmp_path):
+    _touch_db(home)
+    calls = {"created": [], "active": []}
+
+    def create_project(conn, *, name, folders=None, primary_path=None, description=None):
+        calls["created"].append({"name": name, "folders": list(folders or []),
+                                 "primary": primary_path, "desc": description})
+        return "p_new"
+
+    def set_active(conn, project_id):
+        calls["active"].append(project_id)
+
+    _write_fake_module(monkeypatch, create_impl=create_project, set_active_impl=set_active)
+    folder = tmp_path / "projdir"
+    folder.mkdir()
+
+    record = bridge.create_project("Neu", [str(folder)], description="Beschreibung")
+    assert record["slug"] == "neu" and record["source"] == "hermes"
+    assert calls["created"] == [{
+        "name": "Neu", "folders": [str(folder)], "primary": str(folder), "desc": "Beschreibung",
+    }]
+
+    used = bridge.use_project("neu")
+    assert used["id"] == "p_new"
+    assert calls["active"] == ["p_new"]
+
+
+def test_hermes_create_konflikt_und_valueerror(home, monkeypatch, tmp_path):
+    _touch_db(home)
+    folder = tmp_path / "projdir"
+    folder.mkdir()
+
+    mod = _write_fake_module(monkeypatch, create_impl=lambda *a, **k: "p_new")
+    existing = FakeProject(_raw_project("p_alt", "altprojekt", "Alt"))
+    monkeypatch.setattr(mod, "project_for_path", lambda conn, path, include_archived=False: existing)
+    with pytest.raises(bridge.BridgeError) as err:
+        bridge.create_project("Neu", [str(folder)])
+    assert err.value.code == "conflict" and "altprojekt" in err.value.message
+
+    def dup_create(conn, **kwargs):
+        raise ValueError("folder already belongs to project 'altprojekt' (p_alt)")
+    monkeypatch.setattr(mod, "project_for_path", lambda conn, path, include_archived=False: None)
+    monkeypatch.setattr(mod, "create_project", dup_create)
+    with pytest.raises(bridge.BridgeError) as err:
+        bridge.create_project("Neu", [str(folder)])
+    assert err.value.code == "conflict"
+
+    def boom_create(conn, **kwargs):
+        raise RuntimeError("anderer Fehler")
+    monkeypatch.setattr(mod, "create_project", boom_create)
+    with pytest.raises(bridge.BridgeError) as err:
+        bridge.create_project("Neu", [str(folder)])
+    assert err.value.code == "invalid"
+
+
+def test_hermes_ohne_schreibfunktionen_unavailable(home, monkeypatch, tmp_path):
+    _touch_db(home)
+    _write_fake_module(monkeypatch)  # nur Lese-API
+    folder = tmp_path / "projdir"
+    folder.mkdir()
+    with pytest.raises(bridge.BridgeError) as err:
+        bridge.create_project("Neu", [str(folder)])
+    assert err.value.code == "unavailable"
+    with pytest.raises(bridge.BridgeError) as err:
+        bridge.use_project("neu")
+    assert err.value.code == "unavailable"
