@@ -51,3 +51,15 @@ Befund 30.12. 10:00 CET:
 - Output-Oekonomie: symbols (36,7 % ok, Median 3.872 Zeichen) und overview
   (38,2 %, Median 7.007 Zeichen) sind die groessten Ergebnis-Token-Fresser; partial-Anteil
   hoch. Kandidat fuer eigene Welle mit Qualitaetsmessung vor Kappung.
+
+## 5. Release, Deploy, Katalog (Stand 2026-12-30 10:15 CET)
+- Release 0.6.169: Commit 09be8c7, Tag v0.6.169, GitHub-Release
+  https://github.com/IVRZ-da/agentiker-code-intel/releases/tag/v0.6.169
+- plugin-deploy: live 0.6.169 (dirty wegen fremdem WIP adoption-auto-begleiter Doc).
+  Gateway-Neustart ausstehend (Prozess 09:51:39 < Commit) -> A3-Textsuche und
+  A4-Sektionskuerzung erst nach `hermes gateway restart` aktiv; Smoke: prompt_surface.py
+  erwartet Sektion 1.687 Zeichen.
+- Katalog: Re-Pin PR https://github.com/NousResearch/hermes-agent/pull/179793
+  (sha 09be8c7, 8 Tools, 7 Hooks, middleware tool_execution).
+- Katalogeintrag war auf 0.6.37 gepinnt (7 Tools, keine Middleware) — PR #157345 war
+  gemerged, der lokale Checkout nur stale.
