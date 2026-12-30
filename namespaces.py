@@ -116,7 +116,8 @@ GROUPS: dict[str, dict[str, Any]] = {
             "AST-aware writes: refactor, rename, replace_body, insert/move/delete, "
             "format, migration. dry_run=True first. "
             "rename: symbol rename (path+symbol+new_name) · "
-            "replace_body: swap a function body."
+            "replace_body: swap any definition — function, class, module constant "
+            "(new_body = full definition/assignment)."
         ),
         "ops": [
             "refactor",

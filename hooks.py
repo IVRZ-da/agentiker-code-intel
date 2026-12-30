@@ -357,6 +357,16 @@ _INTENT_OPS: list[tuple[re.Pattern, str, str]] = [
     (re.compile(r"(?i)\bbughunt\b|bug.?hunt|bug.?suche|\bfinde? (bugs?|fehler)\b|"
                 r"\bauditiere?\b|code.?audit|sicherheits?audit|\bprüfe? .*auf (bugs?|fehler)"),
      "bughunt", "start (path=<repo>) \u2192 scan \u2192 triage \u2192 verify \u2192 fix \u2192 report"),
+    # t5 (P1): Trigger fuer find/repo_map und Konstanten-/Wert-Aenderung fehlten.
+    (re.compile(r"(?i)\bwo (ist|steht|liegt|wird)\b|find(e|et)? .*(funktion|klasse|methode|symbol)|"
+                r"suche .*(symbol|funktion|klasse)"), "code_search", "find (path, query)"),
+    (re.compile(r"(?i)(ü|ue)berblick|projektstruktur|repo.?map|wie ist .* aufgebaut|"
+                r"wo fange ich an"), "code_meta", "repo_map (path)"),
+    (re.compile(r"(?i)konstant|modul.?variable|default.?wert|wert (ändern|aendern|ersetzen)|"
+                r"literal"), "code_edit", "replace_body (path, symbol, new_body)"),
+    (re.compile(r"(?i)\b(lediglich|nur) (die )?zeile|zeile \d+ (ändern|aendern|ersetzen)|"
+                r"\bsource.?edit\b"), "code_edit",
+     "replace_body | refactor | insert_after (dry_run=true zuerst)"),
 ]
 
 
@@ -457,10 +467,15 @@ def _build_intent_hint(paths: list[str], ops_hint: str = "") -> str:
         return bridge(tool, args)
 
     diagnostics_note = (
-        "diagnostics: echte LSP-Antwort nur, wo der Server textDocument/diagnostic kann — "
-        "TS/JS: tsc --noEmit, wenn tsconfig da; sonst AST-Heuristik (keine Fakten)."
+        "diagnostics: nur lsp/tsc --noEmit (tsconfig); AST-Heuristik zaehlt nicht."
     )
     no_git_note = f"code_review/code_git fehlen: {path} liegt in keinem Git-Repo."
+
+    # t5: Regel-Zeile — ohne sie blieb patch/write_file der Default fuer Code.
+    edit_rule = (
+        "Source-Edit: code_edit op=replace_body (auch Modul-Konstanten) | refactor | "
+        "rename, dry_run=true; patch/write_file nur Nicht-Code/Multi-Symbol."
+    )
 
     if not _tool_search_defers_code_tools():
         # tool_search aus: alle sieben stehen direkt im Tool-Set. Kein tool_call,
@@ -469,14 +484,16 @@ def _build_intent_hint(paths: list[str], ops_hint: str = "") -> str:
             "## code_intel (Code-Frage)",
             f'code_search op="overview"|"symbols" path="{path}"',
             f'code_lsp op="diagnostics" path="{path}"',
-            f'code_lsp op="references" path="{path}" line=1',
+            f'code_lsp op="references" path="{path}" line=<Zeilennr>',
             f'code_graph op="callers" path="{path}" symbol="<sym>"',
-            f'code_edit op="rename" path="{path}" symbol="<sym>" new_name="<neu>" dry_run=true',
+            f'code_edit op="replace_body" path="{path}" symbol="<sym>" '
+            f'new_body="<Definition>" dry_run=true',
             f'code_meta op="workspace_symbols" path="{path}" query="<sym>"',
+            edit_rule,
         ]
         if git_ok:
             lines.append(f'code_review op="diff_analysis" path="{diff_path}"')
-            lines.append(f'code_git op="git_blame" path="{path}" line=1')
+            lines.append(f'code_git op="git_blame" path="{path}" line=<Zeilennr>')
         else:
             lines.append(no_git_note)
         lines.append(diagnostics_note)
@@ -490,18 +507,18 @@ def _build_intent_hint(paths: list[str], ops_hint: str = "") -> str:
     blocks = [
         call_line("code_search", {"op": "overview", "path": path}),
         call_line("code_lsp", {"op": "diagnostics", "path": path}),
-        call_line("code_lsp", {"op": "references", "path": path, "line": 1}),
+        call_line("code_lsp", {"op": "references", "path": path, "line": "<Zeilennr>"}),
         call_line("code_graph", {"op": "callers", "path": path, "symbol": "<sym>"}),
-        call_line("code_edit", {"op": "rename", "path": path, "symbol": "<sym>",
-                                "new_name": "<neu>", "dry_run": True}),
+        call_line("code_edit", {"op": "replace_body", "path": path, "symbol": "<sym>",
+                                "new_body": "<Definition>", "dry_run": True}),
         call_line("code_meta", {"op": "workspace_symbols", "path": path, "query": "<sym>"}),
     ]
-    tail: list[str] = []
+    tail: list[str] = [edit_rule]
     if ops_line:
         tail.append(f"Ops je Dispatcher (ohne help/batch): {ops_line}")
     if git_ok:
         blocks.append(call_line("code_review", {"op": "diff_analysis", "path": diff_path}))
-        blocks.append(call_line("code_git", {"op": "git_blame", "path": path, "line": 1}))
+        blocks.append(call_line("code_git", {"op": "git_blame", "path": path, "line": "<Zeilennr>"}))
     else:
         tail.append(no_git_note)
     tail.append(diagnostics_note)

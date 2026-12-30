@@ -27,8 +27,9 @@ CODE_REPLACE_BODY_SCHEMA = {
             "new_body": {
                 "type": "string",
                 "description": (
-                    "Full replacement source of the definition. Start at the "
-                    "def/class keyword; its indentation is kept. Parsed before "
+                    "Full replacement source of the definition: start at the "
+                    "def/class keyword, or at the assignment for a module-level "
+                    "constant/variable; its indentation is kept. Parsed before "
                     "writing — a body-only snippet is refused."
                 ),
             },
