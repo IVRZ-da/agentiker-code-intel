@@ -379,15 +379,15 @@ class TestOpsDiaet:
         assert out["status"] == "error" and "unknown op" in out["error"]
 
     def test_core_enum_is_small_and_has_advanced_sentinel(self, catalog):
+        """0.6.168 (t5): Schema voll — jedes Gruppen-Enum traegt ALLE Ops, kein advanced."""
         specs = self._specs(catalog)
         for name, spec in specs.items():
-            if name == "bughunt":
-                continue
             enum = spec["schema"]["parameters"]["properties"]["op"]["enum"]
-            assert "advanced" in enum, name
-            assert len(enum) <= 12, f"{name}: Enum zu gross ({len(enum)}): {enum}"
-            assert "inlay_hints" not in enum
-            assert spec["advanced_ops"], f"{name}: advanced_ops fehlen"
+            assert "advanced" not in enum, name
+            assert enum == ["help", "batch", *spec["ops"]], name
+            assert spec["advanced_ops"] == [], f"{name}: advanced_ops muessen leer sein"
+            for op in self.EDITOR_ONLY:
+                assert op not in enum, f"{name}: Editor-Op {op} im Enum"
 
     def test_bughunt_enum_unchanged_without_advanced(self, catalog):
         spec = self._specs(catalog)["bughunt"]
@@ -395,32 +395,31 @@ class TestOpsDiaet:
         assert "advanced" not in enum
         assert spec["advanced_ops"] == []
 
-    def test_advanced_requires_subop(self, catalog):
+    def test_advanced_op_without_subop_is_rejected(self, catalog):
         handler = self._specs(catalog)["code_graph"]["handler"]
         out = json.loads(handler({"op": "advanced", "path": "x.py"}))
         assert out["status"] == "error"
         assert "requires subop" in out["error"]
 
-    def test_unknown_subop_is_rejected(self, catalog):
+    def test_advanced_route_has_no_ops_left(self, catalog):
         handler = self._specs(catalog)["code_graph"]["handler"]
         out = json.loads(handler({"op": "advanced", "subop": "nope", "path": "x.py"}))
         assert out["status"] == "error"
         assert "is not an advanced op" in out["error"]
 
-    def test_advanced_subop_dispatches_real_handler(self, catalog):
+    def test_formerly_advanced_op_is_directly_callable(self, catalog):
         spec = self._specs(catalog)["code_graph"]
         out = json.loads(spec["handler"]({
-            "op": "advanced", "subop": "complexity",
+            "op": "complexity",
             "path": "/home/jo/.hermes/plugins/code_intel/_fmt.py",
         }))
         assert out.get("status") in ("ok", "partial"), out.get("error")
 
-    def test_help_lists_advanced_ops_marked(self, catalog):
+    def test_help_lists_former_advanced_ops_directly(self, catalog):
         handler = self._specs(catalog)["code_graph"]["handler"]
         out = json.loads(handler({"op": "help"}))["help"]
-        assert "Advanced: op=advanced subop=<op>." in out
-        assert "(advanced)" in out
         assert "op=complexity" in out
+        assert "Advanced: op=advanced subop=<op>." not in out
 
     def test_help_query_for_advanced_op_still_works(self, catalog):
         handler = self._specs(catalog)["code_graph"]["handler"]

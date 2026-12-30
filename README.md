@@ -138,11 +138,11 @@ Details, API und Deploy-Fallen: `references/dashboard-einstellungen.md`.
 
 <!-- README_AUTO -->
 
-[![Version](https://img.shields.io/badge/version-0.6.167-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-7407%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-11-orange.svg)]()
+[![Version](https://img.shields.io/badge/version-0.6.168-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-7543%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-11-orange.svg)]()
 
-**Version:** 0.6.167
+**Version:** 0.6.168
 
-**Tests:** 7407 tests
+**Tests:** 7543 tests
 
 **Tools (74):**
 
@@ -237,15 +237,22 @@ Details, API und Deploy-Fallen: `references/dashboard-einstellungen.md`.
 
 ### Recent Changelog
 
-## [0.6.167] — 2026-12-29
+## [0.6.168] — 2026-12-29
 
-Bughunt im Hermes-Kontext wieder benutzbar: Der Host reicht seine eigene
-Session-ID (`local-<sha256>`, 70 Zeichen) als `session_id`-kwarg in jeden
-Tool-Call; der Dispatcher ueberschrieb damit das Agent-Argument und der
-Handler lehnte die ID ab (Regex max. 64 Zeichen, dazu „Session unlesbar …
-Die Datei bleibt erhalten"). In fts5_memory-Bughunt Runde 30 waren
-`op=list`/`op=finding`/`op=triage` so nicht aufrufbar (38 Findings nur
-ueber direkte Handler-Aufrufe erreichbar).
+Adoption: alle sinnvollen Ops sichtbar und genutzt. Leitentscheidung Johannes
+(29.12.): Token-Limits sind nachrangig — Vollnutzung vor Token-Sparen.
+
+### [changed] Schema voll: 81 Ops im Enum + Param-Merge
+- namespaces.build_tool_specs: core_set = alle Gruppen-Ops (ohne die 7 reinen
+  Editor-Ops); alle 45 frueheren "advanced" Ops stehen direkt im Enum und im
+  Param-Merge; op=advanced/subop ist leer (Backstop-Route antwortet mit Fehler).
+- namespaces._advanced_ops liefert [] (Help-Texte ohne "(advanced)"-Marker).
+- __init__._ops_uebersicht filtert die 7 Editor-Ops heraus (waren im Prompt,
+  aber nicht aufrufbar) und nennt den bughunt-Workflow (start -> scan -> triage
+  -> verify -> fix -> report).
+- Budgets scripts/pre-commit-hook angehoben (Ist 0.6.168: 6.704 Tok gesamt,
+  26.817 Zeichen; Limits: chars code_edit<4.500, code_search<3.900, Tokens
+  eager/total<7.200, code_edit<1.100).
 
 
 <!-- END README_AUTO -->

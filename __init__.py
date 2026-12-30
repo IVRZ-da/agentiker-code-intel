@@ -156,9 +156,36 @@ def _register_command_and_hooks(ctx: PluginContext) -> None:  # noqa: F821
     )
     ctx.register_hook("on_session_end", _on_session_end)
 
-    from .hooks import on_grep_guard, on_pre_llm_call
+    from .hooks import (
+        on_commit_gate, on_grep_guard, on_nudge_post_tool_call, on_pre_llm_call,
+        on_transform_terminal_output, on_transform_tool_result,
+    )
     ctx.register_hook("pre_llm_call", on_pre_llm_call)
     ctx.register_hook("pre_tool_call", on_grep_guard)
+    # Commit-Gate (t8): git commit mit Source-Aenderungen ohne code_review blocken.
+    ctx.register_hook("pre_tool_call", on_commit_gate)
+    # Merge-Konflikt-Anhang (t9): Terminal-Output mit "<<<<<<<" bekommt Dateien + Treffer.
+    try:
+        ctx.register_hook("transform_terminal_output", on_transform_terminal_output)
+    except Exception as exc:  # noqa: BLE001
+        logging.getLogger("agentiker_code_intel").warning(
+            "transform_terminal_output nicht registriert: %s", exc
+        )
+    # Auto-Begleiter (Plan codeintel-auto-begleiter, t1): Ergebnis-Zusatz vor
+    # der Modell-Uebernahme. Aeltere Hosts ohne diesen Hook brechen den Load nicht.
+    try:
+        ctx.register_hook("transform_tool_result", on_transform_tool_result)
+    except Exception as exc:  # noqa: BLE001
+        logging.getLogger("agentiker_code_intel").warning(
+            "transform_tool_result nicht registriert: %s", exc
+        )
+    # Nudge-Zaehler (t16): zaehlt code-lose Calls; Nudge haengt transform_tool_result an.
+    try:
+        ctx.register_hook("post_tool_call", on_nudge_post_tool_call)
+    except Exception as exc:  # noqa: BLE001
+        logging.getLogger("agentiker_code_intel").warning(
+            "Nudge-Zaehler nicht registriert: %s", exc
+        )
 
     # Policy-Middleware (Plan codeintel-policy-middleware, p2): read_file auf
     # Source liefert eine code_search-Uebersicht statt Dateitext; Zeilenbereiche
@@ -179,6 +206,8 @@ def _register_command_and_hooks(ctx: PluginContext) -> None:  # noqa: F821
     # genutzt" künftig eine Zahl hat statt eines Gefühls.
     from . import usage as usage_mod
     ctx.register_hook("post_tool_call", usage_mod.on_post_tool_call)
+    # t7: Session-Bilanz (ops_distinct je Session) am Session-Ende schreiben.
+    ctx.register_hook("on_session_finalize", usage_mod.on_session_finalize)
 
     # Bughunt-Domain (Phase 2, aus Scout uebernommen): Persistenz ans
     # Session-Ende (on_session_finalize, nicht on_session_end — der Host feuert
@@ -590,11 +619,14 @@ def _ops_uebersicht() -> str:
     kein Schema-Budget. Gemessen vorher: ~20 von 70 Ops in 30 Tagen genutzt.
     """
     try:
-        from .namespaces import GROUPS
+        from .namespaces import GROUPS, _EDITOR_ONLY_OPS
 
         parts = []
         for group, cfg in GROUPS.items():
-            ops = [o for o in cfg.get("ops", []) if o not in ("help", "batch")]
+            ops = [
+                o for o in cfg.get("ops", [])
+                if o not in ("help", "batch") and o not in _EDITOR_ONLY_OPS
+            ]
             if ops:
                 parts.append(f"{group}: {'|'.join(ops)}")
         return "; ".join(parts)
@@ -637,18 +669,30 @@ def _register_steering_section(ctx) -> None:  # noqa: F821
             direct = f"`{names[0]}` is a direct tool"
             rest = "The other six are deferred"
             pron = "it"
+        elif len(names) >= 8:
+            direct = ", ".join(f"`{n}`" for n in names) + " are direct tools"
+            rest = "All dispatchers are direct"
+            pron = "them"
         else:
             direct = ", ".join(f"`{n}`" for n in names) + " are direct tools"
             rest = f"The other {7 - len(names)} are deferred"
             pron = "them"
-        intro = (
-            f"{direct} — call {pron} like any listed tool "
-            '(code_search(op="overview", path="…")). '
-            f"{rest} while `tool_search` is active — call one in a step: "
-            "tool_call({\"calls\":[{\"name\":\"" + example_tool + "\",\"arguments\":"
-            "{\"op\":\"references\",\"path\":\"…\",\"line\":N}}]}). Output is compact JSON "
-            "(pass `format=\"panel\"` for the human view).\n"
-        )
+        if len(names) >= 8:
+            intro = (
+                f"{direct} — call {pron} like any listed tool "
+                '(code_search(op="overview", path="…")). '
+                f"{rest}; no tool_search/tool_call bridge needed. "
+                'Output is compact JSON (pass `format="panel"` for the human view).\n'
+            )
+        else:
+            intro = (
+                f"{direct} — call {pron} like any listed tool "
+                '(code_search(op="overview", path="…")). '
+                f"{rest} while `tool_search` is active — call one in a step: "
+                "tool_call({\"calls\":[{\"name\":\"" + example_tool + "\",\"arguments\":"
+                "{\"op\":\"references\",\"path\":\"…\",\"line\":N}}]}). Output is compact JSON "
+                "(pass `format=\"panel\"` for the human view).\n"
+            )
     else:
         intro = (
             "while `tool_search` is active they are deferred — call one in a step: "
@@ -669,6 +713,8 @@ def _register_steering_section(ctx) -> None:  # noqa: F821
         "- After an edit: `code_lsp op=diagnostics` (sec) instead of waiting for tsc/build.\n"
         "- Structural rewrites: `code_edit op=rename|refactor|replace_body`, dry_run=true "
         "first.\n"
+        "- Bug-Hunt: `bughunt op=start path=<repo>` -> `scan` -> `triage` -> `verify` -> "
+        "`fix` -> `report` (Befunde mit Severity, Workflow statt Einzel-Suche).\n"
         "read_file remains correct for exact line ranges and non-code files.\n"
         f"- Working on the plugin itself: read {standing_facts} first "
         "(standing facts: gates, env pitfalls).\n"
@@ -809,10 +855,30 @@ def _register_bundled_skill(ctx) -> None:  # noqa: F821
         logger.warning("Skill-Registrierung fehlgeschlagen: %s", exc)
 
 
-# Hot-Path der Adoption: code_search + code_lsp stehen direkt im Tool-Set (Eager-
-# Experiment 0.6.162: code_lsp zusaetzlich, 589 -> 482 Tok/Turn; A/B gegen t0 nach
-# 7 Tagen, Ruecknahme auf ("code_search",) bei Null-Effekt). Rest bleibt deferred.
-EAGER_TOOLS = ("code_search", "code_lsp")
+# Hot-Path der Adoption (0.6.168, Plan codeintel-auto-begleiter t6): Alle 8
+# Dispatcher stehen direkt im Tool-Set (eager) — die frueheren Deferral-Umwege
+# (tool_search/tool_describe/tool_call) entfallen fuer code_intel komplett.
+# Ruecknahme ohne Codeaenderung: Setting ``eager_tools`` (CSV) bzw.
+# ``CODE_INTEL_EAGER_TOOLS``; wirksame Liste liefert ``_eager_tools()``.
+_EAGER_DEFAULT = (
+    "code_search", "code_lsp", "code_graph", "code_edit",
+    "code_review", "code_git", "code_meta", "bughunt",
+)
+#: Kompatibilitaetsname (Hooks/Tests) — die wirksame Liste liefert ``_eager_tools()``.
+EAGER_TOOLS = _EAGER_DEFAULT
+
+
+def _eager_tools() -> tuple[str, ...]:
+    """Wirksame Eager-Liste: Setting ``eager_tools`` (CSV) > Default (alle 8)."""
+    try:
+        from ._settings import get_setting
+
+        raw = str(get_setting("eager_tools") or "")
+    except Exception:  # noqa: BLE001 — fehlende Settings duerfen nichts kippen
+        return _EAGER_DEFAULT
+    names = [part.strip() for part in raw.split(",") if part.strip()]
+    valid = tuple(name for name in names if name in _EAGER_DEFAULT)
+    return valid or _EAGER_DEFAULT
 
 
 def _mark_tools_eager() -> None:
@@ -835,13 +901,14 @@ def _mark_tools_eager() -> None:
     try:
         import os
 
+        eager = _eager_tools()
         if os.environ.get("HERMES_PLUGIN_HOST_PROCESS") == "1":
             # Im Plugin-Host laeuft eine eigene Kopie der Core-Module: der Append erreicht
             # Hermes nie. Klar sagen statt still wirkungslos.
             logging.getLogger("agentiker_code_intel").warning(
                 "code_intel: die eager-Markierung wirkt im Plugin-Host nicht "
                 "(plugins.isolation: host) — %s bleibt dort nur ueber die Tool-Bridge erreichbar",
-                ", ".join(EAGER_TOOLS),
+                ", ".join(eager),
             )
             return
         import toolsets  # type: ignore[import-not-found]
@@ -857,7 +924,7 @@ def _mark_tools_eager() -> None:
                 type(core).__name__,
             )
             return
-        added = [name for name in EAGER_TOOLS if name not in core]
+        added = [name for name in eager if name not in core]
         core.extend(added)
         logging.getLogger("agentiker_code_intel").info(
             "code_intel: %d tools eager (%s)", len(added), ", ".join(added) or "keine"

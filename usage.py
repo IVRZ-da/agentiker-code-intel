@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import os
+import threading
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -127,6 +128,7 @@ def record_guard_served(
         path.parent.mkdir(parents=True, exist_ok=True)
         with path.open("a", encoding="utf-8") as fh:
             fh.write(json.dumps(record, ensure_ascii=False) + "\n")
+        _remember_session_op(session_id, tool, op)
     except Exception:  # noqa: BLE001 — Messung darf nie einen Turn brechen
         pass
 
@@ -138,14 +140,71 @@ def on_post_tool_call(**kwargs: Any) -> None:
     if plugin is None:
         return
     try:
+        op = _op_of(kwargs)
         record = {
             "ts": datetime.now(timezone.utc).isoformat(timespec="seconds"),
             "plugin": plugin,
             "tool": name,
-            "op": _op_of(kwargs),
+            "op": op,
             "session_id": kwargs.get("session_id"),
             "error": _is_error(kwargs),
             "status": kwargs.get("status") if isinstance(kwargs.get("status"), str) else None,
+        }
+        path = log_path()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("a", encoding="utf-8") as fh:
+            fh.write(json.dumps(record, ensure_ascii=False) + "\n")
+        if plugin == "code_intel" and not record["error"]:
+            _remember_session_op(kwargs.get("session_id"), name, op)
+    except Exception:  # noqa: BLE001 — Messung darf nie einen Turn brechen
+        pass
+
+
+# ---------------------------------------------------------------------------
+# Session-Op-Tracking (t7, Plan codeintel-auto-begleiter)
+# ---------------------------------------------------------------------------
+# Welche Ops hat EINE Session benutzt? Bisher zaehlte nur der Adoption-Report
+# ueber state.db; pro Session gab es keine Zahl. Der post_tool_call-Hook sammelt
+# (tool, op) je Session; on_session_finalize schreibt eine kompakte Bilanz-Zeile
+# (ops_distinct + Namen) in plugin-usage.jsonl.
+_SESSION_OPS: dict[str, set[str]] = {}
+_SESSION_OPS_LOCK = threading.Lock()
+
+
+def _remember_session_op(session_id: Any, tool: str, op: Any) -> None:
+    key = str(session_id or "-")
+    entry = f"{tool}:{op}" if isinstance(op, str) and op.strip() else str(tool)
+    with _SESSION_OPS_LOCK:
+        _SESSION_OPS.setdefault(key, set()).add(entry)
+
+
+def session_ops(session_id: Any) -> set[str]:
+    """Genutzte ``tool:op``-Eintraege einer Session (Kopie; Tests/Inspektion)."""
+    with _SESSION_OPS_LOCK:
+        return set(_SESSION_OPS.get(str(session_id or "-"), set()))
+
+
+def reset_session_ops() -> None:
+    """Alle Session-Sets verwerfen (Tests)."""
+    with _SESSION_OPS_LOCK:
+        _SESSION_OPS.clear()
+
+
+def on_session_finalize(**kwargs: Any) -> None:
+    """Session-Ende: eine Bilanz-Zeile ``event=session_ops`` schreiben; bricht nie."""
+    try:
+        key = str(kwargs.get("session_id") or "-")
+        with _SESSION_OPS_LOCK:
+            used = _SESSION_OPS.pop(key, set())
+        if not used:
+            return
+        record = {
+            "ts": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            "plugin": "code_intel",
+            "event": "session_ops",
+            "session_id": key,
+            "ops_distinct": len(used),
+            "ops": sorted(used),
         }
         path = log_path()
         path.parent.mkdir(parents=True, exist_ok=True)

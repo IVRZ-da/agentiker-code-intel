@@ -1,7 +1,7 @@
 ---
 name: agentiker-code-intel
 description: "agentiker-code-intel — 8 Dispatcher, 88 Ops, 7.135 Tests, tools/ + lsp/ Subpackages, LSP 3.18, Git-Tools, Custom-Tools"
-version: 0.6.167
+version: 0.6.168
 ---
 
 # Code-Intel Plugin Maintenance Patterns
@@ -1348,3 +1348,38 @@ Die fruehere Scout-Domain lebt als 8. Dispatcher `bughunt` in code_intel (14 Ops
 - Merge-Entscheidungen/Schema: `../references/bughunt-merge-plan.md`.
 - Historische Rundenberichte und alte Scout-Doku (Archiv, nicht aktives
   Skill-Bundle): `../references/bughunt-legacy/`.
+
+## Adoption 0.6.168 — Schema voll, eager, Auto-Begleiter (Plan codeintel-auto-begleiter)
+
+- **Schema voll:** namespaces.build_tool_specs setzt `core_set = set(all_ops)` —
+  alle 81 Ops (8 Gruppen, ohne die 7 Editor-Ops) stehen im Enum UND im
+  Param-Merge; `_advanced_ops(group)` liefert `[]` (op=advanced/subop existiert
+  nicht mehr; die Route in `_run` antwortet mit "requires subop"/"is not an
+  advanced op"). Neue Ops in GROUPS sind ohne weiteres sichtbar.
+- **Prompt:** `__init__._ops_uebersicht()` filtert Editor-Ops; Sektion nennt
+  bughunt-Workflow (start -> scan -> triage -> verify -> fix -> report).
+- **Eager:** `__init__._EAGER_DEFAULT` = alle 8 Dispatcher; `_eager_tools()`
+  liest Setting `eager_tools` (Env `CODE_INTEL_EAGER_TOOLS`, CSV, Default alle 8);
+  `hooks._tool_search_eager_dispatchers()` nutzt die wirksame Liste. Ruecknahme
+  ohne Codeaenderung: env setzen (wirkt nach Gateway-Neustart).
+- **Hooks neu in 0.6.168:** `transform_tool_result` (Diagnostics + unused nach
+  patch/write_file auf Source; Nudge-Anhang), `transform_terminal_output`
+  (Merge-Konflikt-Hinweis), `on_commit_gate` (pre_tool_call: git commit mit
+  Source-Aenderungen braucht code_review in der Session; `CODE_INTEL_POLICY=0`
+  oder Docs-only frei), `on_nudge_post_tool_call` (3 code-lose Calls in Folge ->
+  eine Nudge-Zeile am naechsten Ergebnis, Drossel 5, max 6/Session).
+- **Auto-Index:** `hooks.auto_index_hint()` baut/aktualisiert die Callgraph-DB
+  beim ersten Repo-Kontakt je Session (fehlt oder HEAD neuer als DB-mtime),
+  Timeout 5 s, Zeile `code_intel auto-index: …`; 1x je (Session, Repo).
+- **Session-Ops:** `usage.session_ops(session_id)` + `on_session_finalize`
+  schreibt `event=session_ops` (`ops_distinct`, `ops`) in plugin-usage.jsonl.
+- **Ticket-Pflicht fuer Zeilenbereiche:** `head`/`tail`/`sed -n` auf Source
+  brauchen wie `read_file(offset, limit)` ein Ticket
+  (`hooks._range_source_read_unlicensed`).
+- **Budgets (scripts/pre-commit-hook):** chars code_edit<4.500, code_search<3.900;
+  Tokens eager/total<7.200, code_edit<1.100 (Ist 6.704 Tok; Beschluss 29.12.:
+  Vollnutzung vor Token-Sparen).
+- **Test-Falle:** conftest loescht `code_intel.*` zwischen Tests — neue Tests
+  laden Module per `importlib.import_module` im Test/Helfer, nicht auf Modul-Ebene.
+- **Doku:** `../references/adoption-auto-begleiter-2027-01.md` (Schalter, Grenzen,
+  Messplan, Wiedervorlage 2027-01-06).

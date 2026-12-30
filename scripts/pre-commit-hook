@@ -1247,9 +1247,10 @@ def check_schema_budget() -> bool:
 
     Die Tool-Schemata kosten in JEDEM Turn mit; ein unbemerkt gewachsenes Schema
     (neue Properties, lange Beschreibungen) ist die teuerste Form von Drift, weil
-    sie sich still in jeden Prompt einbaut. Budgets: die beiden groessten
-    Dispatcher <4.200 (code_edit, Ist 3.891) bzw. <3.600 Zeichen (code_search,
-    Ist 3.282).
+    sie sich still in jeden Prompt einbaut. Budgets (Stand 0.6.168, Schema voll:
+    alle 81 Ops sichtbar; Beschluss 2026-12-29: Vollnutzung vor Token-Sparen —
+    Limits bewusst angehoben, Ist-Werte in Klammern): code_edit <4.500 (3.917),
+    code_search <3.900 (3.711) Zeichen.
     """
     script = os.path.join(REPO_ROOT, "scripts", "tool_schema_audit.py")
     if not os.path.exists(script):
@@ -1259,8 +1260,8 @@ def check_schema_budget() -> bool:
     env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
     try:
         r = subprocess.run(
-            [VENV_PYTHON, script, ".", "--max-chars", "code_edit=4200",
-             "--max-chars", "code_search=3600"],
+            [VENV_PYTHON, script, ".", "--max-chars", "code_edit=4500",
+             "--max-chars", "code_search=3900"],
             capture_output=True, text=True, timeout=180, cwd=REPO_ROOT, env=env,
         )
     except Exception as exc:
@@ -1278,9 +1279,9 @@ def check_token_gate() -> bool:
     """Hartes Token-Budget-Gate (scripts/assert_audit.py, Exit ≠ 0 bei Verletzung).
 
     ``check_schema_budget`` prueft Zeichen pro Tool; dieses Gate prueft die
-    **Token**-Summe, so wie Hermes sie rechnet, und ist damit die Zahl aus der
-    Roadmap (4.788 Tok heute, Budget 4.900 bis 0.6.33). Prosa-Gates ("unveraendert
-    4.788 Tok") sind bewusst ersetzt.
+    **Token**-Summe, so wie Hermes sie rechnet. Budgets (Stand 0.6.168, Schema
+    voll + alle 8 Dispatcher eager geplant; Ist: eager 6.704 / gesamt 6.704 Tok,
+    code_edit 979 Tok): bewusst angehoben, Vollnutzung vor Token-Sparen.
     """
     script = os.path.join(REPO_ROOT, "scripts", "assert_audit.py")
     if not os.path.exists(script):
@@ -1289,9 +1290,9 @@ def check_token_gate() -> bool:
     env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
     try:
         r = subprocess.run(
-            [VENV_PYTHON, script, ".", "--max-eager", "6600",
-             "--max-total", "6000",
-             "--max-tool-tokens", "code_edit=1000"],
+            [VENV_PYTHON, script, ".", "--max-eager", "7200",
+             "--max-total", "7200",
+             "--max-tool-tokens", "code_edit=1100"],
             capture_output=True, text=True, timeout=180, cwd=REPO_ROOT, env=env,
         )
     except Exception as exc:

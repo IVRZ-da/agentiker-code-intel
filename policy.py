@@ -303,6 +303,105 @@ def _record_tickets(session_id: str, targets: list[str]) -> None:
             store.record(session_id, resolved)
 
 
+# ---------------------------------------------------------------------------
+# Impact-Anhang im read_file-Ersatz (t3, Plan codeintel-auto-begleiter)
+# ---------------------------------------------------------------------------
+# Der Ersatztext lieferte bisher nur die Symboluebersicht; code_graph (callers/
+# impact) wurde dadurch nie automatisch benutzt. Jetzt haengt der Ersatz eine
+# knappe callers-Zeile je Top-Level-Symbol an — best effort, nur wenn eine
+# Callgraph-DB des Projekts existiert, mit hartem Zeitbudget.
+_IMPACT_SYMBOL_LIMIT = 3
+_IMPACT_TIMEOUT_S = 1.0
+_IMPACT_KINDS = ("function", "class", "interface", "struct")
+
+
+def _impact_timeout(fn, seconds: float):
+    """``fn()`` mit Zeitgrenze; Timeout/Exception -> None (nie werfen)."""
+    box: dict = {}
+
+    def _run() -> None:
+        try:
+            box["value"] = fn()
+        except Exception as exc:  # noqa: BLE001
+            box["error"] = exc
+
+    worker = threading.Thread(target=_run, daemon=True)
+    worker.start()
+    worker.join(max(0.0, float(seconds)))
+    if worker.is_alive() or "error" in box:
+        return None
+    return box.get("value")
+
+
+def _top_level_symbol_names(resolved: str, limit: int = _IMPACT_SYMBOL_LIMIT) -> list[str]:
+    """Namen der Top-Level-Symbole einer Datei (max ``limit``); Fehler -> []."""
+    try:
+        from .tools.symbols_extractor import code_symbols_tool
+
+        raw = code_symbols_tool(path=resolved, pattern="", include_body=False, _raw=True)
+        data = json.loads(raw) if isinstance(raw, str) else raw
+        symbols = data if isinstance(data, list) else (data or {}).get("symbols", [])
+        names: list[str] = []
+        for sym in symbols or []:
+            if not isinstance(sym, dict):
+                continue
+            if str(sym.get("kind") or "") not in _IMPACT_KINDS:
+                continue
+            name = str(sym.get("name") or "").strip()
+            if name and name not in names:
+                names.append(name)
+            if len(names) >= limit:
+                break
+        return names
+    except Exception:  # noqa: BLE001 — Policy darf nie werfen
+        return []
+
+
+def _compute_impact(resolved: str) -> str:
+    names = _top_level_symbol_names(resolved)
+    if not names:
+        return ""
+    from . import _call_graph as call_graph
+
+    root = call_graph._project_root_for(resolved)
+    db = call_graph.call_graph_db_path(root)
+    if not os.path.exists(db):
+        return ""
+    # Einmal die Kanten laden (je Symbol 0,4 s fuer callers_of waere ueber Budget);
+    # sieht die API anders aus, je Symbol ueber callers_of.
+    try:
+        by_dst = call_graph._load_edges(root)
+    except Exception:  # noqa: BLE001
+        by_dst = None
+    parts: list[str] = []
+    for name in names:
+        try:
+            if by_dst is not None:
+                rows = [
+                    r for r in by_dst.get(name, [])
+                    if isinstance(r, tuple) and len(r) > 2 and r[2] == "calls"
+                ]
+                count = len({(r[0], r[1]) for r in rows})
+            else:
+                res = call_graph.callers_of(root, name, depth=0)
+                count = len(res.get("direct") or [])
+        except Exception:  # noqa: BLE001 — ein Symbol darf die anderen nicht kippen
+            continue
+        parts.append(f"{name}={count}")
+    if not parts:
+        return ""
+    return f"callers: {', '.join(parts)} — code_graph op=callers"
+
+
+def _impact_line(resolved: str) -> str:
+    """Impact-Zeile fuer den read_file-Ersatz; ``""`` wenn nichts ermittelbar."""
+    try:
+        line = _impact_timeout(lambda: _compute_impact(resolved), _IMPACT_TIMEOUT_S)
+    except Exception:  # noqa: BLE001 — Policy darf nie werfen
+        return ""
+    return line if isinstance(line, str) else ""
+
+
 def _read_file_replacement(args: Any, session_id: str) -> Optional[str]:
     """R1/R2: Ersatztext fuer read_file auf Source ohne (gueltiges) Ticket."""
     args = _as_dict(args)
@@ -320,8 +419,21 @@ def _read_file_replacement(args: Any, session_id: str) -> Optional[str]:
     payload = _overview_payload(resolved, raw_path)
     if not payload:
         return None
+    text = _OVERVIEW_RESULT.format(path=raw_path, payload=payload)
+    impact = _impact_line(resolved)
+    if impact:
+        text += "\n" + impact
+    # t14: Auto-Index — Callgraph-DB bauen/aktualisieren, Zeile anhängen.
+    try:
+        from .hooks import auto_index_hint
+
+        index_line = auto_index_hint(resolved, session_id)
+    except Exception:  # noqa: BLE001 — Zusatz darf den Ersatz nie kippen
+        index_line = ""
+    if index_line:
+        text += "\n" + index_line
     _record_guard_usage("overview", {"session_id": session_id})
-    return _OVERVIEW_RESULT.format(path=raw_path, payload=payload)
+    return text
 
 
 _SEARCH_RESULT = (

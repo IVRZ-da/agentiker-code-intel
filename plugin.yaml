@@ -1,5 +1,5 @@
 name: agentiker-code-intel
-version: 0.6.167
+version: 0.6.168
 description: "agentiker-code-intel — AST-aware code intelligence + bughunt (67 patterns, 14 ops): symbol extraction, structural search, safe refactoring, LSP go-to-definition and find-all-references (tree-sitter + ast-grep + LSP)"
 author: "Johannes Lettner"
 license: MIT
@@ -46,6 +46,14 @@ config_schema:
     type: bool
     default: true
     description: "Ersetzt read_file/search_files auf Source-Code durch code_search (Ergebnis statt Block) und liefert im terminal-Guard Treffer mit. Aus = Policy-Middleware (inkl. execute_code-Gate) aus."
+  transform_enabled:
+    type: bool
+    default: true
+    description: "Haengt an das Ergebnis von patch/write_file auf Source-Dateien Zusatzinfos an (Diagnostics, unused_finder, Nudge), bevor es ins Modell geht. Aus = transform_tool_result-Hook bleibt stumm."
+  eager_tools:
+    type: str
+    default: "code_search,code_lsp,code_graph,code_edit,code_review,code_git,code_meta,bughunt"
+    description: "Komma-Liste der Dispatcher, die direkt im Tool-Set stehen (eager) statt hinter tool_search. Default: alle 8. Leer/ungueltig = Default. Wirkt nach Neustart des Gateways."
   ticket_ttl_min:
     type: str
     default: "60"
@@ -80,5 +88,7 @@ provides_hooks:
   - post_tool_call
   - pre_tool_call
   - on_session_finalize
+  - transform_tool_result
+  - transform_terminal_output
 provides_middleware:
   - tool_execution

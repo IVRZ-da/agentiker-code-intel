@@ -12,6 +12,171 @@ from typing import Any, Optional
 # Cache for pre_llm_call context lookups
 _pre_llm_call_cache: dict = {}  # abs_path -> (text, timestamp, (mtime_ns, size))
 
+# ---------------------------------------------------------------------------
+# transform_tool_result (Auto-Begleiter, Plan codeintel-auto-begleiter)
+# ---------------------------------------------------------------------------
+# Hermes ruft ``transform_tool_result`` mit tool_name/args/result und Kontext-
+# feldern NACH post_tool_call und VOR der Uebernahme ins Modell; der erste
+# zurueckgegebene String gewinnt (model_tools._apply_transform_tool_result_hook).
+# t1 = Hook-Punkt: patch/write_file auf Source liefern das Ergebnis unveraendert
+# zurueck; t2 haengt Diagnostics an, t16 den Nudge.
+_AUTO_EDIT_TOOLS = ("patch", "write_file")
+
+#: Zeitbudget des Anhangs (Task t2: harte Grenze ~2 s gesamt; der Hook laeuft im
+#: Tool-Pfad jedes Edits, darf also nie auf einem LSP-Erststart haengen).
+_AUTO_DIAG_TIMEOUT_S = 1.2
+_AUTO_UNUSED_TIMEOUT_S = 0.8
+_AUTO_APPEND_MAX = 320
+
+
+def _with_timeout(fn, seconds: float):
+    """``fn()`` mit harter Zeitgrenze; Timeout/Exception -> None (nie werfen)."""
+    import threading
+
+    box: dict = {}
+
+    def _run() -> None:
+        try:
+            box["value"] = fn()
+        except Exception as exc:  # noqa: BLE001 — Hook darf nie werfen
+            box["error"] = exc
+
+    worker = threading.Thread(target=_run, daemon=True)
+    worker.start()
+    worker.join(max(0.0, float(seconds)))
+    if worker.is_alive() or "error" in box:
+        return None
+    return box.get("value")
+
+
+def _auto_diagnostics_line(path: str, display: str) -> Optional[str]:
+    """Kompakte Diagnostics-Zeile fuer eine eben bearbeitete Source-Datei.
+
+    Nur echte Antworten (``method`` lsp/tsc, nicht ``degraded``): die AST-
+    Heuristik meldet "0 diagnostics = nicht geprueft, nicht sauber" und taugt
+    nicht als Fakt. 0 errors + 0 warnings -> None (kein Rauschen).
+    """
+    def _fetch():
+        from .lsp_bridge import code_diagnostics_tool
+
+        raw = code_diagnostics_tool(path=path, _raw=True)
+        return json.loads(raw) if isinstance(raw, str) else raw
+
+    diag = _with_timeout(_fetch, _AUTO_DIAG_TIMEOUT_S)
+    if not isinstance(diag, dict) or diag.get("degraded"):
+        return None
+    if diag.get("method") not in ("lsp", "tsc"):
+        return None
+    errors = int(diag.get("errors") or 0)
+    warnings = int(diag.get("warnings") or 0)
+    if errors <= 0 and warnings <= 0:
+        return None
+    first = ""
+    for entry in diag.get("diagnostics") or []:
+        if not isinstance(entry, dict):
+            continue
+        message = str(entry.get("message") or "").strip().splitlines()
+        msg = message[0][:120] if message else ""
+        line = entry.get("line")
+        first = f"L{line} {msg}".strip() if line is not None else msg
+        break
+    head = f"code_intel auto-diagnostics: {display}: {errors} errors"
+    if warnings:
+        head += f", {warnings} warnings"
+    return (head + (f"; first: {first}" if first else ""))[:_AUTO_APPEND_MAX]
+
+
+def _auto_unused_line(path: str, display: str) -> Optional[str]:
+    """Knappe unused_finder-Zeile (ungenutzte Importe) fuer eine Datei."""
+    def _fetch():
+        from ._fmt import reset_output_mode, set_output_mode
+        from .tools.unused import code_unused_finder_tool
+
+        token = set_output_mode("json")
+        try:
+            raw = code_unused_finder_tool(path=path, kinds=["imports"])
+        finally:
+            reset_output_mode(token)
+        return json.loads(raw) if isinstance(raw, str) else raw
+
+    payload = _with_timeout(_fetch, _AUTO_UNUSED_TIMEOUT_S)
+    if not isinstance(payload, dict):
+        return None
+    total = int(payload.get("total_unused") or 0)
+    if total <= 0:
+        return None
+    names: list[str] = []
+    for group in payload.get("files") or []:
+        if not isinstance(group, dict):
+            continue
+        for item in group.get("unused") or []:
+            if isinstance(item, dict) and item.get("name"):
+                names.append(str(item["name"]))
+            if len(names) >= 4:
+                break
+        if len(names) >= 4:
+            break
+    head = (
+        f"code_intel unused: {', '.join(names[:4])}"
+        if names
+        else f"code_intel unused: {total} import(s)"
+    )
+    return (f"{head} — code_review op=unused_finder path={display}")[:_AUTO_APPEND_MAX]
+
+
+def on_transform_tool_result(**kwargs: Any) -> Optional[str]:
+    """Haengt Zusatzinfos an das Ergebnis von patch/write_file auf Source-Dateien.
+
+    Trigger: tool_name in ``patch``/``write_file``, ``args['path']`` ist Source
+    (``policy.is_source_file``), Setting ``transform_enabled`` an, ``result`` ist
+    ein String. Anhang (t2): auto-diagnostics + unused_finder-Zeile; ohne Treffer
+    bleibt das Ergebnis unveraendert (t1-Vertrag).
+
+    Fail-open: jede Exception -> None, das Original-Ergebnis bleibt.
+    """
+    try:
+        tool_name = str(kwargs.get("tool_name") or "")
+        args = kwargs.get("args")
+        result = kwargs.get("result")
+        # t16: anstehenden Nudge-Zusatz (Nudge-Zaehler, post_tool_call) anhaengen —
+        # EINE Zeile, danach ist pending leer. Fuer Nicht-Edit-Tools ist das die
+        # einzige Aenderung (sonst unveraendert None).
+        if isinstance(result, str):
+            nudge = _nudge_take(kwargs.get("session_id"))
+            if nudge:
+                result = result + "\n" + nudge
+                if tool_name not in _AUTO_EDIT_TOOLS or not isinstance(args, dict):
+                    return result
+        if tool_name not in _AUTO_EDIT_TOOLS:
+            return None
+        if not isinstance(args, dict):
+            return None
+        from . import policy as _policy
+
+        if not _policy.is_source_file(args.get("path")):
+            return None
+        from ._settings import get_setting
+
+        if not get_setting("transform_enabled"):
+            return None
+        if not isinstance(result, str):
+            return None
+        display = str(args.get("path"))
+        resolved = _resolve_guard_path(display, kwargs) or display
+        extra = [
+            line
+            for line in (
+                _auto_diagnostics_line(resolved, display),
+                _auto_unused_line(resolved, display),
+            )
+            if line
+        ]
+        if not extra:
+            return result
+        return result + "\n" + "\n".join(extra)
+    except Exception:  # noqa: BLE001 — ein defekter Hook darf keinen Turn brechen
+        return None
+
 
 def _file_stamp(path: str) -> tuple:
     """``(mtime_ns, size)`` der Datei — Cache-Invalidierung ohne Extra-Stat-Lauf.
@@ -102,11 +267,17 @@ def _tool_search_eager_dispatchers() -> set[str]:
     except Exception:  # noqa: BLE001
         return set()
     try:
+        from . import _eager_tools
+
+        eager_tools = _eager_tools()  # Setting eager_tools/Env (t6), Default alle 8
+    except Exception:  # noqa: BLE001
+        eager_tools = EAGER_TOOLS
+    try:
         import toolsets  # type: ignore[import-not-found]
 
         core = getattr(toolsets, "_HERMES_CORE_TOOLS", None)
         if isinstance(core, (list, tuple, set, frozenset)):
-            return {name for name in EAGER_TOOLS if name in core}
+            return {name for name in eager_tools if name in core}
     except Exception:  # noqa: BLE001 — kein Host-Modul: Bild wie vor 0.6.152
         pass
     return set()
@@ -182,6 +353,10 @@ _INTENT_OPS: list[tuple[re.Pattern, str, str]] = [
      "generate_tests (path, line=N)"),
     (re.compile(r"(?i)graph.?query|wissensgraph|knowledge.?graph"), "code_graph",
      "graph_query (path, query=<…>)"),
+    # t15 (Plan codeintel-auto-begleiter): Bug-Hunt-Auftraege -> bughunt-Workflow.
+    (re.compile(r"(?i)\bbughunt\b|bug.?hunt|bug.?suche|\bfinde? (bugs?|fehler)\b|"
+                r"\bauditiere?\b|code.?audit|sicherheits?audit|\bprüfe? .*auf (bugs?|fehler)"),
+     "bughunt", "start (path=<repo>) \u2192 scan \u2192 triage \u2192 verify \u2192 fix \u2192 report"),
 ]
 
 
@@ -1407,6 +1582,33 @@ def _range_read_only(raw_seg: str) -> bool:
     return True
 
 
+def _range_source_read_unlicensed(command: str, kwargs: dict | None) -> bool:
+    """t4/R6: Zeilenbereichs-Read per Shell auf Source ohne Ticket.
+
+    ``head -20``/``tail -5``/``sed -n '1,20p'`` sind dieselbe Operation wie
+    ``read_file(offset, limit)`` — und brauchen wie diese ein Ticket der Session
+    (code_search/code_lsp auf die Datei). Ohne Ticket darf das Kommando nicht am
+    Ticket-System vorbeilaufen. Nicht aufloesbare Pfade bleiben fail-open.
+    """
+    if not _range_read_only(command):
+        return False
+    if not (_SRC_PATH_RE.search(command) or _SRC_EXT.search(command.lower())):
+        return False
+    raw_path = _guard_source_path(command)
+    resolved = _resolve_guard_path(raw_path, kwargs or {}) if raw_path else None
+    if not resolved:
+        return False
+    try:
+        from . import policy as _policy
+
+        session_id = str((kwargs or {}).get("session_id") or "")
+        if _policy.ticket_store().has(session_id, resolved):
+            return False
+    except Exception:  # noqa: BLE001 — Guard darf nie brechen (fail-open)
+        return False
+    return True
+
+
 def classify_terminal_command(command: str) -> str:
     """``block`` | ``allow`` — warum eine Shell-Zeile durchgelassen wird.
 
@@ -1772,7 +1974,10 @@ def on_grep_guard(**kwargs: Any) -> Optional[dict]:
     if not isinstance(command, str) or not command:
         return None
     if classify_terminal_command(command) != "block":
-        return None
+        # t4/R6: Zeilenbereichs-Read auf Source (head/tail/sed -n) braucht wie
+        # read_file(offset, limit) ein Ticket; sonst in den Block-Zweig.
+        if not _range_source_read_unlicensed(command, kwargs):
+            return None
     # WARNING, nicht INFO: der Gateway-Logger laesst INFO nicht durch, damit war
     # der einzige Zwangsmechanismus unsichtbar (0 Zeilen in 7 Tagen, obwohl
     # geblockt wurde). Die Zeile im Journal ist die Adoption-Telemetrie.
@@ -1795,3 +2000,347 @@ def on_grep_guard(**kwargs: Any) -> Optional[dict]:
     if usage_op:
         _record_guard_usage(usage_op, kwargs)
     return {"action": "block", "message": message}
+
+
+# ---------------------------------------------------------------------------
+# Commit-Gate (t8, Plan codeintel-auto-begleiter)
+# ---------------------------------------------------------------------------
+# git commit mit Source-Aenderungen, ohne dass die Session code_review benutzt
+# hat -> Block mit kopierfertigem Aufruf. Docs-only, Plan-Store und
+# CODE_INTEL_POLICY=0 (Setting policy_enforce) bleiben frei.
+_COMMIT_RE = re.compile(r"\bgit\s+commit\b")
+
+_COMMIT_GATE_MESSAGE = (
+    "🚫 code_intel Commit-Gate: Source-Aenderungen ohne code_review in dieser Session "
+    "({count} Datei(en): {sample}).\n"
+    "Erst pruefen, dann committen:\n"
+    '  code_review op="diff_analysis" path="<repo>"       Diff gegen Base reviewen\n'
+    '  code_review op="review_assistant" path="<repo>"    Review-Bericht\n'
+    "Docs-only-Commits und CODE_INTEL_POLICY=0 sind frei.\n"
+)
+
+
+def _changed_source_files(cwd: str) -> list[str]:
+    """Source-Dateien in ``git status --porcelain`` (staged + unstaged); Fehler -> []."""
+    try:
+        import subprocess
+
+        # GIT_* aus der Umgebung entfernen: im Pre-Commit/Commit-Kontext exportiert
+        # git GIT_DIR/GIT_INDEX_FILE — sonst fragt der Gate das Aussen-Repo ab.
+        env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+        out = subprocess.run(
+            ["git", "status", "--porcelain"], cwd=cwd or None,
+            capture_output=True, text=True, timeout=2, env=env,
+        )
+        if out.returncode != 0:
+            return []
+        files: list[str] = []
+        for line in out.stdout.splitlines():
+            if len(line) < 4:
+                continue
+            path = line[3:].strip().split(" -> ")[-1].strip('"')
+            if _SRC_EXT.search(path.lower()):
+                files.append(path)
+        return files
+    except Exception:  # noqa: BLE001 — Gate darf nie brechen
+        return []
+
+
+def _session_code_review_seen(session_id: str) -> bool:
+    try:
+        from .usage import session_ops
+
+        return any(op.startswith("code_review:") for op in session_ops(session_id))
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def on_commit_gate(**kwargs: Any) -> Optional[dict]:
+    """pre_tool_call: ``git commit`` mit Source-Aenderungen braucht code_review.
+
+    Rueckgabe ``{"action": "block", "message": …}`` beendet nur den Tool-Call.
+    """
+    try:
+        if not _guard_enabled():
+            return None
+        from ._settings import get_setting
+
+        if not get_setting("policy_enforce"):
+            return None
+        if str(kwargs.get("tool_name") or "") != "terminal":
+            return None
+        args = kwargs.get("args") or {}
+        command = args.get("command") if isinstance(args, dict) else ""
+        if not isinstance(command, str) or not _COMMIT_RE.search(command):
+            return None
+        session_id = str(kwargs.get("session_id") or "")
+        if _session_code_review_seen(session_id):
+            return None
+        cwd = _session_cwd(session_id) or os.getcwd()
+        changed = _changed_source_files(cwd)
+        if not changed:
+            return None
+        _logger.warning(
+            "code_intel commit-gate blocked: %d source file(s) changed", len(changed)
+        )
+        sample = ", ".join(changed[:3])
+        return {
+            "action": "block",
+            "message": _COMMIT_GATE_MESSAGE.format(count=len(changed), sample=sample),
+        }
+    except Exception:  # noqa: BLE001 — ein defektes Gate darf keinen Turn brechen
+        return None
+
+
+# ---------------------------------------------------------------------------
+# Merge-Konflikt-Anhang (t9, Plan codeintel-auto-begleiter)
+# ---------------------------------------------------------------------------
+# transform_terminal_output: Output mit Konfliktmarkern ("<<<<<<<") bekommt
+# einen knappen Hinweis mit den betroffenen Dateien + merge_conflict_finder-Zahl.
+_MERGE_CONFLICT_PATH_RES = (
+    re.compile(r"Merge conflict in\s+([^\s'\"(),]+)"),
+    re.compile(r"both modified:\s+([^\s'\"(),]+)"),
+)
+_MERGE_CONFLICT_TIMEOUT_S = 1.0
+_MERGE_CONFLICT_MAX_PATHS = 5
+_MERGE_CONFLICT_MAX_CHARS = 400
+
+
+def _conflict_paths(output: str) -> list[str]:
+    paths: list[str] = []
+    for pattern in _MERGE_CONFLICT_PATH_RES:
+        for match in pattern.finditer(output):
+            candidate = match.group(1).strip().strip("'\"")
+            if candidate and candidate not in paths:
+                paths.append(candidate)
+            if len(paths) >= _MERGE_CONFLICT_MAX_PATHS:
+                return paths
+    return paths
+
+
+def _conflict_count(path: str) -> Optional[int]:
+    """Konfliktzahl via code_merge_conflict_finder_tool (json-Modus, Timeout)."""
+    def _fetch():
+        from ._fmt import reset_output_mode, set_output_mode
+        from .tools.git import code_merge_conflict_finder_tool
+
+        token = set_output_mode("json")
+        try:
+            raw = code_merge_conflict_finder_tool(path=path)
+        finally:
+            reset_output_mode(token)
+        return json.loads(raw) if isinstance(raw, str) else raw
+
+    payload = _with_timeout(_fetch, _MERGE_CONFLICT_TIMEOUT_S)
+    if not isinstance(payload, dict):
+        return None
+    for key in ("conflict_count", "conflicts_count", "total_conflicts", "total"):
+        value = payload.get(key)
+        if isinstance(value, int):
+            return value
+    conflicts = payload.get("conflicts")
+    if isinstance(conflicts, list):
+        return len(conflicts)
+    return None
+
+
+def on_transform_terminal_output(**kwargs: Any) -> Optional[str]:
+    """Terminal-Output mit Konfliktmarkern: Dateien + finder-Zahl anhaengen.
+
+    Fail-open: jeder Fehler -> None (Original-Output bleibt).
+    """
+    try:
+        output = kwargs.get("output")
+        if not isinstance(output, str) or "<<<<<<<" not in output:
+            return None
+        markers = output.count("<<<<<<<")
+        paths = _conflict_paths(output)
+        sample = ", ".join(paths) if paths else "(Datei im Output ungenannt)"
+        number = ""
+        if paths:
+            count = None
+            try:
+                resolved = (
+                    paths[0] if os.path.isabs(paths[0])
+                    else os.path.join(os.getcwd(), paths[0])
+                )
+                count = _conflict_count(resolved)
+            except Exception:  # noqa: BLE001 — Zahl ist Beiwerk, der Hinweis bleibt
+                count = None
+            if isinstance(count, int):
+                number = f", finder: {count} Konflikt(e)"
+        first = paths[0] if paths else "<datei>"
+        line = (
+            f"code_intel merge-conflict: {len(paths) or 1} Datei(en) ({markers} Marker im "
+            f"Output{number}): {sample} — code_git op=\"merge_conflict_finder\" path=\"{first}\""
+        )[:_MERGE_CONFLICT_MAX_CHARS]
+        return output + "\n" + line
+    except Exception:  # noqa: BLE001 — Hook darf nie werfen
+        return None
+
+
+# ---------------------------------------------------------------------------
+# Auto-Index (t14, Plan codeintel-auto-begleiter)
+# ---------------------------------------------------------------------------
+# Beim ersten Kontakt mit einem Repo in einer Session: fehlt die Callgraph-DB
+# oder ist sie aelter als der letzte Commit -> ensure_call_graph (inkrementell,
+# SHA-256 je Datei) im Zeitbudget; Ergebnis als knappe Zeile. Max 1x je Session
+# und Repo, auch bei Fehler (kein Spam).
+_AUTO_INDEX_DONE: set[tuple[str, str]] = set()
+_AUTO_INDEX_TIMEOUT_S = 5.0
+
+
+def reset_auto_index() -> None:
+    """Auto-Index-Merkliste leeren (Tests)."""
+    _AUTO_INDEX_DONE.clear()
+
+
+def _head_commit_time(root: str) -> Optional[float]:
+    """ctime des letzten Commits (git log -1 --format=%ct) oder None."""
+    try:
+        import subprocess
+
+        env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+        out = subprocess.run(
+            ["git", "-C", root, "log", "-1", "--format=%ct"],
+            capture_output=True, text=True, timeout=2, env=env,
+        )
+        if out.returncode == 0 and out.stdout.strip().isdigit():
+            return float(out.stdout.strip())
+    except Exception:  # noqa: BLE001
+        pass
+    return None
+
+
+def auto_index_hint(
+    resolved: str, session_id: Any = "", timeout_s: float = _AUTO_INDEX_TIMEOUT_S
+) -> str:
+    """Callgraph-DB automatisch bauen/aktualisieren; knappe Zeile oder ``""``."""
+    try:
+        from . import _call_graph as cg
+
+        root = str(cg._project_root_for(resolved))
+        db = str(cg.call_graph_db_path(root))
+        key = (str(session_id or "-"), root)
+        if key in _AUTO_INDEX_DONE:
+            return ""
+        _AUTO_INDEX_DONE.add(key)
+        if os.path.exists(db):
+            head = _head_commit_time(root)
+            try:
+                fresh = head is None or os.path.getmtime(db) >= head
+            except OSError:
+                fresh = False
+            if fresh:
+                return ""
+        result = _with_timeout(
+            lambda: cg.ensure_call_graph(root, time_budget_s=timeout_s),
+            timeout_s + 0.5,
+        )
+        if not isinstance(result, dict):
+            return ""
+        files = int(result.get("files") or 0)
+        defs = int(result.get("defs") or 0)
+        calls = int(result.get("calls") or 0)
+        if not files:
+            return ""
+        name = os.path.basename(root.rstrip("/")) or root
+        return (
+            f"code_intel auto-index: {files} Dateien, {defs} Symbole, {calls} Aufruf(e) "
+            f"in {name} — frisch fuer callers/impact/repo_map/workspace_symbols "
+            '(code_meta op="index" baut manuell neu)'
+        )
+    except Exception:  # noqa: BLE001 — Auto-Index darf nie werfen
+        return ""
+
+
+# ---------------------------------------------------------------------------
+# Nudge-Zaehler (t16, Plan codeintel-auto-begleiter)
+# ---------------------------------------------------------------------------
+# post_tool_call zaehlt code-lose Calls je Session; beim 3. in Folge legt er einen
+# Nudge an, den transform_tool_result an das NAECHSTE Ergebnis anhaengt (eine Zeile).
+# Danach Drossel (fruehestens 5 Calls spaeter), max 6 pro Session.
+_NUDGE_TOOLS = frozenset({"read_file", "search_files", "patch", "write_file"})
+_NUDGE_THRESHOLD = 3
+_NUDGE_COOLDOWN = 5
+_NUDGE_MAX_PER_SESSION = 6
+_NUDGE_STATE: dict[str, dict[str, Any]] = {}
+
+
+def reset_nudge_state() -> None:
+    """Nudge-Zaehler leeren (Tests)."""
+    _NUDGE_STATE.clear()
+
+
+def _nudge_state(session_id: Any) -> dict[str, Any]:
+    return _NUDGE_STATE.setdefault(
+        str(session_id or "-"),
+        {"streak": 0, "since": 0, "emitted": 0, "pending": "", "last_path": ""},
+    )
+
+
+def _nudge_take(session_id: Any) -> str:
+    state = _NUDGE_STATE.get(str(session_id or "-"))
+    if state and state.get("pending"):
+        line = str(state["pending"])
+        state["pending"] = ""
+        return line
+    return ""
+
+
+def _is_code_losing_call(tool_name: str, args: dict) -> bool:
+    if tool_name in _NUDGE_TOOLS:
+        return True
+    if tool_name == "terminal":
+        cmd = args.get("command")
+        if isinstance(cmd, str) and _GREP.search(cmd) and _SRC_EXT.search(cmd.lower()):
+            return True
+    return False
+
+
+def _nudge_line(last_path: str) -> str:
+    if last_path and _SRC_EXT.search(last_path.lower()):
+        return (
+            f"code_intel nudge: {_NUDGE_THRESHOLD} code-lose Aufrufe in Folge — "
+            f'naechster Schritt: code_search op="overview" path="{last_path}" '
+            '(oder code_graph op="impact" path=<datei> symbol=<name>).'
+        )
+    return (
+        f"code_intel nudge: {_NUDGE_THRESHOLD} code-lose Aufrufe in Folge — "
+        'code_search op="search" query="<begriff>" path=<repo> spart den naechsten grep.'
+    )
+
+
+def on_nudge_post_tool_call(**kwargs: Any) -> None:
+    """post_tool_call: zaehlt code-lose Calls; beim 3. in Folge Nudge anlegen."""
+    try:
+        tool_name = str(kwargs.get("tool_name") or "")
+        raw_args = kwargs.get("args")
+        args = raw_args if isinstance(raw_args, dict) else {}
+        state = _nudge_state(kwargs.get("session_id"))
+        state["since"] += 1
+        if tool_name.startswith("code_"):
+            state["streak"] = 0
+            return
+        if not _is_code_losing_call(tool_name, args):
+            return
+        state["streak"] += 1
+        last = args.get("path") if isinstance(args.get("path"), str) else ""
+        if not last and isinstance(args.get("command"), str):
+            last = _guard_source_path(args["command"])
+        if last:
+            state["last_path"] = last
+        else:
+            last = state.get("last_path", "")
+        if (
+            state["streak"] >= _NUDGE_THRESHOLD
+            and not state["pending"]
+            and state["emitted"] < _NUDGE_MAX_PER_SESSION
+            and (state["emitted"] == 0 or state["since"] >= _NUDGE_COOLDOWN)
+        ):
+            state["pending"] = _nudge_line(last)
+            state["since"] = 0
+            state["streak"] = 0
+            state["emitted"] += 1
+    except Exception:  # noqa: BLE001 — Zaehler darf nie werfen
+        pass

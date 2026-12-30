@@ -1,5 +1,79 @@
 # Changelog
 
+## [0.6.168] — 2026-12-29
+
+Adoption: alle sinnvollen Ops sichtbar und genutzt. Leitentscheidung Johannes
+(29.12.): Token-Limits sind nachrangig — Vollnutzung vor Token-Sparen.
+
+### [changed] Schema voll: 81 Ops im Enum + Param-Merge
+- namespaces.build_tool_specs: core_set = alle Gruppen-Ops (ohne die 7 reinen
+  Editor-Ops); alle 45 frueheren "advanced" Ops stehen direkt im Enum und im
+  Param-Merge; op=advanced/subop ist leer (Backstop-Route antwortet mit Fehler).
+- namespaces._advanced_ops liefert [] (Help-Texte ohne "(advanced)"-Marker).
+- __init__._ops_uebersicht filtert die 7 Editor-Ops heraus (waren im Prompt,
+  aber nicht aufrufbar) und nennt den bughunt-Workflow (start -> scan -> triage
+  -> verify -> fix -> report).
+- Budgets scripts/pre-commit-hook angehoben (Ist 0.6.168: 6.704 Tok gesamt,
+  26.817 Zeichen; Limits: chars code_edit<4.500, code_search<3.900, Tokens
+  eager/total<7.200, code_edit<1.100).
+
+### [changed] Alle 8 Dispatcher eager
+- __init__._EAGER_DEFAULT = alle 8; _eager_tools() liest Setting eager_tools
+  (Env CODE_INTEL_EAGER_TOOLS, CSV, Default alle 8) -> Ruecknahme ohne
+  Codeaenderung. hooks._tool_search_eager_dispatchers nutzt _eager_tools();
+  Prompt-Text hat einen 8-eager-Zweig (ohne Bridge-Beispiel).
+- Setting eager_tools in _settings.py + plugin.yaml (live=False: Neustart).
+
+### [changed] Auto-Begleiter
+- transform_tool_result (neu, Setting transform_enabled): nach patch/write_file
+  auf Source Diagnostics-Zeile + unused_finder-Zeile; Merge-Konflikt-Anhang via
+  transform_terminal_output (Dateien aus git-Output + finder-Zahl, fail-open).
+- policy._impact_line: read_file-Ersatz endet mit "callers: sym=N — code_graph
+  op=callers" (einmalige Kantenladung ueber _call_edges, 1 s Budget, DB-Gate).
+- hooks.auto_index_hint: beim ersten Repo-Kontakt je Session Callgraph-DB bauen
+  oder (HEAD neuer als DB-mtime) inkrementell nachziehen, Timeout 5 s, eine
+  Zeile "code_intel auto-index: n Dateien, m Symbole, k Aufruf(e)"; 1x je
+  (Session, Repo).
+- hooks._range_source_read_unlicensed: head/tail/sed -n auf Source brauchen wie
+  read_file(offset, limit) ein Ticket (code_search/code_lsp der Session).
+
+### [changed] Event-Gates + Telemetrie
+- hooks.on_commit_gate (pre_tool_call): git commit mit Source-Aenderungen ohne
+  code_review in der Session -> Block mit code_review-diff_analysis-Aufruf;
+  Docs-only/kein Repo/CODE_INTEL_POLICY=0 frei. Git-Aufrufe des Gates (status/log)
+  laufen mit bereinigter Umgebung ohne GIT_* (Pre-Commit exportiert GIT_DIR/
+  GIT_INDEX_FILE sonst fragt der Gate das Aussen-Repo ab); test_guard_commit
+  bereinigt GIT_* ebenfalls.
+- usage.py: Session-Op-Tracking (_SESSION_OPS, session_ops, reset_session_ops)
+  + on_session_finalize schreibt event=session_ops (ops_distinct, ops).
+- hooks.on_nudge_post_tool_call: 3 code-lose Calls in Folge -> eine Nudge-Zeile
+  am naechsten Ergebnis (transform_tool_result), Drossel 5 Calls, max 6/Session.
+- hooks._INTENT_OPS: bughunt-Trigger (bug hunt, bughunt, auditiere, finde bugs,
+  code audit, sicherheitsaudit, pruefe ... auf bugs).
+
+### [changed] Doku + Tests
+- Version 0.6.168 in VERSION/plugin.yaml/pyproject.toml/skills/SKILL.md/
+  dashboard/manifest.json synchron;
+  README.md ueber scripts/generate_readme.py regeneriert.
+- references/adoption-auto-begleiter-2027-01.md (Schalter, Grenzen, Messplan,
+  Wiedervorlage 2027-01-06).
+- Neue Testdateien: test_transform_tool_result.py, test_post_edit_diagnostics.py,
+  test_policy_impact_append.py, test_guard_terminal_cat.py, test_ops_surface.py,
+  test_session_ops.py, test_guard_commit.py, test_transform_terminal_conflict.py,
+  test_auto_index_hint.py, test_intent_hint_bughunt.py, test_nudge_hint.py.
+- Bestehende Suiten angepasst: test_namespaces (Schema voll), test_eager_mark
+  (8 Dispatcher + eager_tools-Setting), test_scripts_gates (Budgetzahlen).
+
+### Limitations
+- Session-Ops und Nudge-Zaehler leben prozessweit im Gateway; Restart setzt sie
+  zurueck.
+- Auto-Index baut max 1x je (Session, Repo) mit 5 s Budget; Timeout -> kein
+  Hinweis, keine Wiederholung.
+- Shell-Guard-Ausnahme \bpytest\b in _ALLOWED laesst Pfade mit "pytest" im Namen
+  durch (Altbefund, nicht Teil dieses Releases).
+- t12 (Deploy/Aktivierung inkl. Gateway-Neustart) und t13 (7-Tage-Messung)
+  folgen ausserhalb dieses Release-Commits.
+
 ## [0.6.167] — 2026-12-29
 
 Bughunt im Hermes-Kontext wieder benutzbar: Der Host reicht seine eigene

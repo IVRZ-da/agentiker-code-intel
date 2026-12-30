@@ -75,6 +75,30 @@ SETTINGS: dict[str, dict[str, Any]] = {
             "Aus = Policy-Middleware (inkl. execute_code-Gate) aus."
         ),
     },
+    "transform_enabled": {
+        "env": "CODE_INTEL_TRANSFORM",
+        "type": "bool",
+        "default": True,
+        "live": True,
+        "label": "Auto-Begleiter",
+        "description": (
+            "Haengt an das Ergebnis von patch/write_file auf Source-Dateien "
+            "Zusatzinfos an (Diagnostics, unused_finder, Nudge), bevor es ins "
+            "Modell geht. Aus = transform_tool_result-Hook bleibt stumm."
+        ),
+    },
+    "eager_tools": {
+        "env": "CODE_INTEL_EAGER_TOOLS",
+        "type": "str",
+        "default": "code_search,code_lsp,code_graph,code_edit,code_review,code_git,code_meta,bughunt",
+        "live": False,
+        "label": "Eager-Dispatcher",
+        "description": (
+            "Komma-Liste der Dispatcher, die direkt im Tool-Set stehen (eager) statt "
+            "hinter tool_search. Default: alle 8. Leer/ungueltig = Default. "
+            "Wirkt nach Neustart des Gateways."
+        ),
+    },
     "ticket_ttl_min": {
         "env": "CODE_INTEL_TICKET_TTL_MIN",
         "type": "str",

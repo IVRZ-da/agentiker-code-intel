@@ -25,22 +25,25 @@ def _fake_toolsets(core):
     return mod
 
 
-def test_eager_tools_are_search_and_lsp():
-    assert EAGER_TOOLS == ("code_search", "code_lsp")
+def test_eager_tools_default_are_all_eight():
+    """0.6.168 (t6): alle 8 Dispatcher direkt im Tool-Set (kein Deferral-Umweg)."""
+    assert EAGER_TOOLS == (
+        "code_search", "code_lsp", "code_graph", "code_edit",
+        "code_review", "code_git", "code_meta", "bughunt",
+    )
     for name in EAGER_TOOLS:
         assert name in GROUPS, f"{name} ist kein Dispatcher"
 
 
-def test_mark_tools_eager_appends_code_search(monkeypatch):
+def test_mark_tools_eager_appends_all_dispatchers(monkeypatch):
     fake = _fake_toolsets(["terminal", "read_file"])
     monkeypatch.setitem(sys.modules, "toolsets", fake)
     monkeypatch.delenv("HERMES_PLUGIN_HOST_PROCESS", raising=False)
+    monkeypatch.delenv("CODE_INTEL_EAGER_TOOLS", raising=False)
 
     _mark_tools_eager()
 
-    assert fake._HERMES_CORE_TOOLS == [
-        "terminal", "read_file", "code_search", "code_lsp"
-    ]
+    assert fake._HERMES_CORE_TOOLS == ["terminal", "read_file", *EAGER_TOOLS]
     assert fake.TOOLSETS == {"default": ["terminal"]}, "TOOLSETS darf nicht mutiert werden"
 
 
@@ -48,11 +51,36 @@ def test_mark_tools_eager_is_idempotent(monkeypatch):
     fake = _fake_toolsets([])
     monkeypatch.setitem(sys.modules, "toolsets", fake)
     monkeypatch.delenv("HERMES_PLUGIN_HOST_PROCESS", raising=False)
+    monkeypatch.delenv("CODE_INTEL_EAGER_TOOLS", raising=False)
 
     _mark_tools_eager()
     _mark_tools_eager()
 
-    assert fake._HERMES_CORE_TOOLS == ["code_search", "code_lsp"]
+    assert fake._HERMES_CORE_TOOLS == list(EAGER_TOOLS)
+
+
+class TestEagerSetting:
+    """Ruecknahme ohne Codeaenderung: Setting eager_tools / Env CODE_INTEL_EAGER_TOOLS."""
+
+    def test_subset_via_env(self, monkeypatch):
+        monkeypatch.setenv("CODE_INTEL_EAGER_TOOLS", "code_search,code_edit")
+        assert code_intel._eager_tools() == ("code_search", "code_edit")
+
+    def test_unknown_names_are_filtered(self, monkeypatch):
+        monkeypatch.setenv("CODE_INTEL_EAGER_TOOLS", "code_search, nope, code_lsp")
+        assert code_intel._eager_tools() == ("code_search", "code_lsp")
+
+    def test_empty_or_invalid_falls_back_to_default(self, monkeypatch):
+        monkeypatch.setenv("CODE_INTEL_EAGER_TOOLS", "nope,foo")
+        assert code_intel._eager_tools() == EAGER_TOOLS
+
+    def test_mark_uses_env_list(self, monkeypatch):
+        fake = _fake_toolsets(["terminal"])
+        monkeypatch.setitem(sys.modules, "toolsets", fake)
+        monkeypatch.delenv("HERMES_PLUGIN_HOST_PROCESS", raising=False)
+        monkeypatch.setenv("CODE_INTEL_EAGER_TOOLS", "code_search")
+        _mark_tools_eager()
+        assert fake._HERMES_CORE_TOOLS == ["terminal", "code_search"]
 
 
 def test_mark_tools_eager_tuple_is_left_alone(monkeypatch, caplog):

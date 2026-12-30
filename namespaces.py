@@ -216,11 +216,13 @@ _CORE_OPS: dict[str, tuple[str, ...]] = {
 
 
 def _advanced_ops(group: str) -> list[str]:
-    """Ops einer Gruppe, die im Schema nur ueber ``op=advanced subop=<op>`` laufen."""
-    cfg = GROUPS.get(group) or {}
-    all_ops = list(cfg.get("ops", ()))
-    core = set(_CORE_OPS.get(group, all_ops))
-    return [op for op in all_ops if op not in core and op not in _EDITOR_ONLY_OPS]
+    """Ops einer Gruppe, die im Schema nur ueber ``op=advanced subop=<op>`` laufen.
+
+    0.6.168 (t5, Plan codeintel-auto-begleiter): Schema voll — jede Gruppen-Op
+    (ausser den 7 Editor-Ops) steht direkt im Enum; es gibt nichts Zurueckgehaltenes
+    mehr. Die Funktion bleibt fuer die Help-Texte erhalten und liefert leer.
+    """
+    return []
 
 
 #: Legacy-Einzelnamen-Praefix je Domain (bughunt heisst ``bug_hunt_*`` mit
@@ -1744,7 +1746,12 @@ def build_tool_specs(catalog: dict[str, dict[str, Any]]) -> list[dict[str, Any]]
         if not all_ops:
             logger.warning("code_intel namespaces: %s has no ops in catalog, skipped", group)
             continue
-        core_set = set(_CORE_OPS.get(group, all_ops))
+        # 0.6.168 (Plan codeintel-auto-begleiter, t5): Schema voll — ALLE Ops der
+        # Gruppe (ohne die 7 reine Editor-Ops, die oben schon aus all_ops fallen)
+        # stehen im Enum UND im Param-Merge. Die fruehere Diaet (nur _CORE_OPS
+        # sichtbar, Rest hinter op=advanced) machte 45 von 81 Ops unsichtbar;
+        # Beschluss 2026-12-29: Vollnutzung vor Token-Sparen.
+        core_set = set(all_ops)
         core_ops = [op for op in all_ops if op in core_set]
         advanced_ops = [op for op in all_ops if op not in core_set]
         op_enum = ["help", "batch", *core_ops]
