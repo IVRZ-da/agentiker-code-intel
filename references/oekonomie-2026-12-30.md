@@ -9,8 +9,12 @@ Hermes-Plugin-Oekonomie, Analyse code_intel, Welle A + B1 + C1 umsetzen, Eager b
 - Anthropic "Advanced tool use" (24.11.2025): Tool-Definitionen + Ergebnisse koennen
   50.000+ Tokens vor der ersten Anfrage verbrauchen; "Code execution with MCP" bis -98,7 %.
 - Katalog (hermes-agent plugin-catalog, Stand 29.12.2026): 1.575 Eintraege (1.538 community,
-  21 official, 11 verified); Kategorien tools 721, desktop 278, models 115, memory 99; kein
-  Code-Intelligence-Eintrag. Trust: human-merged PR, exakter SHA-Pin, Security-Scan.
+  21 official, 11 verified); Kategorien tools 721, desktop 278, models 115, memory 99;
+  Trust: human-merged PR, exakter SHA-Pin, Security-Scan.
+  ACHTUNG: Der lokale hermes-agent-Checkout ist 15.030 Commits hinter origin/main; im
+  echten Katalog stehen agentiker-code-intel (PR #157345 MERGED, gepinnt 0.6.37) und
+  agentiker-scout (PR #157391 MERGED). Der Katalog-Pin von code_intel war also veraltet
+  (0.6.37, 7 Tools, keine Middleware) — kein Neuzugang, sondern Re-Pin (PR #179793).
 - Gemessen 30.12.: 7 d 6.140 API-Calls, 32,8 M Input-Tok + 1,145 Mrd cache_read
   (≈191,8k Tok Kontext/Call; Tool-Flaeche ist ~10 % davon, code_intel ~2,4 %).
 
