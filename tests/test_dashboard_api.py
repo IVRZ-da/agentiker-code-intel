@@ -223,3 +223,163 @@ def test_save_setting_writes_through_plugins_state(api, monkeypatch):
     monkeypatch.setitem(sys.modules, "hermes_cli.plugins_state", fake)
     api["module"]._save_setting("backup_dir", "/tmp/x")
     assert recorded["args"] == ("agentiker-code-intel", ("backup_dir",), "/tmp/x")
+
+
+# ─── GET /usage + GET /events ───────────────────────────────────────────────
+
+
+def _iso(days_ago: int = 0) -> str:
+    from datetime import datetime, timedelta, timezone
+
+    return (datetime.now(timezone.utc) - timedelta(days=days_ago)).isoformat(timespec="seconds")
+
+
+def test_usage_report_aggregates_and_filters(api):
+    _write_usage(api["home"] / "usage.jsonl", [
+        {"ts": _iso(0), "plugin": "code_intel", "tool": "code_search", "op": "search", "error": False,
+         "session_id": "a"},
+        {"ts": _iso(0), "plugin": "code_intel", "tool": "code_search", "op": "overview", "error": True,
+         "session_id": "a"},
+        {"ts": _iso(1), "plugin": "code_intel", "tool": "code_search", "op": "overview", "error": False,
+         "session_id": "b"},
+        {"ts": _iso(1), "plugin": "code_intel", "tool": "code_search", "op": "overview", "origin": "guard"},
+        {"ts": _iso(0), "plugin": "firecrawl", "tool": "firecrawl_search", "op": "search"},
+        {"ts": _iso(0), "plugin": "scout", "tool": "scout_x", "op": "y"},
+        {"ts": _iso(0), "plugin": None, "tool": "code_search", "op": "search"},
+        {"ts": _iso(0), "tool": "code_search", "op": "search"},
+        {"ts": _iso(0), "plugin": "code_intel", "op": "search", "event": "session_ops"},
+        {"ts": _iso(0), "plugin": "code_intel", "tool": "", "op": "search"},
+        {"ts": _iso(30), "plugin": "code_intel", "tool": "code_search", "op": "search"},
+    ])
+    data = api["client"].get("/usage?days=7").json()
+    assert data["available"] is True
+    assert data["days"] == 7
+    assert data["calls"] == 3
+    assert data["errors"] == 1
+    assert data["guard_served"] == 1
+    assert data["sessions"] == 2
+    assert data["error_rate"] == round(1 / 3, 4)
+    assert data["by_tool"] == {"code_search": 3}
+    assert "" not in data["by_tool"]
+    assert data["by_op"] == {"overview": 2, "search": 1}
+    assert data["errors_by_tool_op"] == [{"tool": "code_search", "op": "overview", "count": 1}]
+    assert data["guard_by_tool"] == {"code_search": 1}
+    assert len(data["per_day"]) == 7
+    assert data["per_day"][-1]["calls"] == 2
+    assert data["per_day"][-2]["calls"] == 1
+    assert data["per_day"][-2]["guard"] == 1
+
+
+def test_usage_days_bounds(api):
+    _write_usage(api["home"] / "usage.jsonl", [])
+    assert api["client"].get("/usage?days=0").status_code == 400
+    assert api["client"].get("/usage?days=91").status_code == 400
+    assert api["client"].get("/usage?days=1").status_code == 200
+    assert api["client"].get("/usage?days=90").status_code == 200
+
+
+def test_usage_missing_log_is_not_an_error(api):
+    data = api["client"].get("/usage").json()
+    assert data["available"] is False
+    assert data["days"] == 7
+    ev = api["client"].get("/events").json()
+    assert ev["available"] is False
+    assert ev["guards"] == []
+    assert ev["errors"] == []
+
+
+def test_usage_reads_incrementally_after_append(api):
+    path = api["home"] / "usage.jsonl"
+    _write_usage(path, [{"ts": _iso(0), "plugin": "code_intel", "tool": "code_search", "op": "search"}])
+    assert api["client"].get("/usage").json()["calls"] == 1
+    with path.open("a", encoding="utf-8") as fh:
+        fh.write(json.dumps({"ts": _iso(0), "plugin": "code_intel", "tool": "code_lsp", "op": "hover"}) + "\n")
+    data = api["client"].get("/usage").json()
+    assert data["calls"] == 2
+    assert data["by_tool"] == {"code_lsp": 1, "code_search": 1}
+
+
+def test_usage_incomplete_last_line_waits(api):
+    path = api["home"] / "usage.jsonl"
+    good = json.dumps({"ts": _iso(0), "plugin": "code_intel", "tool": "code_search", "op": "search"})
+    late = json.dumps({"ts": _iso(0), "plugin": "code_intel", "tool": "code_lsp", "op": "hover"})
+    path.write_text(good + "\n" + late[:10], encoding="utf-8")
+    assert api["client"].get("/usage").json()["calls"] == 1
+    with path.open("a", encoding="utf-8") as fh:
+        fh.write(late[10:] + "\n")
+    assert api["client"].get("/usage").json()["calls"] == 2
+
+
+def test_events_latest_guards_and_errors(api):
+    recs = []
+    for i in range(25):
+        recs.append({"ts": _iso(0), "plugin": "code_intel", "tool": "code_search", "op": f"op{i}",
+                     "origin": "guard"})
+        recs.append({"ts": _iso(0), "plugin": "code_intel", "tool": "code_lsp", "op": f"e{i}", "error": True})
+    _write_usage(api["home"] / "usage.jsonl", recs)
+    ev = api["client"].get("/events").json()
+    assert ev["available"] is True
+    assert len(ev["guards"]) == 20
+    assert len(ev["errors"]) == 20
+    assert ev["guards"][0]["op"] == "op24"
+    assert ev["errors"][0]["op"] == "e24"
+    assert ev["guards"][0]["kind"] == "guard"
+    assert ev["errors"][0]["kind"] == "error"
+    assert set(ev["guards"][0]) >= {"ts", "tool", "op", "kind"}
+
+
+def test_usage_errors_with_empty_op_keep_tool_key(api):
+    _write_usage(api["home"] / "usage.jsonl", [
+        {"ts": _iso(0), "plugin": "code_intel", "tool": "code_lsp", "op": "", "error": True},
+        {"ts": _iso(0), "plugin": "code_intel", "tool": "code_search", "op": "search"},
+    ])
+    data = api["client"].get("/usage").json()
+    assert data["errors_by_tool_op"] == [{"tool": "code_lsp", "op": "", "count": 1}]
+    assert "" not in data["by_op"]
+    assert data["by_tool"] == {"code_lsp": 1, "code_search": 1}
+
+
+def test_usage_top_tools_never_has_empty_key(api):
+    recs = [{"ts": _iso(0), "plugin": "code_intel", "tool": f"tool_{i}", "op": "x"} for i in range(12)]
+    recs.append({"ts": _iso(0), "plugin": "code_intel", "tool": "", "op": "x"})
+    _write_usage(api["home"] / "usage.jsonl", recs)
+    data = api["client"].get("/usage").json()
+    assert "" not in data["top_tools"]
+    assert len(data["top_tools"]) == 8
+    assert data["calls"] == 12
+
+
+def test_usage_truncate_resets_aggregate(api):
+    path = api["home"] / "usage.jsonl"
+    recs = [{"ts": _iso(0), "plugin": "code_intel", "tool": "code_search", "op": "search"}] * 3
+    _write_usage(path, recs)
+    assert api["client"].get("/usage").json()["calls"] == 3
+    _write_usage(path, [{"ts": _iso(0), "plugin": "code_intel", "tool": "code_lsp", "op": "hover"}])
+    data = api["client"].get("/usage").json()
+    assert data["calls"] == 1
+    assert data["by_tool"] == {"code_lsp": 1}
+
+
+def test_usage_tail_window_reads_only_tail(api, monkeypatch):
+    path = api["home"] / "usage.jsonl"
+    recs = [{"ts": _iso(0), "plugin": "code_intel", "tool": "code_search", "op": "search"} for _ in range(40)]
+    _write_usage(path, recs)
+    full = api["client"].get("/usage").json()["calls"]
+    assert full == 40
+    api["module"]._USAGE_MAX_BYTES = 1000
+    api["module"]._AGG.update({"key": None, "agg": None, "offset": 0, "size": -1, "mtime": -1})
+    data = api["client"].get("/usage").json()
+    assert data["calls"] < full
+    assert data["calls"] > 0
+
+
+def test_events_include_session_id(api):
+    _write_usage(api["home"] / "usage.jsonl", [
+        {"ts": _iso(0), "plugin": "code_intel", "tool": "code_lsp", "op": "references",
+         "error": True, "session_id": "sess-42"},
+        {"ts": _iso(0), "plugin": "code_intel", "tool": "code_search", "op": "overview",
+         "origin": "guard", "session_id": "sess-7"},
+    ])
+    ev = api["client"].get("/events").json()
+    assert ev["errors"][0]["session_id"] == "sess-42"
+    assert ev["guards"][0]["session_id"] == "sess-7"
