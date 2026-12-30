@@ -1,5 +1,104 @@
 # Changelog
 
+## [0.6.170] — 2026-12-30
+
+Adoption P1+P2 (Plan `2026-12-30-code-intel-adoption-p1-p2-6-defekte-stee`, 12 Tasks):
+die 8 Dispatcher sind ohne Umweg nutzbar (alle eager), der Guard erfasst die gemessenen
+Luecken, Zyklen-/Hot-Spot-/Todo-Listen sind ehrlich. Messlage 7d vorher: `code_*` 632 Calls
+gegen `patch` 1213 / `write_file` 603 / `read_file` 2975 (Source-Edit-Verhaeltnis 1156:4 =
+0,35 %), grep-Guard 66 von 493 Code-greps geblockt, Nudge schlug immer `overview` vor.
+
+### [fixed] Steering fuer Subagenten (t1)
+- `_STEERING_NAMESPACED`: alle 8 Dispatcher direkt, Verbot von `tool_call` fuer sie,
+  Source-Edit-Regel (`code_edit`; `patch`/`write_file` nur fuer Nicht-Code oder
+  Multi-Symbol-Hunks), `code_search op=overview` (~300 Zeichen) statt `read_file`.
+  Vorher standen dort „other six are deferred" und ein `tool_call`-Beispiel.
+- `tests/test_p1_steering.py`.
+
+### [fixed] Commit-Gate findet das Repo aus `cd`/`git -C` (t2)
+- `_commit_repo_dir`: `git -C` vor `cd`; ein Ziel zaehlt nur, wenn dort `.git` liegt, sonst
+  Session-cwd. `_COMMIT_RE` matcht `git -C <dir> commit`.
+- Vorher war das Gate in Sessions mit `cwd=/home/jo` blind (0 Blocks bei 10 `git commit`
+  in 3 Sessions, `/home/jo` ist kein Git-Repo). `tests/test_p1_commit_gate.py`.
+
+### [fixed] workspace_symbols: Sprache und Fallback (t3)
+- Ankerdatei nach Endungs-Dominanz im Baum statt fester Endungsliste; AST-Fallback filtert
+  nur bei explizit angefordertem `language`.
+- Vorher: `language "javascript"`, `files_scanned 0/1`, `total_found 0`.
+  `tests/test_p1_workspace_symbols.py`.
+
+### [fixed] callers: Callgraph-DB als Quelle, Kommentar-Treffer raus (t4)
+- Vierte Quelle `_call_graph.callers_of(root, name, depth=1)`, Dedupe ueber
+  `(resolve(file), line)`, `method` um `callgraph+` erweitert; Doku-/Kommentarzeilen ALLER
+  Quellen gefiltert (Python via `tokenize`).
+- Vorher trotz 600-Kanten-DB `fallback_heuristic+ast` und Docstring-Treffer
+  (`_write_guard.py:10`). `tests/test_p1_callers.py`.
+
+### [fixed] Hinweis-Block kopierfertig, Intent-Trigger (t5)
+- Hint `line=<Zeilennr>` statt `line=1`, `rename`-Block durch `replace_body`-Block ersetzt
+  (inkl. Modul-Konstanten), Edit-Regel + `diagnostics_note`, 4 neue `_INTENT_OPS`-Trigger
+  (`op=find`, `repo_map`, Projektueberblick, Konstante aendern); `replace_body`-Beschreibung
+  in Schema/`namespaces.py` korrigiert. Budgets gehalten (System 3400 Zeichen, Hint <3000).
+  `tests/test_p1_hints.py`.
+
+### [fixed] diff_analysis/review_assistant sehen den Arbeitsbaum (t6)
+- `_diff_spec`: `head` leer/`HEAD` = Arbeitsbaum seit `base`; untracked via
+  `git ls-files --others --exclude-standard` + `--no-index`-Fallback; Feld
+  `includes_working_tree` (bei `review_assistant` unter `summary`); Commit-Gate-Text nennt es.
+- Vorher 0 Dateien fuer uncommittete Aenderungen (`git diff base..head`).
+  `tests/test_p1_diff_analysis.py`, `test_bughunt_r28_fixes.py::TestGitRefs`.
+
+### [feat] code_lsp: definition/references akzeptieren `symbol=` (t7)
+- Handler loest `symbol=` zu `line`/`character` auf (explizites `line` gewinnt); Schemas
+  `required: ["path"]` + `symbol`-Property, `op_meta` angepasst. Alt-Vertraege in
+  `test_r34_line_guard.py`/`test_param_errors.py` mitgezogen.
+  `tests/test_p2_lsp_symbol.py`.
+
+### [fixed] todo_finder: Doku-Rauschen raus (t8)
+- Default nur Code-Endungen; Prosa (`.md/.txt/.rst/.adoc`) per `include_docs=true` oder
+  explizitem `include_extensions`. Vorher 42 Treffer fast nur aus `CHANGELOG.md`/`references`.
+  `tests/test_p2_todo_finder.py`, `test_todo_finder_quality.py` umgestellt.
+
+### [fixed] hot_paths: keine Builtins (t9)
+- `_IGNORED_CALL_NAMES` (~100 Builtin-/Methodennamen) und Dunder per SQL aus
+  `call_hot_spots` gefiltert, Query parametrisiert.
+- Vorher Listenbestand: `get` 1452, `patch` 279, `exists` 240, `_json` 226.
+  `tests/test_p2_hot_paths.py`.
+
+### [fixed] dependency_risk: nur Laufzeit-Importe zaehlen (t10)
+- `_counts_as_runtime_import`: Importe in Funktions-/Methodenkoerpern, Funktionsausdruecken
+  und `if TYPE_CHECKING:` sind keine Kanten; `_GRAPH_PARSER_VERSION` 1 → 2 invalidiert
+  gecachte Graphen (`typing.Any` ergaenzt).
+- code_intel: 665 → 436 Kanten, SCCs [70, 11, 2, 2] → [3, 3, 2], risk_score 5.5 → 5.0.
+  `tests/test_p2_dependency_risk.py`.
+
+### [changed] Nudge nach Tool-Art (t11)
+- `patch`/`write_file`-Streak empfiehlt `code_edit op="replace_body" … (dry_run=true)`
+  oder `op="refactor"`; Lesen bleibt bei `code_search op="overview"`.
+  `tests/test_p2_nudge.py`.
+
+### [changed] grep-Guard auch in Mehrfach-grep/Pipeline/Schleifen (t12)
+- `_grep_unit_replaceable` prueft den ERSTEN grep-Aufruf (Datenquelle) statt `len == 1`;
+  Loop-Regel im grep-Zweig (`for x in …` + plain-ident + Source-Endung).
+  7d-Luecken: 141 Mehrfach-grep, 32 Pipelines, 27 Schleifen.
+  `tests/test_p2_grep_guard.py`, `test_guard_scope.py` (Frei-Fall verschoben).
+
+### Limitations
+- Semantikwechsel: `head=HEAD`/leer in `diff_analysis`/`review_assistant` meint den
+  Arbeitsbaum seit `base` (nicht mehr leere Commit-Range); `includes_working_tree` zeigt es.
+- `todo_finder` liefert ohne `include_docs` keine `.md/.txt`-Treffer; endungslose Dateien
+  (`Makefile`, `Dockerfile`) bleiben weiter aussen vor.
+- `callers`-`method` kann jetzt `callgraph+…` enthalten (Clients mit exaktem String-Vergleich
+  sehen einen neuen Wert).
+- `hot_paths`: statische Sperrliste verdeckt echte Projektfunktionen mit Builtin-Namen
+  (`get`/`update`/`write`/`patch`); Empfaenger-Typaufloesung bleibt offen.
+- `grep … | grep -v …` wird jetzt geblockt (Filter nach `code_search`); `while read`-Schleifen
+  und `find -exec` ohne Recursive-/Ext-Flag bleiben frei; `| sort/awk/sed` bleibt frei.
+- Importgraph-Filter wirken erst nach Neuparse (Parser-Version-Bump); TS-Funktionsimporte
+  nicht mit TS-Fixture getestet.
+- Offen ausserhalb des Plans: `code_search op=explain` ohne `line` → Fehler; Index
+  `code_intel`: rattle-Parser fehlt; `hermes-agent` (>12000 Dateien) uebersprungen.
+
 ## [0.6.169] — 2026-12-30
 
 Plugin-Oekonomie (Plan `codeintel-oekonomie-2026-12-30`): Messwahrheit, Hygiene,

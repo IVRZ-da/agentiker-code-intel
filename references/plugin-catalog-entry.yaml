@@ -1,5 +1,5 @@
 # Entwurf fuer plugin-catalog/agentiker-code-intel.yaml im Katalog-PR (NousResearch/hermes-agent).
-# Stand 0.6.169: sha = Release-Commit auf github main (t8); Katalog-Pin danach per PR aktualisieren.
+# Stand 0.6.170: sha = Release-Commit auf github main (t8); Katalog-Pin danach per PR aktualisieren.
 name: agentiker-code-intel
 repo: https://github.com/IVRZ-da/agentiker-code-intel
 sha: TBD
@@ -9,7 +9,7 @@ tier: community
 category: tools
 requires_hermes: ">=0.23.1"
 docs_url: https://github.com/IVRZ-da/agentiker-code-intel#readme
-version: "0.6.169"
+version: "0.6.170"
 platforms: []
 capabilities:
   provides_tools:

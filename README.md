@@ -138,9 +138,9 @@ Details, API und Deploy-Fallen: `references/dashboard-einstellungen.md`.
 
 <!-- README_AUTO -->
 
-[![Version](https://img.shields.io/badge/version-0.6.169-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-7598%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-11-orange.svg)]()
+[![Version](https://img.shields.io/badge/version-0.6.170-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-7598%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-11-orange.svg)]()
 
-**Version:** 0.6.169
+**Version:** 0.6.170
 
 **Tests:** 7598 tests
 
@@ -237,22 +237,20 @@ Details, API und Deploy-Fallen: `references/dashboard-einstellungen.md`.
 
 ### Recent Changelog
 
-## [0.6.169] — 2026-12-30
+## [0.6.170] — 2026-12-30
 
-Plugin-Oekonomie (Plan `codeintel-oekonomie-2026-12-30`): Messwahrheit, Hygiene,
-Fehler-Oekonomie, Sektions-Kuerzung, Kosten-Ledger, Katalogfaehigkeit.
-Analyse und Messgrundlage: `references/oekonomie-2026-12-30.md`.
+Adoption P1+P2 (Plan `2026-12-30-code-intel-adoption-p1-p2-6-defekte-stee`, 12 Tasks):
+die 8 Dispatcher sind ohne Umweg nutzbar (alle eager), der Guard erfasst die gemessenen
+Luecken, Zyklen-/Hot-Spot-/Todo-Listen sind ehrlich. Messlage 7d vorher: `code_*` 632 Calls
+gegen `patch` 1213 / `write_file` 603 / `read_file` 2975 (Source-Edit-Verhaeltnis 1156:4 =
+0,35 %), grep-Guard 66 von 493 Code-greps geblockt, Nudge schlug immer `overview` vor.
 
-### [changed] Adoption-Report (Host-Skript ~/.hermes/scripts/code_intel_adoption.py)
-- ops_distinct zaehlt nur VALIDE Op-Paare; help/batch/Fehlversuche getrennt
-  (`ops_used_ge5`, `invalid_op_rate`, `ops_invalid`, `help_batch_calls`).
-  Vorher: 78/81 "Abdeckung", davon 33 Op-Paare mit genau 1 Call (Fehlversuch/help).
-  Jetzt: 54 valide Paare, 20 mit >=5 Calls, 1,1 % Fehlversuche.
-- Index aus dem echten Store (`graph_*.db`, 16 Projekte / 2.301 Knoten); die
-  Statusdatei (14/1.614) ist nur noch Abgleich und erzeugt `warning`.
-- Kosten-Ledger je Op (`by_op_stats`): calls, ok/error/partial, chars,
-  Tok/Erfolg. 30 d: search 474 Tok/Erfolg (76,5 % ok), symbols 2.158 (36,7 %),
-  overview 3.350 (38,2 %).
+### [fixed] Steering fuer Subagenten (t1)
+- `_STEERING_NAMESPACED`: alle 8 Dispatcher direkt, Verbot von `tool_call` fuer sie,
+  Source-Edit-Regel (`code_edit`; `patch`/`write_file` nur fuer Nicht-Code oder
+  Multi-Symbol-Hunks), `code_search op=overview` (~300 Zeichen) statt `read_file`.
+  Vorher standen dort „other six are deferred" und ein `tool_call`-Beispiel.
+- `tests/test_p1_steering.py`.
 
 
 <!-- END README_AUTO -->

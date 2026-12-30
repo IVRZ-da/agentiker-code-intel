@@ -1,7 +1,7 @@
 ---
 name: agentiker-code-intel
 description: "agentiker-code-intel — 8 Dispatcher, 88 Ops, 7.135 Tests, tools/ + lsp/ Subpackages, LSP 3.18, Git-Tools, Custom-Tools"
-version: 0.6.169
+version: 0.6.170
 ---
 
 # Code-Intel Plugin Maintenance Patterns

@@ -81,3 +81,43 @@ Nudge-Schwelle (3), Drossel (5) und max/Session (6) anzupassen sind.
   (Restart aus Gateway-Session ist geblockt); Aktivierungs-Check ueber
   `systemctl --user show -p ActiveEnterTimestamp --value hermes-gateway` > Commit-Zeit.
 - t13 7-Tage-Messung + A/B-Entscheid (Wiedervorlage 2027-01-06).
+
+## Release + Deploy Stand 2026-12-30 01:45 CET
+
+- Release-Commit dd2d27f "release: 0.6.168 — Adoption: Schema voll (81 Ops), alle 8
+  Dispatcher eager, Auto-Begleiter/Gates"; Tag v0.6.168 (annotiert) auf origin UND
+  github gepusht; GitHub-Release:
+  https://github.com/IVRZ-da/agentiker-code-intel/releases/tag/v0.6.168
+- Pre-commit-Hook voll gruen: Ruft: Ruff ok, Schema-Budget 6.704 Tok / Token-Gate ok,
+  validate ok, 13/14 Testdateien 215 passed, Coverage 91 %, Laufzeit-Env Python
+  3.14.9 Release-Suite ok.
+- `plugin-deploy code_intel`: live 0.6.167 -> 0.6.168, source @ dd2d27f112a8,
+  doctor: 8 Tools / 14 Hooks, swapped, reloaded 69 Plugins.
+- Live-Dir VERSION = 0.6.168; `hermes-gateway` active, aber ActiveEnterTimestamp
+  2026-12-29 22:49:51 CET = VOR dem Commit. Modul-Logik (Hooks/Schema/Prompt)
+  ist deshalb noch nicht aktiv.
+- OFFEN (Johannes): `hermes gateway restart` von aussen (Restart aus
+  Gateway-Session ist geblockt). Danach Smoke:
+  1) `systemctl --user show -p ActiveEnterTimestamp --value hermes-gateway` > Commit-Zeit
+     (2026-12-30 01:40 CET)
+  2) code_search op=overview ok
+  3) patch auf eine Source-Datei haengt `code_intel diagnostics:` an
+  4) `cat <source>` im terminal wird geblockt (cat-Guard)
+  5) alle 8 Dispatcher direkt im Tool-Set (kein tool_search/tool_call noetig)
+  6) erster read_file-Ersatz nennt `code_intel auto-index: …`
+
+## Release + Deploy 0.6.170 (Adoption P1+P2, 12 Tasks)
+
+- Plan `2026-12-30-code-intel-adoption-p1-p2-6-defekte-stee` 12/12 committet
+  (5c0b104 … ced05f3 + Release-Commit); Aenderungen je Task in CHANGELOG 0.6.170.
+- Neu: t1 Steering, t2 Commit-Gate, t3 workspace_symbols, t4 callers, t5 Hint,
+  t6 Arbeitsbaum-Diff, t7 symbol=, t8 todo_finder, t9 hot_paths, t10 Laufzeit-Importe,
+  t11 Nudge nach Tool-Art, t12 grep-Guard Mehrfach/Pipeline/Loop.
+- Aktivierung: Modul-Logik/Hooks gelten erst nach einem Gateway-Neustart (ausserhalb
+  der Gateway-Session), Smoke-Liste wie beim 0.6.168-Abschnitt, plus:
+  1) Subagenten-Steering nennt „All eight dispatchers are direct tools" (kein tool_call),
+  2) `cd <repo> && git commit` blockt ohne code_review (Gate blind war D2),
+  3) `grep -rn foo src/ | grep -v x` blockt (t12),
+  4) `patch`-Streak (3) → Nudge nennt `code_edit op="replace_body"` (t11),
+  5) `code_lsp op=definition path=… symbol=guard_write` liefert Zielzeile (t7).
+- 7d-Nachmessung (Adoption, op=explain-Fehler, grep-Guard-Quote) am 2027-01-06.
