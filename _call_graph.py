@@ -642,18 +642,48 @@ def analyze_symbol_impact(
     }
 
 
+#: t9: haeufige Builtin-/Methodennamen, die als Aufrufziel in ``calls`` landen
+#: (``d.get(``, ``Path.exists(``, ``s.split(``) und nur deshalb in den Hot-Spots
+#: stehen, weil irgendwo im Projekt eine gleichnamige Methode/Funktion definiert
+#: ist. 7d-Messung in code_intel: "get" 1452 Aufrufer, "exists" 240, "items" 219.
+_IGNORED_CALL_NAMES: frozenset[str] = frozenset({
+    "get", "items", "keys", "values", "append", "extend", "insert", "remove",
+    "pop", "update", "setdefault", "clear", "copy", "add", "discard",
+    "split", "rsplit", "splitlines", "strip", "lstrip", "rstrip", "replace",
+    "format", "join", "encode", "decode", "startswith", "endswith", "find",
+    "rfind", "index", "count", "lower", "upper", "title", "casefold",
+    "read", "readline", "readlines", "write", "writelines", "close", "flush",
+    "open", "exists", "is_file", "is_dir", "is_symlink", "resolve", "mkdir",
+    "rmdir", "unlink", "glob", "rglob", "rename", "chmod", "stat", "match",
+    "search", "sub", "group", "groups", "compile", "dumps", "loads", "load",
+    "dump", "run", "call", "check_output", "wait", "put", "getenv", "patch",
+    "print", "len", "str", "int", "float", "bool", "list", "dict", "set",
+    "tuple", "range", "enumerate", "zip", "sorted", "reversed", "min", "max",
+    "sum", "abs", "any", "all", "isinstance", "issubclass", "hasattr",
+    "getattr", "setattr", "type", "id", "hash", "repr", "next", "iter",
+    "map", "filter",
+})
+
+
 def call_hot_spots(root: str | Path, top_n: int = 10) -> list[dict[str, Any]]:
-    """Funktionen mit den meisten verschiedenen Aufrufern (Call-Graph)."""
+    """Funktionen mit den meisten verschiedenen Aufrufern (Call-Graph).
+
+    Filtert Builtin-/Methodennamen (``_IGNORED_CALL_NAMES``) und Dunder-Namen aus.
+    """
     root_path = Path(str(root)).expanduser().resolve()
     ensure_call_graph(root_path)
     con = _connect(root_path)
+    names = sorted(_IGNORED_CALL_NAMES)
+    placeholders = ",".join("?" for _ in names)
     try:
         rows = con.execute(
             "SELECT dst_name, COUNT(*) AS n FROM ("
             "  SELECT DISTINCT file, src_name, dst_name FROM calls"
             "  WHERE kind = 'calls' AND dst_name IN (SELECT DISTINCT name FROM defs)"
+            f"   AND dst_name NOT IN ({placeholders})"
+            "   AND substr(dst_name, 1, 2) <> '__'"
             ") GROUP BY dst_name ORDER BY n DESC, dst_name ASC LIMIT ?",
-            (max(1, int(top_n or 10)),),
+            (*names, max(1, int(top_n or 10))),
         ).fetchall()
         return [{"function": r[0], "callers": int(r[1])} for r in rows]
     finally:
