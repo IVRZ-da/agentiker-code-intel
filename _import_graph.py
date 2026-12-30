@@ -14,7 +14,7 @@ import json
 import os
 from collections import defaultdict, deque
 from pathlib import Path
-from typing import Dict, List, Optional, Set
+from typing import Any, Dict, List, Optional, Set
 
 from ._logging import setup_logger as _setup_logger
 
@@ -137,7 +137,7 @@ _SUPPORTED_LANGUAGES = set(_IMPORT_QUERIES.keys())
 #: Cache-Schema-Marker in graph_meta. Erhoehen, wenn die Kanten-Extraktion
 #: sich aendert; DBs mit anderem/fehlendem Marker werden in for_project neu
 #: geparst (heilt z. B. Alt-Caches mit 0 Kanten).
-_GRAPH_PARSER_VERSION = "1"
+_GRAPH_PARSER_VERSION = "2"
 
 
 class ImportParseUnavailable(RuntimeError):
@@ -159,6 +159,33 @@ from ._paths import (  # noqa: E402 — bewusst nach den Query-Tabellen
 
 
 # ── Parser (extrahiert aus ImportGraph-Klasse) ──────────────────────────
+
+def _counts_as_runtime_import(node: Any, source_bytes: bytes) -> bool:
+    """True, wenn der Import beim Modul-Import ausgefuehrt wird.
+
+    Docstring von parse_imports_in_file versprach „module-level", der Query-Cursor
+    matchte aber Importe in Funktionskoerpern (deferred/lazy) und in
+    ``if TYPE_CHECKING:``-Bloecken. Beide sind KEINE Laufzeitkanten: deferred
+    Importe sind das uebliche Mittel, Zyklen aufzuloesen; TYPE_CHECKING laeuft
+    nie. In code_intel erzeugte das einen 70-Datei-SCC (2026-12-30).
+    """
+    parent = node.parent
+    while parent is not None:
+        ptype = getattr(parent, "type", "")
+        if ptype in {
+            "function_definition", "function_declaration", "method_definition",
+            "arrow_function", "generator_function_declaration", "lambda",
+        }:
+            return False
+        if ptype == "if_statement":
+            cond = parent.child_by_field_name("condition")
+            if cond is not None:
+                text = _extract_node_text(source_bytes, cond) or ""
+                if "TYPE_CHECKING" in text:
+                    return False
+        parent = parent.parent
+    return True
+
 
 def parse_imports_in_file(file_path: str) -> list[str]:
     """Parse Imports aus einer Datei via tree-sitter AST (module-level).
@@ -253,6 +280,8 @@ def parse_imports_in_file(file_path: str) -> list[str]:
     for _pattern_idx, captures_dict in qc.matches(tree.root_node):
         # 1. Standard-Import: import x, import x.y
         for node in captures_dict.get("import_name", []):
+            if not _counts_as_runtime_import(node, source_bytes):
+                continue
             raw = _extract_node_text(source_bytes, node)
             if raw and raw not in seen:
                 seen.add(raw)
@@ -260,6 +289,8 @@ def parse_imports_in_file(file_path: str) -> list[str]:
 
         # 2. from-Import: from x import y → module_name (x)
         for node in captures_dict.get("from_module", []):
+            if not _counts_as_runtime_import(node, source_bytes):
+                continue
             raw = _extract_node_text(source_bytes, node)
             if raw and raw not in seen:
                 seen.add(raw)
@@ -270,12 +301,14 @@ def parse_imports_in_file(file_path: str) -> list[str]:
         rel_mods = [
             raw
             for node in captures_dict.get("from_module_name", [])
+            if _counts_as_runtime_import(node, source_bytes)
             for raw in [_extract_node_text(source_bytes, node)]
             if raw
         ]
         rel_names = [
             raw
             for node in captures_dict.get("from_name", [])
+            if _counts_as_runtime_import(node, source_bytes)
             for raw in [_extract_node_text(source_bytes, node)]
             if raw
         ]
