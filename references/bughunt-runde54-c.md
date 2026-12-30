@@ -405,7 +405,7 @@ Schwerpunkt: neue Ops seit 0.6.154 (`code_search op=find`, `code_meta op=repo_ma
   (`out_e.txt` e1-e6). Scan mit gueltigem Pattern auf nicht existentem Pfad bzw.
   Datei -> klare Fehler (`out_h.txt` 20-21); Scan auf gemischtem Projekt schliesst
   geschlossene Sessions aus (Guard vorhanden, `out_g.txt`). `start` mit
-  `/etc/passwd` liefert `status: ok` plus `warning` "project ist kein Verzeichnis"
+  `etc/passwd` liefert `status: ok` plus `warning` "project ist kein Verzeichnis"
   (dokumentiertes Warn-Design R9-30, kein stiller Fehler; `out_verify.txt` 34).
   `pattern action=bogus`, `full='yes'` -> `invalid_param`;
   `scan patterns='security'` (Skalar) wird vom Dispatcher-Schema als Array

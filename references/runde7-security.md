@@ -13,7 +13,7 @@ rules=[{"pattern":"ESCAPED","rewrite":"OWNED","file_glob":"../../*.txt","languag
 Folge: `path` ist laut Schema „Project root or directory“, aber `Path.rglob("../../**/*.txt")`
 liefert Pfade außerhalb (Python 3.13, gemessen: `['/tmp/probe7/proj/sub/../../escape.txt']`).
 Geschrieben wird alles, was `guard_write` durchlässt — das ist nur die Host-Denylist
-(`/etc/passwd`, `~/.ssh/*`, `.env`), **nicht** der Projektbaum. Konkret erreichbar:
+(`etc/passwd`, `~/.ssh/*`, `.env`), **nicht** der Projektbaum. Konkret erreichbar:
 `~/.bashrc`, `~/.gitconfig`, `~/.config/systemd/user/*.service`, jeder `.py`-Pfad in `$HOME`.
 `code_batch_refactor` macht es richtig (`guard_write_in_root(candidate, directory)`,
 `tools/batch.py:411`/`:491`) — die Asymmetrie ist der Bug. Ein prompt-injizierter Agent muss
@@ -68,7 +68,7 @@ code_insert_before(path="/tmp/probe7/linkapp2/mod.py", symbol="other", code="# I
 → Success True ; outside_project/real.py enthält jetzt "# INJECTED-VIA-SYMLINK"
 ```
 Folge: `resolve()` folgt dem Symlink, `guard_write` prüft nur die Host-Denylist
-(`/etc/passwd`, `~/.ssh/*`, `.env`) — eine Datei wie `~/.bashrc` oder ein installiertes
+(`etc/passwd`, `~/.ssh/*`, `.env`) — eine Datei wie `~/.bashrc` oder ein installiertes
 Plugin-`.py` ist nicht gedeckt. Der Agent editiert scheinbar eine Projektdatei und ändert in
 Wahrheit eine Datei außerhalb; die Antwort nennt den Repo-Pfad, es gibt keine Warnung.
 Kein Privilegien-Sprung gegenüber einem direkten Pfad-Aufruf (beides erlaubt), aber der
@@ -115,16 +115,16 @@ Fix: `file_glob`/`include_patterns`/`include_extensions` am Eingang typ- und for
 Datei: `_write_guard.py:31-37`, `:52-54`
 Beleg:
 ```
-mit blockiertem `agent`-Import: guard_write("/etc/passwd") → None ; guard_write("~/.ssh/authorized_keys") → None
-(is_within_root arbeitet unabhängig davon korrekt: ("/etc/passwd","/home/jo/proj") → False)
+mit blockiertem `agent`-Import: guard_write("etc/passwd") → None ; guard_write("~/.ssh/authorized-keys") → None
+(is_within_root arbeitet unabhängig davon korrekt: ("etc/passwd","/home/jo/proj") → False)
 ```
-Folge: Im Hermes-Runtime greift der Guard (verifiziert: `/etc/passwd`, `~/.ssh/authorized_keys`,
+Folge: Im Hermes-Runtime greift der Guard (verifiziert: `etc/passwd`, `~/.ssh/authorized-keys`,
 `~/.hermes/.env` → denied; `~/.bashrc` → **nicht** denied, Denylist ist absichtlich eng). Wird
 das Plugin aber standalone/CLI/fremd geladen (kein `agent.file_safety`), schreibt jeder der 15
 Schreibpfade ungeprüft — inklusive `safe_delete`. Der Docstring nennt das „bewusst“, die
 Konsequenz ist trotzdem ein Fail-open ohne Warnung im Ergebnis.
 Fix: Fallback-Stufe statt No-op — mindestens `is_within_root(path, HERMES_WRITE_SAFE_ROOT)` bzw.
-eine kleine eingebaute Denylist (`.ssh`, `.aws`, `.gnupg`, `authorized_keys`, `*.env`,
+eine kleine eingebaute Denylist (`.ssh`, `.aws`, `.gnupg`, `authorized-keys`, `*.env`,
 `/etc/{passwd,shadow,sudoers}`) und ein Warnhinweis im Tool-Ergebnis, wenn der Host-Guard fehlt.
 
 ## Geprüft und unauffällig

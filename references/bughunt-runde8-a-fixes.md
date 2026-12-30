@@ -137,7 +137,7 @@ def restore_from_backup(target, source_bytes):
 
 **Wirkung:** Zwei Luecken.
 1. `reject_symlink_target` laeuft **am Funktionsanfang**, `target.write_bytes()` erst nach `_find_symbol_in_ast()` + `create_backup()` (Millisekunden spaeter). Das Fenster, das R7-27 fuer die Sicherung schliesst, bleibt fuer das eigentliche Ziel offen — und `write_bytes` ist zusaetzlich nicht atomar: ein Abbruch mitten im Schreiben hinterlaesst eine halbe Quelldatei (Wiederherstellung nur bei `OSError`, nicht bei `KeyboardInterrupt`/`MemoryError`).
-2. In `batch.py` wird die Sicherung mit `shutil.copy2` angelegt. `bak_path.exists()` folgt Symlinks: ein **haengender** Symlink `x.ts.bak -> /home/jo/.ssh/authorized_keys` liefert `False`, und `copy2` legt das Ziel an bzw. ueberschreibt es — mit dem Dateiinhalt als Nutzlast. `guard_write`/`guard_write_in_root` gelten nur fuer `filepath`, nie fuer `bak_path`.
+2. In `batch.py` wird die Sicherung mit `shutil.copy2` angelegt. `bak_path.exists()` folgt Symlinks: ein **haengender** Symlink `x.ts.bak -> /home/jo/.ssh/authorized-keys` liefert `False`, und `copy2` legt das Ziel an bzw. ueberschreibt es — mit dem Dateiinhalt als Nutzlast. `guard_write`/`guard_write_in_root` gelten nur fuer `filepath`, nie fuer `bak_path`.
 
 **Severity:** P2
 

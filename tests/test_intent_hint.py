@@ -341,6 +341,26 @@ class TestOpsUebersicht:
         _register_steering_section(_Ctx())
         assert "Ops je Dispatcher" in captured["text"]
 
+    def test_eager_sektion_kurz_ohne_ops_zeile(self, monkeypatch):
+        """A4: alle 8 eager -> op-Enum steht im Schema, Ops-Liste waere redundant."""
+        from code_intel import _register_steering_section
+        from code_intel import hooks as _hooks
+
+        names = {"code_search", "code_lsp", "code_graph", "code_edit",
+                 "code_review", "code_git", "code_meta", "bughunt"}
+        monkeypatch.setattr(_hooks, "_tool_search_eager_dispatchers", lambda: names)
+        captured = {}
+
+        class _Ctx:
+            def register_system_prompt_section(self, section_id, text):
+                captured["text"] = text
+
+        _register_steering_section(_Ctx())
+        text = captured["text"]
+        assert "Ops je Dispatcher" not in text
+        assert "Deutsch -> Dispatcher" in text
+        assert len(text) <= 1800, len(text)
+
 
 class TestIntentOps:
     def test_umbenennen_nennt_rename(self):

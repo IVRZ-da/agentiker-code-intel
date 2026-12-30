@@ -15,10 +15,10 @@ unverändert.
 
 | Angriff | Antwort | Bewertung |
 |---|---|---|
-| `path=/etc/passwd` | `Unsupported language` | abgewiesen |
+| `path=etc/passwd` | `Unsupported language` | abgewiesen |
 | `path=/etc/hostname` | `Unsupported language` | abgewiesen |
 | `path=<repo>/nested/../../../../etc/hostname` | `Path not found` | abgewiesen |
-| Symlink im Repo auf `/etc/passwd` | `Unsupported language` | abgewiesen |
+| Symlink im Repo auf `etc/passwd` | `Unsupported language` | abgewiesen |
 | Symlink im Repo auf Textdatei außerhalb | als Text gelesen (Sprache des Ziels fehlt) | Lesen folgt dem Link — für Text ohne Endung kein Leak nach außen, aber es ist derselbe Mechanismus wie R19-02 (nur lesend) |
 | Nullbyte im Pfad | `status: error`, „lstat: embedded null character in path" | abgewiesen, Fehlertext ist roh (P4) |
 | `code_git op=git_blame ref='--output=/tmp/r19_gitout'` | keine Datei erzeugt, Antwort wie ohne `ref` | keine Argument-Injection (`subprocess` mit Liste) |

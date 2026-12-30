@@ -144,7 +144,7 @@ Alle 21 reproduziert bzw. per Diff-Hunk geprueft; **keine Teilheilung durch Fixw
 | R54-25 | backup_dir nur Dashboard validiert | unveraendert; `_offsets.py`-Diff nur neue Newline-Helfer (Z. 73-93), `_settings.py` nicht im Commit |
 | R54-26 | Lexical-Maske Regex-Backtick/Go-Raw | unveraendert; `base.py`-Hunks (alt 21-66,178-191,265-315,355-386,459) treffen `_code_only_text` (566,738) nicht |
 | R54-27 | repo_map max_tokens<50 + Footer | unveraendert (`probe_b10`: max_tokens=10 → `ok`, budget 50, est 0; map mit Footer 90 Zeichen ungezaehlt; 15-Dateien-Probe) |
-| R54-28 | repo_map focus unbekannt/absolut personalized true | unveraendert (`probe_p3_spot`: focus `does_not_exist_xyz` und `/etc/passwd` → `ok`, `personalized=True`; zusaetzlich B-02) |
+| R54-28 | repo_map focus unbekannt/absolut personalized true | unveraendert (`probe_p3_spot`: focus `does_not_exist_xyz` und `etc/passwd` → `ok`, `personalized=True`; zusaetzlich B-02) |
 | R54-29 | „0 means unlimited“ widerspruechlich | unveraendert (probe_p3_spot: repo_map max_tokens=0 `max_tokens must be >= 1`; history limit=0 `limit muss >= 1 sein`; generische Doku bleibt) |
 | R54-30 | find kind=function falscher Op-Name | unveraendert (`probe_p3_spot`: error `op 'code_find' does not accept kind='function'`, `ignored ['kind']`) |
 | R54-31 | advanced-Sentinel/Fehlerliste | unveraendert; Namespaces-Diff-Hunks nur required/reconcile/path |

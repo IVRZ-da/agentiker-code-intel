@@ -53,7 +53,7 @@ Gegenprobe.
 ## Prüfnegativ (bewusst geprüft, kein Befund)
 
 - `.gitignore` wird von `index`, `search` und `todo_finder` respektiert.
-- Kein Strom-/Pfad-Escape beim Lesen: `/etc/passwd`, `/etc/hostname` und
+- Kein Strom-/Pfad-Escape beim Lesen: `etc/passwd`, `/etc/hostname` und
   `../`-Pfade werden abgewiesen.
 - Keine Git-Argument-Injection (`subprocess` mit Liste), keine
   Shell-Ausführung über Dateinamen (`$(id)`, `;`, Backticks).

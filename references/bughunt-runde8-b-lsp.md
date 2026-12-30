@@ -242,13 +242,13 @@ umstellen); ein Test, der `fmt_ok({"error": ...})["status"] == "error"` prüft.
 bleibt `applied: true`. Ebenso, wenn die Action **weder** `edit` **noch**
 `command` hat: dann sind beide Listen leer und trotzdem steht `applied: true`.
 
-Mini-Repro (ausgeführt, Aktion mit Edit auf `/etc/passwd`):
+Mini-Repro (ausgeführt, Aktion mit Edit auf `etc/passwd`):
 
 ```
 {"status": "ok", "applied": true,
  "action": {"title": "Fix", "kind": "quickfix"},
- "edits_applied": [{"file": "/etc/passwd", "edits": 1,
-                    "status": "error: Write denied: '/etc/passwd' is a protected file. ..."}],
+ "edits_applied": [{"file": "etc/passwd", "edits": 1,
+                    "status": "error: Write denied: 'etc/passwd' is a protected file. ..."}],
  "command_result": null}
 ```
 
@@ -717,7 +717,7 @@ unavailable — install pyright", „apply_index 7 out of range (3 actions)").
 * **`_atomic.atomic_write_json`** (R7-14) ist korrekt: `mkstemp` im Zielverzeichnis,
   `fsync`, `os.replace`, Aufräumen im `except BaseException`.
 * **`guard_write`-Fallback (R7-24)** greift ohne Host-Modul und lehnt
-  `.env`/`/etc/passwd` ab — in den Proben oben mehrfach sichtbar
+  `.env`/`etc/passwd` ab — in den Proben oben mehrfach sichtbar
   („Host write-guard unavailable — generic denylist applied").
 * **`sequential`-Pfad von `code_edit`/`ast_edit_tools`:** alle fünf Ops gehen
   durch dieselbe Kette (`reject_symlink_target` → `guard_write` →

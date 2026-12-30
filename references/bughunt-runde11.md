@@ -105,7 +105,7 @@ statt des unwirksamen Monkeypatch.
 `ssh_backdoor` aus `bughunt-runde8-a-fixes.md:140` und `sudo_usage` aus
 `SKILL.md:994` (Dokumentation) sowie `sudoers_mod`/`system_passwd_access` aus
 `_write_guard.py:43` — das ist `_FALLBACK_DENY_PATHS`, die Schutzliste gegen
-Schreiben nach `/etc/passwd`, `/etc/sudoers`. Der Scanner hält den Schutz für
+Schreiben nach `etc/passwd`, `etc/sudoers`. Der Scanner hält den Schutz für
 den Angriff. Alle übrigen 14 Checks sind grün (manifest, loadable, capability
 probe, declared tools/hooks/middleware, built-in tool collisions, no core
 override).

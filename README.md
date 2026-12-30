@@ -138,11 +138,11 @@ Details, API und Deploy-Fallen: `references/dashboard-einstellungen.md`.
 
 <!-- README_AUTO -->
 
-[![Version](https://img.shields.io/badge/version-0.6.168-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-7543%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-11-orange.svg)]()
+[![Version](https://img.shields.io/badge/version-0.6.169-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-7547%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-11-orange.svg)]()
 
-**Version:** 0.6.168
+**Version:** 0.6.169
 
-**Tests:** 7543 tests
+**Tests:** 7547 tests
 
 **Tools (74):**
 
@@ -237,22 +237,22 @@ Details, API und Deploy-Fallen: `references/dashboard-einstellungen.md`.
 
 ### Recent Changelog
 
-## [0.6.168] — 2026-12-29
+## [0.6.169] — 2026-12-30
 
-Adoption: alle sinnvollen Ops sichtbar und genutzt. Leitentscheidung Johannes
-(29.12.): Token-Limits sind nachrangig — Vollnutzung vor Token-Sparen.
+Plugin-Oekonomie (Plan `codeintel-oekonomie-2026-12-30`): Messwahrheit, Hygiene,
+Fehler-Oekonomie, Sektions-Kuerzung, Kosten-Ledger, Katalogfaehigkeit.
+Analyse und Messgrundlage: `references/oekonomie-2026-12-30.md`.
 
-### [changed] Schema voll: 81 Ops im Enum + Param-Merge
-- namespaces.build_tool_specs: core_set = alle Gruppen-Ops (ohne die 7 reinen
-  Editor-Ops); alle 45 frueheren "advanced" Ops stehen direkt im Enum und im
-  Param-Merge; op=advanced/subop ist leer (Backstop-Route antwortet mit Fehler).
-- namespaces._advanced_ops liefert [] (Help-Texte ohne "(advanced)"-Marker).
-- __init__._ops_uebersicht filtert die 7 Editor-Ops heraus (waren im Prompt,
-  aber nicht aufrufbar) und nennt den bughunt-Workflow (start -> scan -> triage
-  -> verify -> fix -> report).
-- Budgets scripts/pre-commit-hook angehoben (Ist 0.6.168: 6.704 Tok gesamt,
-  26.817 Zeichen; Limits: chars code_edit<4.500, code_search<3.900, Tokens
-  eager/total<7.200, code_edit<1.100).
+### [changed] Adoption-Report (Host-Skript ~/.hermes/scripts/code_intel_adoption.py)
+- ops_distinct zaehlt nur VALIDE Op-Paare; help/batch/Fehlversuche getrennt
+  (`ops_used_ge5`, `invalid_op_rate`, `ops_invalid`, `help_batch_calls`).
+  Vorher: 78/81 "Abdeckung", davon 33 Op-Paare mit genau 1 Call (Fehlversuch/help).
+  Jetzt: 54 valide Paare, 20 mit >=5 Calls, 1,1 % Fehlversuche.
+- Index aus dem echten Store (`graph_*.db`, 16 Projekte / 2.301 Knoten); die
+  Statusdatei (14/1.614) ist nur noch Abgleich und erzeugt `warning`.
+- Kosten-Ledger je Op (`by_op_stats`): calls, ok/error/partial, chars,
+  Tok/Erfolg. 30 d: search 474 Tok/Erfolg (76,5 % ok), symbols 2.158 (36,7 %),
+  overview 3.350 (38,2 %).
 
 
 <!-- END README_AUTO -->

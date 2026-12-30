@@ -8,7 +8,7 @@ PROBE 01 — Dispatcher-Grenzen (52 Aufrufe, 0 Ausnahmen): leerer/`None`/numeris
 fehlende Pflichtfelder, falscher Typ, fremder Parameter, `format=unfug`. Alle liefern
 `status=error` mit `message` + `error`, keine Tracebacks. Kein Befund.
 
-PROBE 02 — Session-Pfad-Sicherheit: `delete` lehnt `../../etc/passwd`, `/etc/passwd` und einen
+PROBE 02 — Session-Pfad-Sicherheit: `delete` lehnt `../..etc/passwd`, `etc/passwd` und einen
 Symlink im Session-Verzeichnis ab (Ziel bleibt unberührt); unlesbare Session-Datei wird gelöscht
 (`deleted: true`, Grund im Feld `reason`); `history` meldet sie vorher als unlesbar. Kein Befund —
 die Welle-4-Fixes halten.

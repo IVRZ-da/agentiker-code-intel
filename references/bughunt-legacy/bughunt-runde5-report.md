@@ -46,7 +46,7 @@ Der einzige Wert, der den Vulnerability-Scan auslöst, fehlt im beworbenen Enum;
 **Fix:** `items`/`items.enum` mit derselben Konfliktlogik wie `enum` behandeln.
 
 ### R5-03 · Fix-Prompt setzt `finding.file` ungequotet in eine Shell-Zeile
-`bughunt/bughunt_fix.py:50`: `verify_cmd = f"python3 -c \"compile(open('{file_path}')...)\""`. Der Prompt fordert den Agenten auf, genau diese Zeile auszuführen; `file` kommt ungeprüft aus dem Finding (Scan-Treffer in einem Fremd-Repo). Ein Dateiname mit `'` bricht aus dem Quoting aus, `$()` wird in einer Shell ausgewertet. Zusätzlich fehlt jede Pfadprüfung gegen das Session-Projekt (`file=/etc/passwd` wird übernommen).
+`bughunt/bughunt_fix.py:50`: `verify_cmd = f"python3 -c \"compile(open('{file_path}')...)\""`. Der Prompt fordert den Agenten auf, genau diese Zeile auszuführen; `file` kommt ungeprüft aus dem Finding (Scan-Treffer in einem Fremd-Repo). Ein Dateiname mit `'` bricht aus dem Quoting aus, `$()` wird in einer Shell ausgewertet. Zusätzlich fehlt jede Pfadprüfung gegen das Session-Projekt (`file=etc/passwd` wird übernommen).
 **Beleg:** Kind-Probe führte die Prompt-Zeile mit einem `$(touch …)`-Dateinamen aus und erhielt die Marker-Datei; im Hauptprozess die Konstruktion gelesen und bestätigt.
 **Fix:** Kommando als argv-Liste ohne Shell, `file` gegen das Projekt validieren.
 

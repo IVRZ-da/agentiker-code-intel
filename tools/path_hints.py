@@ -146,6 +146,25 @@ def path_error(path: str, bases: Sequence[str] | None = None) -> str:
     return msg
 
 
+_TEXT_SUFFIXES = frozenset({
+    ".md", ".markdown", ".txt", ".rst", ".json", ".jsonl", ".yaml", ".yml",
+    ".toml", ".ini", ".cfg", ".conf", ".env", ".log", ".csv", ".tsv", ".xml",
+    ".lock", ".mdx", ".html", ".htm", ".css", ".scss",
+})
+
+
+def _shebang(path: str) -> str:
+    """Erste Zeile einer endungslosen Datei, wenn sie ein Shebang ist."""
+    try:
+        with open(path, "rb") as fh:
+            first = fh.readline(80)
+    except OSError:
+        return ""
+    if first.startswith(b"#!"):
+        return first.decode("utf-8", "replace").strip()[:60]
+    return ""
+
+
 def unsupported_language_error(path: object, supported: Iterable[str] = ()) -> str:
     """Fehlermeldung fuer Nicht-Quell-Dateien, die den richtigen Weg nennt.
 
@@ -153,9 +172,29 @@ def unsupported_language_error(path: object, supported: Iterable[str] = ()) -> s
     "Unsupported language … Supported: c, cpp, …" — eine Sackgasse, die den
     Rueckfall auf cat/read_file provoziert. Die Meldung nennt read_file jetzt
     ausdruecklich.
+
+    A3 (Oekonomie 2026-12-30): die 30-d-Fehlerliste fuehrte diese Klasse (9 von
+    23 Fehlern in 7 d). Deshalb jetzt drei Zweige statt einer langen Liste:
+    Textdatei -> read_file + Textsuche-Hinweis; endungslos -> Shebang nennen;
+    sonst Source-Liste behalten.
     """
-    listing = ", ".join(sorted({str(s) for s in supported if s})) if supported else ""
+    p = str(path)
+    suffix = Path(p).suffix.lower()
     msg = f"Unsupported language for '{path}'."
+    if suffix in _TEXT_SUFFIXES:
+        msg += (
+            " Keine AST-Sprache (Textdatei) — Inhalt: read_file (offset/limit);"
+            ' Textsuche: code_search op="search" query="<begriff>" path=<datei>.'
+        )
+        return msg
+    if not suffix:
+        sb = _shebang(p)
+        msg += " Datei ohne Endung"
+        if sb:
+            msg += f" (Shebang: {sb})"
+        msg += " — kein AST-Parser; nutze terminal oder read_file."
+        return msg
+    listing = ", ".join(sorted({str(s) for s in supported if s})) if supported else ""
     if listing:
         msg += f" Supported: {listing}."
     msg += (

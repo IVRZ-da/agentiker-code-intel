@@ -725,23 +725,36 @@ def _register_steering_section(ctx) -> None:  # noqa: F821
         # Modell sucht danach mit dem *Namen*, was immer trifft. Gemessen:
         # 7 von 7 deutschen Anfragen lieferten 0 Treffer, weil das seltenste
         # Query-Wort in keiner Beschreibung stand.
-        "Deutsch -> Dispatcher (tool_search-Suchworte in Klammern): Referenzen / "
-        "wer benutzt das / Definition / Signatur / Typ / Interface / Diagnose = "
-        "`code_lsp` (reference, definition, diagnostics, signature, type, "
-        "implementations); Auswirkung / Aufrufer / Abhaengigkeiten / Zyklen = "
-        "`code_graph` (callers, callees, impact, dependency, cycle); umbenennen / "
-        "ersetzen / Refactoring = `code_edit` (rename, refactor, replace_body); "
-        "blame / Historie / wer hat das geaendert / seit wann / Diff / "
-        "Merge-Konflikt = `code_git` (blame, timeline, git_diff_file, "
-        "merge_conflict_finder); Pruefung / Review / Sicherheit / Duplikate = "
-        "`code_review` (review_assistant, diff_analysis, security_scan, "
-        "duplicates); Index / Metriken / Abhaengigkeitsrisiko / Tests erzeugen / "
-        "Docstring = `code_meta` (index, workspace_symbols, dependency_risk, "
-        "generate_tests, docstring_generate); wo ist X / Uebersicht / Symbole / "
-        "Fehler/Stacktrace = `code_search` (overview, symbols, search, "
-        "search_by_error). Bei `tool_search` englische Tool-/Op-Namen suchen "
-        "(z. B. \"code_graph callers\"), nicht die deutsche Formulierung.\n"
-        + (f"Ops je Dispatcher (ohne help/batch): {ops_line}\n" if ops_line else "")
+        + (
+            # A4 (Oekonomie 2026-12-30): alle 8 Dispatcher eager -> das op-Enum
+            # steht im Schema, die Ops-Liste hier waere 1:1 redundant (~975
+            # Zeichen jeden Turn). Die Suchwort-Klammern sind nur fuer den
+            # deferred tool_search-Katalog relevant; im eager-Vollbetrieb
+            # reicht die kurze Zuordnung.
+            "Deutsch -> Dispatcher: Referenzen/Definition/Diagnose = `code_lsp`; "
+            "Aufrufer/Auswirkung/Abhaengigkeiten = `code_graph`; umbenennen/Refactoring = "
+            "`code_edit`; blame/Historie/Diff = `code_git`; "
+            "Review/Sicherheit/Duplikate = `code_review`; Index/Tests/Docstring = "
+            "`code_meta`; wo ist X/Symbole = `code_search`.\n"
+            if len(eager) >= 8 else
+            "Deutsch -> Dispatcher (tool_search-Suchworte in Klammern): Referenzen / "
+            "wer benutzt das / Definition / Signatur / Typ / Interface / Diagnose = "
+            "`code_lsp` (reference, definition, diagnostics, signature, type, "
+            "implementations); Auswirkung / Aufrufer / Abhaengigkeiten / Zyklen = "
+            "`code_graph` (callers, callees, impact, dependency, cycle); umbenennen / "
+            "ersetzen / Refactoring = `code_edit` (rename, refactor, replace_body); "
+            "blame / Historie / wer hat das geaendert / seit wann / Diff / "
+            "Merge-Konflikt = `code_git` (blame, timeline, git_diff_file, "
+            "merge_conflict_finder); Pruefung / Review / Sicherheit / Duplikate = "
+            "`code_review` (review_assistant, diff_analysis, security_scan, "
+            "duplicates); Index / Metriken / Abhaengigkeitsrisiko / Tests erzeugen / "
+            "Docstring = `code_meta` (index, workspace_symbols, dependency_risk, "
+            "generate_tests, docstring_generate); wo ist X / Uebersicht / Symbole / "
+            "Fehler/Stacktrace = `code_search` (overview, symbols, search, "
+            "search_by_error). Bei `tool_search` englische Tool-/Op-Namen suchen "
+            "(z. B. 'code_graph callers'), nicht die deutsche Formulierung.\n"
+            + (f"Ops je Dispatcher (ohne help/batch): {ops_line}\n" if ops_line else "")
+        )
     )
     try:
         ctx.register_system_prompt_section(_STEERING_SECTION_ID, text)

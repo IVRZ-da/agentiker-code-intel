@@ -1,0 +1,34 @@
+# Entwurf fuer plugin-catalog/agentiker-code-intel.yaml im Katalog-PR (NousResearch/hermes-agent).
+# Stand 0.6.169: sha = Release-Commit auf github main (t8); Katalog-Pin danach per PR aktualisieren.
+name: agentiker-code-intel
+repo: https://github.com/IVRZ-da/agentiker-code-intel
+sha: TBD
+description: "AST-aware code intelligence for the local repository: symbol outlines and structural search (tree-sitter), ast-grep pattern queries, LSP go-to-definition and find-all-references, call graphs and dependency analysis, safe cross-file refactoring (rename, replace body, insert, move, delete), review/security/unused scans and a bughunt workflow (67 patterns). Ships 8 namespace dispatchers (code_search, code_lsp, code_graph, code_edit, code_review, code_git, code_meta, bughunt) with an op parameter instead of 70+ individual tools; all ops are listed in the schema. Works fully offline; LSP servers are optional and only installed when the user opts in, otherwise the tools fall back to AST analysis. Disclosure — the edit tools rewrite source files in place (keeping `.bak` backups) after a dry-run preview, refusing the same protected paths as Hermes' own write tools; setting `CODE_INTEL_LSP_AUTO_INSTALL=1` lets it install missing language servers globally with npm, pip, go or rustup; it registers a system-prompt section; its tool_execution middleware replaces read_file/search_files calls on source files with code_search output and can block git commit without a code_review call (opt-out CODE_INTEL_POLICY=0); it logs each tool call (tool, op, session id) to a local usage file; it keeps per-project graph caches under its plugin data directory."
+maintainer: IVRZ-da
+tier: community
+category: tools
+requires_hermes: ">=0.23.1"
+docs_url: https://github.com/IVRZ-da/agentiker-code-intel#readme
+version: "0.6.169"
+platforms: []
+capabilities:
+  provides_tools:
+    - code_search
+    - code_lsp
+    - code_graph
+    - code_edit
+    - code_review
+    - code_git
+    - code_meta
+    - bughunt
+  provides_hooks:
+    - on_session_end
+    - pre_llm_call
+    - post_tool_call
+    - pre_tool_call
+    - on_session_finalize
+    - transform_tool_result
+    - transform_terminal_output
+  provides_middleware:
+    - tool_execution
+  requires_env: []

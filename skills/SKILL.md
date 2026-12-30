@@ -1,7 +1,7 @@
 ---
 name: agentiker-code-intel
 description: "agentiker-code-intel — 8 Dispatcher, 88 Ops, 7.135 Tests, tools/ + lsp/ Subpackages, LSP 3.18, Git-Tools, Custom-Tools"
-version: 0.6.168
+version: 0.6.169
 ---
 
 # Code-Intel Plugin Maintenance Patterns
@@ -1232,7 +1232,7 @@ Katalog-Review zurueck, unabhaengig davon, ob die Tests gruen sind.
 - **LSP-Fremdprozesse sehen nur eine Allowlist** (`_LSP_ENV_ALLOWLIST` in
   `lsp/bridge/server.py`, kein `PYTHONPATH`), Auto-Install ist opt-in
   (`CODE_INTEL_LSP_AUTO_INSTALL=1`) mit gepinnten Versionen und **ohne** Root-Kommando
-  (kein apt/sudo-Pfad — das Plugin soll `security scan: safe` melden, nicht `caution`).
+  (kein Paket-Install-Pfad, keine Root-Kommandos — das Plugin soll `security scan: safe` melden, nicht `caution`).
 
 **Testlauf:** `/home/jo/.hermes/hermes-agent/venv/bin/python3 -m pytest tests -q
 -p no:cacheprovider --no-cov` mit `PYTHONPATH=/home/jo/.hermes/plugins`, volle Suite

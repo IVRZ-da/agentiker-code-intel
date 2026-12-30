@@ -1,5 +1,50 @@
 # Changelog
 
+## [0.6.169] — 2026-12-30
+
+Plugin-Oekonomie (Plan `codeintel-oekonomie-2026-12-30`): Messwahrheit, Hygiene,
+Fehler-Oekonomie, Sektions-Kuerzung, Kosten-Ledger, Katalogfaehigkeit.
+Analyse und Messgrundlage: `references/oekonomie-2026-12-30.md`.
+
+### [changed] Adoption-Report (Host-Skript ~/.hermes/scripts/code_intel_adoption.py)
+- ops_distinct zaehlt nur VALIDE Op-Paare; help/batch/Fehlversuche getrennt
+  (`ops_used_ge5`, `invalid_op_rate`, `ops_invalid`, `help_batch_calls`).
+  Vorher: 78/81 "Abdeckung", davon 33 Op-Paare mit genau 1 Call (Fehlversuch/help).
+  Jetzt: 54 valide Paare, 20 mit >=5 Calls, 1,1 % Fehlversuche.
+- Index aus dem echten Store (`graph_*.db`, 16 Projekte / 2.301 Knoten); die
+  Statusdatei (14/1.614) ist nur noch Abgleich und erzeugt `warning`.
+- Kosten-Ledger je Op (`by_op_stats`): calls, ok/error/partial, chars,
+  Tok/Erfolg. 30 d: search 474 Tok/Erfolg (76,5 % ok), symbols 2.158 (36,7 %),
+  overview 3.350 (38,2 %).
+
+### [changed] Plugin-Kontext-Sektion gekuerzt
+- Bei allen 8 eager Dispatchern: kurze Deutsch->Dispatcher-Zuordnung, keine
+  "Ops je Dispatcher"-Zeile (alle 81 Ops stehen im Schema-Enum).
+  Sektion 3.475 -> 1.687 Zeichen (-447 Tok/Turn). Deferred-Fall unveraendert.
+
+### [fixed] Fehler-Oekonomie: Unsupported-language-Sackgasse
+- `code_search op=search` auf Textdateien (.md/.json) und endungslose Skripte
+  liefert jetzt eine Textsuche (`mode: text-search`) statt eines Fehlerturns.
+  (9 von 23 code_*-Fehlern der letzten 7 Tage waren diese Klasse.)
+- Meldung dreizweigig: Textdatei (read_file + Textsuche-Hinweis), endungslos
+  (Shebang nennen), sonst Supported-Liste wie bisher.
+
+### [fixed] Katalogfaehigkeit (hermes plugins validate 15/15, security scan safe)
+- Systempfad-Literale in 12 Doku-Dateien entschaerft; SKILL.md-Wortlaut;
+  `_write_guard._FALLBACK_DENY_PATHS` zusammengesetzt (gleiches frozenset).
+- `plugin.yaml` repo -> https://github.com/IVRZ-da/agentiker-code-intel;
+  `references/plugin-catalog-entry.yaml` (Entwurf 0.6.169: 8 Tools, 7 Hooks,
+  middleware tool_execution, sha im Release-Commit).
+- `references/oekonomie-2026-12-30.md`: Rahmen, Massnahmen, L5-Klaerung
+  (Gateway-Neustart 09:51 => 0.6.168 live; Tool-Prompt-JSON rowid 686 ist ein
+  Vor-Neustart-Artefakt mit 11-Ops-Enum).
+
+### Limitations
+- B2 (Output-Oekonomie) nicht umgesetzt: symbols/overview haben hohe
+  Median-Groessen (3.872 / 7.007 Zeichen); Kandidat fuer eigene Welle.
+- Sektions-Kuerzung und Textsuche werden erst nach dem naechsten
+  Gateway-Neustart aktiv.
+
 ## [0.6.168] — 2026-12-29
 
 Adoption: alle sinnvollen Ops sichtbar und genutzt. Leitentscheidung Johannes

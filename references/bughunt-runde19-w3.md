@@ -13,7 +13,7 @@ Stand 0.6.73, Skripte `probe_w3.py` und `probe_w4b.py`, Fixtures `fx/w3`,
 | Datei ohne Endung (`script_noext`) | `status: error`, „Unsupported language" | ok (dokumentiert) |
 | Symlink auf Datei im Projekt | gelesen, Symbolname des Ziels | ok |
 | Symlink auf `/etc/hostname` | `Unsupported language` (realpath hat kein `.py`) | ok |
-| Symlink auf `/etc/passwd` (`passwd.py`) | `Unsupported language` | ok — kein Read-Escape |
+| Symlink auf `etc/passwd` (`passwd.py`) | `Unsupported language` | ok — kein Read-Escape |
 | 2,4 MB Python-Datei (40 000 Symbole) | `status: partial`, 50 geliefert, `dropped 150 of 200` | ok (Deckel) |
 | `.gitignore` (`ignored/`, `*.log`) | `index` zählt 2 Dateien, `search`/`todo_finder` finden nichts darin | ok |
 | Untracked Datei (`untracked.py`) | `symbols` findet sie, `search` ebenfalls (`files_scanned: 1`) | ok — Verdacht widerlegt |

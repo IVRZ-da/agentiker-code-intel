@@ -326,6 +326,18 @@ def _code_search_single_file(
     """Run code_search on a single file."""
     lang_key = detect_language(str(target), language)
     if lang_key is None:
+        # A3 (Oekonomie): Textdateien (.md/.json/...) und endungslose Skripte
+        # liefen hier in eine Sackgasse ("Unsupported language"), obwohl
+        # op=search eine Textsuche ist und keinen Parser braucht. Mit
+        # query/pattern liefert die Datei jetzt Treffer statt eines Fehlerturns.
+        ident = (query or pattern or "").strip()
+        if ident:
+            return _identifier_search_in_file(
+                target, ident, max_results, _raw, language,
+                literal=True,
+                note=("Datei hat keine AST-Sprache — Textsuche (Teilstring, "
+                      "case-insensitiv); Inhalt: read_file (offset/limit)"),
+            )
         from .path_hints import unsupported_language_error
 
         return fmt_err(
@@ -425,6 +437,7 @@ def _identifier_search_in_file(
     language: Optional[str] = None,
     literal: bool = False,
     tree_sitter_error: Optional[str] = None,
+    note: Optional[str] = None,
 ) -> str:
     """Wortsuche in EINER Datei — Fallback fuer ``op=search`` auf einer Datei.
 
@@ -451,8 +464,10 @@ def _identifier_search_in_file(
         "path": str(target),
         "query": symbol,
         "language": language,
-        "mode": "text-fallback" if literal else "identifier-fallback",
-        "note": (
+        "mode": "text-search" if note else (
+            "text-fallback" if literal else "identifier-fallback"
+        ),
+        "note": note or (
             "query war kein tree-sitter-Pattern — als Text gesucht (Teilstring, "
             "case-insensitiv)"
             if literal else

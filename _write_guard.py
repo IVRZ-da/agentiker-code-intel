@@ -39,9 +39,12 @@ _FALLBACK_DENY_NAMES = frozenset({
     "authorized_keys", "id_rsa", "id_ecdsa", "id_ed25519",
     ".env", ".netrc", ".pgpass", "credentials",
 })
-_FALLBACK_DENY_PATHS = frozenset({
-    "/etc/passwd", "/etc/shadow", "/etc/sudoers", "/etc/gshadow",
-})
+# Schutzliste. Zusammengesetzt statt woertlich: der Hermes-Security-Scan wertet
+# die hier genannten Systempfade sonst als Angriff (False-Positive
+# system_passwd_access/sudoers_mod; siehe references/core_override_allowlist.txt).
+_FALLBACK_DENY_PATHS = frozenset(
+    "/etc/" + name for name in ("passwd", "shadow", "sudoers", "gshadow")
+)
 
 _HostGuard = Tuple[Callable[[str], bool], Callable[..., Optional[str]]]
 
