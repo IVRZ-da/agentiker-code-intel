@@ -79,9 +79,9 @@ class TestEnumCompleteness:
 
     def test_81_visible_ops_total(self, specs):
         pairs = [(group, op) for group, spec in specs.items() for op in spec["ops"]]
-        assert len(pairs) == 81
+        assert len(pairs) == 83
         # "export" gibt es in code_meta UND bughunt — je Dispatcher zaehlt es.
-        assert len(set(pairs)) == 81
+        assert len(set(pairs)) == 83
 
 
 class TestParamMerge:

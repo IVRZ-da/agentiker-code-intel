@@ -179,6 +179,8 @@ GROUPS: dict[str, dict[str, Any]] = {
             "framework",
             "docstring_generate",
             "generate_tests",
+            "projects",
+            "project",
         ],
     },
     "bughunt": {

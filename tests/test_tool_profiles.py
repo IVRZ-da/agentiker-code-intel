@@ -13,12 +13,12 @@ class TestToolProfiles:
     """Tests for the tool profile system."""
 
     def test_all_profile_has_all_tools(self):
-        """The 'all' profile contains all registered tools (74)."""
-        assert len(_TOOL_PROFILES["all"]) == 74, f"Expected 74, got {len(_TOOL_PROFILES['all'])}"
+        """The 'all' profile contains all registered tools (76)."""
+        assert len(_TOOL_PROFILES["all"]) == 76, f"Expected 76, got {len(_TOOL_PROFILES['all'])}"
 
-    def test_core_profile_has_22_tools(self):
-        """The 'core' profile has exactly 22 tools."""
-        assert len(_TOOL_PROFILES["core"]) == 22
+    def test_core_profile_has_24_tools(self):
+        """The 'core' profile has exactly 24 tools."""
+        assert len(_TOOL_PROFILES["core"]) == 24
 
     def test_search_profile_has_15_tools(self):
         """The 'search' profile has 15 tools."""
@@ -48,7 +48,7 @@ class TestToolProfiles:
         profile = ci_init.get_active_profile()
         tools = ci_init.get_profile_tools()
         assert profile == "core"
-        assert len(tools) == 22
+        assert len(tools) == 24
 
     def test_env_var_fallback(self):
         """Unknown profile falls back to 'all'."""
@@ -73,7 +73,7 @@ class TestToolProfiles:
     def test_get_profile_tools_with_explicit_name(self):
         """get_profile_tools with explicit profile returns correct list."""
         core_tools = get_profile_tools("core")
-        assert len(core_tools) == 22
+        assert len(core_tools) == 24
 
     def test_each_tool_in_at_least_one_profile(self):
         """Every tool is in at least one non-'all' profile."""

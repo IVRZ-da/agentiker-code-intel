@@ -138,20 +138,20 @@ Details, API und Deploy-Fallen: `references/dashboard-einstellungen.md`.
 
 <!-- README_AUTO -->
 
-[![Version](https://img.shields.io/badge/version-0.6.172-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-7875%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-11-orange.svg)]()
+[![Version](https://img.shields.io/badge/version-0.6.172-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-7885%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-11-orange.svg)]()
 
 **Version:** 0.6.172
 
-**Tests:** 7875 tests
+**Tests:** 7885 tests
 
-**Tools (74):**
+**Tools (76):**
 
 **Profiles:**
 
 | Profile | Tools | Description |
 |---------|-------|-------------|
-| `all` | 74 | Alle 74 Tools (default) |
-| `core` | 22 | AST core tools: symbols, search, definition, references |
+| `all` | 76 | Alle 74 Tools (default) |
+| `core` | 24 | AST core tools: symbols, search, definition, references |
 | `search` | 15 | Code search and analysis: search_by_error, duplicates, hot_paths |
 | `edit` | 10 | AST-based code editing: replace_body, safe_delete, insert |
 | `lsp` | 25 | LSP integration: definition, references, diagnostics, completion |
@@ -210,6 +210,8 @@ Details, API und Deploy-Fallen: `references/dashboard-einstellungen.md`.
 | `code_overview` | Compact symbol overview of a file as tree view |
 | `code_pr_impact` | PR impact analysis: diff + call graph + test coverage |
 | `code_prepare_rename` | LSP prepare rename: check if a symbol can be renamed |
+| `code_project` | — |
+| `code_projects` | — |
 | `code_query` | Smart query router — auto-selects the best tool for your intent |
 | `code_refactor` | Structural search-and-replace with ast-grep (dry-run by default) |
 | `code_references` | LSP-powered cross-file reference search with AST fallback |

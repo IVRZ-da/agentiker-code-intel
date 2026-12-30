@@ -67,6 +67,8 @@ _TOOL_PROFILES: dict = {
         "code_review_assistant",
         # Portiert aus Scout (Konsolidierung)
         "code_framework", "code_ui_gap",
+        # Projektverwaltung
+        "code_projects", "code_project",
     ],
     # Core: daily drivers — navigation, search, understanding
     "core": [
@@ -89,6 +91,8 @@ _TOOL_PROFILES: dict = {
         "code_index",
         # Code review
         "code_review_assistant",
+        # Projektverwaltung
+        "code_projects", "code_project",
     ],
     # Search: AST-based search tools
     "search": [

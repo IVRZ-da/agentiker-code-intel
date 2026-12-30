@@ -119,6 +119,8 @@ _ROWS: tuple[tuple[Any, ...], ...] = (
     ("docstring_generate", "code_meta", 3, ("path", "line"), ("style",), 50, 2000, "Docstring-Entwurf (Code)", ()),
     ("generate_tests", "code_meta", 3, ("path", "line"), ("framework", "language"), 50, 2000, "Testentwurf (Code) + Zielpfad", ("tests_for_symbol",)),
     ("framework", "code_meta", 1, ("path",), ("categories", "fast"), None, 2000, "Framework-Profil: frameworks je Kategorie + summary", ()),
+    ("projects", "code_meta", 1, (), ("max_results", "query"), 30, 1500, "Projektliste: slug, name, active, path, version, branch, dirty, languages, index_mb, plans_open, findings_open", ("project",)),
+    ("project", "code_meta", 1, ("query",), (), 1, 2000, "Projektdetail: Status inkl. git, version, stack, verify, index, bughunt, plans", ("projects",)),
 
 )
 

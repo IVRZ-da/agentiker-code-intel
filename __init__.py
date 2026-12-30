@@ -406,6 +406,12 @@ def _register_ast_tools(ctx) -> None:
         CODE_WORKSPACE_SUMMARY_SCHEMA,
         _handle_code_workspace_summary,
     )
+    from .tools.projects_tool import (
+        CODE_PROJECTS_SCHEMA,
+        CODE_PROJECT_SCHEMA,
+        _handle_code_projects,
+        _handle_code_project,
+    )
 
     _AST_TOOL_REGISTRATIONS = [
         (CODE_SYMBOLS_SCHEMA, _handle_code_symbols),
@@ -465,6 +471,9 @@ def _register_ast_tools(ctx) -> None:
         (CODE_GRAPH_QUERY_SCHEMA, _handle_code_graph_query),
         # Code review
         (CODE_REVIEW_ASSISTANT_SCHEMA, _handle_code_review_assistant),
+        # Projektverwaltung
+        (CODE_PROJECTS_SCHEMA, _handle_code_projects),
+        (CODE_PROJECT_SCHEMA, _handle_code_project),
     ]
     from ._guards import line_guard
     from ._legacy_facade import legacy_facade
