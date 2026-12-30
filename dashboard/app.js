@@ -33,6 +33,7 @@
   var Card = C.Card, CardHeader = C.CardHeader, CardTitle = C.CardTitle, CardContent = C.CardContent;
   var Badge = C.Badge, Button = C.Button, Input = C.Input;
   var Select = C.Select, SelectOption = C.SelectOption, Separator = C.Separator;
+  var Tabs = C.Tabs, TabsList = C.TabsList, TabsTrigger = C.TabsTrigger;
 
   var BASE = "/api/plugins/agentiker-code-intel";
   var MSG_TIMEOUT_MS = 4000;
@@ -72,6 +73,17 @@
   function liveBadge(meta) {
     if (meta.live === false) return h(Badge, { tone: "warning" }, "Neustart nötig");
     return h(Badge, { tone: "success" }, "wirkt sofort");
+  }
+
+  function agoText(iso) {
+    if (!iso) return "";
+    try {
+      if (SDK.utils && typeof SDK.utils.isoTimeAgo === "function") {
+        var r = SDK.utils.isoTimeAgo(iso);
+        if (typeof r === "string" && r) return r;
+      }
+    } catch (e) { /* Fallback unten */ }
+    return "vor kurzem";
   }
 
   function BoolRow(props) {
@@ -284,6 +296,14 @@
     var draft = dr[0], setDraft = dr[1];
     var cf = useState(null);
     var confirmKey = cf[0], setConfirmKey = cf[1];
+    var us = useState(null);
+    var usageReport = us[0], setUsageReport = us[1];
+    var dy = useState(7);
+    var days = dy[0], setDays = dy[1];
+    var ue = useState(null);
+    var usageError = ue[0], setUsageError = ue[1];
+    var ua = useState(0);
+    var usageAt = ua[0], setUsageAt = ua[1];
 
     var load = useCallback(function () {
       if (typeof SDK.fetchJSON !== "function") {
@@ -303,7 +323,39 @@
         .catch(function (e) { setError(String(e && e.message ? e.message : e)); });
     }, []);
 
+    var loadUsage = useCallback(function (d) {
+      var useDays = d || 7;
+      if (typeof SDK.fetchJSON !== "function") return;
+      SDK.fetchJSON(BASE + "/usage?days=" + useDays)
+        .then(function (data) {
+          setUsageReport(data);
+          setUsageError(null);
+          setUsageAt(Date.now());
+        })
+        .catch(function (e) { setUsageError(String(e && e.message ? e.message : e)); });
+    }, []);
+
     useEffect(function () { load(); }, [load]);
+    useEffect(function () { loadUsage(days); }, [loadUsage, days]);
+
+    useEffect(function () {
+      if (typeof document === "undefined" || typeof setInterval !== "function") return undefined;
+      var timer = null;
+      function tick() {
+        if (document.visibilityState === "hidden") return;
+        load();
+        loadUsage(days);
+      }
+      function start() { if (!timer) timer = setInterval(tick, 30000); }
+      function stop() { if (timer) { clearInterval(timer); timer = null; } }
+      function onVis() { if (document.visibilityState === "hidden") stop(); else start(); }
+      if (document.visibilityState !== "hidden") start();
+      if (typeof document.addEventListener === "function") document.addEventListener("visibilitychange", onVis);
+      return function () {
+        stop();
+        if (typeof document.removeEventListener === "function") document.removeEventListener("visibilitychange", onVis);
+      };
+    }, [load, loadUsage, days]);
 
     var save = useCallback(function (values) {
       setBusy(true);
@@ -320,6 +372,7 @@
           }
           setError(null);
           setMessage("gespeichert");
+          loadUsage(days);
           if (typeof setTimeout === "function") {
             setTimeout(function () { setMessage(null); }, MSG_TIMEOUT_MS);
           }
@@ -328,7 +381,7 @@
           setError(String(e && e.message ? e.message : e));
         })
         .then(function () { setBusy(false); });
-    }, [status]);
+    }, [status, loadUsage, days]);
 
     var toggle = useCallback(function (key, value) {
       var meta = (status && status.settings && status.settings[key]) || {};
@@ -360,8 +413,7 @@
     var ro = status.readonly || {};
     var masterOn = s.grep_guard ? !!s.grep_guard.value : true;
 
-    return h("div", { className: "flex flex-col gap-4" },
-      h(Card, null,
+    var kopfCard = h(Card, null,
         h(CardHeader, null,
           h(CardTitle, { className: "flex items-center gap-2 flex-wrap" },
             "Code Intel",
@@ -375,9 +427,9 @@
             "Quelle: env schlägt config.yaml, config.yaml schlägt Default."),
           error ? h("div", { className: "text-xs text-destructive mt-2" }, "Fehler: " + error) : null
         )
-      ),
+    );
 
-      h(Card, null,
+    var guardsCard = h(Card, null,
         h(CardHeader, null, h(CardTitle, null, "Guards")),
         h(CardContent, null,
           GUARD_KEYS.map(function (key) {
@@ -401,9 +453,9 @@
           h("div", { className: "text-xs text-muted-foreground mt-2" },
             "grep_guard ist der Master: AUS schaltet read_file- und search_files-Guard mit ab.")
         )
-      ),
+    );
 
-      h(Card, null,
+    var policyCard = h(Card, null,
         h(CardHeader, null, h(CardTitle, null, "Policy & Auto-Begleiter")),
         h(CardContent, null,
           POLICY_KEYS.map(function (key) {
@@ -436,9 +488,9 @@
             onSave: function (values) { save(values); },
           })
         )
-      ),
+    );
 
-      h(Card, null,
+    var protokollCard = h(Card, null,
         h(CardHeader, null, h(CardTitle, null, "Protokoll & Backups")),
         h(CardContent, null,
           h(LogLevelRow, {
@@ -459,9 +511,9 @@
             onSave: function (k, v) { save(makeObj(k, v)); },
           })
         )
-      ),
+    );
 
-      h(Card, null,
+    var statusCard = h(Card, null,
         h(CardHeader, null, h(CardTitle, null, "Status")),
         h(CardContent, null,
           h("div", { className: "grid grid-cols-2 gap-x-6 gap-y-1 text-xs" },
@@ -490,7 +542,126 @@
             h(Button, { size: "sm", ghost: true, onClick: load, disabled: busy }, "Aktualisieren")
           )
         )
+    );
+
+    var report = usageReport || {};
+    var spark = report.available && report.per_day && report.per_day.length ? report.per_day : [];
+    var sparkMax = 1;
+    spark.forEach(function (d) { if (d.calls > sparkMax) sparkMax = d.calls; });
+    var daysButtons = h("div", { className: "flex gap-1" },
+      [7, 30].map(function (d) {
+        return h(Button, {
+          key: "days" + d,
+          size: "sm",
+          outlined: days !== d,
+          ghost: days === d,
+          onClick: function () { setDays(d); },
+        }, d + " Tage");
+      })
+    );
+    var usageCard = h(Card, null,
+      h(CardHeader, null,
+        h(CardTitle, { className: "flex items-center gap-2 flex-wrap" },
+          "Nutzung",
+          daysButtons,
+          h(Badge, { tone: "outline" },
+            "Stand: " + (usageAt ? agoText(new Date(usageAt).toISOString()) : "-"))
+        )
+      ),
+      h(CardContent, null,
+        usageError ? h("div", { className: "text-xs text-destructive" }, "Fehler: " + usageError) : null,
+        usageReport === null && !usageError
+          ? h("div", { className: "text-xs text-muted-foreground" }, "Lade Nutzung…")
+          : usageError
+          ? null
+          : !report.available
+          ? h("div", { className: "text-xs text-muted-foreground" }, "Kein Usage-Log verfügbar.")
+          : h("div", null,
+              h("div", { className: "grid grid-cols-2 gap-x-6 gap-y-1 text-xs" },
+                h("span", { className: "text-muted-foreground" }, "Aufrufe"),
+                h("span", null, String(report.calls || 0)),
+                h("span", { className: "text-muted-foreground" }, "Guard-Ersatz geliefert"),
+                h("span", null, String(report.guard_served || 0)),
+                h("span", { className: "text-muted-foreground" }, "Fehler"),
+                h("span", null, String(report.errors || 0)),
+                h("span", { className: "text-muted-foreground" }, "Fehlerquote"),
+                h("span", null, String(Math.round((report.error_rate || 0) * 1000) / 10) + " %"),
+                h("span", { className: "text-muted-foreground" }, "Sessions"),
+                h("span", null, String(report.sessions || 0))
+              ),
+              spark.length
+                ? h("div", { className: "flex items-end gap-1 h-16 mt-3" },
+                    spark.map(function (d) {
+                      var pct = Math.round((d.calls / sparkMax) * 100);
+                      return h("div", {
+                        key: d.date,
+                        title: d.date + ": " + d.calls + " Aufrufe, " + d.errors + " Fehler, " + d.guard + " Guard",
+                        style: {
+                          height: Math.max(4, pct) + "%",
+                          flex: "1 1 0",
+                          background: d.errors ? "#dc2626" : "#16a34a",
+                          borderRadius: "2px",
+                        },
+                      });
+                    })
+                  )
+                : null,
+              h("div", { className: "text-xs mt-3" },
+                h("div", { className: "text-muted-foreground" }, "Fehler nach Tool/Op"),
+                (report.errors_by_tool_op || []).length
+                  ? h("div", { className: "mt-1" },
+                      (report.errors_by_tool_op || []).slice(0, 10).map(function (r) {
+                        return h("div", { key: r.tool + "|" + r.op, className: "flex gap-4" },
+                          h("span", { className: "font-mono" }, r.tool),
+                          h("span", { className: "font-mono" }, r.op || "-"),
+                          h("span", null, String(r.count))
+                        );
+                      })
+                    )
+                  : h("div", { className: "text-muted-foreground mt-1" }, "keine Fehler im Zeitraum")
+              ),
+              Object.keys(report.guard_by_tool || {}).length
+                ? h("div", { className: "text-xs mt-3" },
+                    h("div", { className: "text-muted-foreground" }, "Guard-Ersatz nach Tool"),
+                    h("div", { className: "flex flex-wrap gap-2 mt-1" },
+                      Object.keys(report.guard_by_tool).map(function (k) {
+                        return h("span", { key: k }, k + ": " + report.guard_by_tool[k]);
+                      })
+                    )
+                  )
+                : null,
+              h("div", { className: "mt-3" },
+                h(Button, { size: "sm", ghost: true, onClick: function () { loadUsage(days); }, disabled: busy },
+                  "Nutzung aktualisieren")
+              )
+            )
       )
+    );
+
+    function pane(name, active, children) {
+      return h("div", { key: "pane-" + name, className: active === name ? "flex flex-col gap-4" : "hidden",
+        "data-tab": name }, children);
+    }
+
+    return h("div", { className: "flex flex-col gap-4" },
+      h(Tabs, { defaultValue: "uebersicht" }, function (active, setActive) {
+        return [
+          h(TabsList, { key: "list" },
+            h(TabsTrigger, { key: "uebersicht", value: "uebersicht", active: active === "uebersicht",
+              onClick: function () { setActive("uebersicht"); } }, "Übersicht"),
+            h(TabsTrigger, { key: "guards", value: "guards", active: active === "guards",
+              onClick: function () { setActive("guards"); } }, "Guards"),
+            h(TabsTrigger, { key: "nutzung", value: "nutzung", active: active === "nutzung",
+              onClick: function () { setActive("nutzung"); } }, "Nutzung"),
+            h(TabsTrigger, { key: "erweitert", value: "erweitert", active: active === "erweitert",
+              onClick: function () { setActive("erweitert"); } }, "Erweitert")
+          ),
+          pane("uebersicht", active, [kopfCard, statusCard]),
+          pane("guards", active, [guardsCard, policyCard]),
+          pane("nutzung", active, [usageCard]),
+          pane("erweitert", active, [protokollCard])
+        ];
+      })
     );
   }
 

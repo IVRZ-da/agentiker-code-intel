@@ -31,19 +31,31 @@ const h = (type, props, ...children) => ({ type, props, children });
 const noop = () => {};
 const realSetTimeout = setTimeout;
 global.setTimeout = () => 0;
+const intervals = [];
+global.setInterval = (fn, ms) => { intervals.push(ms); return intervals.length; };
+global.clearInterval = (id) => { intervals.push("clear"); };
+const docListeners = {};
 const appended = [];
 global.document = {
+  visibilityState: process.env.CI_HIDDEN === "1" ? "hidden" : "visible",
   currentScript: null,
   body: { appendChild: (el) => appended.push(el) },
   createElement: (tag) => ({ tag: tag, style: {}, attrs: {},
     setAttribute: function (k, v) { this.attrs[k] = v; }, textContent: "" }),
+  addEventListener: (name, fn) => { (docListeners[name] = docListeners[name] || []).push(fn); },
+  removeEventListener: (name, fn) => {
+    const arr = docListeners[name] || [];
+    const i = arr.indexOf(fn);
+    if (i >= 0) arr.splice(i, 1);
+  },
 };
 if (process.env.CI_NOSDK === "1") {
   global.window = {};
   eval(fs.readFileSync(path, "utf8"));
   realSetTimeout(() => {
     process.stdout.write(JSON.stringify({ ok: true, nosdk: appended.map((el) => el.textContent),
-      text: [], buttons: [], inputs: [], selects: [], calls: [], clickError: "", after: null }));
+      text: [], buttons: [], inputs: [], selects: [], tabs: [], bars: [], calls: [], clickError: "",
+      after: null, intervals: intervals }));
   }, 5);
 } else {
   const META = (value, extra) => Object.assign(
@@ -72,8 +84,49 @@ if (process.env.CI_NOSDK === "1") {
     usage: { available: true, days: 7, calls: 1, guard_served: 2, errors: 0, top_tools: { code_search: 1 } },
     now: 0,
   };
+  function makeUsage(n) {
+    const per_day = [];
+    for (let i = 0; i < n; i++) {
+      per_day.push({ date: "2026-12-" + String(i + 1).padStart(2, "0"), calls: i + 1, errors: 0, guard: 0 });
+    }
+    return {
+      available: process.env.CI_USAGE_OFF === "1" ? false : true, days: n, now: 0, calls: 10, errors: 2, error_rate: 0.2, guard_served: 3, sessions: 2,
+      by_tool: { code_search: 8, code_lsp: 2 }, by_op: { search: 6, overview: 2, references: 2 },
+      guard_by_tool: { code_search: 3 },
+      errors_by_tool_op: [{ tool: "code_lsp", op: "references", count: 2 }],
+      per_day: per_day, top_tools: { code_search: 8, code_lsp: 2 },
+    };
+  }
   const store = [];
   let hookIndex = 0;
+  let pendingEffects = [];
+  let effectPrev = [];
+  const cbStore = [];
+  let cbIndex = 0;
+  const cleanups = [];
+  const useCallback = (fn, deps) => {
+    const idx = cbIndex++;
+    const prev = cbStore[idx];
+    if (prev && deps && prev.deps && deps.length === prev.deps.length
+        && deps.every((d, i) => d === prev.deps[i])) {
+      return prev.fn;
+    }
+    cbStore[idx] = { fn: fn, deps: deps ? deps.slice() : null };
+    return fn;
+  };
+  const runEffects = () => {
+    for (const e of pendingEffects) {
+      const prev = effectPrev[e.idx];
+      const changed = !prev || !e.deps || !prev.deps || e.deps.length !== prev.deps.length
+        || e.deps.some((d, j) => d !== prev.deps[j]);
+      if (!changed) continue;
+      effectPrev[e.idx] = { deps: e.deps ? e.deps.slice() : null };
+      try {
+        const c = e.fn();
+        if (typeof c === "function") cleanups.push(c);
+      } catch (err) { /* Effekt-Fehler nicht testrelevant */ }
+    }
+  };
   const useState = (init) => {
     const i = hookIndex++;
     if (process.env.CI_THROW === "1" && i === 0) throw new Error("kaputt");
@@ -81,21 +134,33 @@ if (process.env.CI_NOSDK === "1") {
     if (store.length <= i) store.push(i === 0 ? STATUS : init);
     return [store[i], (v) => { store[i] = (typeof v === "function") ? v(store[i]) : v; }];
   };
+  const useEffect = (fn, deps) => {
+    pendingEffects.push({ fn: fn, deps: deps || null, idx: pendingEffects.length });
+  };
   function Component(props) { this.props = props || {}; this.state = {}; }
   Component.prototype.setState = function (s) { this.state = Object.assign({}, this.state, s); };
   const calls = [];
   const Button = function Button() { return null; };
   const Input = function Input() { return null; };
   const Select = function Select() { return null; };
-  const components = new Proxy({ Button: Button, Input: Input, Select: Select },
+  const Tabs = function Tabs() { return null; };
+  const TabsList = function TabsList() { return null; };
+  const TabsTrigger = function TabsTrigger() { return null; };
+  const components = new Proxy(
+    { Button: Button, Input: Input, Select: Select, Tabs: Tabs, TabsList: TabsList, TabsTrigger: TabsTrigger },
     { get: (t, k) => t[k] || function () { return null; } });
   global.window = {
     __HERMES_PLUGIN_SDK__: {
       React: { createElement: h, Component: Component },
-      hooks: { useState: useState, useEffect: noop, useCallback: (fn) => fn },
+      hooks: { useState: useState, useEffect: useEffect, useCallback: useCallback },
       components: components,
+      utils: { isoTimeAgo: function () { return "vor 3 M"; } },
       fetchJSON: (url, opts) => {
         calls.push({ url: url, method: (opts || {}).method || "GET", body: (opts || {}).body || "" });
+        if (String(url).indexOf("/usage") >= 0) {
+          const m = /days=(\d+)/.exec(String(url));
+          return Promise.resolve(makeUsage(m ? parseInt(m[1], 10) : 7));
+        }
         return Promise.resolve(STATUS);
       },
     },
@@ -107,8 +172,12 @@ if (process.env.CI_NOSDK === "1") {
   let buttons = [];
   let inputs = [];
   let selects = [];
+  let tabs = [];
+  let bars = [];
   let rowLabel = "";
   let wrapperTitle = "";
+  let tabsActive = null;
+  let panes = [];
   function render(node) {
     if (node == null || node === false || node === true) return [];
     if (typeof node === "string" || typeof node === "number") return [String(node)];
@@ -120,12 +189,30 @@ if (process.env.CI_NOSDK === "1") {
     if (typeof node === "object") {
       let out = [];
       const p = node.props || {};
-      if (node.type === "div" && typeof p.className === "string" && p.className.indexOf("grid grid-cols-2") >= 0) rowLabel = "";
-      if (node.type === "div" && typeof p.title === "string") wrapperTitle = p.title;
+      if (node.type === "div" && typeof p.className === "string"
+          && (p.className.indexOf("grid grid-cols-2") >= 0 || p.className === "flex gap-1")) rowLabel = "";
+      if (node.type === "div" && typeof p.title === "string") {
+        wrapperTitle = p.title;
+        if (p.title.indexOf("Aufrufe") >= 0) bars.push(p.title);
+      }
       if (node.type === "span" && p.className === "text-sm") {
         const lab = (node.children || []).filter((c) => typeof c === "string").join("");
         if (lab) rowLabel = lab;
       }
+      if (node.type === Tabs) {
+        if (tabsActive === null) tabsActive = String(p.defaultValue || "");
+        let fn = null;
+        for (const c of (node.children || [])) if (typeof c === "function") fn = c;
+        if (fn) out = out.concat(render(fn(tabsActive, (v) => { tabsActive = v; })));
+        return out;
+      }
+      if (node.type === TabsTrigger) {
+        const lab = (node.children || []).filter((c) => typeof c === "string").join("");
+        tabs.push({ label: lab, value: String(p.value || ""), active: !!p.active, onClick: p.onClick });
+        out = out.concat(render(node.children || []));
+        return out;
+      }
+      if (node.type === "div" && p["data-tab"]) panes.push({ name: String(p["data-tab"]), className: String(p.className || "") });
       if (node.type === Button) {
         const label = (node.children || []).filter((c) => typeof c === "string").join("");
         buttons.push({ label: label, row: rowLabel, disabled: !!p.disabled, title: String(p.title || ""), onClick: p.onClick });
@@ -137,7 +224,8 @@ if (process.env.CI_NOSDK === "1") {
         selects.push({ value: String(p.value || ""), row: rowLabel, disabled: !!p.disabled,
           wrapperTitle: wrapperTitle, options: (node.children || []).flatMap((c) => render(c)) });
       }
-      if (typeof node.type === "function" && node.type !== Button && node.type !== Input && node.type !== Select) {
+      if (typeof node.type === "function" && node.type !== Button && node.type !== Input
+          && node.type !== Select && node.type !== Tabs && node.type !== TabsList && node.type !== TabsTrigger) {
         out = out.concat(render(node.type(Object.assign({}, p, { children: node.children }))));
       }
       out = out.concat(render(node.children || []));
@@ -149,9 +237,14 @@ if (process.env.CI_NOSDK === "1") {
     buttons = [];
     inputs = [];
     selects = [];
+    tabs = [];
+    bars = [];
+    panes = [];
     rowLabel = "";
     wrapperTitle = "";
     hookIndex = 0;
+    pendingEffects = [];
+    cbIndex = 0;
     const comp = registered.comp;
     const isClass = typeof comp === "function" && comp.prototype && typeof comp.prototype.render === "function";
     const inst = isClass ? new comp({}) : null;
@@ -165,50 +258,89 @@ if (process.env.CI_NOSDK === "1") {
       buttons = [];
       inputs = [];
       selects = [];
+      tabs = [];
+      bars = [];
+      panes = [];
       rowLabel = "";
       wrapperTitle = "";
       hookIndex = 0;
       inst.state = comp.getDerivedStateFromError(e);
       text = render(inst.render());
     }
-    return { text: text, buttons: buttons.map((b) => ({ label: b.label, row: b.row, disabled: b.disabled, title: b.title })),
-      inputs: inputs, selects: selects, handlers: buttons };
+    return {
+      text: text,
+      buttons: buttons.map((b) => ({ label: b.label, row: b.row, disabled: b.disabled, title: b.title })),
+      inputs: inputs, selects: selects,
+      tabs: tabs.map((t) => ({ label: t.label, value: t.value, active: t.active })),
+      bars: bars.slice(),
+      panes: panes.slice(),
+      handlers: buttons, tabHandlers: tabs,
+    };
+  }
+  function flush() {
+    return Promise.resolve().then(() => Promise.resolve()).then(() => Promise.resolve())
+      .then(() => Promise.resolve()).then(() => Promise.resolve()).then(() => Promise.resolve());
   }
   const first = scan();
-  const spec = process.env.CI_CLICK || "bughunt";
-  let target = null;
-  if (spec.indexOf("row:") === 0) {
-    const r = spec.slice(4);
-    target = first.handlers.find((b) => b.row === r && b.label !== "Aktualisieren" && b.label !== "Neu laden");
-  } else {
-    target = first.handlers.find((b) => b.label === spec);
-  }
+  const beforeText = first.text;
+  // Mount-Effekte (load/loadUsage/Auto-Refresh) ausfuehren
+  runEffects();
   let clickError = "";
   let after = null;
-  if (target && typeof target.onClick === "function") {
-    try { target.onClick(); } catch (e) { clickError = String(e && e.message ? e.message : e); }
+  let loaded = null;
+  function emit() {
+    process.stdout.write(JSON.stringify({
+      name: registered.name,
+      ok: true,
+      text: loaded ? loaded.text : beforeText,
+      beforeText: beforeText,
+      buttons: loaded ? loaded.buttons : [],
+      inputs: loaded ? loaded.inputs : [],
+      selects: loaded ? loaded.selects : [],
+      tabs: loaded ? loaded.tabs : [],
+      bars: loaded ? loaded.bars : [],
+      panes: loaded ? loaded.panes : [],
+      calls: calls,
+      clickError: clickError,
+      after: after,
+      intervals: intervals,
+      cleanupCount: cleanups.length,
+    }));
   }
-  Promise.resolve().then(() => Promise.resolve()).then(() => Promise.resolve())
-    .then(() => Promise.resolve()).then(() => Promise.resolve())
-    .then(() => {
-      if (target && typeof target.onClick === "function") {
-        const second = scan();
-        after = { text: second.text, buttons: second.buttons, inputs: second.inputs, selects: second.selects };
-      }
-      realSetTimeout(() => {
-        process.stdout.write(JSON.stringify({
-          name: registered.name,
-          ok: true,
-          text: first.text,
-          buttons: first.buttons,
-          inputs: first.inputs,
-          selects: first.selects,
-          calls: calls,
-          clickError: clickError,
-          after: after,
-        }));
-      }, 5);
-    });
+  function findTarget(cur, spec) {
+    if (spec.indexOf("tab:") === 0) {
+      return cur.tabHandlers.find((t) => t.value === spec.slice(4)) || null;
+    }
+    if (spec.indexOf("row:") === 0) {
+      return cur.handlers.find((b) => b.row === spec.slice(4) && b.label !== "Aktualisieren"
+        && b.label !== "Neu laden") || null;
+    }
+    return cur.handlers.find((b) => b.label === spec) || null;
+  }
+  const clickSpecs = (process.env.CI_CLICKS || process.env.CI_CLICK || "bughunt").split("|");
+  (async () => {
+    await flush();
+    loaded = scan();
+    if (process.env.CI_VIS_TOGGLE === "1") {
+      global.document.visibilityState = "hidden";
+      (docListeners.visibilitychange || []).slice().forEach((fn) => { try { fn(); } catch (e) {} });
+    }
+    let cur = loaded;
+    for (const spec of clickSpecs) {
+      const t = findTarget(cur, spec);
+      if (!t || typeof t.onClick !== "function") continue;
+      try { t.onClick(); } catch (e) { clickError = String(e && e.message ? e.message : e); }
+      cur = scan();
+      runEffects();
+      await flush();
+      cur = scan();
+    }
+    if (clickSpecs.length) {
+      after = { text: cur.text, buttons: cur.buttons, inputs: cur.inputs, selects: cur.selects,
+        tabs: cur.tabs, bars: cur.bars, panes: cur.panes };
+    }
+    realSetTimeout(emit, 5);
+  })();
 }
 """
 
@@ -405,3 +537,105 @@ def test_ohne_sdk_hinweis_statt_weissem_tab():
     joined = "\n".join(data.get("nosdk") or [])
     assert "Dashboard-SDK ist nicht geladen" in joined
     assert "F5" in joined
+
+
+def test_tabs_and_sparkline_bars():
+    if shutil.which("node") is None:
+        pytest.skip("node nicht installiert")
+    data = _run_stub(CI_CLICK="tab:nutzung")
+    assert [t["label"] for t in data["tabs"]] == ["Übersicht", "Guards", "Nutzung", "Erweitert"]
+    assert [t["value"] for t in data["tabs"] if t["active"]] == ["uebersicht"]
+    after = data["after"]
+    assert after is not None
+    assert [t["active"] for t in after["tabs"] if t["value"] == "nutzung"] == [True]
+    assert len(after["bars"]) == 7
+    after_text = "\n".join(after["text"])
+    assert "Stand: vor 3 M" in after_text
+    assert "Fehler nach Tool/Op" in after_text
+    assert "references" in after_text
+    assert "Guard-Ersatz nach Tool" in after_text
+    assert "code_search: 3" in after_text
+
+
+def test_days_toggle_requests_30_days():
+    if shutil.which("node") is None:
+        pytest.skip("node nicht installiert")
+    data = _run_stub(CI_CLICK="30 Tage")
+    calls = data["calls"]
+    status = [c for c in calls if c["url"].endswith("/status")]
+    u7 = [c for c in calls if "days=7" in c["url"]]
+    u30 = [c for c in calls if "days=30" in c["url"]]
+    assert len(status) == 1   # Mount; Toggle loest keinen /status aus
+    assert len(u7) == 1       # Mount
+    assert len(u30) == 1      # genau ein Nachladen fuer 30 Tage
+    assert data["after"] is not None
+    assert len(data["after"]["bars"]) == 30
+
+
+def test_auto_refresh_interval_and_hidden():
+    if shutil.which("node") is None:
+        pytest.skip("node nicht installiert")
+    data = _run_stub()
+    assert 30000 in data["intervals"]
+    hidden = _run_stub(CI_HIDDEN="1")
+    assert 30000 not in hidden["intervals"]
+
+
+def test_save_reloads_usage():
+    if shutil.which("node") is None:
+        pytest.skip("node nicht installiert")
+    data = _run_stub(CI_CLICKS="30 Tage|row:LABEL_eager_tools")
+    calls = data["calls"]
+    put_idx = max(i for i, c in enumerate(calls) if c["method"] == "PUT")
+    reloads = [c["url"] for c in calls[put_idx + 1:] if "/usage" in c["url"]]
+    assert reloads
+    assert all("days=30" in u for u in reloads)
+
+
+def test_nutzung_aktualisieren_mit_gewaehlten_tagen():
+    if shutil.which("node") is None:
+        pytest.skip("node nicht installiert")
+    data = _run_stub(CI_CLICKS="30 Tage|Nutzung aktualisieren")
+    calls = data["calls"]
+    assert len([c for c in calls if "days=30" in c["url"]]) == 2  # Toggle-Effekt + Button
+    assert len([c for c in calls if "days=7" in c["url"]]) == 1   # nur Mount
+    assert len([c for c in calls if c["url"].endswith("/status")]) == 1
+
+
+def test_lade_zustand_vor_effekten():
+    if shutil.which("node") is None:
+        pytest.skip("node nicht installiert")
+    data = _run_stub()
+    before = "\n".join(data["beforeText"])
+    assert "Lade Nutzung…" in before
+    assert "Kein Usage-Log verfügbar." not in before
+
+
+def test_pane_klassen_und_tab_klick():
+    if shutil.which("node") is None:
+        pytest.skip("node nicht installiert")
+    data = _run_stub(CI_CLICK="tab:nutzung")
+    val = {p["name"]: p["className"] for p in data["panes"]}
+    assert "hidden" not in val["uebersicht"]
+    assert val["guards"] == "hidden"
+    assert val["nutzung"] == "hidden"
+    assert val["erweitert"] == "hidden"
+    aval = {p["name"]: p["className"] for p in data["after"]["panes"]}
+    assert "hidden" not in aval["nutzung"]
+    assert aval["uebersicht"] == "hidden"
+
+
+def test_visibilitychange_stoppt_refresh():
+    if shutil.which("node") is None:
+        pytest.skip("node nicht installiert")
+    data = _run_stub(CI_VIS_TOGGLE="1")
+    assert "clear" in data["intervals"]
+    assert data["cleanupCount"] >= 1
+
+
+def test_usage_unavailable_zeigt_hinweis():
+    if shutil.which("node") is None:
+        pytest.skip("node nicht installiert")
+    data = _run_stub(CI_USAGE_OFF="1")
+    text = "\n".join(data["text"])
+    assert "Kein Usage-Log verfügbar." in text
