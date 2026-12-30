@@ -138,9 +138,9 @@ Details, API und Deploy-Fallen: `references/dashboard-einstellungen.md`.
 
 <!-- README_AUTO -->
 
-[![Version](https://img.shields.io/badge/version-0.6.172-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-7893%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-11-orange.svg)]()
+[![Version](https://img.shields.io/badge/version-0.6.173-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-7893%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-11-orange.svg)]()
 
-**Version:** 0.6.172
+**Version:** 0.6.173
 
 **Tests:** 7893 tests
 
@@ -239,18 +239,19 @@ Details, API und Deploy-Fallen: `references/dashboard-einstellungen.md`.
 
 ### Recent Changelog
 
-## [0.6.172] — 2026-12-30
+## [0.6.173] — 2026-12-30
 
-Dashboard-Tab-Ausbau (Plan `codeintel-dashboard-tab-ausbau-2026-12-30`, 12 Tasks):
-Firecrawl zaehlt nicht mehr als code_intel-Call, alle 9 Settings im Tab, env-/Master-Anzeige,
-Inline-Bestaetigung fuer `grep_guard`, Error-Boundary + SDK-Fallback, neue Routen `GET /usage`,
-`GET /events` und `GET /health`, Nutzungskarte mit Sparkline/7-30-Tagen/Auto-Refresh 30 s,
-Betriebs-Karte (Index/Cache, LSP, bughunt-Tickets, Neustart-Check, Log-Pfad) mit Badge
-„Neustart ausstehend", Desktop-SDK-Paket `desktop/plugin.js` (Route `/code-intel`,
-Sidebar-Nav, Settings-Seite).
+Projektverwaltung Welle 1 (Plan `codeintel-projektverwaltung-2026-12-30`, t01–t06):
+Projekt-Bridge auf Hermes `projects.db` (Fallback JSON), Status-Aggregator je Projekt,
+code_meta-Ops `projects`/`project`, Dashboard-API `GET /projects` + `GET /projects/{slug}`,
+Desktop-Seite „Projekte" (Route `/projects`, Sidebar-Nav). Read-only; Aktionen folgen 0.6.174.
 
-### [fixed] Firecrawl nicht mehr als code_intel-Call zaehlen (t01)
-- `_usage_snapshot` filtert `plugin != "code_intel"` (vorher wurde auch `firecrawl` gezaehlt).
+### [added] Projekt-Bridge liest Hermes projects.db mit JSON-Fallback (t01)
+- `projects_bridge.py`: lazy Import von `hermes_cli.projects_db` (list_projects,
+  get_project, project_for_path, get_active_id; connect_closing nur wenn DB existiert),
+  Fallback `$HERMES_HOME/plugin-data/agentiker-code-intel/projects/projects.json`,
+  gemeinsamer Vertrag (id, slug, name, folders[], primary_path, archived, source).
+  Keine Paket-Relativimporte (Dashboard laedt per `_load_module`).
 
 
 <!-- END README_AUTO -->

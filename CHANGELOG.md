@@ -1,5 +1,40 @@
 # Changelog
 
+## [0.6.173] — 2026-12-30
+
+Projektverwaltung Welle 1 (Plan `codeintel-projektverwaltung-2026-12-30`, t01–t06):
+Projekt-Bridge auf Hermes `projects.db` (Fallback JSON), Status-Aggregator je Projekt,
+code_meta-Ops `projects`/`project`, Dashboard-API `GET /projects` + `GET /projects/{slug}`,
+Desktop-Seite „Projekte" (Route `/projects`, Sidebar-Nav). Read-only; Aktionen folgen 0.6.174.
+
+### [added] Projekt-Bridge liest Hermes projects.db mit JSON-Fallback (t01)
+- `projects_bridge.py`: lazy Import von `hermes_cli.projects_db` (list_projects,
+  get_project, project_for_path, get_active_id; connect_closing nur wenn DB existiert),
+  Fallback `$HERMES_HOME/plugin-data/agentiker-code-intel/projects/projects.json`,
+  gemeinsamer Vertrag (id, slug, name, folders[], primary_path, archived, source).
+  Keine Paket-Relativimporte (Dashboard laedt per `_load_module`).
+
+### [added] Status-Aggregator je Projekt (t02)
+- `projects_status.py`: Git (branch, dirty, ahead/behind, HEAD; Timeout 2.5 s,
+  noninteraktiv, injizierbarer Runner), Version, Sprachen/Manifeste, Verify-Kommandos,
+  Index-Caches je Ordner-Hash (symidx/search/code_graph/callgraph: exists/bytes/mtime,
+  symidx-Eintraege), bughunt (Sessions, Findings offen), plan_follow (total/open),
+  cache_mb. `build_projects_status()` mit TTL-Cache 60 s + Lock und `reset_cache()`.
+
+### [added] code_meta-Ops projects + project (t03)
+- `projects` (Liste, query/max_results) und `project` (query=Name/Slug/Pfad) im
+  code_meta-Dispatcher; Schema ohne neue Parameter (Token-Gate 6.838 <= 7.200 Tok).
+- op_meta-Zeilen, `_profiles` (all + core), Registrierung in `__init__.py`;
+  op_meta-/namespace-Konsistenztests angepasst (76 Op-Metas, 83 sichtbare Ops).
+
+### [added] Dashboard-API GET /projects und GET /projects/{slug} (t04)
+- Liste (Summary-Felder, active_slug, version, generated_at) mit Fehlerisolation
+  (Einzelprojekt-Fallback), Detail 404/500-Semantik; Module per `_load_module` geladen.
+
+### [added] Desktop-Seite „Projekte" (t05)
+- `desktop/plugin.js`: Route `/projects` + Nav „Projekte" (codicon repo), Projektkarten,
+  Detailansicht mit Zurueck-Button, Lade-/Fehlerzustand; kein Build, kein JSX.
+
 ## [0.6.172] — 2026-12-30
 
 Dashboard-Tab-Ausbau (Plan `codeintel-dashboard-tab-ausbau-2026-12-30`, 12 Tasks):
