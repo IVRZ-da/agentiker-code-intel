@@ -162,6 +162,12 @@ class TestUnusedAnhang:
     def test_output_mode_is_restored(self, monkeypatch):
         from code_intel import _fmt
 
+        # Der Test prueft die Modus-Wiederherstellung, nicht das Zeitbudget:
+        # unter Volllast (Coverage-Lauf, xdist) riss der 0.8-s-Timeout den
+        # gepatchten Fake weg -> Flake in der Volllauf-Suite.
+        monkeypatch.setattr(hooks, "_AUTO_DIAG_TIMEOUT_S", 30.0)
+        monkeypatch.setattr(hooks, "_AUTO_UNUSED_TIMEOUT_S", 30.0)
+
         seen: list[str] = []
 
         def fake_diag(path, _raw=False, **kwargs):

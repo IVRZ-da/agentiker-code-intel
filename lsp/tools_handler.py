@@ -206,28 +206,52 @@ def _handle_code_callees(args, **kw):
 # ---------------------------------------------------------------------------
 
 
+def _wss_ext_order(anchor: Path) -> tuple:
+    """Extension-Reihenfolge nach Dominanz im Baum (t3, 2026-12-30).
+
+    Vorher fest (.ts vor .py): in einem Python-Repo mit einer JS-Datei wurde die
+    JS-Datei zum Anker, `language` damit javascript, der AST-Fallback scannte nur
+    JS → 0 Treffer (workspace_symbols war so fuer Python-Repos tot).
+    """
+    import os
+
+    exts = (".ts", ".tsx", ".js", ".jsx", ".py", ".go", ".rs", ".rt")
+    counts: dict = {}
+    seen = 0
+    for dirpath, dirnames, filenames in os.walk(anchor):
+        dirnames[:] = [d for d in dirnames if d not in _WSS_SKIP_DIRS]
+        for fn in filenames:
+            ext = os.path.splitext(fn)[1]
+            if ext in exts:
+                counts[ext] = counts.get(ext, 0) + 1
+            seen += 1
+        if seen >= 4000:
+            break
+    return tuple(sorted(exts, key=lambda e: (-counts.get(e, 0), exts.index(e))))
+
+
 def _wss_find_anchor_file(anchor: Path) -> Path:
     """Wenn anchor ein Dir ist, finde eine passende Source-Datei für LSP-Seeding.
 
     Bevorzugt bekannte Projektverzeichnisse (packages, apps, src, lib, app)
-    mit gängigen Source-Extensions.
+    und dort die im Projekt haeufigste Source-Endung.
     """
     if not anchor.is_dir():
         return anchor
     _PREFERRED_ANCHOR_DIRS = ("packages", "apps", "src", "lib", "app")
-    _SMART_EXTENSIONS = (".ts", ".tsx", ".js", ".jsx", ".py", ".go", ".rs", ".rt")
+    smart_extensions = _wss_ext_order(anchor)
     hit = None
     for pref_dir in _PREFERRED_ANCHOR_DIRS:
         candidate = anchor / pref_dir
         if candidate.is_dir():
-            for ext in _SMART_EXTENSIONS:
+            for ext in smart_extensions:
                 hit = next(candidate.rglob(f"*{ext}"), None)
                 if hit:
                     break
         if hit:
             break
     if not hit:
-        for ext in _SMART_EXTENSIONS:
+        for ext in smart_extensions:
             hit = next(anchor.rglob(f"*{ext}"), None)
             if hit:
                 break
@@ -504,7 +528,9 @@ def code_workspace_symbols_tool(
         root = Path(uri_to_path(_root_uri)) if _root_uri else Path(anchor)
         if root.is_file():
             root = root.parent
-        fb = _wss_ast_fallback(query, root, kind, max_results, lang)
+        # t3: der AST-Fallback filtert nur auf eine explizit angeforderte Sprache.
+        # Eine erkannte (evtl. falsche) Sprache liess ihn sonst nur 0-1 Dateien scannen.
+        fb = _wss_ast_fallback(query, root, kind, max_results, language)
         payload = {
             "query": query,
             "language": lang,

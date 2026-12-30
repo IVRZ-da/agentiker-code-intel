@@ -972,22 +972,25 @@ def _bughunt_intent_hint(kwargs: dict) -> Optional[str]:
 
 _STEERING_NAMESPACED = (
     "## Code Intelligence (code_intel) — use before read_file/grep/patch\n"
-    "Seven dispatchers, each with an `op` argument (AST/LSP-based, no false positives). "
-    "Output is JSON unless `format=\"panel\"`.\n"
-    "`code_search` is a direct tool (call it without `tool_call`). The other six are "
-    "deferred while `tool_search` is active — call one in a step:\n"
-    '  tool_call({"calls":[{"name":"code_lsp","arguments":{"op":"references","path":"…","line":N}}]})\n'
+    "All eight dispatchers are direct tools and take `op` like any listed tool: "
+    "`code_search`, `code_lsp`, `code_graph`, `code_edit`, `code_review`, `code_git`, "
+    "`code_meta`, `bughunt`. Never wrap them in `tool_call` (that is only for deferred "
+    "tools). Output is JSON unless `format=\"panel\"`.\n"
     "- `code_search op=overview` — 'what is in this file' for ~300 chars instead of a "
-    "full read_file; `op=symbols|search|capsule|todo_finder|explain` for the rest\n"
+    "full read_file; `op=symbols|search|capsule|find|todo_finder|explain` for the rest\n"
     "Projektauftrag mit Verzeichnis: zuerst code_search op=\"search\"/\"find\" path=\"<dir>\", "
     "nicht ganze Dateien lesen.\n"
-    "- `code_lsp op=definition|references|hover|diagnostics` — navigation; run "
-    "`op=diagnostics` after every edit instead of waiting for tsc/build\n"
+    "- `code_lsp op=definition|references|hover|signatures|diagnostics` — navigation; "
+    "edits run diagnostics automatically, call `op=diagnostics` only for details\n"
     "- `code_graph op=impact|callers|callees|dependency_graph` — blast radius before "
     "changing a symbol\n"
-    "- `code_edit op=rename|refactor|replace_body|insert_before|insert_after` — semantic "
-    "edits, dry_run=true first\n"
-    "- `code_review`, `code_git`, `code_meta` — review, history, workspace metadata\n"
+    "- Source edit (every change to code) -> `code_edit`: `op=replace_body` (whole "
+    "definition of any symbol, also module-level constants), `op=refactor` (pattern/"
+    "rewrite), `op=rename`, `op=insert_before|insert_after`, `op=safe_delete`; "
+    "dry_run=true first. `patch`/`write_file` only for non-code files or hunks that "
+    "span several symbols.\n"
+    "- `code_review op=pr_impact|diff_analysis|security_scan` before commit; "
+    "`code_git op=git_blame|timeline|git_log_symbol` for history\n"
     "read_file stays correct for exact line ranges and non-code files; use code_* for "
     "anything structural.\n"
 )
@@ -2008,7 +2011,7 @@ def on_grep_guard(**kwargs: Any) -> Optional[dict]:
 # git commit mit Source-Aenderungen, ohne dass die Session code_review benutzt
 # hat -> Block mit kopierfertigem Aufruf. Docs-only, Plan-Store und
 # CODE_INTEL_POLICY=0 (Setting policy_enforce) bleiben frei.
-_COMMIT_RE = re.compile(r"\bgit\s+commit\b")
+_COMMIT_RE = re.compile(r"\bgit\b(?:\s+-C\s+\S+)?\s+commit\b")
 
 _COMMIT_GATE_MESSAGE = (
     "🚫 code_intel Commit-Gate: Source-Aenderungen ohne code_review in dieser Session "
@@ -2046,6 +2049,37 @@ def _changed_source_files(cwd: str) -> list[str]:
         return []
 
 
+_COMMIT_CD_RE = re.compile(r"\bcd\s+(['\"]?)([^\s'\"&;|]+)\1")
+_COMMIT_GIT_C_RE = re.compile(r"\bgit\s+-C\s+(['\"]?)([^\s'\"&;|]+)\1")
+
+
+def _commit_repo_dir(command: str, session_id: str) -> str:
+    """Repo-Verzeichnis fuer das Commit-Gate (t2, 2026-12-30).
+
+    Die Session-cwd ist ``/home/jo`` und kein Git-Repo — das Gate lief damit
+    ins Leere (10 Commits, 0 Blocks). Repo kommt jetzt aus dem Kommando
+    (``cd <repo> && git commit`` oder ``git -C <repo> commit``), sonst Session-cwd.
+    """
+    target = ""
+    m = _COMMIT_GIT_C_RE.search(command or "")
+    if m:
+        target = m.group(2)
+    if not target:
+        m = _COMMIT_CD_RE.search(command or "")
+        target = m.group(2) if m else ""
+    if target:
+        target = os.path.expanduser(target)
+        if not os.path.isabs(target):
+            base = _session_cwd(session_id) or os.getcwd()
+            target = os.path.join(base, target)
+        target = os.path.normpath(target)
+        # Nur ein echtes Repo (Arbeitsbaum: .git Datei oder Verzeichnis) zaehlt;
+        # sonst (Test-Fixtures, Platzhalter wie "repo") Fallback auf Session-cwd.
+        if os.path.exists(os.path.join(target, ".git")):
+            return target
+    return _session_cwd(session_id) or os.getcwd()
+
+
 def _session_code_review_seen(session_id: str) -> bool:
     try:
         from .usage import session_ops
@@ -2076,7 +2110,7 @@ def on_commit_gate(**kwargs: Any) -> Optional[dict]:
         session_id = str(kwargs.get("session_id") or "")
         if _session_code_review_seen(session_id):
             return None
-        cwd = _session_cwd(session_id) or os.getcwd()
+        cwd = _commit_repo_dir(command, session_id)
         changed = _changed_source_files(cwd)
         if not changed:
             return None
