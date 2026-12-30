@@ -1,5 +1,34 @@
 # Changelog
 
+## [0.6.174] — 2026-12-30
+
+Projektverwaltung Welle 2 (Plan `codeintel-projektverwaltung-2026-12-30`, t07–t11):
+schreibende Aktionen create/use, Discovery-Scan, Cache-Cleanup (dry-run Default),
+Schreib-UI in der Desktop-Seite `Projekte`.
+
+### [added] create + use in Bridge, Op und API (t07)
+- `projects_bridge.create_project`/`use_project` (Hermes `projects.db` bzw. Fallback-JSON,
+  atomarer Write): Name/Pfad-Validierung, Duplikat-Guard (409/conflict mit bestehendem Slug),
+  Slugify mit `-2`/`-3`-Suffix, `BridgeError(code)` invalid|conflict|not_found|unavailable.
+- `code_project` action=create|use (+ path), `POST /projects`, `POST /projects/{slug}/use`.
+
+### [added] Discovery-Scan (t08)
+- `projects_discover.py`: bounded Scan (Tiefe 4, max 4000 Dirs, max 200 Kandidaten,
+  Skip-/Hidden-Ordner) nach `.git`/Manifest-Markern unter `~/dev` und `~/projekte`;
+  `already_registered` gegen registrierte Ordner; read-only.
+- `code_project` action=discover (path=Roots) und `GET /projects/discover?roots=` (Route vor
+  `/projects/{slug}`).
+
+### [added] Cache-Cleanup mit dry-run Default (t09)
+- `projects_cleanup.py`: klassifiziert `symidx`/`search`/`callgraph`/`code_graph`-Dateien
+  (junk-root, root fehlt, symidx unlesbar, ohne symidx-root); registrierte Projektordner
+  sind geschuetzt; `dry_run=True` Default, `dry_run=False` loescht und zaehlt Fehler.
+- `code_project` action=cleanup (+ dry_run) und `POST /projects/cleanup {"dry_run": bool}`.
+
+### [added] Schreib-UI in der Desktop-Seite „Projekte" (t10)
+- Formular Projekt anlegen (Name/Pfad), Button „Aktiv setzen" je Karte, Discovery-Karte
+  mit „Registrieren", Cleanup-Karte mit Vorschau + „Wirklich löschen"; API-Fehler sichtbar.
+
 ## [0.6.173] — 2026-12-30
 
 Projektverwaltung Welle 1 (Plan `codeintel-projektverwaltung-2026-12-30`, t01–t06):
