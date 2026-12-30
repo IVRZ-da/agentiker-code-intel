@@ -1548,21 +1548,8 @@ def _quote_mask(text: str) -> list[bool]:
     return mask
 
 
-def _grep_unit_replaceable(unit: str) -> bool:
-    """True, wenn der grep-Aufruf im Pipe-Verbund durch code_search ersetzbar ist.
-
-    Nur genau ein grep, Muster = plain-Bezeichner (``_PLAIN_IDENT``), keine
-    Regex-/Selektionsflags und keine Weiterverarbeitung im selben Verbund.
-    Alles andere (Regex, ``-v``/``-c``/``-l``/``-o``/``-q``/``-m``/``-E``/``-f``,
-    Pipes mit awk/sed/sort/...) bleibt frei.
-    """
-    mask = _quote_mask(unit)
-    invocations = [m for m in _GREP_INVOCATION_RE.finditer(unit) if not mask[m.start()]]
-    if len(invocations) != 1:
-        return False
-    if _GREP_TRANSFORM.search(_strip_quoted(unit).lower()):
-        return False
-    m = invocations[0]
+def _grep_invocation_replaceable(m: re.Match) -> bool:
+    """Einzelner grep-Aufruf: plain-Bezeichner, keine Regex-/Selektionsflags."""
     pattern = m.group("dq") or m.group("sq") or m.group("bare") or ""
     if not _PLAIN_IDENT.match(pattern):
         return False
@@ -1574,6 +1561,25 @@ def _grep_unit_replaceable(unit: str) -> bool:
             if any(ch in _GREP_SELECT_SHORT for ch in tok[1:]):
                 return False
     return True
+
+
+def _grep_unit_replaceable(unit: str) -> bool:
+    """True, wenn der grep-Aufruf im Pipe-Verbund durch code_search ersetzbar ist.
+
+    t12: geprueft wird der ERSTE grep-Aufruf (die Datenquelle). Folge-greps im
+    selben Verbund (``grep -rn foo src/ | grep -v test``) filtern nur dessen
+    Ausgabe — der Scan selbst ist weiter ein plain-Bezeichner-Scan. Vorher
+    machte ``len(invocations) != 1`` den ganzen Verbund frei (141 Kommandos/7d).
+    Regex-/Selektionsflags am ersten grep und Transformationen
+    (awk/sed/sort/uniq/cut/tr/jq/perl/python/node) bleiben frei.
+    """
+    mask = _quote_mask(unit)
+    invocations = [m for m in _GREP_INVOCATION_RE.finditer(unit) if not mask[m.start()]]
+    if not invocations:
+        return False
+    if _GREP_TRANSFORM.search(_strip_quoted(unit).lower()):
+        return False
+    return _grep_invocation_replaceable(invocations[0])
 
 
 _RANGE_READ_WORDS = frozenset({"head", "tail", "sed"})
@@ -1659,6 +1665,15 @@ def classify_terminal_command(command: str) -> str:
         return "allow"
 
     if _GREP.search(low):
+        # t12: ``for f in src/*.py; do grep -n foo $f; done`` — Schleifenkopf
+        # traegt das Quellmuster, der Rumpf den plain-ident-grep. Gleiche Regel
+        # wie beim Lese-Loop (R26-06): ohne sie rutschten 27 Loops/7d durch.
+        if (
+            re.search(r"\bfor\s+\w+\s+in\b", low)
+            and _grep_unit_replaceable(command)
+            and _SRC_EXT.search(command.lower())
+        ):
+            return "block"
         # R28-08: geprueft wird je Kommando-Einheit (Pipe bleibt zusammen,
         # ``;``/``&&``/``||`` trennen). Vorher galt eine Source-Endung irgendwo
         # in der Zeile fuer den ganzen Aufruf: ``python3 gen.py > out.log;

@@ -28,6 +28,8 @@ class TestGrepScope:
         "grep --include=*.py -rn foo .",
         "rg -n foo src/",
         "grep -rn foo . | head -20",
+        # t12: Mehrfach-grep im selben Verbund — erster grep ist plain-ident
+        "grep -rn foo . | grep -v test",
     ])
     def test_plain_ident_grep_blockt(self, command):
         assert c(command) == "block", command
@@ -46,8 +48,7 @@ class TestGrepScope:
         "grep -q foo src/app.py",
         "grep -f patterns.txt src/app.py",
         "grep --invert-match foo src/app.py",
-        # Weiterverarbeitung im selben Verbund
-        "grep -rn foo . | grep -v test",
+        # Weiterverarbeitung im selben Verbund (Transformation)
         "grep -rn foo . | sort",
         "grep -rn foo . | awk '{print $1}'",
     ])
