@@ -385,6 +385,23 @@ def _param_meta(
     return meta
 
 
+def _default_project_path() -> str:
+    """Ordner des aktiven Projekts, wenn ``project_default_path`` an ist (sonst "")."""
+    try:
+        from ._settings import get_setting
+
+        if not get_setting("project_default_path"):
+            return ""
+    except Exception:  # noqa: BLE001 — Setting darf den Dispatcher nie brechen
+        return ""
+    try:
+        from . import projects_bridge
+
+        return projects_bridge.active_project_path()
+    except Exception:  # noqa: BLE001
+        return ""
+
+
 def _error(msg: str, hint: str = "", reason_code: str = "") -> str:
     """Error payload — JSON, so callers can parse it like every other tool.
 
@@ -1666,6 +1683,15 @@ def _make_handler(
         tool = catalog.get(tool_name)
         if tool is None or tool.get("handler") is None:
             return _error(f"{group}: op '{op}' has no handler ({tool_name} not registered)")
+
+        # 0.6.175 (t13): Setting project_default_path — ops mit path-Parameter, die
+        # ohne path gerufen werden, laufen auf dem Ordner des aktiven Projekts.
+        if not (isinstance(payload.get("path"), str) and payload["path"].strip()):
+            _props = ((tool.get("schema") or {}).get("parameters") or {}).get("properties") or {}
+            if "path" in _props:
+                _default_path = _default_project_path()
+                if _default_path:
+                    payload["path"] = _default_path
 
         # 0.6.167: Legacy-Alias session_id -> hunt_id. Das Schema fuehrt seit der
         # Umbenennung hunt_id; ein alter Aufruf mit session_id soll dennoch beim

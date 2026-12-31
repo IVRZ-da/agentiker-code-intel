@@ -78,7 +78,7 @@ def test_status_lists_all_settings_with_source(api):
     assert set(settings) == {
         "grep_guard", "read_file_guard", "search_files_guard",
         "policy_enforce", "ticket_ttl_min", "log_level", "backup_dir",
-        "transform_enabled", "eager_tools",
+        "transform_enabled", "eager_tools", "project_default_path",
     }
     assert settings["read_file_guard"]["value"] is False
     assert settings["read_file_guard"]["source"] == "config"

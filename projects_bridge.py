@@ -316,6 +316,33 @@ def active_project() -> Optional[dict[str, Any]]:
     return get_project(active) if active else None
 
 
+def active_project_path() -> str:
+    """Ordner des aktiven Projekts (primary ordner, sonst erster existierender) oder ''."""
+    try:
+        record = active_project()
+    except Exception:  # noqa: BLE001 — Default-Pfad darf nie werfen
+        return ""
+    if not isinstance(record, dict):
+        return ""
+    candidates: list[str] = []
+    folders = record.get("folders")
+    if isinstance(folders, list):
+        for entry in folders:
+            if isinstance(entry, dict) and isinstance(entry.get("path"), str):
+                if entry.get("is_primary"):
+                    candidates.insert(0, entry["path"])
+                else:
+                    candidates.append(entry["path"])
+    primary = record.get("primary_path")
+    if isinstance(primary, str) and primary.strip():
+        candidates.append(primary)
+    for candidate in candidates:
+        path = _norm_path(candidate)
+        if path and os.path.isdir(path):
+            return path
+    return ""
+
+
 # ── Schreibende API (Welle 2, t07) ───────────────────────────────────────────
 
 

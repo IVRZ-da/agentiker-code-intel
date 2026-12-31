@@ -300,3 +300,33 @@ def test_project_action_cleanup(tmp_path):
         "query": "", "action": "cleanup", "dry_run": False,
     }))
     assert handled["status"] == "ok"
+
+
+def test_active_project_path(monkeypatch, tmp_path):
+    bridge = sys.modules["code_intel.projects_bridge"] if "code_intel.projects_bridge" in sys.modules else None
+    if bridge is None:
+        bridge = importlib.import_module("code_intel.projects_bridge")
+    root = tmp_path / "proj"
+    root.mkdir()
+    other = tmp_path / "other"
+    other.mkdir()
+
+    monkeypatch.setattr(bridge, "active_project", lambda: {
+        "id": "p1", "primary_path": str(root),
+        "folders": [{"path": str(root), "is_primary": True}],
+    })
+    assert bridge.active_project_path() == str(root)
+
+    monkeypatch.setattr(bridge, "active_project", lambda: None)
+    assert bridge.active_project_path() == ""
+
+    monkeypatch.setattr(bridge, "active_project", lambda: {
+        "primary_path": str(tmp_path / "weg"), "folders": [],
+    })
+    assert bridge.active_project_path() == ""
+
+    monkeypatch.setattr(bridge, "active_project", lambda: {
+        "primary_path": None,
+        "folders": [{"path": str(tmp_path / "missing")}, {"path": str(other)}],
+    })
+    assert bridge.active_project_path() == str(other)

@@ -135,6 +135,18 @@ SETTINGS: dict[str, dict[str, Any]] = {
             "~/.hermes/cache/scratch/code_intel_backups."
         ),
     },
+    "project_default_path": {
+        "env": "CODE_INTEL_PROJECT_DEFAULT_PATH",
+        "type": "bool",
+        "default": False,
+        "live": True,
+        "label": "Aktives Projekt als Default-Pfad",
+        "description": (
+            "Fehlt einem code_*-Aufruf das path-Argument, wird der Ordner des "
+            "aktiven Hermes-Projekts (projects.db) verwendet statt des Prozess-cwd. "
+            "Aus = Prozess-cwd wie bisher."
+        ),
+    },
 }
 
 #: (Pfad, mtime_ns, ctime_ns, ino, size) -> settings-Dict aus config.yaml.

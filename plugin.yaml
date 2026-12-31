@@ -65,6 +65,10 @@ config_schema:
   backup_dir:
     type: str
     description: "Zielverzeichnis fuer Backups vor Refactorings. Leer = ~/.hermes/cache/scratch/code_intel_backups."
+  project_default_path:
+    type: bool
+    default: false
+    description: "Fehlt einem code_*-Aufruf das path-Argument, wird der Ordner des aktiven Hermes-Projekts (projects.db) verwendet statt des Prozess-cwd. Aus = Prozess-cwd."
 # Deklarierte Faehigkeiten fuer den Hermes-Plugin-Katalog (`hermes plugins validate`).
 # Der Validator vergleicht `provides_*` mit dem, was register() tatsaechlich registriert:
 #   undeclared  (registriert, aber nicht deklariert) -> harter Fehler

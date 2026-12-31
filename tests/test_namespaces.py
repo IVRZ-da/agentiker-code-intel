@@ -566,3 +566,102 @@ class TestHostContext:
             session_id=self.HOST_SID,
         )
         assert calls == [self.HOST_SID]
+
+
+# ─── t13: Setting project_default_path ───────────────────────────────────────
+
+
+class TestProjectDefaultPath:
+    """Setting project_default_path: aktives Projekt als Default-Pfad (Default aus)."""
+
+    @staticmethod
+    def _spec(fake_catalog, monkeypatch):
+        monkeypatch.setitem(ns.GROUPS, "code_search", {"description": "d", "ops": ["alpha", "beta"]})
+        return ns.build_tool_specs(fake_catalog)[0]
+
+    @staticmethod
+    def _bridge(monkeypatch, path):
+        import importlib
+
+        bridge = importlib.import_module("code_intel.projects_bridge")
+        monkeypatch.setattr(bridge, "active_project_path", lambda: path)
+
+    def test_default_aus_fuellt_nichts(self, fake_catalog, monkeypatch, tmp_path):
+        project = tmp_path / "proj"
+        project.mkdir()
+        self._bridge(monkeypatch, str(project))
+        monkeypatch.delenv("CODE_INTEL_PROJECT_DEFAULT_PATH", raising=False)
+        seen: dict = {}
+
+        def capture(args):
+            seen.update(args)
+            return json.dumps({"status": "ok"})
+
+        fake_catalog["code_alpha"]["handler"] = capture
+        spec = self._spec(fake_catalog, monkeypatch)
+        out = json.loads(spec["handler"]({"op": "alpha"}))
+        assert out.get("status") == "error"
+        assert seen == {}
+
+    def test_default_an_nutzt_aktives_projekt(self, fake_catalog, monkeypatch, tmp_path):
+        project = tmp_path / "proj"
+        project.mkdir()
+        self._bridge(monkeypatch, str(project))
+        monkeypatch.setenv("CODE_INTEL_PROJECT_DEFAULT_PATH", "1")
+        seen: dict = {}
+
+        def capture(args):
+            seen.update(args)
+            return json.dumps({"status": "ok"})
+
+        fake_catalog["code_alpha"]["handler"] = capture
+        spec = self._spec(fake_catalog, monkeypatch)
+        out = json.loads(spec["handler"]({"op": "alpha"}))
+        assert out["status"] == "ok"
+        assert seen["path"] == str(project)
+
+    def test_expliziter_path_gewinnt(self, fake_catalog, monkeypatch, tmp_path):
+        project = tmp_path / "proj"
+        project.mkdir()
+        self._bridge(monkeypatch, str(project))
+        monkeypatch.setenv("CODE_INTEL_PROJECT_DEFAULT_PATH", "1")
+        seen: dict = {}
+
+        def capture(args):
+            seen.update(args)
+            return json.dumps({"status": "ok"})
+
+        fake_catalog["code_alpha"]["handler"] = capture
+        spec = self._spec(fake_catalog, monkeypatch)
+        spec["handler"]({"op": "alpha", "path": "/x.py"})
+        assert seen["path"] == "/x.py"
+
+    def test_ops_ohne_path_param_unberuehrt(self, fake_catalog, monkeypatch, tmp_path):
+        project = tmp_path / "proj"
+        project.mkdir()
+        self._bridge(monkeypatch, str(project))
+        monkeypatch.setenv("CODE_INTEL_PROJECT_DEFAULT_PATH", "1")
+        seen: dict = {}
+
+        def capture(args):
+            seen.update(args)
+            return json.dumps({"status": "ok"})
+
+        fake_catalog["code_beta"]["handler"] = capture
+        spec = self._spec(fake_catalog, monkeypatch)
+        spec["handler"]({"op": "beta", "query": "q"})
+        assert "path" not in seen
+
+    def test_helper_when_setting_aus_oder_bridge_fehlt(self, monkeypatch):
+        import importlib
+
+        monkeypatch.delenv("CODE_INTEL_PROJECT_DEFAULT_PATH", raising=False)
+        assert ns._default_project_path() == ""
+        monkeypatch.setenv("CODE_INTEL_PROJECT_DEFAULT_PATH", "1")
+        bridge = importlib.import_module("code_intel.projects_bridge")
+
+        def boom():
+            raise RuntimeError("kaputt")
+
+        monkeypatch.setattr(bridge, "active_project_path", boom)
+        assert ns._default_project_path() == ""
