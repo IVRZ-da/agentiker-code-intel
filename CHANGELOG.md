@@ -84,6 +84,20 @@ Default ist die **Deferred-Einzeltool-Flaeche** statt der 8 Namespace-Dispatcher
   generischer Chat/defekte messages).
 - Referenz: `references/tool-search-recall-2027-01.md` (t1-Baseline + Suchbegriffe).
 
+### [changed] Plugin-Skill progressiv aufgeteilt (t6)
+- `skills/SKILL.md`: 83.767 B -> 10.300 B (Limit 20.480 B), Neufassung als
+  Betriebskern (Tool-Flaeche 0.6.176: Default deferred 4 eager/75 deferred,
+  Dispatcher-Opt-in, 79 Tools, 11 DEPRECATED_TOOLS, 79 Ops/65 OP_META,
+  Tool-Wahl-Tabelle, Trigger-Hooks aus t5, Settings/Env, Tests/Gates, Release).
+- Ausgelagert (verbatim mit Kopf/Navigationshinweis):
+  `skills/references/patterns-legacy.md` (Patterns 1-36 + Intro, 38.971 B),
+  `skills/references/contracts-and-operations.md` (v0.4.0-Release bis Adoption
+  0.6.168: Gates, Fehlerklassen, ast-grep-/LSP-Vertraege, Grenzen, bughunt-
+  Dispatcher; 45.157 B).
+- `tests/test_docs_weight.py` (neu): Limit 20 KiB, alle `references/`- und
+  `../references/`-Links existieren, Kern-Tokens vorhanden.
+- Frontmatter-Version auf 0.6.176 gezogen.
+
 ## [0.6.175] — 2026-12-31
 
 Projektverwaltung Welle 3 (Plan `codeintel-projektverwaltung-2026-12-30`, t12–t15):
