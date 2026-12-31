@@ -24,6 +24,12 @@ logger = _setup_code_intel_logger(__name__)
 # eines Temp-Verzeichnisses, blockierte der Aufruf minutenlang (die Testsuite
 # hing an test_go_function_definition).
 _DIR_SCAN_MAX_FILES = 3000
+# t7: Textsuche-Fallback fuer Verzeichnisse ohne Quelldateien (Docs-Ordner).
+_TEXT_FALLBACK_SUFFIXES = (
+    ".md", ".markdown", ".rst", ".txt", ".adoc", ".org",
+    ".json", ".yaml", ".yml", ".toml", ".ini", ".cfg", ".conf",
+)
+_TEXT_FALLBACK_MAX_BYTES = 512 * 1024
 _DIR_SCAN_MAX_DEPTH = 12
 _DIR_SCAN_TIME_S = 5.0
 
@@ -680,6 +686,95 @@ def _scan_truncated(scan_stats: dict) -> bool:
     return bool(scan_stats.get("truncated"))
 
 
+def _noncode_directory_search(
+    target: Path,
+    term: str,
+    max_results: int,
+    _raw: bool,
+) -> str:
+    """t7: Verzeichnis ohne Quellcode — Nicht-Code-Textdateien als Textsuche.
+
+    ``walk_files`` kennt nur ``_EXT_TO_LANG``; ein Docs-Ordner ergab deshalb
+    ``No matches found`` mit ``files_scanned: 0`` (stille Falsch-negative).
+    Gesucht wird als case-insensitiver Teilstring in .md/.txt/... und
+    endungslosen Textdateien, bounded (Datei-Cap, kein NUL-Byte, Walk-Budget).
+    """
+    needle = term.lower()
+    results: list[dict] = []
+    remaining = max_results
+    scanned = 0
+    truncated = False
+    scan_stats: dict = {}
+    for raw_path in walk_files(
+        str(target),
+        (),
+        max_files=_DIR_SCAN_MAX_FILES,
+        max_depth=_DIR_SCAN_MAX_DEPTH,
+        time_budget_s=_DIR_SCAN_TIME_S,
+        stats=scan_stats,
+    ):
+        if remaining <= 0:
+            truncated = True
+            break
+        path = Path(raw_path)
+        suffix = path.suffix.lower()
+        if suffix in _EXT_TO_LANG:
+            continue
+        if suffix and suffix not in _TEXT_FALLBACK_SUFFIXES:
+            continue
+        try:
+            if path.stat().st_size > _TEXT_FALLBACK_MAX_BYTES:
+                continue
+            blob = path.read_bytes()
+        except OSError:
+            continue
+        if b"\x00" in blob:
+            continue
+        text = blob.decode("utf-8", errors="replace")
+        scanned += 1
+        for lineno, line in enumerate(text.splitlines(), 1):
+            if needle not in line.lower():
+                continue
+            results.append({
+                "file": str(path),
+                "line": lineno,
+                "text": line.strip()[:200],
+            })
+            remaining -= 1
+            if remaining <= 0:
+                truncated = True
+                break
+    scan_truncated = _scan_truncated(scan_stats)
+    data = {
+        "path": str(target),
+        "mode": "text-search",
+        "query": term,
+        "note": (
+            "Keine Quellcode-Dateien im Verzeichnis — Textsuche in "
+            "Nicht-Code-Dateien (.md/.txt/... oder ohne Endung), "
+            "Teilstring case-insensitiv."
+        ),
+        "files_scanned": scanned,
+        "files_with_matches": len({r["file"] for r in results}),
+        "match_count": len(results),
+        "truncated": truncated,
+        "scan_budget": {
+            "max_files": _DIR_SCAN_MAX_FILES,
+            "time_budget_s": _DIR_SCAN_TIME_S,
+        },
+        "scan_truncated": scan_truncated,
+        "results": results,
+    }
+    if not results:
+        data["message"] = "No matches found in non-code text files."
+        data["hint"] = (
+            "Das Verzeichnis enthaelt keine Quellcode-Dateien; gesucht wurde "
+            "als Teilstring in Textdateien (.md, .txt, endungslos). Fuer "
+            "Regex: search_files; Inhalt: read_file."
+        )
+    return json.dumps(data) if _raw else fmt_ok(data)
+
+
 def _code_search_directory(
     target: Path,
     query: Optional[str] = None,
@@ -794,6 +889,18 @@ def _code_search_directory(
             + f" Example: query={example!r} or preset='function_calls' / "
             + "pattern='<name>'. Fuer Symbolnamen: op=symbols/search "
             + '(code_search op="symbols" path=<datei|verzeichnis> pattern="<name>").'
+        )
+
+    _fallback_term = str(pattern or query or "").strip()
+    if (
+        not results
+        and supported_files == 0
+        and not preset
+        and _fallback_term
+        and not (query and _looks_like_ts_query(query))
+    ):
+        return _noncode_directory_search(
+            target, _fallback_term, remaining, _raw,
         )
 
     if not results and _pre_details and supported_files == 0:

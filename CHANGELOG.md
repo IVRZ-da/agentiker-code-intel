@@ -98,6 +98,33 @@ Default ist die **Deferred-Einzeltool-Flaeche** statt der 8 Namespace-Dispatcher
   `../references/`-Links existieren, Kern-Tokens vorhanden.
 - Frontmatter-Version auf 0.6.176 gezogen.
 
+### [fixed] Fehler-Paket Host-Kontext + Nicht-Code-Suche (t7)
+- Verzeichnis-Suche ohne Quelldateien war eine stille Falsch-negative:
+  `code_search path=<docs-Ordner>` meldete `No matches found in directory.` mit
+  `files_scanned: 0` (walk_files kennt nur `_EXT_TO_LANG`). Neu:
+  `tools/search_extractor._noncode_directory_search` — wenn `supported_files == 0`,
+  kein `preset` und ein literaler Begriff (pattern oder query, keine
+  tree-sitter-Syntax) vorliegt, Teilstring-Suche (case-insensitiv) ueber
+  `.md/.markdown/.rst/.txt/.adoc/.org/.json/.yaml/.yml/.toml/.ini/.cfg/.conf`
+  und endungslose Textdateien (Datei-Cap 512 KiB, NUL-Byte-Filter, Walk-Budget),
+  Modus `text-search` mit `note`, `match_count`, `files_scanned`, `scan_budget`.
+  Code-Verzeichnisse und `preset`-Suchen bleiben unveraendert AST-basiert;
+  kaputte tree-sitter-Queries bleiben Syntaxfehler.
+- Regressionstests `tests/test_noncode_fallback.py`: Einzeldatei .md und
+  endungslos (Textsuche), Docs-Verzeichnis mit .md/.txt/endungslos, Bezeichner-query,
+  kein Treffer (erklaert), Code-Verzeichnis bleibt AST-Pfad, Binaerdatei
+  uebersprungen, `max_results`-Deckel, TS-Query kein Fallback, .md ohne
+  Suchbegriff bleibt erklaerter Fehler.
+- Regressionstests `tests/test_host_context_args.py`: Host-Kontext (`session_id`
+  `local-<64>`, conversation_id, task_id, user_task) landet weder als
+  bughunt-Hunt-Arg noch in Fehlermeldungen — Dispatcher (`bughunt op=list`
+  ohne/mit Legacy-Alias/mit expliziter Host-ID, `code_search op=search` ohne
+  path `(got: nothing)`, ignored_fields) und deferred Einzeltools
+  (`bug_hunt_list/history/report`, `code_symbols`), plus
+  `persistence.session_id_validation_error` (Host-ID-Erklaerung, 100k-Eingabe
+  bleibt < 300 Zeichen).
+- `references/host-kontext-args.md`: Regeln, Nachweis, Historie 0.6.167.
+
 ## [0.6.175] — 2026-12-31
 
 Projektverwaltung Welle 3 (Plan `codeintel-projektverwaltung-2026-12-30`, t12–t15):
