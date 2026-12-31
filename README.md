@@ -138,11 +138,11 @@ Details, API und Deploy-Fallen: `references/dashboard-einstellungen.md`.
 
 <!-- README_AUTO -->
 
-[![Version](https://img.shields.io/badge/version-0.6.176-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-7937%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-11-orange.svg)]()
+[![Version](https://img.shields.io/badge/version-0.6.176-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-8109%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-11-orange.svg)]()
 
 **Version:** 0.6.176
 
-**Tests:** 7937 tests
+**Tests:** 8109 tests
 
 **Tools (76):**
 

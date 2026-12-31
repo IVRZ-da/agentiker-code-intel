@@ -77,6 +77,10 @@ def _register_lsp_tool(ctx, schema, handler):
     gap). See tests/test_lsp_registration_schema.py.
     """
     try:
+        from ..tools.catalog_texts import apply_catalog_text
+
+        # t3 (0.6.176): Katalogbeschreibung (Satz 1 <= 80 Zeichen, DE/EN-Suchworte).
+        schema = apply_catalog_text(schema)
         ctx.register_tool(
             name=schema["name"],
             toolset="agentiker_code_intel",

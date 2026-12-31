@@ -50,6 +50,27 @@ Muster: (a) generische Füllwörter im Query treffen das Gate-Token nicht
 der Description („call sites"/„callers" fehlt bei code_callers? trifft
 stattdessen diagram_symbol), (c) zu lange/fachfremde Formulierungen.
 
+## Nach t3 (2026-12-31, Version 0.6.176, 79 Tools, Description-Override)
+
+Umsetzung: `tools/catalog_texts.py` (79 Texte: Satz 1 ≤ 80 Zeichen mit
+Capability + Suchwort, Satz 2 deutsche Stichworte in ASCII-Transliteration —
+Snowball-EN zerlegt Umlaute — plus EN-Synonyme fuers Gate-Token); angewandt bei
+jeder Registrierung (`_register_ast_tools`, `_register_bughunt`,
+`_register_lsp_tool`). Edit-Tools nennen `dry_run=true`/`name_path`.
+
+| Gruppe   | n   | Recall@5 | Top-1 |
+|----------|----:|---------:|------:|
+| overall  |  96 | 100,0 %  | 100,0 % |
+| englisch |  83 | 100,0 %  | 100,0 % |
+| deutsch  |  13 | 100,0 %  | 100,0 % |
+
+11 der 107 Queries entfallen, weil ihr erwartetes Tool in t2 deprecated ist
+(code_action, …). Schema-Groesse: alle 79 Tools **86.936 → 66.752 Zeichen**
+(≈ −5.046 Tokens); eager 4 Tools **5.658 → 3.832 Zeichen** (≈ 958 Tok/Turn).
+Floors in `tests/test_tool_catalog_recall.py`: overall ≥ 0.98, EN ≥ 0.95,
+DE ≥ 0.90; Regeln (Satzlaenge, Textform, Edit-Hinweis, Override-Wiring) prueft
+`tests/test_tool_descriptions_catalog.py`.
+
 ## Konsequenz für t2/t3 (Akzeptanzwerte)
 
 - tests/test_tool_catalog_recall.py pinnt Floor: overall ≥ 0.77, EN ≥ 0.88.

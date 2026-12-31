@@ -32,9 +32,12 @@ RECALL = _load_script()
 
 # Baseline 2026-12-31 (90 Tools, Hermes search_catalog BM25):
 # overall 77.6 % (83/107), EN 88.3 % (83/94), DE 0.0 % (0/13).
-# Floors knapp unter der Messung; t3 (Beschreibungen) hebt sie an, nie senken.
-FLOOR_OVERALL = 0.77
-FLOOR_EN = 0.88
+# Nach t2 (79 Tools): overall 77.1 %, EN 89.2 %, DE 0.0 %.
+# Nach t3 (Katalogtexte, tools/catalog_texts.py): overall 100 %, EN 100 %, DE 100 %.
+# Floors knapp unter der Messung, nie senken.
+FLOOR_OVERALL = 0.98
+FLOOR_EN = 0.95
+FLOOR_DE = 0.90
 
 
 @pytest.fixture(scope="module")
@@ -79,12 +82,14 @@ def test_expected_names_are_known_or_removal_candidates():
 def test_recall_floor(result):
     overall = result["overall"]["recall5"] / 100.0
     en = result["en"]["recall5"] / 100.0
+    de = result["de"]["recall5"] / 100.0
     assert result["overall"]["n"] >= 60, result["overall"]
     assert overall >= FLOOR_OVERALL, (
         f"Recall@5 overall {overall:.3f} < Floor {FLOOR_OVERALL} — "
         f"Fehltreffer: {[(m['query'], m['expect'], m['got']) for m in result['misses']][:8]}"
     )
     assert en >= FLOOR_EN, f"Recall@5 EN {en:.3f} < Floor {FLOOR_EN}"
+    assert de >= FLOOR_DE, f"Recall@5 DE {de:.3f} < Floor {FLOOR_DE}"
     assert result["de"]["n"] >= 10, result["de"]
 
 

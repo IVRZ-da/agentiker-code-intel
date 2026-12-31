@@ -37,6 +37,19 @@ Default ist die **Deferred-Einzeltool-Flaeche** statt der 8 Namespace-Dispatcher
 - `bughunt/_compat/intent.py`: 60s-TTL-Cache lieferte nach Moduswechsel bis zu 60s
   den Hint des alten Modus (tote Tool-Namen). `_build_intent_context` prueft jetzt
   zuerst `_contexts_for_mode()` (Moduswechsel leert den Cache) + Regressionstest.
+
+### [changed] Katalogtaugliche Tool-Beschreibungen (t3)
+- `tools/catalog_texts.py`: 79 Beschreibungen (Satz 1 ≤ 80 Zeichen fuer die
+  Katalogzeile, DE-ASCII + EN-Stichworte fuer BM25/Gate-Token, `dry_run=true`-
+  Hinweis bei Edit-Tools); `apply_catalog_text(schema)` in `_register_ast_tools`,
+  `_register_bughunt` und `_register_lsp_tool` angewandt.
+- Recall@5 (t1-Eval, 96 wirksame Queries): **100 % / 100 % / 100 %** (EN/DE/overall)
+  statt 77,1 % overall / 0 % DE; Floors angehoben (0.98 / 0.95 / 0.90).
+- Schema-Groesse: 79 Tools 86.936 → 66.752 Zeichen; eager 4 Tools 5.658 → 3.832
+  Zeichen (≈ 958 Tok/Turn statt 1.414).
+- Tests: `tests/test_tool_descriptions_catalog.py` (Satzlaenge, Textform,
+  Edit-Hinweis, Override-Wiring, keine Waisen).
+- Referenz: `references/tool-search-recall-2027-01.md` (Vorher/Nachher-Tabelle).
 - Referenz: `references/tool-search-recall-2027-01.md` (t1-Baseline + Suchbegriffe).
 
 ## [0.6.175] — 2026-12-31

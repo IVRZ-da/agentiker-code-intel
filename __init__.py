@@ -511,10 +511,14 @@ def _register_ast_tools(ctx) -> None:
     ]
     from ._guards import line_guard
     from ._legacy_facade import legacy_facade
+    from .tools.catalog_texts import apply_catalog_text
 
     for schema, handler in _AST_TOOL_REGISTRATIONS:
         if schema.get("name") in DEPRECATED_TOOLS:
             continue
+        # t3 (0.6.176): katalogtaugliche Beschreibung (Satz 1 <= 80 Zeichen,
+        # DE/EN-Stichworte) — zentral in tools/catalog_texts.py.
+        schema = apply_catalog_text(schema)
         try:
             ctx.register_tool(
                 name=schema.get("name", ""),
@@ -570,6 +574,8 @@ def _register_bughunt(target) -> None:
     import json
     from pathlib import Path
 
+    from .tools.catalog_texts import apply_catalog_text
+
     schema_path = Path(__file__).resolve().parent / "bughunt" / "data" / "tool_schemas.json"
     try:
         entries = json.loads(schema_path.read_text(encoding="utf-8"))
@@ -584,7 +590,7 @@ def _register_bughunt(target) -> None:
     for entry in entries:
         try:
             name = entry["name"]
-            schema = entry.get("schema") or {}
+            schema = apply_catalog_text(entry.get("schema") or {})
             raw_handler_module = entry.get("handler_module") or "code_intel.bughunt.bughunt_tools"
             # Schema-JSON nennt die Paketwurzel historisch "code_intel". Live laedt
             # Hermes das Plugin unter seinem eigenen Paketnamen — daher auf __name__
