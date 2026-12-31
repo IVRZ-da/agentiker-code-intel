@@ -85,7 +85,7 @@ def test_write_file_existing_with_symbols_counts_but_never_replace_body():
     out = _take()
     assert out is not None
     assert "replace_body" not in out, out
-    assert 'code_search op="overview"' in out, out
+    assert 'code_overview(' in out, out
 
 
 def test_pending_dropped_after_code_call():

@@ -108,7 +108,7 @@ class TestReplacementPayload:
         monkeypatch.chdir(tmp_path)
         out = on_grep_guard(tool_name="terminal", args={"command": "cat mod.py"})
         assert out and out["action"] == "block"
-        assert 'code_search op="overview"' in out["message"]
+        assert 'code_overview(' in out["message"]
         assert "alpha" in out["message"], out["message"]
 
     def test_grep_block_keeps_its_message(self, tmp_path, monkeypatch):
@@ -123,7 +123,7 @@ class TestReplacementPayload:
         monkeypatch.chdir(tmp_path)
         out = on_grep_guard(tool_name="terminal", args={"command": "cat fehlt.py"})
         assert out and out["action"] == "block"
-        assert "code_search op=" in out["message"]
+        assert "code_overview(" in out["message"] or "code_search op=" in out["message"]
 
     def test_payload_drops_error_bodies(self, tmp_path, monkeypatch):
         """Fehlt tree-sitter, darf der Guard keine Fehlermeldung als Ersatz zeigen."""

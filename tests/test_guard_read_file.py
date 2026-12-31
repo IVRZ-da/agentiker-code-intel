@@ -50,7 +50,7 @@ def test_large_file_full_read_is_blocked(hooks, tmp_path):
     assert len(verdict["message"]) <= 950, len(verdict["message"])
     assert "read_file" in verdict["message"]
     assert "offset=1, limit=120" in verdict["message"]
-    assert 'code_search op="overview"' in verdict["message"]
+    assert 'code_overview(' in verdict["message"]
     # t3: Kurzform bei vorhandenem Uebersicht-Payload (Menuekarte nur als Fallback)
     assert "CODE_INTEL_READ_FILE_GUARD=0" not in verdict["message"]
 
@@ -182,7 +182,7 @@ def test_session_cwd_with_space_and_parens_delivers_payload(hooks, tmp_path, mon
 
     assert verdict is not None and verdict["action"] == "block"
     assert "Ergebnis schon hier" in verdict["message"]
-    assert "code_search" in verdict["message"]
+    assert "code_overview" in verdict["message"] or "code_search" in verdict["message"]
 
 
 def test_overview_payload_cache_keyed_by_display_path(hooks, tmp_path):

@@ -47,7 +47,7 @@ class TestNudge:
 
         out = _take()
         assert isinstance(out, str) and out.startswith("OK\ncode_intel nudge:")
-        assert 'code_search op="overview" path="src/app.py"' in out
+        assert 'code_overview(path="src/app.py")' in out
         assert _take() is None, "Nudge ist EINE Zeile, danach leer"
 
     def test_code_call_resets_streak(self):

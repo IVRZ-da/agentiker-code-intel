@@ -467,7 +467,10 @@ def _code_search_single_file(
         )
 
     source = target.read_bytes()
-    tree = parser.parse(source)
+    from .._offsets import normalise_parser_source
+
+    # R56-11: CR-only-Quellen fuer den Parser auf LF bringen (Zeilenpunkte).
+    tree = parser.parse(normalise_parser_source(source))
 
     qc = QueryCursor(ts_query)
     results = []
@@ -713,14 +716,15 @@ def _noncode_directory_search(
         time_budget_s=_DIR_SCAN_TIME_S,
         stats=scan_stats,
     ):
-        if remaining <= 0:
-            truncated = True
-            break
         path = Path(raw_path)
         suffix = path.suffix.lower()
         if suffix in _EXT_TO_LANG:
-            continue
-        if suffix and suffix not in _TEXT_FALLBACK_SUFFIXES:
+            # R56-13: .c/.h/.cpp/.antt stehen in _EXT_TO_LANG, haben aber keinen
+            # Parser/keine Query — als Text lesen statt still 0 Treffer melden.
+            _lang_key = _EXT_TO_LANG[suffix]
+            if _get_parser(_lang_key) is not None and _get_language(_lang_key) is not None:
+                continue
+        elif suffix and suffix not in _TEXT_FALLBACK_SUFFIXES:
             continue
         try:
             if path.stat().st_size > _TEXT_FALLBACK_MAX_BYTES:
@@ -735,15 +739,19 @@ def _noncode_directory_search(
         for lineno, line in enumerate(text.splitlines(), 1):
             if needle not in line.lower():
                 continue
+            if remaining <= 0:
+                # R56-17: erst wenn der Deckel erreicht ist UND ein weiterer
+                # Treffer existiert, ist das Ergebnis abgeschnitten.
+                truncated = True
+                break
             results.append({
                 "file": str(path),
                 "line": lineno,
                 "text": line.strip()[:200],
             })
             remaining -= 1
-            if remaining <= 0:
-                truncated = True
-                break
+        if truncated:
+            break
     scan_truncated = _scan_truncated(scan_stats)
     data = {
         "path": str(target),
@@ -828,15 +836,19 @@ def _code_search_directory(
         file_lang = detect_language(str(file_path), language)
         if file_lang is None:
             continue
-        supported_files += 1
 
         file_matches = _search_single_file(file_path, file_lang, query, preset,
                                             pattern, remaining)
         if file_matches is None:
-            # unlesbare Datei: nicht als "gescannt" zaehlen
+            # kein Parser/Sprache oder unlesbar: nicht als "gescannt" zaehlen
+            # (R56-13: .c/.h/.antt zaehlten hier als supported und unterdrueckten
+            # damit den Textsuch-Fallback).
             continue
+        supported_files += 1
         # R43-P2 (C4): ``files_scanned`` zaehlte nur Dateien mit Treffern —
         # ein Verzeichnis ohne Treffer meldete "0 Dateien gescannt".
+        # R56-14: ``_search_single_file`` liefert fuer "gescannt, 0 Treffer"
+        # jetzt ein Dict statt None, sonst zaehlte der Zaehler nie hoch.
         files_scanned += 1
         if file_matches.get("error"):
             _raw_err = str(file_matches["error"])
@@ -1014,7 +1026,9 @@ def _search_single_file(
     except (OSError, PermissionError):
         return None
 
-    tree = parser.parse(source)
+    from .._offsets import normalise_parser_source
+
+    tree = parser.parse(normalise_parser_source(source))
     try:
         from tree_sitter import Query, QueryCursor
         ts_query = Query(lang, query_str)
@@ -1038,7 +1052,10 @@ def _search_single_file(
             break
 
     if not file_results:
-        return None
+        # R56-14: "gescannt, 0 Treffer" ist kein Fehlerfall — nur Parser-/Lese-
+        # Fehler liefern None. Sonst zaehlte `files_scanned` nur Dateien mit
+        # Treffern und der R43-Fix war wirkungslos.
+        return {"results": [], "remaining": remaining}
 
     return {"results": file_results, "remaining": remaining}
 

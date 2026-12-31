@@ -219,8 +219,10 @@ def test_decide_read_range_passthrough_without_ticket(policy):
 
 def test_decide_read_range_with_either_key(policy):
     assert policy.decide_read("src/app.py", {"limit": 50}, has_ticket=True) == "passthrough"
-    assert policy.decide_read("src/app.py", {"offset": 1}, has_ticket=True) == "passthrough"
-    assert policy.decide_read("src/app.py", {"offset": 1}, has_ticket=False) == "passthrough"
+    # R56-15: `offset` allein ist kein Fenster — Hermes liest ab dort bis zur
+    # Default-Seitengroesse (2000 Zeilen), also praktisch die ganze Datei.
+    assert policy.decide_read("src/app.py", {"offset": 1}, has_ticket=True) == "overview"
+    assert policy.decide_read("src/app.py", {"offset": 1}, has_ticket=False) == "overview"
     assert policy.decide_read("src/app.py", {"limit": 1}, has_ticket=False) == "passthrough"
 
 

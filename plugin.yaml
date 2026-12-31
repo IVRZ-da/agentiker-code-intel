@@ -1,5 +1,5 @@
 name: agentiker-code-intel
-version: 0.6.176
+version: 0.6.177
 description: "agentiker-code-intel — AST-aware code intelligence + bughunt (67 patterns, 14 ops): symbol extraction, structural search, safe refactoring, LSP go-to-definition and find-all-references (tree-sitter + ast-grep + LSP)"
 author: "Johannes Lettner"
 license: MIT
@@ -9,6 +9,10 @@ hooks:
   - on_session_end
   - pre_llm_call
   - post_tool_call
+  - pre_tool_call
+  - on_session_finalize
+  - transform_tool_result
+  - transform_terminal_output
 # Python-Abhaengigkeiten (Quelle ist primaer pyproject.toml; dieses Feld wird von
 # Hermes validiert und angezeigt, nie automatisch installiert).
 # Nach einem Hermes-Update (neue Runtime-venv!) pruefen:
@@ -77,10 +81,11 @@ config_schema:
 # Der Validator vergleicht `provides_*` mit dem, was register() tatsaechlich registriert:
 #   undeclared  (registriert, aber nicht deklariert) -> harter Fehler
 #   unregistered (deklariert, aber nicht registriert) -> nur Warnung
-# Default-Betrieb sind die 7 Namespace-Dispatcher (siehe namespaces.py). Die 70
-# Einzel-Tools existieren nur mit CODE_INTEL_NAMESPACES=0 und sind hier BEWUSST
-# nicht deklariert — in diesem Modus ist das Plugin nicht katalogfaehig (der
-# Validator meldet dann 70 undeclared Tools). Siehe tests/test_manifest_capabilities.py.
+# Default-Betrieb (seit 0.6.176) ist die Einzeltool-Flaeche: 79 Tools (65 code_* +
+# 14 bug_hunt_*), davon 4 eager (code_search, code_symbols, code_overview,
+# code_diagnostics), der Rest deferred hinter tool_search. Die 8 Namespace-
+# Dispatcher gibt es nur mit CODE_INTEL_NAMESPACES=1 (Opt-in); in diesem Modus
+# sind die Einzeltools nicht deklariert. Siehe tests/test_manifest_capabilities.py.
 provides_tools:
   - bug_hunt_close
   - bug_hunt_delete

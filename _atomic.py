@@ -24,10 +24,18 @@ def atomic_write_json(path, data, *, fsync: bool = True) -> None:
     """
     target = Path(path)
     target.parent.mkdir(parents=True, exist_ok=True)
+    # R56-08: mkstemp legt hart 0600 an — der Modus einer bestehenden Datei
+    # (z.B. 0640) bleibt erhalten, neue Dateien behalten 0600.
+    try:
+        mode: int | None = target.stat().st_mode & 0o777
+    except OSError:
+        mode = None
     fd, tmp = tempfile.mkstemp(
         dir=str(target.parent), prefix=f".{target.name}.", suffix=".tmp"
     )
     try:
+        if mode is not None:
+            os.fchmod(fd, mode)
         with os.fdopen(fd, "w", encoding="utf-8") as handle:
             json.dump(data, handle)
             handle.flush()

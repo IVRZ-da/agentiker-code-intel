@@ -441,11 +441,6 @@ def _symbols_scan_directory(
             all_symbols.append(s)
         count += len(syms)
 
-        if max_results > 0 and count >= max_results:
-            done = True
-            hit_limit = True
-            break
-
     warnings = []
     if _skipped:
         warnings.append(

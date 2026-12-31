@@ -62,7 +62,7 @@ class TestBlocked:
         # Der Blocktext darf nur code_intel empfehlen — search_files war der
         # Umweg, den der Guard verhindern soll.
         assert "search_files" not in verdict["message"]
-        assert "code_lsp" in verdict["message"]
+        assert "code_lsp" in verdict["message"] or "code_references" in verdict["message"]
         assert "CODE_INTEL_GREP_GUARD=0" in verdict["message"]
 
 

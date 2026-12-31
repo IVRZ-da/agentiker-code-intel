@@ -397,6 +397,25 @@ def _compile_fallback_pattern(pattern: str) -> Optional[re.Pattern]:
         return re.compile(re.escape(pattern))
 
 
+def _normalise_for_text_scan(text: str) -> tuple[str, Optional[str]]:
+    """LF-Form fuer ``$``/``^``-Anchors in einheitlichen CRLF/CR-Dateien (R56-06).
+
+    Dieselbe Regel wie in ``_fallback_apply`` (R48-A-06/R54-01): einheitliche
+    CRLF- oder CR-only-Dateien werden gegen die LF-Form gematcht, gemischte
+    Zeilenenden nicht umgeschrieben. Rueckgabe ``(text, uniform_nl)``.
+    """
+    from .._offsets import detect_newline_text as _detect_nl_text
+
+    crlf_count = text.count("\r\n")
+    lf_only = text.count("\n") - crlf_count
+    cr_only = text.count("\r") - crlf_count
+    mixed = sum(1 for c in (crlf_count, lf_only, cr_only) if c) > 1
+    uniform_nl = None if mixed else _detect_nl_text(text)
+    if uniform_nl is not None and uniform_nl != "\n":
+        return text.replace("\r\n", "\n").replace("\r", "\n"), uniform_nl
+    return text, uniform_nl
+
+
 def _fallback_scan(
     directory: str,
     pattern: str,
@@ -435,6 +454,11 @@ def _fallback_scan(
         except (OSError, UnicodeDecodeError) as e:
             logger.debug("_ast_grep_scan: reading file: %s", e)
             continue
+
+        # R56-06: gleiche Zeilenenden-Normalisierung wie _fallback_apply —
+        # sonst meldet der Dry-Run in CRLF/CR-only-Dateien 0 Treffer, waehrend
+        # der Apply dieselben Dateien schreibt.
+        text, _uniform_nl = _normalise_for_text_scan(text)
 
         compiled = _compile_fallback_pattern(pattern)
         if compiled is None:

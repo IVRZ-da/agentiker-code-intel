@@ -93,11 +93,26 @@ class TestGitRefs:
         assert "unknown base ref" in data["error"]
 
     @pytest.mark.parametrize("op", ["diff_analysis", "review_assistant"])
-    def test_head_equals_head_meint_arbeitsbaum(self, dispatch, op):
+    def test_head_equals_head_meint_arbeitsbaum(self, dispatch, op, tmp_path):
         # t6: head=HEAD heisst jetzt "Arbeitsbaum seit base" (vorher HEAD..HEAD = leer,
         # damit waren uncommittete Aenderungen unsichtbar).
+        # R56-01: eigenes, sauberes Git-Repo statt PLUGIN — der Test hing an der
+        # Arbeitsbaum-Sauberkeit des Plugins (eine untracked Datei machte ihn gruen).
+        import subprocess
+
+        repo = tmp_path / "repo"
+        repo.mkdir()
+        (repo / "a.py").write_text("x = 1\n", encoding="utf-8")
+        for args in (
+            ["git", "init", "-q"],
+            ["git", "config", "user.email", "t@example.invalid"],
+            ["git", "config", "user.name", "t"],
+            ["git", "add", "a.py"],
+            ["git", "commit", "-q", "-m", "init"],
+        ):
+            subprocess.run(args, cwd=repo, check=True, capture_output=True, timeout=30)
         out = dispatch["code_review"]({
-            "op": op, "path": str(PLUGIN), "base": "HEAD", "head": "HEAD",
+            "op": op, "path": str(repo), "base": "HEAD", "head": "HEAD",
         })
         data = json.loads(out)
         assert data["status"] == "ok", data

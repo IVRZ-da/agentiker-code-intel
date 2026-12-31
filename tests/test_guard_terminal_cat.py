@@ -65,7 +65,7 @@ class TestRangesNeedTicket:
         out = _guard(pattern)
         assert isinstance(out, dict), f"{pattern} muss blocken"
         assert out["action"] == "block"
-        assert "code_search" in out["message"]
+        assert "code_search" in out["message"] or "code_overview" in out["message"]
 
     def test_block_carries_overview_payload(self, target):
         out = _guard("head -20 mod.py")

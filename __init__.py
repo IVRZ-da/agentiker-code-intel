@@ -602,6 +602,14 @@ def _register_bughunt(target) -> None:
             handler_name = entry.get("handler_name") or name
             mod = importlib.import_module(handler_module)
             handler = _wrap_bughunt_response_format(getattr(mod, handler_name))
+            # R56-24: mit dem Surface-Flip 0.6.176 sind die 14 bug_hunt_*-
+            # Einzeltools die Default-Flaeche. Ohne legacy_facade fehlten ihnen
+            # cap_output (8-KB-Deckel), Pflichtfeld-/Typ-Validierung und die
+            # Payload-Normalisierung — `bug_hunt_pattern {action:list}` lieferte
+            # 13 KB statt 8 KB (Namespace: 7,5 KB, status partial).
+            from ._legacy_facade import legacy_facade
+
+            handler = legacy_facade(schema, handler)
             target.register_tool(
                 name=name,
                 toolset="agentiker_code_intel",
@@ -697,14 +705,41 @@ def _tool_surface_is_dispatcher() -> bool:
         return False
 
 
+#: Kurzbeschreibung der vier Default-Eager-Tools fuer die Steering-Sektion.
+_EAGER_PURPOSE = {
+    "code_search": "text/AST search",
+    "code_symbols": "symbols of a file",
+    "code_overview": "file/dir map",
+    "code_diagnostics": "type errors/lint",
+}
+
+
 def _deferred_steering_text(standing_facts) -> str:
-    """System-Prompt-Sektion fuer die Deferred-Einzeltool-Flaeche (Default)."""
+    """System-Prompt-Sektion fuer die Deferred-Einzeltool-Flaeche (Default).
+
+    R56-30: die Sektion nennt die *wirksamen* Eager-Tools (Setting
+    ``eager_tools``) und die daraus folgende Deferred-Zahl — vorher stand dort
+    fest ``code_search, code_symbols, code_overview, code_diagnostics`` und
+    ``~75 more``, auch wenn das Setting etwas anderes sagte.
+    """
+    try:
+        eager = tuple(_eager_tools())
+    except Exception:  # noqa: BLE001 — Sektion darf nie brechen
+        eager = tuple(_EAGER_DEFAULT)
+    try:
+        total = len(_eager_universe())
+    except Exception:  # noqa: BLE001
+        total = 79
+    deferred = max(total - len(eager), 0)
+    eager_list = ", ".join(
+        f"`{name}` ({_EAGER_PURPOSE[name]})" if name in _EAGER_PURPOSE else f"`{name}`"
+        for name in eager
+    )
     return (
         "## Code intelligence (agentiker-code-intel)\n"
         "For any code question use the code_intel tools before read_file/search_files/terminal grep. "
-        "Always loaded (direct): `code_search` (text/AST search), `code_symbols` (symbols of a file), "
-        "`code_overview` (file/dir map), `code_diagnostics` (type errors/lint).\n"
-        "~75 more code tools are deferred in the `tool_search` catalog (self-describing names): "
+        f"Always loaded (direct): {eager_list}.\n"
+        f"~{deferred} more code tools are deferred in the `tool_search` catalog (self-describing names): "
         "code_references, code_definition, code_callers, code_impact, code_blast_radius, "
         "code_security_scan, code_unused_finder, code_workspace_summary, code_rename, "
         "code_replace_body, code_refactor, code_git_blame, bug_hunt_start, ... "
@@ -989,9 +1024,64 @@ def _eager_default() -> tuple[str, ...]:
     return _EAGER_DEFAULT
 
 
+def _legacy_tool_names() -> set[str]:
+    """Namen der Einzeltool-Flaeche (Default): ``code_<op>`` + ``bug_hunt_*``.
+
+    R56-20: Quelle ist dieselbe Wahrheit wie die Registrierung —
+    ``namespaces.GROUPS`` (ohne die ``bughunt``-Gruppe, deren ops heissen
+    ``start``/``finding``/... und ergeben ``bug_hunt_*``-Namen) minus
+    ``DEPRECATED_TOOLS`` plus ``bughunt/data/tool_schemas.json``.
+    65 + 14 = 79 (gemessen gegen ``get_all_tool_names``).
+    """
+    names: set[str] = set(_EAGER_DEFAULT)
+    try:
+        from .namespaces import GROUPS
+
+        for key, group in GROUPS.items():
+            if key == "bughunt":
+                continue
+            for op in group.get("ops") or []:
+                name = f"code_{op}"
+                if name not in DEPRECATED_TOOLS:
+                    names.add(name)
+    except Exception:  # noqa: BLE001 — Namensliste darf nichts kippen
+        pass
+    try:
+        import json
+        from pathlib import Path
+
+        schema_path = Path(__file__).resolve().parent / "bughunt" / "data" / "tool_schemas.json"
+        entries = json.loads(schema_path.read_text(encoding="utf-8"))
+        if isinstance(entries, dict):
+            entries = entries.get("tools", [])
+        for entry in entries or []:
+            name = entry.get("name")
+            if isinstance(name, str) and name:
+                names.add(name)
+    except Exception:  # noqa: BLE001 — fehlende Datei = nur code_*-Namen
+        pass
+    return names
+
+
+def _eager_universe() -> set[str]:
+    """Tool-Namen der aktiven Flaeche (R56-20).
+
+    Dispatcher-Modus: die 8 Dispatcher. Default (Einzeltool-Flaeche): alle 79
+    registrierten ``code_*``/``bug_hunt_*``. Ein Setting-Wert der jeweils
+    anderen Flaeche (z.B. ``code_lsp`` im Default) wurde vorher still
+    akzeptiert und machte damit alle Default-Eager-Tools deferred.
+    """
+    if _tool_surface_is_dispatcher():
+        return set(_EAGER_DISPATCHER_DEFAULT)
+    return _legacy_tool_names()
+
+
 def _eager_tools() -> tuple[str, ...]:
-    """Wirksame Eager-Liste: Setting ``eager_tools`` (CSV) > Modus-Default."""
-    universe = set(_EAGER_DEFAULT) | set(_EAGER_DISPATCHER_DEFAULT)
+    """Wirksame Eager-Liste: Setting ``eager_tools`` (CSV) > Modus-Default.
+
+    R56-20: gefiltert gegen die aktive Flaeche; bleibt nichts gueltig, gilt
+    der Modus-Default (nie eine leere/leere-Wirkung-Liste).
+    """
     default = _eager_default()
     try:
         from ._settings import get_setting
@@ -1000,6 +1090,7 @@ def _eager_tools() -> tuple[str, ...]:
     except Exception:  # noqa: BLE001 — fehlende Settings duerfen nichts kippen
         return default
     names = [part.strip() for part in raw.split(",") if part.strip()]
+    universe = _eager_universe()
     valid = tuple(name for name in names if name in universe)
     return valid or default
 

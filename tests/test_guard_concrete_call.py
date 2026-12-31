@@ -15,6 +15,7 @@ import tempfile
 
 import pytest
 
+from code_intel._hints import call_hint
 from code_intel.hooks import _guard_concrete_call, on_grep_guard
 
 
@@ -52,7 +53,7 @@ def test_grep_nennt_pfad_und_suchbegriff(src):
     assert out and out["action"] == "block"
     msg = out["message"]
     assert "Konkret fuer diesen Aufruf:" in msg
-    assert f'code_search op="search" query="foo" path="{src}"' in msg
+    assert call_hint("search", query="foo", path=src) in msg
 
 
 def test_grep_mit_gequotetem_pfad(src):
@@ -77,7 +78,7 @@ def test_lesekommando_nennt_overview_pfad(src):
     assert out and out["action"] == "block"
     msg = out["message"]
     assert "Konkret fuer diesen Aufruf:" in msg
-    assert f'code_search op="overview" path="{src}"' in msg
+    assert call_hint("overview", path=src) in msg
 
 
 def test_glob_pfad_ohne_konkrete_zeile(workdir):
@@ -115,5 +116,5 @@ def test_guard_payload_wird_als_origin_guard_geloggt(src, tmp_path, monkeypatch)
 
 
 def test_helper_ohne_pfad_leer():
-    assert _guard_concrete_call("cat /etc/hosts", {}) == ""
-    assert _guard_concrete_call("", {}) == ""
+    assert _guard_concrete_call("cat /etc/hosts", {}) == ("", "")
+    assert _guard_concrete_call("", {}) == ("", "")

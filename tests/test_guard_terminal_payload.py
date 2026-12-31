@@ -51,7 +51,7 @@ def test_grep_file_block_carries_hits(hooks, tmp_path, monkeypatch):
     assert out and out["action"] == "block"
     msg = out["message"]
     assert "terminal | grep" in msg
-    assert '--- code_search op="search"' in msg, "Treffer-Payload fehlt"
+    assert '--- code_search' in msg, "Treffer-Payload fehlt"
     assert 'query="alpha"' in msg
     assert "Ergebnis schon hier" in msg
 
@@ -63,7 +63,7 @@ def test_grep_dir_block_carries_hits(hooks, tmp_path, monkeypatch):
     out = hooks.on_grep_guard(tool_name="terminal", args={"command": "grep -rn alpha ."})
 
     assert out and out["action"] == "block"
-    assert '--- code_search op="search"' in out["message"]
+    assert '--- code_search' in out["message"]
     assert 'query="alpha"' in out["message"]
 
 
@@ -100,7 +100,7 @@ def test_empty_replacement_still_blocks(hooks, tmp_path, monkeypatch):
     out = hooks.on_grep_guard(tool_name="terminal", args={"command": "grep -n alpha mod.py"})
 
     assert out and out["action"] == "block"
-    assert '--- code_search op="search"' not in out["message"]
+    assert '--- code_search' not in out["message"]
 
 
 @pytest.mark.parametrize(

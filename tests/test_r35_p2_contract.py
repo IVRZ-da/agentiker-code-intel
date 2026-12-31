@@ -65,7 +65,7 @@ def project(tmp_path):
 class TestIgnoredFieldsOnEarlyAbort:
     @pytest.mark.parametrize("op", ["callers", "callees", "call_hierarchy"])
     def test_required_path_is_never_reported_as_unread(self, dispatch, project, op):
-        out = json.loads(dispatch["code_graph"]({"op": op, "path": str(project)}))
+        out = json.loads(dispatch["code_graph"]({"op": op, "path": str(project / "a.py")}))
         assert out["status"] == "error", out
         # Der Fehler nennt den echten Grund ...
         assert "line" in json.dumps(out).lower()

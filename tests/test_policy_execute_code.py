@@ -85,7 +85,7 @@ def test_subprocess_list_form_is_blocked(policy, repo, monkeypatch):
     out = _call(policy, code)
 
     assert out and out["action"] == "block"
-    assert 'op="overview"' in out["message"] or 'op="search"' in out["message"]
+    assert "code_overview(" in out["message"] or 'op="search"' in out["message"]
 
 
 def test_os_system_cat_blocked(policy, repo, monkeypatch):

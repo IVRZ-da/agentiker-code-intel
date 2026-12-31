@@ -316,6 +316,12 @@ def _arg_problem(name: str, payload: Any, schema: Any) -> Optional[str]:
         missing = []
         for r in required:
             value = check_payload.get(r)
+            # R56-24: die bughunt-Tools akzeptieren `session_id` als Legacy-Alias
+            # fuer `hunt_id` (base.hunt_session_id) — das ist kein fehlendes Feld.
+            if value in (None, "") and r == "hunt_id":
+                alt = check_payload.get("session_id")
+                if alt not in (None, "") and str(alt).strip():
+                    continue
             if value in (None, ""):
                 missing.append(str(r))
             elif r != "path" and isinstance(value, str) and not value.strip():
@@ -326,6 +332,29 @@ def _arg_problem(name: str, payload: Any, schema: Any) -> Optional[str]:
                 "(missing_field)"
             )
     return _validate_params(name, check_payload, props)
+
+
+def _take_output_mode(payload: dict, schema: Any) -> Any:
+    """Zieht ``format`` als Ausgabemodus-Alias aus *payload* (R56-21).
+
+    Werte des op-eigenen ``format``-Enums (dependency_graph: json|tree|mermaid)
+    bleiben im Payload; jeder andere Alias aus ``_ALLOWED_FMT`` (text, panel,
+    human, …) ist ein Steuerfeld und wird konsumiert. Rueckgabe: Modus oder
+    ``None``. Vorher lehnte die Enum-Pruefung den Alias ab (dependency_graph
+    format=text), bei Tools ohne eigenes ``format`` wurde er still ignoriert.
+    """
+    if "format" not in payload:
+        return None
+    value = payload.get("format")
+    if value is None or not str(value).strip():
+        payload.pop("format", None)
+        return None
+    candidate = str(value).strip()
+    if candidate in _schema_prop_enum(schema, "format"):
+        return None
+    if candidate.lower() not in _ALLOWED_FMT:
+        return None
+    return payload.pop("format")
 
 
 def legacy_facade(schema: dict, handler: Callable) -> Callable:
@@ -350,6 +379,14 @@ def legacy_facade(schema: dict, handler: Callable) -> Callable:
         fmt_problem = unsupported_fmt(args, kw, schema)
         if fmt_problem is not None:
             return fmt_problem
+        # R56-21: format-Alias ist ein Steuerfeld (wie im Namespace-Dispatcher).
+        # In-place poppen, NICHT kopieren: _ReadTrackingDict verliert sonst seine
+        # Lesezaehlung und jedes Feld landete in ``ignored_fields`` (R10-2).
+        mode_flag = None
+        if isinstance(args, dict):
+            mode_flag = _take_output_mode(args, schema)
+        elif isinstance(kw, dict) and kw:
+            mode_flag = _take_output_mode(kw, schema)
         # R53-06/R53-29: Validierung liest aus einer Kopie — sonst zaehlt
         # `_source.get("depth")` als Handler-Lesezugriff und `ignored_fields`
         # meldet einen wirkungslosen Parameter (`depth`) nicht mehr (R8-40).
@@ -376,10 +413,21 @@ def legacy_facade(schema: dict, handler: Callable) -> Callable:
             args = expand_limits(args)
         elif kw:
             kw = expand_limits(kw)
-        if args is None:
-            out = handler(**kw)
-        else:
-            out = handler(args, **kw)
+        _mode_token = None
+        if isinstance(mode_flag, str) and mode_flag.strip():
+            from ._fmt import set_output_mode
+
+            _mode_token = set_output_mode(mode_flag)
+        try:
+            if args is None:
+                out = handler(**kw)
+            else:
+                out = handler(args, **kw)
+        finally:
+            if _mode_token is not None:
+                from ._fmt import reset_output_mode
+
+                reset_output_mode(_mode_token)
         # R52-07: Handler liefern vereinzelt ein Dict statt JSON-Text — vor
         # der Kappung serialisieren, sonst ist es nicht schrumpfbar.
         if isinstance(out, dict):

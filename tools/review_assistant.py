@@ -209,8 +209,17 @@ def code_review_assistant_tool(
     if diff_error:
         return fmt_err(diff_error)
     if not changed_files:
+        # R56-01: das Feld auch im Leer-Pfad setzen — sonst sah der Aufrufer
+        # nicht, dass base=HEAD den Arbeitsbaum einschliesst (diff_analysis
+        # setzt es top-level, review_assistant sonst nur unter summary).
+        _includes_wt = _diff_spec(base, head) == base
         return fmt_ok({
-            "summary": {"files_changed": 0, "message": "No changes detected"},
+            "includes_working_tree": _includes_wt,
+            "summary": {
+                "files_changed": 0,
+                "message": "No changes detected",
+                "includes_working_tree": _includes_wt,
+            },
         })
 
     # Analyze each changed file

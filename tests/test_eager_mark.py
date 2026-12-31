@@ -79,10 +79,13 @@ class TestEagerSetting:
     """Ruecknahme ohne Codeaenderung: Setting eager_tools / Env CODE_INTEL_EAGER_TOOLS."""
 
     def test_subset_via_env(self, monkeypatch):
+        # R56-20: code_edit ist ein Dispatcher — gilt nur im Namespace-Modus.
+        monkeypatch.setenv("CODE_INTEL_NAMESPACES", "1")
         monkeypatch.setenv("CODE_INTEL_EAGER_TOOLS", "code_search,code_edit")
         assert code_intel._eager_tools() == ("code_search", "code_edit")
 
     def test_unknown_names_are_filtered(self, monkeypatch):
+        monkeypatch.setenv("CODE_INTEL_NAMESPACES", "1")
         monkeypatch.setenv("CODE_INTEL_EAGER_TOOLS", "code_search, nope, code_lsp")
         assert code_intel._eager_tools() == ("code_search", "code_lsp")
 

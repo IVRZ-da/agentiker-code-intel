@@ -53,7 +53,7 @@ def test_grep_cd_prefix_resolves_path(hooks, tmp_path, monkeypatch):
     )
 
     assert out and out["action"] == "block"
-    assert '--- code_search op="search"' in out["message"]
+    assert '--- code_search' in out["message"]
     assert "Ergebnis schon hier" in out["message"]
     assert 'query="alpha"' in out["message"]
 
@@ -67,7 +67,7 @@ def test_grep_cd_dir_scan_resolves_dir(hooks, tmp_path, monkeypatch):
         args={"command": f"cd {tmp_path} && grep -rn alpha ."},
     )
 
-    assert out and '--- code_search op="search"' in out["message"]
+    assert out and '--- code_search' in out["message"]
 
 
 def test_grep_quoted_path_gets_payload(hooks, tmp_path, monkeypatch):
@@ -79,7 +79,7 @@ def test_grep_quoted_path_gets_payload(hooks, tmp_path, monkeypatch):
         args={"command": f"grep -n alpha '{tmp_path}/mod.py'"},
     )
 
-    assert out and '--- code_search op="search"' in out["message"]
+    assert out and '--- code_search' in out["message"]
 
 
 def test_grep_flag_with_value_after_pattern_skips_number(hooks, tmp_path, monkeypatch):
@@ -90,7 +90,7 @@ def test_grep_flag_with_value_after_pattern_skips_number(hooks, tmp_path, monkey
         f"grep -n alpha -A 80 {tmp_path}/mod.py", {}
     )
 
-    assert '--- code_search op="search"' in payload
+    assert '--- code_search' in payload
     assert "query=\"alpha\"" in payload
 
 
@@ -104,7 +104,7 @@ def test_read_block_payload_with_cd_and_quotes(hooks, tmp_path, monkeypatch):
     )
 
     assert out and out["action"] == "block"
-    assert "code_search op=\"overview\"" in out["message"]
+    assert "code_overview(" in out["message"]
     assert "alpha" in out["message"]
 
 
@@ -121,7 +121,7 @@ def test_search_replacement_is_cached(hooks, tmp_path, monkeypatch):
     hooks._REPLACEMENT_CACHE[("search", str(file), "alpha")] = ((1, 1), "STALE")
     fresh = hooks._search_replacement(str(file), "alpha")
     assert fresh and fresh != "STALE"
-    assert '--- code_search op="search"' in fresh
+    assert '--- code_search' in fresh
 
 
 def test_guard_usage_records_served_payload(hooks, tmp_path, monkeypatch):
@@ -138,7 +138,7 @@ def test_guard_usage_records_served_payload(hooks, tmp_path, monkeypatch):
         session_id="t2-usage",
     )
 
-    assert out and '--- code_search op="search"' in out["message"]
+    assert out and '--- code_search' in out["message"]
     assert ("search", "t2-usage") in seen, seen
 
 
@@ -175,7 +175,7 @@ def test_flags_with_value_before_pattern_blocks_and_payloads(hooks, tmp_path, mo
         out = hooks.on_grep_guard(
             tool_name="terminal", args={"command": f"grep -A 80 alpha {file}"}
         )
-        assert out and '--- code_search op="search"' in out["message"]
+        assert out and '--- code_search' in out["message"]
         assert 'query="alpha"' in out["message"]
     finally:
         shutil.rmtree(work, ignore_errors=True)
@@ -191,7 +191,7 @@ def test_chained_cd_resolves_final_dir(hooks, tmp_path, monkeypatch):
         tool_name="terminal",
         args={"command": f"cd {root} && cd src && grep -n alpha app.ts"},
     )
-    assert out and '--- code_search op="search"' in out["message"]
+    assert out and '--- code_search' in out["message"]
     assert str(root / "src" / "app.ts") in out["message"]
 
 
@@ -205,7 +205,7 @@ def test_cd_after_grep_does_not_change_base(hooks, tmp_path, monkeypatch):
         tool_name="terminal",
         args={"command": f"cd {root} && grep -n alpha src/app.ts && cd /tmp"},
     )
-    assert out and '--- code_search op="search"' in out["message"]
+    assert out and '--- code_search' in out["message"]
 
 
 def test_cd_dash_dash_and_dash_p(hooks, tmp_path, monkeypatch):
@@ -217,7 +217,7 @@ def test_cd_dash_dash_and_dash_p(hooks, tmp_path, monkeypatch):
         f"cd -P {tmp_path} && grep -n alpha mod.py",
     ):
         out = hooks.on_grep_guard(tool_name="terminal", args={"command": cmd})
-        assert out and '--- code_search op="search"' in out["message"], cmd
+        assert out and '--- code_search' in out["message"], cmd
 
 
 def test_range_ticket_guard_uses_cd_base(hooks, tmp_path, monkeypatch):
@@ -255,7 +255,7 @@ def test_dir_with_source_only_in_subdir_gets_payload(hooks, tmp_path, monkeypatc
         tool_name="terminal",
         args={"command": f"cd {root} && grep -rn alpha ."},
     )
-    assert out and '--- code_search op="search"' in out["message"]
+    assert out and '--- code_search' in out["message"]
 
 
 def test_quoted_css_path_blocks(hooks):
@@ -281,7 +281,7 @@ def test_search_replacement_dir_cache_uses_time_window(hooks, tmp_path, monkeypa
     assert hooks._search_replacement(str(tmp_path), "alpha") == "DIR-CACHED"
     hooks._REPLACEMENT_CACHE[key] = ((0, bucket - 1), "DIR-STALE")
     fresh = hooks._search_replacement(str(tmp_path), "alpha")
-    assert fresh != "DIR-STALE" and '--- code_search op="search"' in fresh
+    assert fresh != "DIR-STALE" and '--- code_search' in fresh
 
 
 # ── Review t2 Runde 2 ──────────────────────────────────────────────────────
@@ -323,7 +323,7 @@ def test_subshell_cd_resolves_payload(hooks, tmp_path, monkeypatch):
             tool_name="terminal",
             args={"command": f"(cd {work} && grep -n alpha mod.py)"},
         )
-        assert out and '--- code_search op="search"' in out["message"]
+        assert out and '--- code_search' in out["message"]
     finally:
         shutil.rmtree(work, ignore_errors=True)
 

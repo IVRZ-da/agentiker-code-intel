@@ -36,7 +36,7 @@ def fake_catalog():
             "schema": {
                 "parameters": {
                     "type": "object",
-                    "properties": {"path": {"type": "string", "description": "file"}, "line": {"type": "integer"}},
+                    "properties": {"path": {"type": "string", "description": "project directory"}, "line": {"type": "integer"}},
                     "required": ["path"],
                 }
             },

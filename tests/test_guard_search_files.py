@@ -51,7 +51,7 @@ def test_plain_identifier_on_source_tree_is_blocked(hooks, repo):
     )
 
     assert verdict is not None and verdict["action"] == "block"
-    assert 'code_search op="search"' in verdict["message"]
+    assert 'code_search(query=' in verdict["message"]
     assert "detect_language" in verdict["message"]
 
 

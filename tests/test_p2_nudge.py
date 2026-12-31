@@ -39,9 +39,9 @@ def test_patch_streak_suggests_code_edit():
         _post("patch", {"path": "src/app.py"})
     out = _take()
     assert out is not None
-    assert 'code_edit op="replace_body"' in out, out
+    assert 'code_replace_body(' in out, out
     assert "src/app.py" in out
-    assert 'code_search op="overview"' not in out, out
+    assert 'code_overview(' not in out, out
 
 
 def test_write_file_streak_never_suggests_replace_body():
@@ -52,7 +52,7 @@ def test_write_file_streak_never_suggests_replace_body():
     out = _take()
     assert out is not None
     assert "replace_body" not in out, out
-    assert 'code_search op="overview" path="src/new.py"' in out, out
+    assert 'code_overview(path="src/new.py")' in out, out
 
 
 def test_read_streak_still_suggests_overview():
@@ -60,7 +60,7 @@ def test_read_streak_still_suggests_overview():
         _post("read_file", {"path": "src/app.py"})
     out = _take()
     assert out is not None
-    assert 'code_search op="overview" path="src/app.py"' in out, out
+    assert 'code_overview(path="src/app.py")' in out, out
     assert "code_edit" not in out, out
 
 
@@ -69,4 +69,4 @@ def test_last_tool_wins_in_mixed_streak():
     _post("patch", {"path": "src/app.py"})
     _post("patch", {"path": "src/app.py"})
     out = _take()
-    assert out is not None and 'code_edit op="replace_body"' in out, out
+    assert out is not None and 'code_replace_body(' in out, out

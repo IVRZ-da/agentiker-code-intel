@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Dict, List, Optional
 
 from .._fmt import fmt_err, fmt_ok
-from .._limits import file_problem
+from .._limits import directory_message, file_problem
 from .langs import is_tsjs
 from .bridge import (
     _cached_read_lines,
@@ -351,6 +351,11 @@ def _ast_fallback_definition(
 
     detected = lang or _detect(file_path)
     if not detected:
+        # R56-29: ein Verzeichnis ist keine "unbekannte Sprache" — sonst las
+        # der Agent status ok + results:[] als "keine Treffer".
+        _dirm = directory_message(file_path)
+        if _dirm:
+            return fmt_err(_dirm)
         # R39-P3-11: status ok ohne Ergebnisfeld sah wie "keine Treffer" aus.
         return fmt_ok({
             "path": file_path,
@@ -441,6 +446,11 @@ def _ast_fallback_references(
 
     detected = lang or _detect(file_path)
     if not detected:
+        # R56-29: ein Verzeichnis ist keine "unbekannte Sprache" — sonst las
+        # der Agent status ok + results:[] als "keine Treffer".
+        _dirm = directory_message(file_path)
+        if _dirm:
+            return fmt_err(_dirm)
         # R39-P3-11: status ok ohne Ergebnisfeld sah wie "keine Treffer" aus.
         return fmt_ok({
             "path": file_path,

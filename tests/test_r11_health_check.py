@@ -21,7 +21,10 @@ import sys
 from pathlib import Path
 
 PLUGIN = Path("/home/jo/.hermes/plugins/code_intel")
-SCRIPT = PLUGIN / "scripts" / "health_check.py"
+# R56-02: die Repo-Kopie pruefen (Live-Installation wird erst beim Release
+# getauscht); CODE_INTEL_PLUGIN_DIR lenkt die Datei-Checks auf das Repo.
+REPO = Path(__file__).resolve().parent.parent
+SCRIPT = REPO / "scripts" / "health_check.py"
 
 DISPATCHERS = (
     "code_search", "code_lsp", "code_graph", "code_edit",
@@ -29,18 +32,22 @@ DISPATCHERS = (
 )
 
 
-def _run():
+def _run(extra_env=None):
     env = os.environ.copy()
     # conftest isoliert HERMES_HOME auf ein Temp-Home; der Health-Check prueft
     # aber die echte Live-Installation dieses Hosts -> Host-Home durchreichen.
     host_home = env.get("CODE_INTEL_TEST_HOST_HERMES_HOME")
     if host_home:
         env["HERMES_HOME"] = host_home
+    env["CODE_INTEL_PLUGIN_DIR"] = str(REPO)
+    env.pop("CODE_INTEL_NAMESPACES", None)
+    if extra_env:
+        env.update(extra_env)
     return subprocess.run(
         [sys.executable, str(SCRIPT)],
         capture_output=True,
         text=True,
-        cwd=str(PLUGIN),
+        cwd=str(REPO),
         timeout=180,
         env=env,
     )
@@ -54,10 +61,20 @@ def test_registry_alarmiert_nicht_mehr():
     assert "MISSING TOOLS" not in out, out[-2000:]
     assert "DEGRADED" not in out, out[-2000:]
 
-    # Alle sieben Dispatcher werden als aktiv gemeldet.
+    # R56-02: Default-Flaeche = 4 eager Einzeltools (nicht die 7 Dispatcher).
+    assert "4/4 eager Einzeltools aktiv" in out, out[-2000:]
+    for name in ("code_search", "code_symbols", "code_overview", "code_diagnostics"):
+        assert name in out, out[-2000:]
+
+
+def test_registry_namespace_modus_zeigt_dispatcher():
+    proc = _run({"CODE_INTEL_NAMESPACES": "1"})
+    out = proc.stdout + proc.stderr
+    assert "MISSING TOOLS" not in out, out[-2000:]
+    assert "DEGRADED" not in out, out[-2000:]
+    assert "7/7 Dispatcher aktiv" in out, out[-2000:]
     for name in DISPATCHERS:
-        assert f"registry — {name}" in out or name in out, out[-2000:]
-    assert "7/7 tools active" in out, out[-2000:]
+        assert name in out, out[-2000:]
 
 
 def test_symbol_check_nutzt_datei_mit_funktionen():

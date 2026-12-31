@@ -119,7 +119,7 @@ class TestUnusedAnhang:
         out = _call()
         assert out == (
             RESULT + "\n"
-            "code_intel unused: os, sys, json — code_review op=unused_finder path=/repo/src/app.py"
+            "code_intel unused: os, sys, json — code_unused_finder(path=\"/repo/src/app.py\")"
         )
 
     def test_both_lines_in_order(self, monkeypatch):

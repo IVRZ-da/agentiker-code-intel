@@ -172,8 +172,9 @@ def decide_read(path: Any, args: Optional[dict], *, has_ticket: bool = False) ->
         return "passthrough"
     if not isinstance(args, dict):
         args = {}
-    has_range = bool(args.get("offset")) or bool(args.get("limit"))
-    if has_range:
+    from .hooks import _is_real_read_range
+
+    if _is_real_read_range(args):
         return "passthrough"
     return "overview"
 
@@ -462,7 +463,8 @@ def _search_files_replacement(args: Any, session_id: str) -> Optional[str]:
         if hooks._BUILD_ARTIFACTS.search(resolved.replace("\\", "/")):
             return None
         if os.path.isdir(resolved):
-            if not hooks._dir_has_source(resolved):
+            # R56-16: Projektwurzel mit src/ — eine Ebene zu wenig.
+            if not hooks._dir_has_source_near(resolved):
                 return None
         elif not hooks._SRC_EXT.search(resolved):
             return None
@@ -546,13 +548,18 @@ _R5_PATH_READ = re.compile(
     r"""\bPath\s*\(\s*[fF]?['"]([^'"\n]+)['"]\s*\)\s*\.\s*(?:read_text|read_bytes|open)\s*\("""
 )
 
-_EXECUTE_CODE_MESSAGE = (
-    "🚫 code_intel Policy: execute_code liest Source-Code am code_intel vorbei "
-    "(R5, {path}).\n"
-    'Nutze code_search (op="overview"|"symbols"|"search") oder read_file mit '
-    "Ticket nach code_search. hermes_tools.terminal-Aufrufe laufen ueber den "
-    "grep-Guard.\nAbschalten: CODE_INTEL_POLICY=0"
-)
+def _execute_code_message(path: str) -> str:
+    """Blocktext fuer execute_code-Reads in der aktiven Tool-Flaeche (R56-03)."""
+    from ._hints import call_hint
+
+    return (
+        "🚫 code_intel Policy: execute_code liest Source-Code am code_intel vorbei "
+        f"(R5, {path}).\n"
+        f"Nutze {call_hint('overview', path=path)} | {call_hint('symbols', path=path)} | "
+        f"{call_hint('search', query='<begriff>', path='<dir>')} oder read_file mit "
+        "Ticket nach code_search. hermes_tools.terminal-Aufrufe laufen ueber den "
+        "grep-Guard.\nAbschalten: CODE_INTEL_POLICY=0"
+    )
 
 
 def _const_str(node: Any) -> Optional[str]:
@@ -676,7 +683,7 @@ def on_pre_tool_call_execute_code(
         if not violation:
             return None
         raw_path = violation["raw_path"]
-        message = _EXECUTE_CODE_MESSAGE.format(path=raw_path)
+        message = _execute_code_message(raw_path)
         payload = _execute_code_payload(
             code if isinstance(code, str) else "", raw_path, str(session_id or "")
         )

@@ -9,6 +9,8 @@ import re
 import time
 from typing import Any, Optional
 
+from ._hints import call_hint, dispatcher_surface
+
 # Cache for pre_llm_call context lookups
 _pre_llm_call_cache: dict = {}  # abs_path -> (text, timestamp, (mtime_ns, size))
 
@@ -128,7 +130,7 @@ def _auto_unused_line(path: str, display: str) -> Optional[str]:
         if names
         else f"code_intel unused: {total} import(s)"
     )
-    return (f"{head} — code_review op=unused_finder path={display}")[:_AUTO_APPEND_MAX]
+    return (f"{head} — {call_hint('unused_finder', path=display)}")[:_AUTO_APPEND_MAX]
 
 
 def on_transform_tool_result(**kwargs: Any) -> Optional[str]:
@@ -1211,7 +1213,7 @@ def _workspace_overview_line(kwargs: dict) -> Optional[str]:
             bits.append("Sprachen: " + ", ".join(langs))
         if top:
             bits.append("Top: " + ", ".join(top))
-        detail = f' — Details: code_meta op="workspace_summary" path="{root}"'
+        detail = f" — Details: {call_hint('workspace_summary', path=root)}"
         return (" · ".join(bits) + detail)[:_SESSION_OVERVIEW_MAX_CHARS]
     except Exception:  # noqa: BLE001 — Uebersicht darf den Hook nie kippen
         return None
@@ -1387,6 +1389,24 @@ _GUARD_MESSAGE = (
     "/var/log, /etc. Abschalten: CODE_INTEL_GREP_GUARD=0"
 )
 
+# R56-03: Seit 0.6.176 ist der Default die Einzeltool-Flaeche (code_search hat
+# dort kein op-Feld, die Dispatcher gibt es nur mit CODE_INTEL_NAMESPACES=1).
+_GUARD_MESSAGE_LEGACY = (
+    "🚫 code_intel Guard: `terminal | grep` auf Source-Code ist gesperrt.\n"
+    "Nutze stattdessen — ein Aufruf, praeziser, gleiche Kosten:\n"
+    '  code_symbols(path="<datei>")            Symbole einer Datei\n'
+    '  code_overview(path="<datei>")           Was steckt drin (300 Zeichen)\n'
+    '  code_search(query="<name>", path="<dir>") Symbol im Baum finden\n'
+    '  code_references(path="<datei>", line=<N>) wer nutzt das\n'
+    "Erlaubt bleiben: Build-/Test-Logs, Git-Output, systemctl/journalctl/dpkg, "
+    "/var/log, /etc. Abschalten: CODE_INTEL_GREP_GUARD=0"
+)
+
+
+def _guard_message() -> str:
+    """Menuekarte des terminal-Guards in der aktiven Tool-Flaeche."""
+    return _GUARD_MESSAGE if dispatcher_surface() else _GUARD_MESSAGE_LEGACY
+
 
 def _guard_enabled() -> bool:
     from ._settings import get_setting
@@ -1403,6 +1423,31 @@ def _guard_enabled() -> bool:
 # 201-300). Schwelle deshalb auf 120: kleine Dateien (<=120 Zeilen) bleiben frei,
 # alles darueber braucht einen Zeilenbereich oder die Uebersicht.
 _READ_FILE_GUARD_MIN_LINES = 120
+#: R56-15: groesser ist kein Zeilenfenster mehr (Hermes-Default 2000 Zeilen).
+_READ_RANGE_MAX_LIMIT = 2000
+
+
+def _is_real_read_range(args: dict) -> bool:
+    """R56-15: nur ein echtes, kleines Zeilenfenster ist ein "Bereich".
+
+    Vorher galt jeder truthy ``offset``/``limit``-Wert als Bereich:
+    ``offset=1`` allein (Hermes liest dann bis zu 2000 Zeilen ab 1),
+    ``limit=100000``, ``offset="0"`` und ``offset=-5`` liefen als Voll-Read
+    durch Policy und Guard. Ein Bereich braucht ein positives int-``limit``
+    bis zur Guardschwelle; ``offset`` ist optional, muss dann aber >= 1 sein.
+    """
+    offset = args.get("offset")
+    limit = args.get("limit")
+    if limit is None:
+        return False
+    if isinstance(limit, bool) or not isinstance(limit, int) or limit < 1:
+        return False
+    if offset is not None:
+        if isinstance(offset, bool) or not isinstance(offset, int) or offset < 1:
+            return False
+    # Hermes' Default-Seitengroesse ist 2000 Zeilen; ein "limit" darueber
+    # (z. B. 100000) ist kein Fenster mehr, sondern ein Voll-Read.
+    return limit < _READ_RANGE_MAX_LIMIT
 
 _READ_FILE_GUARD_SHORT = (
     "🚫 code_intel Guard: ganze Source-Datei ({lines} Zeilen) ist gesperrt.\n"
@@ -1419,6 +1464,25 @@ _READ_FILE_GUARD_MESSAGE = (
     '  code_search op="capsule" path="{path}" symbol="<name>"   Signatur + Referenzen\n'
     "Abschalten: CODE_INTEL_READ_FILE_GUARD=0"
 )
+
+_READ_FILE_GUARD_MESSAGE_LEGACY = (
+    "🚫 code_intel Guard: ganze Source-Datei ({lines} Zeilen) ist gesperrt.\n"
+    "Ein Zeilenbereich ist immer erlaubt:\n"
+    '  read_file(path="{path}", offset=1, limit=120)\n'
+    "Uebersicht statt Datei-Dump:\n"
+    '  code_overview(path="{path}")                    was steckt drin\n'
+    '  code_symbols(path="{path}")                     Symbole + Zeilennummern\n'
+    '  code_capsule(path="{path}", symbol="<name>")    Signatur + Referenzen\n'
+    "Abschalten: CODE_INTEL_READ_FILE_GUARD=0"
+)
+
+
+def _read_file_guard_message(path: str, lines: int) -> str:
+    """Menue des read_file-Guards ohne Payload, modusabhaengig (R56-03)."""
+    template = (
+        _READ_FILE_GUARD_MESSAGE if dispatcher_surface() else _READ_FILE_GUARD_MESSAGE_LEGACY
+    )
+    return template.format(path=path, lines=lines)
 
 
 def _read_file_guard_enabled() -> bool:
@@ -1450,7 +1514,7 @@ def _read_file_guard(kwargs: dict) -> Optional[dict]:
     args = kwargs.get("args") or {}
     if not isinstance(args, dict):
         return None
-    if args.get("offset") or args.get("limit"):
+    if _is_real_read_range(args):
         return None  # Zeilenbereich: genau das Verhalten, das wir wollen
     raw_path = args.get("path")
     if not isinstance(raw_path, str) or not _SRC_EXT.search(raw_path):
@@ -1471,7 +1535,7 @@ def _read_file_guard(kwargs: dict) -> Optional[dict]:
         message = _READ_FILE_GUARD_SHORT.format(path=raw_path, lines=lines) + "\n\n" + payload
         _record_guard_usage("overview", kwargs)
     else:
-        message = _READ_FILE_GUARD_MESSAGE.format(path=raw_path, lines=lines)
+        message = _read_file_guard_message(raw_path, lines)
     return {"action": "block", "message": message}
 
 
@@ -1488,6 +1552,21 @@ _SEARCH_FILES_GUARD_SHORT = (
     "🚫 code_intel Guard: Suche nach einem Bezeichner ist gesperrt (Regex bleibt frei).\n"
     '  code_search op="search" query="{pattern}" path="{path}"'
 )
+
+_SEARCH_FILES_GUARD_SHORT_LEGACY = (
+    "🚫 code_intel Guard: Suche nach einem Bezeichner ist gesperrt (Regex bleibt frei).\n"
+    '  code_search(query="{pattern}", path="{path}")'
+)
+
+
+def _search_files_guard_message(pattern: str, path: str) -> str:
+    """Blockkopf des search_files-Guards in der aktiven Tool-Flaeche (R56-03)."""
+    template = (
+        _SEARCH_FILES_GUARD_SHORT
+        if dispatcher_surface()
+        else _SEARCH_FILES_GUARD_SHORT_LEGACY
+    )
+    return template.format(pattern=pattern, path=path)
 
 
 def _search_files_guard_enabled() -> bool:
@@ -1571,7 +1650,7 @@ def _search_replacement(path: str, pattern: str) -> str:
             return ""
         results = data.get("results") or []
         header = (
-            f'--- code_search op="search" query="{pattern}" path="{path}" '
+            f'--- {call_hint("search", query=pattern, path=path)} '
             "(Ergebnis schon hier, kein Turn noetig) ---\n"
         )
         is_dir = os.path.isdir(path)
@@ -1635,6 +1714,10 @@ def _search_files_guard(kwargs: dict) -> Optional[dict]:
         return None
     if str(args.get("target") or "content").strip().lower() != "content":
         return None
+    if args.get("file_glob"):
+        # R56-19: wie decide_search — eine auf Nicht-Code-Dateien gefilterte
+        # Suche (``*.json``/``*.md``) kann code_search nicht ersetzen.
+        return None
     pattern = str(args.get("pattern") or "").strip()
     if not _PLAIN_IDENT.match(pattern):
         return None  # Regex, Glob, Alternation: code_search ersetzt das nicht
@@ -1643,14 +1726,16 @@ def _search_files_guard(kwargs: dict) -> Optional[dict]:
     if resolved is None:
         return None
     if os.path.isdir(resolved):
-        if not _dir_has_source(resolved):
+        # R56-16: Projektwurzeln haben Source oft erst unter src/ — eine Ebene
+        # zu wenig liess den Guard auf dem Repo-Root wirkungslos.
+        if not _dir_has_source_near(resolved):
             return None
     elif not _SRC_EXT.search(resolved):
         return None
     _logger.warning(
         "code_intel search_files guard blocked: %s in %s", pattern[:60], raw_path[:120]
     )
-    message = _SEARCH_FILES_GUARD_SHORT.format(pattern=pattern, path=raw_path)
+    message = _search_files_guard_message(pattern, raw_path)
     payload = _search_replacement(resolved, pattern)
     if payload:
         message = message + "\n\n" + payload
@@ -2319,6 +2404,23 @@ _READ_GUARD_MESSAGE = (
     "eines Repos bleiben frei. Abschalten: CODE_INTEL_GREP_GUARD=0"
 )
 
+_READ_GUARD_MESSAGE_LEGACY = (
+    "🚫 code_intel Guard: Source-Datei per Shell lesen ist gesperrt.\n"
+    "Nimm den Aufruf, der dasselbe liefert, nur kuerzer:\n"
+    '  code_overview(path="<datei>")                 was steckt drin (~300 Zeichen)\n'
+    '  code_symbols(path="<datei>")                  Symbole + Zeilennummern\n'
+    '  code_capsule(path="<datei>", symbol="<name>") Signatur + Referenzen\n'
+    '  code_references(path="<datei>", line=<N>)     wer nutzt das\n'
+    "Ganze Dateien nur ueber read_file, wenn exakte Zeilenbereiche gebraucht werden "
+    "(offset/limit). Nicht-Code-Dateien (JSON, MD, Logs) und Configs ausserhalb "
+    "eines Repos bleiben frei. Abschalten: CODE_INTEL_GREP_GUARD=0"
+)
+
+
+def _read_guard_message() -> str:
+    """Menuekarte des Shell-Lese-Guards in der aktiven Tool-Flaeche (R56-03)."""
+    return _READ_GUARD_MESSAGE if dispatcher_surface() else _READ_GUARD_MESSAGE_LEGACY
+
 # Ersatzleistung: der Block liefert das Ergebnis gleich mit, damit der falsche
 # Aufruf keinen Turn kostet (Scout-Prinzip: ein Turn statt drei).
 _REPLACEMENT_CACHE: dict = {}
@@ -2370,9 +2472,9 @@ def _overview_payload(resolved: str, display_path: str) -> str:
             # R26-18: an der letzten Zeilengrenze schneiden, statt mitten im
             # Symbolnamen zu enden.
             cut = cut.rsplit("\n", 1)[0]
-            cut += "\n… (gekuerzt; vollstaendig via code_search op=overview)"
+            cut += "\n… (gekuerzt; vollstaendig via " + call_hint("overview") + ")"
         text = (
-            f'--- code_search op="overview" path="{display_path}" '
+            f'--- {call_hint("overview", path=display_path)} '
             "(Ergebnis schon hier, kein Turn noetig) ---\n"
             + cut
         )
@@ -2499,24 +2601,27 @@ def _record_guard_usage(op: str, kwargs: Optional[dict]) -> None:
         pass
 
 
-def _guard_concrete_call(command: str, kwargs: dict | None) -> str:
-    """Fallbezogene Aufrufzeile mit echtem Pfad (und Suchbegriff) oder ``""``.
+def _guard_concrete_call(command: str, kwargs: dict | None) -> tuple[str, str]:
+    """Fallbezogene Aufrufzeile mit echtem Pfad (und Suchbegriff) oder ``("", "")``.
 
     Die Blockmeldung nannte bis 0.6.152 nur Platzhalter (``<datei>``). Gemessen
     (30 Tage, 2.019 Blocks): nach einem terminal-Block folgten nur 74 (5 %)
     einem code_*-Aufruf, 536 (39 %) liefen wieder in terminal, und 347 von 606
     Folgekommandos (57 %) wichen in python/scratch/awk aus. Ein fertiger Aufruf
     mit dem Pfad aus dem Kommando senkt die Huerde auf einen Kopiervorgang.
+
+    Rueckgabe ``(zeile, op)``; ``op`` ist ``"search"``/``"overview"`` fuer die
+    Nutzungszaehlung (R56-03: vorher wurde ``'op="search"'`` im Text gesucht).
     """
     raw_path = _guard_source_path(command)
     if not raw_path or "*" in raw_path or "{" in raw_path:
-        return ""
+        return "", ""
     at = (command or "").find(raw_path)
     resolved = _resolve_guard_path(
         raw_path, kwargs or {}, command=command or "", at=(at if at >= 0 else None)
     )
     if resolved is None:
-        return ""
+        return "", ""
     stripped = _strip_quoted(command or "")
     if _GREP.search(stripped.lower()):
         # Zuerst im ROHTEXT suchen: _strip_quoted entfernt das gequotete Muster
@@ -2526,11 +2631,8 @@ def _guard_concrete_call(command: str, kwargs: dict | None) -> str:
         if pm:
             pattern = pm.group(1) or pm.group(2) or pm.group(3) or ""
             if _PLAIN_IDENT.match(pattern):
-                return (
-                    f'  code_search op="search" query="{pattern}" '
-                    f'path="{resolved}"'
-                )
-    return f'  code_search op="overview" path="{resolved}"'
+                return "  " + call_hint("search", query=pattern, path=resolved), "search"
+    return "  " + call_hint("overview", path=resolved), "overview"
 
 
 def _replacement_payload(command: str, kwargs: dict | None = None) -> str:
@@ -2659,8 +2761,8 @@ def on_grep_guard(**kwargs: Any) -> Optional[dict]:
     # geblockt wurde). Die Zeile im Journal ist die Adoption-Telemetrie.
     _logger.warning("code_intel guard blocked: %s", command[:160].replace("\n", " "))
     is_grep = bool(_GREP.search(_strip_quoted(command).lower()))
-    message = _GUARD_MESSAGE if is_grep else _READ_GUARD_MESSAGE
-    concrete = _guard_concrete_call(command, kwargs)
+    message = _guard_message() if is_grep else _read_guard_message()
+    concrete, concrete_op = _guard_concrete_call(command, kwargs)
     if concrete:
         message = (
             (_GUARD_SHORT if is_grep else _READ_GUARD_SHORT)
@@ -2677,7 +2779,7 @@ def on_grep_guard(**kwargs: Any) -> Optional[dict]:
         usage_op = "search"
     elif payload:
         message = message + "\n\n" + payload
-        usage_op = "search" if 'op="search"' in concrete else "overview"
+        usage_op = concrete_op or "overview"
     if usage_op:
         _record_guard_usage(usage_op, kwargs)
     return {"action": "block", "message": message}
@@ -2718,17 +2820,20 @@ def _commit_gate_message_for(count: int, sample: str, seen_ops: set[str]) -> str
         "🚫 code_intel Commit-Gate: Source-Aenderungen ohne code_review in dieser "
         f"Session ({count} Datei(en): {sample}).",
         "Erst pruefen, dann committen (Diff enthaelt den Arbeitsbaum, nicht nur Commits):",
-        '  code_review op="diff_analysis" path="<repo>"       Diff inkl. uncommitteter Aenderungen',
-        '  code_review op="review_assistant" path="<repo>"    Review-Bericht (Arbeitsbaum)',
+        f"  {call_hint('diff_analysis', path='<repo>')}       Diff inkl. uncommitteter Aenderungen",
+        f"  {call_hint('review_assistant', path='<repo>')}    Review-Bericht (Arbeitsbaum)",
     ]
-    for key, cmd, label in (
-        ("code_review:security_scan",
-         '  code_review op="security_scan" path="<repo>"', "Schwachstellen/Secrets"),
-        ("code_review:unused_finder",
-         '  code_review op="unused_finder" path="<repo>"', "tote Importe/Funktionen"),
+    for key, legacy, op, label in (
+        ("code_review:security_scan", "code_security_scan", "security_scan",
+         "Schwachstellen/Secrets"),
+        ("code_review:unused_finder", "code_unused_finder", "unused_finder",
+         "tote Importe/Funktionen"),
     ):
-        tag = "erledigt" if key in seen_ops else "offen"
-        lines.append(f"{cmd}  {label} [{tag}]")
+        # 0.6.176: In der Default-Flaeche zeichnet usage.session_ops den
+        # Legacy-Toolnamen auf (code_security_scan), im Dispatcher-Modus
+        # code_review:security_scan (R56-32).
+        tag = "erledigt" if (key in seen_ops or legacy in seen_ops) else "offen"
+        lines.append(f"  {call_hint(op, path='<repo>')}  {label} [{tag}]")
     lines.append("Docs-only-Commits und CODE_INTEL_POLICY=0 sind frei.")
     return "\n".join(lines) + "\n"
 
@@ -2790,11 +2895,24 @@ def _commit_repo_dir(command: str, session_id: str) -> str:
     return _session_cwd(session_id) or os.getcwd()
 
 
+#: Legacy-Einzeltools der Review-Gruppe (Default-Flaeche seit 0.6.176: dort
+#: traegt eine Session-Zeile den Toolnamen, kein ``code_review:<op>``).
+_LEGACY_REVIEW_TOOLS = frozenset({
+    "code_diff_analysis", "code_review_assistant", "code_security_scan",
+    "code_unused_finder", "code_pr_impact", "code_duplicates",
+    "code_tests_for_symbol", "code_ui_gap",
+})
+
+
 def _session_code_review_seen(session_id: str) -> bool:
+    """Hat die Session eine Review-Op benutzt (Dispatcher- oder Legacy-Name)?"""
     try:
         from .usage import session_ops
 
-        return any(op.startswith("code_review:") for op in session_ops(session_id))
+        for entry in session_ops(session_id):
+            if entry.startswith("code_review:") or entry in _LEGACY_REVIEW_TOOLS:
+                return True
+        return False
     except Exception:  # noqa: BLE001
         return False
 
@@ -2994,7 +3112,7 @@ def auto_index_hint(
         return (
             f"code_intel auto-index: {files} Dateien, {defs} Symbole, {calls} Aufruf(e) "
             f"in {name} — frisch fuer callers/impact/repo_map/workspace_symbols "
-            '(code_meta op="index" baut manuell neu)'
+            f"({call_hint('index', path=root)} baut manuell neu)"
         )
     except Exception:  # noqa: BLE001 — Auto-Index darf nie werfen
         return ""
@@ -3083,18 +3201,19 @@ def _nudge_line(last_path: str, last_tool: str = "") -> str:
             # t4: write_file nie replace_body — auf neue Dateien passt das nicht.
             return (
                 f"code_intel nudge: {_NUDGE_THRESHOLD} code-lose Aufrufe in Folge — "
-                f'Datei-Aenderung: naechster Schritt code_edit op="replace_body" '
-                f'path="{last_path}" symbol="<name>" new_body=<Definition> '
-                '(dry_run=true) oder op="refactor" fuer Muster.'
+                f"Datei-Aenderung: naechster Schritt "
+                f'{call_hint("replace_body", path=last_path, symbol="<name>")} '
+                "(new_body=<Definition>, dry_run=true) oder "
+                f"{call_hint('refactor', path=last_path)} fuer Muster."
             )
         return (
             f"code_intel nudge: {_NUDGE_THRESHOLD} code-lose Aufrufe in Folge — "
-            f'naechster Schritt: code_search op="overview" path="{last_path}" '
-            '(oder code_graph op="impact" path=<datei> symbol=<name>).'
+            f"naechster Schritt: {call_hint('overview', path=last_path)} "
+            f"(oder {call_hint('impact', path='<datei>', symbol='<name>')})."
         )
     return (
         f"code_intel nudge: {_NUDGE_THRESHOLD} code-lose Aufrufe in Folge — "
-        'code_search op="search" query="<begriff>" path=<repo> spart den naechsten grep.'
+        f"{call_hint('search', query='<begriff>', path='<repo>')} spart den naechsten grep."
     )
 
 
@@ -3127,6 +3246,26 @@ def on_nudge_post_tool_call(**kwargs: Any) -> None:
                 return  # neu angelegte Datei zaehlt nicht
         if not _is_code_losing_call(tool_name, args):
             return
+        if tool_name in ("read_file", "patch"):
+            # R56-18: fehlgeschlagene oder nicht existierende Ziele zaehlen
+            # nicht — sonst empfahl der Nudge einen Pfad, den es nicht gibt.
+            # Nur wenn ein Ergebnis vorliegt (post_tool_call liefert `result`);
+            # ohne Ergebnis bleibt das bisherige Zaehlverhalten.
+            raw_target = _nudge_path(tool_name, args)
+            result_text = str(kwargs.get("result") or "")
+            if result_text:
+                head = result_text[:300].lower()
+                failed = (
+                    "error" in head
+                    or "no such file" in head
+                    or "not found" in head
+                    or "nicht gefunden" in head
+                    or "does not exist" in head
+                )
+                if failed:
+                    return
+                if raw_target and not os.path.exists(os.path.expanduser(raw_target)):
+                    return
         state["streak"] += 1
         state["last_tool"] = tool_name
         last = args.get("path") if isinstance(args.get("path"), str) else ""

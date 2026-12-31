@@ -40,7 +40,7 @@ def _make_py(tmp_path: Path, name: str = "mod.py") -> Path:
     "args",
     [
         {"offset": 1, "limit": 120},
-        {"offset": 10},
+        # R56-15: `{"offset": 10}` allein ist kein Fenster (Default-Seite 2000).
         {"limit": 40},
         {"offset": 5, "limit": 20},
     ],
@@ -86,7 +86,7 @@ def test_middleware_full_read_still_replaced(policy, tmp_path):
     )
 
     assert calls == []
-    assert "code_search" in result and "code_intel" in result
+    assert ("code_search" in result or "code_overview" in result) and "code_intel" in result
     assert "DATEI-INHALT" not in result
 
 
@@ -103,4 +103,4 @@ def test_middleware_full_read_with_ticket_still_replaced(policy, tmp_path):
     )
 
     assert calls == []
-    assert "code_search" in result
+    assert "code_search" in result or "code_overview" in result

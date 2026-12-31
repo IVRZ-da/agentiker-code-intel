@@ -1,5 +1,57 @@
 # Changelog
 
+## [0.6.177] — 2026-12-31
+
+Bughunt Runde 56 (31 Befunde: 10 P2, 21 P3, 0 P1) und Fixwelle, Basis 0.6.176.
+Bericht: `references/bughunt-runde56.md` (Plan `2026-12-31-fixwelle-runde-56-code-intel-0-6-177-10`).
+
+### [fixed] Guard-/Policy-Vertraege der Default-Flaeche (t1, t2, t3, t4, t5, t6)
+- R56-03: Guard-/Ersatztexte, Policy-Meldungen und Commit-Gate-Hinweise folgen der aktiven
+  Tool-Flaeche (`_hints.call_hint`/`dispatcher_surface`): Default nennt `code_<op>(…)`,
+  Dispatcher-Modus die `code_<gruppe> op=…`-Syntax.
+- R56-21/R56-23: `format`-Alias (`text`, `panel`) wird bei Ops mit eigenem `format` zum
+  Ausgabemodus gepoppt (Namespace und Legacy-Fassade); `_param_meta` unioniert
+  `format`-Enums nicht mehr (Schema versprach `mermaid` fuer `call_hierarchy`).
+- R56-01: `review_assistant` setzt `includes_working_tree` auch im Leer-Pfad
+  (top-level und unter `summary`).
+- R56-02: `scripts/health_check.py` prueft die Tool-Flaeche modusabhaengig
+  (`CODE_INTEL_PLUGIN_DIR` ueberschreibt den Plugin-Pfad).
+- R56-06: `batch_refactor` Text-Fallback normalisiert CRLF/CR-only wie der Apply-Pfad.
+- R56-11: `overview`/`search` normalisieren CR-only-Quellen vor dem Parsen.
+
+### [fixed] Datenpfade (t7, t8, t9)
+- R56-04/R56-05/R56-07: `projects_bridge._write_fallback` schreibt atomar ueber
+  `O_CREAT|O_EXCL`-Temp mit Zufallsnamen, `fsync`, `os.replace`, Modus-Erhalt und
+  `fcntl.flock` um Lesen-Aendern-Schreiben.
+- R56-08: `_atomic.atomic_write_json` erhaelt den Dateimodus (fchmod).
+- R56-09: `projects_cleanup` raeumt SQLite-`-wal`/`-shm`-Seitendateien mit auf.
+- R56-10: `bug_hunt_export` prueft Symlinks auf dem unaufgeloesten Pfad und schreibt atomar.
+
+### [fixed] Kappung, Scan, Oberflaeche (t10-t16)
+- R56-20/R56-30: `eager_tools` schneidet auf die registrierte Flaeche; Steering-Text nennt
+  die wirksamen Eager-Tools und die echte Deferred-Zahl.
+- R56-22: `scripts/debug_all_ops.py` bindet die Bughunt-Ops ein (14 Ops), `DIR_OPS` um
+  `ui_gap`, `repo_map`, `framework` erweitert, kein globales `format=text`.
+- R56-26/R56-27: `_limits` zaehlt `export`-`of`/`dropped` ueber Geschwisterlisten und
+  klemmt `max_items`/Budget bei 0.
+- R56-24/R56-28: Bughunt-Einzeltools laufen durch `legacy_facade` (cap_output 8 KB,
+  Validierung, Normalisierung); `plugin.yaml`-Hooks (7) und Kommentare passen zur
+  Default-Flaeche.
+- R56-12/13/14/17: `symbols`-`hit_limit` nur bei echtem Cut; `search`-Text-Fallback fuer
+  `.c`/`.h`, `files_scanned` zaehlt alle Dateien, `truncated` mit Lookahead.
+- R56-15/16/18/19: Read-Bereich nur bei int-`limit` 1..1999 und optionalem `offset >= 1`;
+  `search_files`-Guard greift ueber eine Ebene hinaus und laesst `file_glob` durch;
+  Nudge zaehlt fehlgeschlagene `read_file`/`patch`-Ziele nicht.
+- R56-25: `completion`-Leerpfade liefern `character` nie null und immer `character_defaulted`.
+- R56-29: LSP-Datei-Ops und Heuristik-Fallbacks melden fuer Verzeichnisse
+  „is a directory, not a file“ statt ok+leer oder „Unsupported language“.
+- R56-31: `context_lines >= 0` und `character >= 1` werden validiert.
+
+### [tests]
+- 14 neue Testdateien `tests/test_r56_*.py` (u. a. guard_edges 13, limits_edges 35,
+  guards_legacy_syntax 17, format_alias 14, misc_edges 7); volle Suite 8142 passed,
+  42 skipped, 0 failed.
+
 ## [0.6.176] — 2026-12-31
 
 Tool-Surface-Umstellung (Plan `2026-12-31-code-intel-alle-fahigkeiten-auffindbar-m`):

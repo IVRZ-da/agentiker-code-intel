@@ -71,6 +71,25 @@ _STUB_CONTROL_KEYS = (
 )
 
 
+def directory_message(path) -> Optional[str]:
+    """R56-29: klare Meldung, wenn eine Datei-Op ein Verzeichnis bekommt.
+
+    ``path_problem`` laesst Verzeichnisse bewusst durch (viele Ops wie
+    ``code_overview``, ``dependency_graph``, ``workspace_symbols`` arbeiten auf
+    Ordnern). Datei-Ops melden sonst ``status: "ok"`` + leere Liste oder
+    ``not_regular`` — beides falsch. Rueckgabe: Meldung oder ``None``.
+    """
+    try:
+        if Path(path).is_dir():
+            return (
+                f"{path} is a directory, not a file — "
+                "use code_search op=overview (or op=search) for directories."
+            )
+    except OSError:
+        return None
+    return None
+
+
 def file_problem(path, limit: int = MAX_FILE_BYTES) -> Optional[str]:
     """Grund, warum *path* nicht als Textdatei gelesen werden darf — oder ``None``.
 
@@ -144,11 +163,14 @@ def _is_data_mapping(node: dict) -> bool:
     )
 
 
-def _walk(node, keep, str_max, lists, strings, path=""):  # noqa: PLR0913
+def _walk(node, keep, str_max, lists, strings, path="", container=""):  # noqa: PLR0913
     """Kuerzt *node* rekursiv und sammelt, was gekuerzt wurde.
 
     ``keep(n)`` bestimmt, wie viele Elemente einer Liste bleiben,
     ``str_max`` (oder None) begrenzt die Laenge einzelner Strings.
+    ``container`` ist der Pfad des umgebenden Dicts (R56-26: Listen mit
+    demselben Container, z. B. ``symbols_by_file/<datei>``, werden in
+    ``_annotate`` gemeinsam gezaehlt).
     """
     if isinstance(node, dict):
         entries = list(node.items())
@@ -158,7 +180,7 @@ def _walk(node, keep, str_max, lists, strings, path=""):  # noqa: PLR0913
                 # R43-W4-P3-08: bei einer Daten-Map auf oberster Ebene ist path
                 # leer — das Label hiess dann "{}" und niemand wusste, welche
                 # Liste gekuerzt wurde.
-                lists.append((f"{path or '<root>'}{{}}", kept, len(entries)))
+                lists.append((f"{path or '<root>'}{{}}", kept, len(entries), path))
                 entries = entries[: max(0, kept)]
         return {
             key: _walk(
@@ -168,15 +190,16 @@ def _walk(node, keep, str_max, lists, strings, path=""):  # noqa: PLR0913
                 lists,
                 strings,
                 f"{path}.{key}" if path else str(key),
+                path,
             )
             for key, value in entries
         }
     if isinstance(node, list):
         kept = keep(len(node))
         if kept < len(node):
-            lists.append((path, kept, len(node)))
+            lists.append((path, kept, len(node), container))
         return [
-            _walk(item, keep, str_max, lists, strings, path)
+            _walk(item, keep, str_max, lists, strings, path, container)
             for item in node[: max(0, kept)]
         ]
     if isinstance(node, str) and str_max is not None and len(node) > str_max:
@@ -189,7 +212,9 @@ def _keep_fn(ratio: float, max_items):
     def keep(count: int) -> int:
         if count <= 0:
             return 0
-        kept = min(count, int(max_items)) if max_items is not None else count
+        # R56-27: negatives max_items kappte die Liste auf -1 Eintraege ->
+        # `dropped` wurde groesser als `of`. Nie unter 0 klemmen.
+        kept = min(count, max(0, int(max_items))) if max_items is not None else count
         if ratio < 1.0:
             kept = min(kept, max(1, int(round(kept * ratio))))
         return kept
@@ -198,7 +223,7 @@ def _keep_fn(ratio: float, max_items):
 
 
 def _shrink(data, ratio: float, max_items=None, str_max=None):
-    lists: list[tuple[str, int, int]] = []
+    lists: list[tuple] = []
     strings: list[tuple[str, int]] = []
     node = _walk(data, _keep_fn(ratio, max_items), str_max, lists, strings)
     return node, lists, strings
@@ -238,6 +263,15 @@ def _fit_stub(meta: dict, limit: int) -> str:
             else:
                 meta.pop("keys", None)
             progressed = True
+        else:
+            # R56-27: auch wenn keine Strings/keys mehr da sind, weitere
+            # optionale Felder opfern (hint, bytes, keys), damit ein kleines
+            # limit noch eingehalten wird.
+            for key in ("hint", "bytes", "keys"):
+                if key in meta and len(meta) > 2:
+                    meta.pop(key, None)
+                    progressed = True
+                    break
         if not progressed:
             break
         rendered = _render(meta)
@@ -291,14 +325,24 @@ def _annotate(data, lists, strings, hint: str):
     if lists:
         # R53-17: die flachste Liste ist die Hauptsammlung (overview: `files`,
         # nicht `files[].symbols`); nur so passt `of` zu den gelieferten files.
-        _path, kept, total = min(
-            lists, key=lambda event: (str(event[0]).count("."), -event[2])
-        )
-        dropped = total - kept
+        # R56-26: teilen mehrere Listen denselben Container (z. B.
+        # `symbols_by_file/<datei>`), ist die Hauptsammlung die Summe ueber
+        # diese Geschwister — sonst nannte `of` nur die groesste Einzeldatei
+        # (281) und widersprach `total_symbols_before_truncation` (284).
+        main = min(lists, key=lambda event: (str(event[0]).count("."), -event[2]))
+        _path, kept, total = main[0], main[1], main[2]
+        container = main[3] if len(main) > 3 else ""
+        if container:
+            siblings = [e for e in lists if len(e) > 3 and e[3] == container]
+            if len(siblings) > 1:
+                kept = sum(e[1] for e in siblings)
+                total = sum(e[2] for e in siblings)
+        dropped = max(0, total - kept)
         of = total
-        paths = sorted({p for p, _, _ in lists})
+        paths = sorted({e[0] for e in lists})
         by_path: dict[str, dict[str, int]] = {}
-        for p, k, t in lists:
+        for event in lists:
+            p, k, t = event[0], event[1], event[2]
             slot = by_path.setdefault(str(p), {"dropped": 0, "of": 0})
             slot["dropped"] += t - k
             slot["of"] += t
@@ -419,7 +463,9 @@ def cap_output(
         return text
 
     # Stufe 2: Nutzlast schrumpfen, statt sie wegzuwerfen.
-    budget = max(256, limit - _HEADROOM)
+    # R56-27: Budget nie ueber das Limit heben (vorher max(256, ...) — bei
+    # limit < 256 wurde die Ausgabe dann groesser als das Limit).
+    budget = max(0, limit - _HEADROOM)
     for str_max in (None, MIN_STRING_CHARS):
         found = _search(data, max_items, str_max, budget, hint)
         if found is not None:

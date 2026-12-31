@@ -72,7 +72,7 @@ def test_read_file_source_without_ticket_returns_overview(policy, tmp_path):
     assert calls == [], "next_call darf nicht laufen, wenn der Ersatz liefert"
     assert isinstance(result, str)
     assert "code_intel" in result
-    assert "code_search" in result and "overview" in result
+    assert ("code_search" in result or "code_overview" in result) and "overview" in result
     assert '"status": "error"' not in result and "❌ Error" not in result
     assert "return x + 1" not in result, "Datei-Inhalt darf nicht im Ersatz stehen"
 
@@ -122,7 +122,7 @@ def test_full_read_with_ticket_is_still_overview(policy, tmp_path):
     )
 
     assert calls == []
-    assert "code_search" in result
+    assert "code_search" in result or "code_overview" in result
 
 
 def test_range_read_does_not_need_ticket_or_session(policy, tmp_path):
@@ -330,7 +330,7 @@ def test_args_as_json_string_is_handled(policy, tmp_path):
         session_id="s1",
     )
 
-    assert calls == [] and "code_search" in result
+    assert calls == [] and ("code_search" in result or "code_overview" in result)
 
 
 def test_args_scalar_json_string_is_passthrough(policy):

@@ -9,6 +9,7 @@ from typing import Optional
 logger = logging.getLogger(__name__)
 
 from ..._fmt import fmt_err, fmt_ok  # noqa: E402
+from ..._limits import directory_message  # noqa: E402
 from ..bridge import (  # noqa: E402
     _detect_language_for_lsp,
     get_lsp_manager,
@@ -68,6 +69,17 @@ def _lsp_column(
     return 0
 
 
+def _char_fields(character) -> dict:
+    """R56-25: ``character`` nie null + ``character_defaulted`` in jedem Payload.
+
+    Nicht-int-Werte (z. B. MagicMock in Tests) werden wie ``None`` behandelt,
+    damit ``int(character)`` das JSON nie kaputt macht.
+    """
+    if isinstance(character, bool) or not isinstance(character, int):
+        return {"character": 1, "character_defaulted": True}
+    return {"character": int(character), "character_defaulted": False}
+
+
 def code_completion_tool(
     path: str,
     line: int,
@@ -85,7 +97,9 @@ def code_completion_tool(
 
     lang = language or _detect_language_for_lsp(str(target))
     if not lang:
-        return fmt_err("Could not auto-detect language")
+        # R56-29: Verzeichnis ist keine "unbekannte Sprache".
+        _dirm = directory_message(str(target))
+        return fmt_err(_dirm or "Could not auto-detect language")
 
     lsp_line = int(line) - 1
     lsp_char = _lsp_column(character, target, lsp_line)
@@ -113,7 +127,7 @@ def code_completion_tool(
             _payload = {
                 "path": str(target),
                 "line": line,
-                "character": character,
+                **_char_fields(character),
                 "total": 0,
                 "completions": [],
                 "lsp_error": _note,
@@ -134,7 +148,7 @@ def code_completion_tool(
         return fmt_ok({
             "path": str(target),
             "line": line,
-            "character": character,
+            **_char_fields(character),
             "total": 0,
             "completions": [],
             "note": "no completions at this position",
@@ -145,7 +159,7 @@ def code_completion_tool(
         return fmt_ok({
             "path": str(target),
             "line": line,
-            "character": character,
+            **_char_fields(character),
             "total": 0,
             "completions": [],
             "note": "no completions at this position",
@@ -169,8 +183,7 @@ def code_completion_tool(
             "line": line,
             # R30-08/R31-05: nie null — Default ist Spalte 1, eine explizite 0
             # bleibt 0 (und wird nicht als Default getarnt).
-            "character": 1 if character is None else int(character),
-            "character_defaulted": character is None,
+            **_char_fields(character),
             "language": lang,
             "total": len(items),
             "completions": completions,
@@ -264,7 +277,9 @@ def code_code_lens_tool(
 
     lang = language or _detect_language_for_lsp(str(target))
     if not lang:
-        return fmt_err("Could not auto-detect language")
+        # R56-29: Verzeichnis ist keine "unbekannte Sprache".
+        _dirm = directory_message(str(target))
+        return fmt_err(_dirm or "Could not auto-detect language")
 
     manager = get_lsp_manager()
     bridge = manager.get_bridge(lang, str(target))
@@ -476,7 +491,9 @@ def code_folding_range_tool(
 
     lang = language or _detect_language_for_lsp(str(target))
     if not lang:
-        return fmt_err("Could not auto-detect language")
+        # R56-29: Verzeichnis ist keine "unbekannte Sprache".
+        _dirm = directory_message(str(target))
+        return fmt_err(_dirm or "Could not auto-detect language")
 
     manager = get_lsp_manager()
     bridge = manager.get_bridge(lang, str(target))
@@ -664,7 +681,9 @@ def code_selection_range_tool(
 
     lang = language or _detect_language_for_lsp(str(target))
     if not lang:
-        return fmt_err("Could not auto-detect language")
+        # R56-29: Verzeichnis ist keine "unbekannte Sprache".
+        _dirm = directory_message(str(target))
+        return fmt_err(_dirm or "Could not auto-detect language")
 
     lsp_line = int(line) - 1
     lsp_char = _lsp_column(character, target, lsp_line)
@@ -767,7 +786,9 @@ def code_linked_editing_tool(
 
     lang = language or _detect_language_for_lsp(str(target))
     if not lang:
-        return fmt_err("Could not auto-detect language")
+        # R56-29: Verzeichnis ist keine "unbekannte Sprache".
+        _dirm = directory_message(str(target))
+        return fmt_err(_dirm or "Could not auto-detect language")
 
     lsp_line = int(line) - 1
     lsp_char = _lsp_column(character, target, lsp_line)
@@ -879,7 +900,9 @@ def code_prepare_rename_tool(
 
     lang = language or _detect_language_for_lsp(str(target))
     if not lang:
-        return fmt_err("Could not auto-detect language")
+        # R56-29: Verzeichnis ist keine "unbekannte Sprache".
+        _dirm = directory_message(str(target))
+        return fmt_err(_dirm or "Could not auto-detect language")
 
     lsp_line = int(line) - 1
     lsp_char = _lsp_column(character, target, lsp_line)

@@ -20,7 +20,11 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 # ── Config ──────────────────────────────────────────────
-PLUGIN_DIR = Path(os.path.expanduser("~/.hermes/plugins/code_intel"))
+# R56-02: Pfad per Env ueberschreibbar — der Test kann damit die Repo-Kopie
+# pruefen statt der Live-Installation (die bis zum Deploy noch alt ist).
+PLUGIN_DIR = Path(
+    os.environ.get("CODE_INTEL_PLUGIN_DIR") or os.path.expanduser("~/.hermes/plugins/code_intel")
+)
 CODE_INTEL_PY = PLUGIN_DIR / "code_tools.py"
 LSP_BRIDGE_PY = PLUGIN_DIR / "lsp_bridge.py"
 HERMES_AGENT = Path(os.path.expanduser("~/.hermes/hermes-agent"))
@@ -453,18 +457,27 @@ def check_registry():
     # Seit der Namespace-Fusion registriert das Plugin sieben Dispatcher statt
     # der fuenf Einzeltools. Die alten Namen zu erwarten meldete dauerhaft
     # "MISSING TOOLS" bei voellig gesundem Plugin (Bughunt Runde 11, R11-02).
-    expected = {
+    # R56-02: Seit 0.6.176 ist der Default die Einzeltool-Flaeche (79 Tools,
+    # 4 eager); die Dispatcher gibt es nur mit CODE_INTEL_NAMESPACES=1. Die
+    # feste Dispatcher-Erwartung meldete in der Default-Flaeche DEGRADED.
+    dispatchers = {
         "code_search", "code_lsp", "code_graph", "code_edit",
         "code_review", "code_git", "code_meta",
     }
+    ns_raw = os.environ.get("CODE_INTEL_NAMESPACES", "").strip().lower()
+    if ns_raw in {"1", "true", "yes", "on", "dispatcher", "namespaces"}:
+        expected = dispatchers
+        surface = "Dispatcher"
+    else:
+        expected = {"code_search", "code_symbols", "code_overview", "code_diagnostics"}
+        surface = "eager Einzeltools"
     present = expected & names
     missing = expected - names
 
-    ok("registry", f"{len(present)}/{len(expected)} tools active: {', '.join(sorted(present))}")
-    # R17-01: Wenn die Definitions-Abfrage die Dispatcher nicht enthaelt, sind
-    # sie deferred (hinter tool_search) — das ist kein Fehler, aber sichtbar
-    # soll es sein, damit "0/7 in get_tool_definitions" niemanden mehr
-    # verunsichert.
+    ok("registry", f"{len(present)}/{len(expected)} {surface} aktiv: {', '.join(sorted(present))}")
+    # R17-01: Wenn die Definitions-Abfrage die erwarteten Tools nicht enthaelt,
+    # sind sie deferred (hinter tool_search) — das ist kein Fehler, aber sichtbar
+    # soll es sein, damit "0/N in get_tool_definitions" niemanden verunsichert.
     try:
         import model_tools
 
@@ -477,7 +490,7 @@ def check_registry():
             issue(
                 "info",
                 "registry",
-                f"{len(deferred)} Dispatcher deferred hinter tool_search: "
+                f"{len(deferred)} {surface} deferred hinter tool_search: "
                 f"{', '.join(sorted(deferred))}",
             )
     except Exception as exc:
@@ -488,7 +501,7 @@ def check_registry():
         issue(
             "warning",
             "registry",
-            f"Erwartet {len(expected)} Dispatcher, gefunden {len(present)}",
+            f"Erwartet {len(expected)} {surface}, gefunden {len(present)}",
         )
 
 

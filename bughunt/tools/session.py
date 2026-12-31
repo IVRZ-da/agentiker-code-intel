@@ -2,7 +2,9 @@
 
 import json
 import logging
+import os
 import re
+import uuid
 from pathlib import Path
 from typing import Any, Optional
 
@@ -817,6 +819,93 @@ def bug_hunt_report(args: dict, **kwargs) -> str:
     })
 
 
+def _symlink_in_export_path(candidate: Path, root: Path) -> str:
+    """Fehlertext, wenn das Exportziel oder ein Elternpfad darunter ein Symlink ist.
+
+    R56-10: ``candidate.resolve()`` folgt einem Link — ein Symlink innerhalb
+    ``EXPORTS_DIR`` liess den Export einen fremden Report ueberschreiben.
+    Geprueft wird der unaufgeloeste Pfad bis zur Export-Wurzel (oder ``/``).
+    """
+    path = candidate
+    while True:
+        try:
+            if path.is_symlink():
+                return (
+                    f"output darf kein Symlink sein (gefunden: {path}). "
+                    "Export abgelehnt."
+                )
+        except OSError:
+            return ""
+        if path == path.parent or path == root:
+            return ""
+        path = path.parent
+
+
+def _atomic_write_text(path: Path, text: str) -> None:
+    """Atomarer Text-Write fuer Exporte (R56-10).
+
+    Eigener Temp-Name + ``O_EXCL`` (folgt keinem Symlink), fsync, ``os.replace``
+    und Verzeichnis-fsync. Modus einer bestehenden Datei bleibt erhalten,
+    Neuanlage nutzt die umask (wie ``bughunt/core/persistence._atomic_write_json``).
+    """
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        mode: Optional[int] = path.stat().st_mode & 0o777
+    except OSError:
+        mode = None
+    tmp = None
+    fd = -1
+    try:
+        for _ in range(10):
+            candidate = path.parent / f".{path.name}.{os.getpid()}.{uuid.uuid4().hex}.tmp"
+            try:
+                fd = os.open(candidate, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o666)
+            except FileExistsError:  # pragma: no cover - Namenskollision
+                continue
+            tmp = candidate
+            break
+        if tmp is None:  # pragma: no cover - 10 Kollisionen in Folge
+            raise OSError(f"kein freier Temp-Name fuer {path}")
+        if mode is not None:
+            try:
+                os.fchmod(fd, mode)
+            except OSError:  # pragma: no cover - exotische Dateisysteme
+                pass
+        try:
+            handle = os.fdopen(fd, "w", encoding="utf-8")
+        except OSError:
+            raise  # fd bleibt gesetzt, finally schliesst ihn
+        fd = -1
+        with handle:
+            handle.write(text)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(tmp, path)
+        tmp = None
+        try:
+            dir_fd = os.open(str(path.parent), os.O_RDONLY)
+            try:
+                os.fsync(dir_fd)
+            finally:
+                os.close(dir_fd)
+        except OSError:  # pragma: no cover - Best-Effort
+            pass
+    except BaseException:
+        if tmp is not None:
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
+        raise
+    finally:
+        if fd >= 0:
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+
+
 def bug_hunt_export(args: dict, **kwargs) -> str:
     """Export findings as JSON or Markdown."""
     core = base._get_core()
@@ -851,6 +940,11 @@ def bug_hunt_export(args: dict, **kwargs) -> str:
             candidate = Path(output).expanduser()
             if not candidate.is_absolute():
                 candidate = root / candidate
+            # R56-10: Symlink-Guard VOR resolve() — resolve() folgt dem Link,
+            # sonst ueberschreibt der Export einen anderen Report.
+            symlink_error = _symlink_in_export_path(candidate, root)
+            if symlink_error:
+                return base._err(symlink_error)
             resolved_out = candidate.resolve()
         except Exception as e:
             return base._err(f"Export fehlgeschlagen: {e}")
@@ -868,7 +962,8 @@ def bug_hunt_export(args: dict, **kwargs) -> str:
     if resolved_out is not None:
         try:
             resolved_out.parent.mkdir(parents=True, exist_ok=True)
-            resolved_out.write_text(content, encoding="utf-8")
+            # R56-10: atomar (Temp + fsync + os.replace) statt write_text.
+            _atomic_write_text(resolved_out, content)
         except OSError as e:
             return base._err(f"Export fehlgeschlagen: {e}")
         # R19-B2: der Inhalt steht in der Datei. Ihn zusaetzlich inline zu

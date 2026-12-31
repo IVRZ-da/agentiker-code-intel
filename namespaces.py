@@ -377,6 +377,21 @@ def _param_meta(
                 if conflict:
                     merged["description"] = "|".join(merged_enum)
             meta[key] = merged
+    # R56-23: ``format`` ist op-eigen (dependency_graph: json|tree|mermaid,
+    # call_hierarchy: json|tree). Eine Union verspricht dem einen Op die Werte
+    # des anderen; die Gruppen-Pruefung lehnte damit gueltige Werte mit der
+    # falschen Liste ab („valid: json, tree, mermaid" fuer call_hierarchy).
+    # Bei uneinheitlichen Op-Enums bleibt das Enum weg — das Op prueft sein
+    # eigenes (op=help query=<op> zeigt es), Einzel-Op-Gruppen behalten es.
+    fmt_enums = set()
+    for op in ops:
+        params = (catalog.get(_op_tool_name(group, op), {}).get("schema") or {}).get("parameters") or {}
+        fmt_spec = (params.get("properties") or {}).get("format")
+        if isinstance(fmt_spec, dict) and fmt_spec.get("enum"):
+            fmt_enums.add(tuple(str(a) for a in fmt_spec["enum"]))
+    if len(fmt_enums) > 1 and isinstance(meta.get("format"), dict):
+        meta["format"].pop("enum", None)
+        meta["format"]["description"] = "op-eigenes format; Werte je Op: op=help query=<op>"
     return meta
 
 
@@ -1255,6 +1270,23 @@ def _validate_params(op: str, payload: dict, props: dict[str, Any]) -> Optional[
             and value < 0
         ):
             return f"op '{op}' expects min_lines >= 0 — got {value}."
+        # R56-31: context_lines < 0 und character < 1 waren ungeprueft —
+        # `code_edit refactor context_lines=-1` und `code_graph blast_radius
+        # character=-1` liefen mit status ok durch.
+        if (
+            key == "context_lines"
+            and isinstance(value, int)
+            and not isinstance(value, bool)
+            and value < 0
+        ):
+            return f"op '{op}' expects context_lines >= 0 — got {value}."
+        if (
+            key == "character"
+            and isinstance(value, int)
+            and not isinstance(value, bool)
+            and value < 1
+        ):
+            return f"op '{op}' expects character >= 1 (1-based column) — got {value}."
         if (
             key == "similarity_threshold"
             and isinstance(value, (int, float))
@@ -1320,6 +1352,12 @@ def _make_handler(
         """
         params = ((catalog.get(_op_tool_name(grp or group, op_name)) or {}).get("schema") or {}).get("parameters") or {}
         return "format" in (params.get("properties") or {})
+
+    def _op_format_enum(op_name: str, grp: Optional[str] = None) -> set[str]:
+        """Enum-Werte des op-eigenen ``format``-Parameters (leer, wenn keiner)."""
+        params = ((catalog.get(_op_tool_name(grp or group, op_name)) or {}).get("schema") or {}).get("parameters") or {}
+        spec = (params.get("properties") or {}).get("format") or {}
+        return {str(a) for a in (spec.get("enum") or [])}
 
     def _format_problem(op_name: str, value: Any, grp: Optional[str] = None) -> Optional[str]:
         """R52-22: ein gesetztes ``format`` muss Ausgabemodus oder Op-Enum sein.
@@ -1395,12 +1433,17 @@ def _make_handler(
             if candidate is None or not str(candidate).strip() or str(candidate).strip().lower() in _OUTPUT_MODES:
                 mode_flag = payload.pop("format", None)
         else:
-            # R17-18: Das Op deklariert ``format`` selbst (dependency_graph:
-            # mermaid|tree). ``panel`` ist trotzdem ein Ausgabemodus; vorher
-            # lehnte die Enum-Pruefung ihn ab, obwohl der Handler ihn kann.
-            if candidate is None or not str(candidate).strip():
+            # R17-18/R56-21: Das Op deklariert ``format`` selbst (dependency_graph:
+            # mermaid|tree|json). Werte seines eigenen Enums bleiben beim Op; jeder
+            # andere Ausgabemodus-Alias (panel, text, human, …) wird konsumiert —
+            # vorher poppte nur ``panel``, ``text`` lief in die Enum-Pruefung und
+            # wurde als „does not accept" abgelehnt.
+            _cand = "" if candidate is None else str(candidate).strip()
+            if not _cand:
                 payload.pop("format", None)
-            elif str(candidate).strip().lower() == "panel":
+            elif _cand in _op_format_enum(fmt_probe, _fmt_group):
+                pass
+            elif _cand.lower() in _OUTPUT_MODES:
                 mode_flag = payload.pop("format")
         token = set_output_mode(mode_flag if mode_flag not in (None, "") else raw_flag)
         try:

@@ -207,6 +207,9 @@ class TestR1701HealthRegistry:
 
         fake.get_tool_definitions = gtd
         monkeypatch.setitem(sys.modules, "model_tools", fake)
+        # R56-02: diese Tests pruefen die Dispatcher-Flaeche (7/7) — die gilt
+        # seit 0.6.176 nur noch mit CODE_INTEL_NAMESPACES=1.
+        monkeypatch.setenv("CODE_INTEL_NAMESPACES", "1")
         hc._issues.clear()
         hc._ok.clear()
         try:

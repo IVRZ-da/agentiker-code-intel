@@ -92,6 +92,11 @@ def _build_overview_tree(
         return []
     parser, lang, query = setup
 
+    from .._offsets import normalise_parser_source
+
+    # R56-11: tree-sitter erhoeht Zeilen nur an ``\n``; CR-only-Quellen sonst
+    # alle auf Zeile 1 (wie in symbols/symbols_extractor, R55-06).
+    source = normalise_parser_source(source)
     tree = parser.parse(source)
     qc = _QC(query)
     source_lines = source.split(b"\n")
@@ -411,11 +416,16 @@ def code_overview_tool(
 
     try:
         source = target.read_bytes()
-        total_lines = 0 if not source else source.count(b"\n") + 1
+        from .._offsets import normalise_parser_source
+
+        # R56-11: Zeilenzahl und Parse gegen die LF-Form (CR-only hatte
+        # total_lines=1 und alle Symbole auf Zeile 1).
+        parse_source = normalise_parser_source(source)
+        total_lines = 0 if not source else parse_source.count(b"\n") + 1
     except (OSError, IOError) as e:
         return fmt_err(f"Cannot read file: {e}")
 
-    symbols = _build_overview_tree(source, lang_key, depth=depth)
+    symbols = _build_overview_tree(parse_source, lang_key, depth=depth)
     if json_mode():
         # Der Baum ist eine Anzeigeform; Agenten brauchen die Symbole selbst.
         payload = {

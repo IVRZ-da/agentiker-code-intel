@@ -18,6 +18,7 @@ read-only.
 
 from __future__ import annotations
 
+import contextlib
 import importlib
 import json
 import logging
@@ -364,18 +365,67 @@ def _slugify(name: str) -> str:
     return (base or "projekt")[:_SLUG_MAX].strip("-") or "projekt"
 
 
-def _write_fallback(data: dict[str, Any]) -> None:
-    """Fallback-JSON atomar schreiben (tmp + os.replace)."""
+@contextlib.contextmanager
+def _fallback_lock():
+    """Exklusiver Lock um Lesen-Aendern-Schreiben des Fallback-Stores (R56-05).
+
+    Ohne Lock verloren parallele Prozesse (mehrere Sessions, Dashboard) beim
+    gleichzeitigen Anlegen/Aktivieren Eintraege (Lost Update). Der Lock liegt
+    neben dem Store (``projects.json.lock``) und blockiert nur Schreibpfade.
+    """
+    import fcntl
+
     path = fallback_store_path()
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(path.name + ".tmp")
+    lock_path = path.with_name(path.name + ".lock")
+    fd = os.open(lock_path, os.O_RDWR | os.O_CREAT, 0o600)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        yield
+    finally:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_UN)
+        finally:
+            os.close(fd)
+
+
+def _write_fallback(data: dict[str, Any]) -> None:
+    """Fallback-JSON atomar schreiben (eigener Temp-Name, O_EXCL, os.replace).
+
+    R56-05: der feste Temp-Name ``projects.json.tmp`` war angreifbar (ein
+    Symlink an dem Pfad wurde ueberschrieben) und zwei Prozesse kollidierten
+    auf derselben Temp-Datei. Jetzt: zufaelliger Name + ``O_CREAT|O_EXCL``
+    (folgt keinem Symlink), Modus 0o600, ``os.replace`` ersetzt das Ziel
+    atomar (auch wenn es selbst ein Symlink ist).
+    """
+    path = fallback_store_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
     payload = {
         "version": _FALLBACK_VERSION,
         "projects": data.get("projects") or [],
         "active_id": data.get("active_id"),
     }
-    tmp.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
-    os.replace(tmp, path)
+    body = json.dumps(payload, ensure_ascii=False, indent=2).encode("utf-8")
+    tmp = path.with_name(f".{path.name}.{os.getpid()}.{secrets.token_hex(6)}.tmp")
+    # R56-07: Modus der bestehenden Datei behalten (write_text setzte 0664),
+    # neue Dateien 0600. os.open-Modus wird von der umask maskiert.
+    try:
+        mode = path.stat().st_mode & 0o777
+    except OSError:
+        mode = 0o600
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, mode)
+    try:
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(body)
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(tmp, path)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
 
 
 def _validate_create(name: Any, folders: Any) -> tuple[str, list[str]]:
@@ -438,31 +488,32 @@ def create_project(
         if record is None:
             raise BridgeError("unavailable", "Projekt wurde angelegt, ist aber nicht lesbar")
         return record
-    data = _read_fallback()
-    used = {str(p.get("slug") or "").lower() for p in data["projects"] if isinstance(p, dict)}
-    slug = _slugify(clean_name)
-    if slug in used:
-        base = slug
-        suffix = 2
-        while f"{base}-{suffix}" in used:
-            suffix += 1
-        slug = f"{base}-{suffix}"
-    now = int(time.time())
-    raw = {
-        "id": "p_" + secrets.token_hex(4),
-        "slug": slug,
-        "name": clean_name,
-        "description": description_value,
-        "primary_path": primary,
-        "archived": False,
-        "created_at": now,
-        "folders": [
-            {"path": folder, "label": None, "is_primary": folder == primary, "added_at": now}
-            for folder in clean_folders
-        ],
-    }
-    data["projects"].append(raw)
-    _write_fallback(data)
+    with _fallback_lock():
+        data = _read_fallback()
+        used = {str(p.get("slug") or "").lower() for p in data["projects"] if isinstance(p, dict)}
+        slug = _slugify(clean_name)
+        if slug in used:
+            base = slug
+            suffix = 2
+            while f"{base}-{suffix}" in used:
+                suffix += 1
+            slug = f"{base}-{suffix}"
+        now = int(time.time())
+        raw = {
+            "id": "p_" + secrets.token_hex(4),
+            "slug": slug,
+            "name": clean_name,
+            "description": description_value,
+            "primary_path": primary,
+            "archived": False,
+            "created_at": now,
+            "folders": [
+                {"path": folder, "label": None, "is_primary": folder == primary, "added_at": now}
+                for folder in clean_folders
+            ],
+        }
+        data["projects"].append(raw)
+        _write_fallback(data)
     record = _normalize_project(raw, "fallback")
     if record is None:  # pragma: no cover - raw ist immer gueltig
         raise BridgeError("unavailable", "Projekt konnte nicht normalisiert werden")
@@ -489,7 +540,8 @@ def use_project(token: Any) -> dict[str, Any]:
         except Exception as exc:  # noqa: BLE001
             raise BridgeError("unavailable", f"Projekt konnte nicht aktiviert werden: {exc}") from exc
         return project
-    data = _read_fallback()
-    data["active_id"] = project_id
-    _write_fallback(data)
+    with _fallback_lock():
+        data = _read_fallback()
+        data["active_id"] = project_id
+        _write_fallback(data)
     return project

@@ -1,7 +1,7 @@
 ---
 name: agentiker-code-intel
 description: "agentiker-code-intel — Tool-Flaeche (Default deferred Einzeltools, 4 eager), Dispatcher-Opt-in, Trigger-Hooks, Gates, Env-Fallen"
-version: 0.6.176
+version: 0.6.177
 ---
 
 # Code-Intel Plugin — Betrieb, Tool-Wahl, Gates

@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import Optional
 
 from ..._fmt import fmt_err, fmt_info, fmt_ok
+from ..._limits import directory_message
 from ..bridge import (
     _detect_language_for_lsp,
     _location_to_dict,
@@ -81,7 +82,9 @@ def code_type_definition_tool(
 
     lang = language or _detect_language_for_lsp(str(target))
     if not lang:
-        return fmt_err("Could not auto-detect language")
+        # R56-29: Verzeichnis ist keine "unbekannte Sprache".
+        _dirm = directory_message(str(target))
+        return fmt_err(_dirm or "Could not auto-detect language")
 
     lsp_line = int(line) - 1
     lsp_char = resolve_character(str(target), lsp_line, character) - 1
@@ -170,7 +173,9 @@ def code_implementations_tool(
 
     lang = language or _detect_language_for_lsp(str(target))
     if not lang:
-        return fmt_err("Could not auto-detect language")
+        # R56-29: Verzeichnis ist keine "unbekannte Sprache".
+        _dirm = directory_message(str(target))
+        return fmt_err(_dirm or "Could not auto-detect language")
 
     lsp_line = int(line) - 1
     lsp_char = resolve_character(str(target), lsp_line, character) - 1

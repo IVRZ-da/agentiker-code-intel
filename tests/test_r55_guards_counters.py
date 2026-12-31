@@ -157,7 +157,7 @@ _SCHEMA = {
 def test_legacy_facade_rejects_whitespace_required_field():
     called = []
     wrapped = _legacy(_SCHEMA, lambda args=None, **kw: called.append(1) or '{"status": "ok"}')
-    out = _json(wrapped({"query": "   ", "path": "/tmp"}))
+    out = _json(wrapped({"query": "   ", "path": "/tmp/r55-nonexistent.py"}))
     assert not called, called
     assert out["status"] == "error", out
     assert "query" in out["error"] and "missing_field" in out["error"], out
@@ -174,7 +174,7 @@ def test_legacy_facade_rejects_missing_required_field():
 
 def test_legacy_facade_accepts_valid_arguments():
     wrapped = _legacy(_SCHEMA, lambda args=None, **kw: '{"status": "ok", "n": 1}')
-    out = _json(wrapped({"query": "add", "path": "/tmp"}))
+    out = _json(wrapped({"query": "add", "path": "/tmp/r55-nonexistent.py"}))
     assert out["status"] == "ok", out
     assert out["n"] == 1
 

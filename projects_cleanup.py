@@ -167,6 +167,22 @@ def cleanup_cache(*, dry_run: bool = True, bridge: Any = None) -> dict[str, Any]
             reason = _junk_reason(root) if root is not None else "ohne symidx-root"
             if reason is not None:
                 items.append({"path": str(path), "bytes": _size(path), "reason": reason})
+                # R56-09: SQLite legt im WAL-Modus -wal/-shm neben der .db an.
+                # Sie gehoerten zum geloeschten Kandidaten; sonst blieben sie
+                # als Waisen liegen (der Glob matcht sie nie wieder) und ihre
+                # Bytes fehlten in der Summe.
+                for suffix in ("-wal", "-shm"):
+                    side = path.with_name(path.name + suffix)
+                    try:
+                        exists = side.exists()
+                    except OSError:
+                        exists = False
+                    if exists:
+                        items.append({
+                            "path": str(side),
+                            "bytes": _size(side),
+                            "reason": reason + " (Seitendatei)",
+                        })
 
     items.sort(key=lambda item: item["path"])
     result: dict[str, Any] = {

@@ -73,6 +73,12 @@ DIR_OPS = {
     "dependency_graph",
     "cycle_detector",
     "graph_query",
+    # R56-22: diese drei arbeiten auf einem Projektordner; mit FIXTURE_FILE
+    # (Datei) lieferten sie "Path not found"/"Not a directory" — Harness-Fehler,
+    # kein Plugin-Fehler.
+    "ui_gap",
+    "repo_map",
+    "framework",
 }
 
 # Pro-Feld-Defaults. None = Feld bewusst nicht setzen (Tool soll selbst raten).
@@ -94,7 +100,9 @@ FIELD_DEFAULTS: dict[str, object] = {
     "intent": "where is build_catalog defined",
     "dry_run": True,
     "language": "python",
-    "format": "text",
+    # R56-22: kein globales format=text mehr — Ops mit eigenem format-Feld
+    # (call_hierarchy, dependency_graph) lehnten "text" ab. Wer es braucht,
+    # setzt es in OP_OVERRIDES.
     "fmt": "json",
     "kind": "all",
     "direction": "both",
@@ -153,7 +161,9 @@ OP_OVERRIDES: dict[str, dict[str, object]] = {
     "unused_finder": {"path": str(PLUGIN_DIR), "depth": 2, "max_files": 40},
     "security_scan": {"path": str(PLUGIN_DIR), "max_files": 40},
     "hot_paths": {"path": str(PLUGIN_DIR), "depth": 2, "top_n": 5},
-    "dependency_graph": {"path": str(PLUGIN_DIR), "depth": 2, "format": "mermaid"},
+    "dependency_graph": {
+        "path": str(PLUGIN_DIR), "depth": 2, "format": "mermaid", "direction": "TD",
+    },
     "cycle_detector": {"path": str(PLUGIN_DIR), "depth": 2},
     "workspace_summary": {"path": str(PLUGIN_DIR), "depth": 2},
     "dependency_risk": {"path": str(FIXTURE_FILE)},
@@ -310,6 +320,79 @@ def classify(out: str, exc: str | None) -> tuple[str, list[str]]:
     return "ok", []
 
 
+def bughunt_flow(handler, timeout: int) -> list[dict[str, Any]]:
+    """Bughunt-Dispatcher-Flow (R56-22): 14 Ops gegen eine Wegwerf-Session.
+
+    Vorher baute der Harness den Katalog ohne ``_register_bughunt`` — die 14
+    Bughunt-Ops wurden nie gescreent ("bughunt has no ops in catalog, skipped").
+    Der Flow laeuft in einem eigenen ``BUGHUNT_DATA_DIR`` (siehe main()) und
+    raeumt die Session am Ende per ``delete`` weg.
+    """
+    results: list[dict[str, Any]] = []
+
+    def _run(op: str, args: dict[str, object]) -> str:
+        out, exc, dur = call_handler(handler, {"op": op, **args}, timeout)
+        status, why = classify(out, exc)
+        plain = strip_ansi(out)
+        sem = semantic_check(out)
+        entry: dict[str, Any] = {
+            "op": f"bughunt.{op}",
+            "group": "bughunt",
+            "tier": 0,
+            "required": [],
+            "args": sorted(args.keys()),
+            "status": status,
+            "handler": {
+                "status": status,
+                "why": why,
+                "duration_ms": round(dur),
+                "output_len": len(plain),
+                "head": plain[:400],
+                "semantic": sem,
+            },
+        }
+        if sem:
+            entry["semantic"] = sem
+        results.append(entry)
+        return plain
+
+    start_out = _run("start", {"project": str(PLUGIN_DIR)})
+    hunt_id = ""
+    finding_id = ""
+    try:
+        data = json.loads(start_out)
+        hunt_id = str(data.get("hunt_id") or data.get("session_id") or "")
+    except ValueError:
+        hunt_id = ""
+    if hunt_id:
+        _run("scan", {"hunt_id": hunt_id, "path": str(PLUGIN_DIR), "preset": "all"})
+        finding_out = _run("finding", {
+            "hunt_id": hunt_id, "title": "Harness-Probe", "severity": "P3",
+            "file": str(FIXTURE_FILE), "line": fixture_line(),
+        })
+        try:
+            fdata = json.loads(finding_out)
+            finding_id = str(fdata.get("finding_id") or fdata.get("id") or "")
+        except ValueError:
+            finding_id = ""
+        _run("list", {"hunt_id": hunt_id})
+        if finding_id:
+            _run("triage", {"hunt_id": hunt_id, "finding_ids": [finding_id], "status": "verified"})
+            _run("verify", {"hunt_id": hunt_id, "finding_id": finding_id})
+            _run("fix", {"hunt_id": hunt_id, "finding_id": finding_id})
+        _run("report", {"hunt_id": hunt_id})
+        _run("export", {"hunt_id": hunt_id, "format": "markdown"})
+        _run("stats", {"hunt_id": hunt_id})
+        _run("history", {"project": str(PLUGIN_DIR)})
+        _run("pattern", {"action": "list"})
+        _run("close", {"hunt_id": hunt_id})
+        _run("delete", {"hunt_id": hunt_id})
+    else:
+        for op in ("list", "report", "stats", "history", "pattern"):
+            _run(op, {})
+    return results
+
+
 def git_state() -> str:
     try:
         return subprocess.run(
@@ -348,11 +431,31 @@ def main() -> int:
 
         register_lsp_tools(target)
 
-    catalog = build_catalog(_reg_ast, _reg_lsp)
-    line = fixture_line()
+    def _reg_bughunt(target):
+        code_intel._register_bughunt(target)
 
     only = {s.strip() for s in args.only.split(",") if s.strip()}
     skip = {s.strip() for s in args.skip.split(",") if s.strip()}
+    run_bughunt = "bughunt" not in skip and (not only or "bughunt" in only)
+    if run_bughunt:
+        # R56-22: eigener Datenordner fuer die Wegwerf-Session, bevor die
+        # bughunt-Module importiert werden (persistence liest SESSIONS_DIR
+        # beim Import).
+        import tempfile
+
+        bh_data_dir = tempfile.mkdtemp(prefix="debug-ops-bughunt-")
+        os.environ["BUGHUNT_DATA_DIR"] = bh_data_dir
+        os.environ["SCOUT_DATA_DIR"] = bh_data_dir
+        try:
+            from code_intel.bughunt._compat import paths as _bh_paths  # type: ignore[reportMissingImports]
+
+            _bh_paths.reload_paths()
+        except Exception as exc:  # noqa: BLE001 — Harness laeuft auch ohne
+            print(f"Hinweis: bughunt-Pfade nicht umgebogen: {exc}")
+
+    catalog = build_catalog(_reg_ast, _reg_lsp, _reg_bughunt if run_bughunt else None)
+    line = fixture_line()
+
     ops = [op for op in op_meta.OP_META if (not only or op in only) and op not in skip]
 
     # Dispatcher-Handler je Gruppe (Namespace-Ebene)
@@ -431,6 +534,16 @@ def main() -> int:
         results.append(entry)
         if args.verbose or entry["status"] not in ("ok",):
             print(f"[{entry['status']:>10}] {meta.group}.{op}", flush=True)
+
+    if run_bughunt:
+        bh_handler = ns_handlers.get("bughunt")
+        if bh_handler is None:
+            print("Warnung: bughunt-Dispatcher fehlt im Katalog", flush=True)
+        else:
+            for entry in bughunt_flow(bh_handler, args.timeout):
+                results.append(entry)
+                if args.verbose or entry["status"] != "ok":
+                    print(f"[{entry['status']:>10}] {entry['op']}", flush=True)
 
     dirty_after = git_state()
     summary: dict[str, int] = {}
