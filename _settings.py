@@ -147,6 +147,17 @@ SETTINGS: dict[str, dict[str, Any]] = {
             "Aus = Prozess-cwd wie bisher."
         ),
     },
+    "project_context_line": {
+        "env": "CODE_INTEL_PROJECT_CONTEXT_LINE",
+        "type": "bool",
+        "default": False,
+        "live": True,
+        "label": "Projekt-Kontextzeile (pre_llm_call)",
+        "description": (
+            "Haengt an den pre_llm_call-Kontext eine Kurzzeile mit aktivem Projekt "
+            "und Index-Status (Nicht-Subagenten). Aus = keine Zeile."
+        ),
+    },
 }
 
 #: (Pfad, mtime_ns, ctime_ns, ino, size) -> settings-Dict aus config.yaml.

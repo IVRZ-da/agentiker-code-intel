@@ -69,6 +69,10 @@ config_schema:
     type: bool
     default: false
     description: "Fehlt einem code_*-Aufruf das path-Argument, wird der Ordner des aktiven Hermes-Projekts (projects.db) verwendet statt des Prozess-cwd. Aus = Prozess-cwd."
+  project_context_line:
+    type: bool
+    default: false
+    description: "Haengt an den pre_llm_call-Kontext eine Kurzzeile mit aktivem Projekt und Index-Status (Nicht-Subagenten). Aus = keine Zeile."
 # Deklarierte Faehigkeiten fuer den Hermes-Plugin-Katalog (`hermes plugins validate`).
 # Der Validator vergleicht `provides_*` mit dem, was register() tatsaechlich registriert:
 #   undeclared  (registriert, aber nicht deklariert) -> harter Fehler

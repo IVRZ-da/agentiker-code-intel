@@ -120,3 +120,74 @@ def test_code_keywords_cover_german(fake_fetch):
     assert hooks._has_code_keywords("diese Datei prüfen")
     assert hooks._has_code_keywords("bitte umbenennen")
     assert not hooks._has_code_keywords("wie ist das Wetter?")
+
+
+# ── t14: pre_llm_call-Projektzeile (Setting project_context_line) ─────────────
+
+
+def _bridge_project(monkeypatch, name, slug, path):
+    import importlib
+
+    bridge = importlib.import_module("code_intel.projects_bridge")
+    monkeypatch.setattr(bridge, "active_project", lambda: {"name": name, "slug": slug})
+    monkeypatch.setattr(bridge, "active_project_path", lambda: path)
+
+
+def test_project_context_line_default_aus(monkeypatch):
+    monkeypatch.delenv("CODE_INTEL_PROJECT_CONTEXT_LINE", raising=False)
+    _bridge_project(monkeypatch, "Meins", "meins", "/tmp/meins")
+    assert hooks._project_context_line({}) is None
+
+
+def test_project_context_line_an(monkeypatch):
+    import importlib
+
+    monkeypatch.setenv("CODE_INTEL_PROJECT_CONTEXT_LINE", "1")
+    _bridge_project(monkeypatch, "Meins", "meins", "/tmp/meins")
+    status = importlib.import_module("code_intel.projects_status")
+    monkeypatch.setattr(status, "_index_info", lambda path: {
+        "bytes": 1_500_000, "symidx": {"entries": 42},
+    })
+    line = hooks._project_context_line({})
+    assert line == (
+        "[code_intel] Projekt: Meins (meins) · Ordner: /tmp/meins"
+        " · Index: 1.5 MB, 42 Symbole"
+    )
+
+
+def test_project_context_line_ohne_index(monkeypatch):
+    import importlib
+
+    monkeypatch.setenv("CODE_INTEL_PROJECT_CONTEXT_LINE", "1")
+    _bridge_project(monkeypatch, "Meins", "meins", "/tmp/meins")
+    status = importlib.import_module("code_intel.projects_status")
+    monkeypatch.setattr(status, "_index_info", lambda path: {"bytes": 0, "symidx": {"entries": None}})
+    assert hooks._project_context_line({}) == (
+        "[code_intel] Projekt: Meins (meins) · Ordner: /tmp/meins · Index: fehlt"
+    )
+
+
+def test_project_context_line_nicht_in_subagenten(monkeypatch):
+    monkeypatch.setenv("CODE_INTEL_PROJECT_CONTEXT_LINE", "1")
+    _bridge_project(monkeypatch, "Meins", "meins", "/tmp/meins")
+    assert hooks._project_context_line({"parent_session_id": "local-x"}) is None
+
+
+def test_project_context_line_bridge_fehlt(monkeypatch):
+    import importlib
+
+    monkeypatch.setenv("CODE_INTEL_PROJECT_CONTEXT_LINE", "1")
+    bridge = importlib.import_module("code_intel.projects_bridge")
+
+    def boom():
+        raise RuntimeError("kaputt")
+
+    monkeypatch.setattr(bridge, "active_project", boom)
+    assert hooks._project_context_line({}) is None
+
+
+def test_project_context_line_in_pre_llm_call(fake_fetch, monkeypatch):
+    monkeypatch.setenv("CODE_INTEL_PROJECT_CONTEXT_LINE", "1")
+    _bridge_project(monkeypatch, "Meins", "meins", "/tmp/meins")
+    out = hooks.on_pre_llm_call(user_message="was macht app/main.py?")
+    assert out and "[code_intel] Projekt: Meins (meins)" in out

@@ -1027,7 +1027,54 @@ def on_pre_llm_call(**kwargs: Any) -> Optional[str]:
     bughunt_hint = _bughunt_intent_hint(kwargs)
     if bughunt_hint:
         parts.append(bughunt_hint)
+    project_line = _project_context_line(kwargs)
+    if project_line:
+        parts.append(project_line)
     return "\n\n".join(parts) if parts else None
+
+
+def _project_context_line(kwargs: dict) -> Optional[str]:
+    """Kurzzeile: aktives Hermes-Projekt + Index-Status (Setting project_context_line).
+
+    Default aus, nie in Subagenten (parent_session_id); jede Exception => None.
+    """
+    try:
+        from ._settings import get_setting
+
+        if not get_setting("project_context_line"):
+            return None
+        if kwargs.get("parent_session_id"):
+            return None
+        from . import projects_bridge as bridge
+
+        record = bridge.active_project()
+        path = bridge.active_project_path()
+        if not isinstance(record, dict) or not path:
+            return None
+        name = str(record.get("name") or record.get("slug") or "").strip()
+        slug = str(record.get("slug") or "").strip()
+        label = name + (f" ({slug})" if slug and slug != name else "")
+        index_text = ""
+        try:
+            from . import projects_status as status
+
+            info = status._index_info(path)
+            entries = (info.get("symidx") or {}).get("entries")
+            bytes_total = int(info.get("bytes") or 0)
+            if entries is None and not bytes_total:
+                index_text = "Index: fehlt"
+            else:
+                index_text = f"Index: {bytes_total / 1_000_000:.1f} MB"
+                if isinstance(entries, int):
+                    index_text += f", {entries} Symbole"
+        except Exception:  # noqa: BLE001 — Index-Status ist optional
+            index_text = ""
+        bits = [f"Projekt: {label}" if label else "Projekt", f"Ordner: {path}"]
+        if index_text:
+            bits.append(index_text)
+        return "[code_intel] " + " · ".join(bits)
+    except Exception:  # noqa: BLE001 — Zeile darf den Hook nie kippen
+        return None
 
 
 def _bughunt_intent_hint(kwargs: dict) -> Optional[str]:
