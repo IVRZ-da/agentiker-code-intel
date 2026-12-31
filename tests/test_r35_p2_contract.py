@@ -15,6 +15,26 @@ import pytest
 
 from conftest import PLUGIN_ROOT  # noqa: F401 — legt das Plugin auf sys.path
 
+
+@pytest.fixture(scope="module", autouse=True)
+def _dispatcher_surface():
+    """t2 (0.6.176): Default ist die Einzel-Tool-Flaeche; diese Tests pruefen die
+    Dispatcher-Flaeche -> Namespace-Modus an, Katalog-Cache davor/danach leer."""
+    import os as _os
+
+    import code_intel.namespaces as _ns
+
+    _prev = _os.environ.get("CODE_INTEL_NAMESPACES")
+    _os.environ["CODE_INTEL_NAMESPACES"] = "1"
+    _ns.reset_catalog()
+    yield
+    _ns.reset_catalog()
+    if _prev is None:
+        _os.environ.pop("CODE_INTEL_NAMESPACES", None)
+    else:
+        _os.environ["CODE_INTEL_NAMESPACES"] = _prev
+
+
 SOURCE = """def alpha(x):
     return x + 1
 
@@ -54,7 +74,7 @@ class TestIgnoredFieldsOnEarlyAbort:
 
     def test_optional_field_is_still_reported(self, dispatch, project):
         out = json.loads(
-            dispatch["code_graph"]({"op": "metrics", "path": str(project), "direction": "LR"})
+            dispatch["code_graph"]({"op": "hot_paths", "path": str(project), "direction": "LR"})
         )
         assert out.get("ignored_fields") == ["direction"], out
 

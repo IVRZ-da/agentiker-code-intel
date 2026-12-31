@@ -61,7 +61,7 @@ GROUPS: dict[str, dict[str, Any]] = {
         "description": (
             "Language-server navigation and refactoring primitives: definition, "
             "references, hover, diagnostics, document symbols, completion, type "
-            "hierarchy, plus prepare_rename and linked_editing. "
+            "hierarchy, plus prepare_rename. "
             "diagnostics: errors for a file · references: who uses this symbol "
             "· definition: where defined."
         ),
@@ -74,25 +74,19 @@ GROUPS: dict[str, dict[str, Any]] = {
             "type_hierarchy",
             "diagnostics",
             "document_symbols",
-            "document_links",
             "completion",
             "signatures",
             "highlight",
-            "inlay_hints",
-            "inline_values",
-            "selection_range",
             "folding_range",
             "semantic_tokens",
-            "code_lens",
-            "linked_editing",
             "prepare_rename",
         ],
     },
     "code_graph": {
         "description": (
             "Structure and impact analysis: callers/callees, call hierarchy, blast "
-            "radius, impact, dependency graphs, import cycles, hot paths, complexity "
-            "and metrics. Use before changing a symbol. "
+            "radius, impact, dependency graphs, import cycles, hot paths, complexity. "
+            "Use before changing a symbol. "
             "callers: who calls it (path+symbol|line) · "
             "impact: what breaks if changed."
         ),
@@ -106,7 +100,6 @@ GROUPS: dict[str, dict[str, Any]] = {
             "graph_query",
             "cycle_detector",
             "hot_paths",
-            "metrics",
             "complexity",
             "diagram_symbol",
         ],
@@ -129,7 +122,6 @@ GROUPS: dict[str, dict[str, Any]] = {
             "move",
             "safe_delete",
             "format",
-            "action",
             "migration",
         ],
     },
@@ -155,11 +147,11 @@ GROUPS: dict[str, dict[str, Any]] = {
     "code_git": {
         "description": (
             "Repository history: blame (line or file), uncommitted diffs, per-symbol "
-            "history, merge-conflict markers, symbol timeline. "
+            "history, symbol timeline. "
             "git_blame: who last touched a line · "
             "git_log_symbol: symbol history."
         ),
-        "ops": ["git_blame", "git_diff_file", "git_log_symbol", "merge_conflict_finder", "timeline"],
+        "ops": ["git_blame", "git_diff_file", "git_log_symbol", "timeline"],
     },
     "code_meta": {
         "description": (
@@ -179,8 +171,6 @@ GROUPS: dict[str, dict[str, Any]] = {
             "framework",
             "docstring_generate",
             "generate_tests",
-            "projects",
-            "project",
         ],
     },
     "bughunt": {
@@ -253,9 +243,14 @@ _CATALOGS: dict[tuple[str, ...], dict[str, dict[str, Any]]] = {}
 
 
 def namespaces_enabled() -> bool:
-    """Namespaces are the default; ``CODE_INTEL_NAMESPACES=0`` restores legacy."""
+    """Namespace-Dispatcher nur auf Wunsch; Default ist die Deferred-Einzeltool-Flaeche.
+
+    ``CODE_INTEL_NAMESPACES=1|true|yes|on|dispatcher`` schaltet die 8
+    Dispatcher-Tools ein (A/B-Arm); alles andere (auch ungesetzt) laesst die
+    Legacy-Einzeltools registrieren, die Hermes per tool_search deferriert.
+    """
     raw = os.environ.get(ENV_FLAG, "").strip().lower()
-    return raw not in {"0", "false", "no", "off", "legacy"}
+    return raw in {"1", "true", "yes", "on", "dispatcher", "namespaces"}
 
 
 class _Catalog:

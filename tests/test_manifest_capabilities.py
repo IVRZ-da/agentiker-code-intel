@@ -77,17 +77,17 @@ def legacy_catalog() -> dict:
 # ─── Default mode (catalog-relevant) ─────────────────────────────────────────
 
 
-def test_declares_every_namespace_dispatcher(manifest):
-    """Default mode: unregistered/undeclared must both be empty."""
+def test_declares_every_default_surface_tool(manifest, legacy_catalog):
+    """Default (Deferred-Einzeltools): provides_tools == die 79 registrierten Namen."""
     declared = set(manifest.get("provides_tools") or [])
-    dispatchers = set(ns.GROUPS)
+    registered = set(legacy_catalog)
 
-    assert dispatchers - declared == set(), (
-        "register() publishes these namespace tools but plugin.yaml does not "
-        f"declare them -> hermes plugins validate fails: {sorted(dispatchers - declared)}"
+    assert registered - declared == set(), (
+        "register() publishes these tools but plugin.yaml does not declare them "
+        f"-> hermes plugins validate fails: {sorted(registered - declared)}"
     )
-    assert declared - dispatchers == set(), (
-        f"plugin.yaml declares tools that are never registered: {sorted(declared - dispatchers)}"
+    assert declared - registered == set(), (
+        f"plugin.yaml declares tools that are never registered: {sorted(declared - registered)}"
     )
 
 
@@ -138,25 +138,24 @@ def test_declares_every_registered_middleware(manifest):
 # ─── Legacy mode (deliberately not catalog-ready) ────────────────────────────
 
 
-def test_legacy_mode_is_deliberately_undeclared(manifest, legacy_catalog):
-    """Documented trade-off: CODE_INTEL_NAMESPACES=0 is not catalog-capable."""
+def test_dispatcher_mode_is_opt_in_and_not_declared(manifest, legacy_catalog):
+    """CODE_INTEL_NAMESPACES=1 ist A/B-Opt-in; die Dispatcher-Namen stehen bewusst
+    nicht in provides_tools (der Default validiert gegen die 79 Einzeltools)."""
     declared = set(manifest.get("provides_tools") or [])
+    dispatchers = set(ns.GROUPS)
     legacy = set(legacy_catalog)
 
-    # The legacy catalog and the dispatchers are mostly disjoint names: only
-    # ``code_search`` is both (it is a dispatcher group *and* an op name). Names
-    # like code_lsp/code_graph/code_meta/code_review/code_git/code_edit exist
-    # only as dispatchers.
-    overlap = set(ns.GROUPS) & legacy
+    # Nur code_search ist gleichzeitig Dispatcher-Gruppe und Legacy-Tool.
+    overlap = dispatchers & legacy
     assert overlap == {"code_search"}, (
-        "unexpected overlap between dispatchers and legacy tool names: "
-        f"{sorted(overlap)}"
+        f"unexpected overlap between dispatchers and legacy tool names: {sorted(overlap)}"
     )
 
-    undeclared = legacy - declared
-    assert undeclared, (
-        "legacy mode is expected to publish tools that are not declared; if this "
-        "ever becomes empty, update plugin.yaml and drop the documented exception"
+    dispatcher_only = dispatchers - legacy
+    assert dispatcher_only, "dispatcher-only names expected"
+    assert not (dispatcher_only & declared), (
+        "dispatcher-only Namen duerfen nicht in provides_tools stehen "
+        "(Default-Surface sind die Einzeltools)"
     )
 
 

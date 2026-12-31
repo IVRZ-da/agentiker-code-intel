@@ -29,6 +29,9 @@ def hooks():
 def _clean_env(monkeypatch):
     for key in ("CODE_INTEL_NAMESPACES", "CODE_INTEL_GREP_GUARD"):
         monkeypatch.delenv(key, raising=False)
+    # Diese Tests beschreiben die Dispatcher-/Bridge-Form: seit t2 (2026-12-31)
+    # ist der Default die Deferred-Einzeltool-Flaeche, Dispatcher nur per Flag.
+    monkeypatch.setenv("CODE_INTEL_NAMESPACES", "1")
     # Diese Installation laeuft mit tool_search an: der Pfad-Block ist die Bridge-Form
     # (code_search ist deferrt, seit 0.6.141 auch das).
     monkeypatch.setenv("CODE_INTEL_BRIDGE_MODE", "1")

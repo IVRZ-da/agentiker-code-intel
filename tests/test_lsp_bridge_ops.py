@@ -2279,8 +2279,8 @@ class TestRegisterLspTools:
         ctx = MagicMock()
         register_lsp_tools(ctx)
 
-        # Should register 24 tools (6 LSP 3.18 tools added in v0.4.0)
-        assert ctx.register_tool.call_count == 27
+        # 20 Tools seit t2 (0.6.176): 7 tote Editor-Tools sind DEPRECATED_TOOLS.
+        assert ctx.register_tool.call_count == 20
 
         # Verify specific tools were registered
         expected_tools = [
@@ -2296,23 +2296,16 @@ class TestRegisterLspTools:
             "code_implementations",
             "code_type_definition",
             "code_signatures",
-            "code_action",
             "code_type_hierarchy",
             "code_call_hierarchy",
             "code_highlight",
-            "code_inlay_hints",
             "code_document_symbols",
             # New LSP 3.18 tools added in v0.4.0
             "code_completion",
-            "code_code_lens",
             "code_folding_range",
-            "code_selection_range",
-            "code_linked_editing",
             "code_prepare_rename",
             # Additional LSP 3.18 tools (v0.5.0)
             "code_semantic_tokens",
-            "code_document_links",
-            "code_inline_values",
         ]
         registered_names = []
         for call in ctx.register_tool.call_args_list:
@@ -2323,7 +2316,7 @@ class TestRegisterLspTools:
 
         for tool_name in expected_tools:
             assert tool_name in registered_names, f"Missing tool: {tool_name}"
-        assert ctx.register_tool.call_count == 27
+        assert ctx.register_tool.call_count == 20
 
 
 # =============================================================================

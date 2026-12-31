@@ -1259,11 +1259,26 @@ def check_schema_budget() -> bool:
         return False
     env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
     try:
+        # t2 (0.6.176): Default ist die Deferred-Einzeltool-Flaeche. Budgets fuer
+        # die Eager-Summe (4 Tools) und die groessten Eager-Schemas; die alten
+        # Dispatcher-Budgets gelten im Opt-in-Modus (CODE_INTEL_NAMESPACES=1)
+        # und werden in einem zweiten Lauf geprueft.
+        base = [VENV_PYTHON, script, "."]
         r = subprocess.run(
-            [VENV_PYTHON, script, ".", "--max-chars", "code_edit=4500",
-             "--max-chars", "code_search=3900"],
+            base + ["--max-chars", "code_search=3900",
+                    "--max-chars", "code_diagnostics=1500",
+                    "--max-eager-chars", "6600"],
             capture_output=True, text=True, timeout=180, cwd=REPO_ROOT, env=env,
         )
+        if r.returncode == 0:
+            r2 = subprocess.run(
+                base + ["--max-chars", "code_edit=4500",
+                        "--max-chars", "code_search=3900"],
+                capture_output=True, text=True, timeout=180, cwd=REPO_ROOT,
+                env={**env, "CODE_INTEL_NAMESPACES": "1"},
+            )
+            if r2.returncode != 0:
+                r = r2
     except Exception as exc:
         print(f"  \u274c Schema-Budget nicht pruefbar: {exc}")
         return False
@@ -1289,12 +1304,24 @@ def check_token_gate() -> bool:
         return False
     env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
     try:
+        # t2 (0.6.176): Default = Deferred-Einzeltools -> Eager-Summe 4 Tools
+        # (≈1.414 Tok), Gesamt-Summe aller registrierten Schemas (≈21.7k Tok,
+        # nicht im Prompt). Dispatcher-Budgets im Opt-in-Modus separat.
+        base = [VENV_PYTHON, script, "."]
         r = subprocess.run(
-            [VENV_PYTHON, script, ".", "--max-eager", "7200",
-             "--max-total", "7200",
-             "--max-tool-tokens", "code_edit=1100"],
+            base + ["--max-eager", "2000", "--max-total", "25000",
+                    "--max-tool-tokens", "code_search=600"],
             capture_output=True, text=True, timeout=180, cwd=REPO_ROOT, env=env,
         )
+        if r.returncode == 0:
+            r2 = subprocess.run(
+                base + ["--max-eager", "7200", "--max-total", "7200",
+                        "--max-tool-tokens", "code_edit=1100"],
+                capture_output=True, text=True, timeout=180, cwd=REPO_ROOT,
+                env={**env, "CODE_INTEL_NAMESPACES": "1"},
+            )
+            if r2.returncode != 0:
+                r = r2
     except Exception as exc:
         # Fail-closed: Timeout/fehlender Interpreter ist ein kaputtes Gate,
         # kein bestandenes (R9C-08).

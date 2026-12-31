@@ -17,6 +17,26 @@ import pytest
 from conftest import PLUGIN_ROOT  # noqa: F401 — legt das Plugin auf sys.path
 
 
+@pytest.fixture(scope="module", autouse=True)
+def _dispatcher_surface():
+    """t2 (0.6.176): Default ist die Einzel-Tool-Flaeche; diese Tests pruefen die
+    Dispatcher-Flaeche -> Namespace-Modus an, Katalog-Cache davor/danach leer."""
+    import os as _os
+
+    import code_intel.namespaces as _ns
+
+    _prev = _os.environ.get("CODE_INTEL_NAMESPACES")
+    _os.environ["CODE_INTEL_NAMESPACES"] = "1"
+    _ns.reset_catalog()
+    yield
+    _ns.reset_catalog()
+    if _prev is None:
+        _os.environ.pop("CODE_INTEL_NAMESPACES", None)
+    else:
+        _os.environ["CODE_INTEL_NAMESPACES"] = _prev
+
+
+
 @pytest.fixture(scope="module")
 def dispatch():
     import code_intel
@@ -78,15 +98,15 @@ class TestGraphFormat:
         # ignored_fields), konsistent mit der Legacy-Fassade.
         (tmp_path / "a.py").write_text("def f():\n    return 1\n")
         out = json.loads(dispatch["code_graph"]({
-            "op": "metrics", "path": str(tmp_path), "format": "tree",
+            "op": "hot_paths", "path": str(tmp_path), "format": "xml",
         }))
         assert out.get("status") == "error", out
-        assert "tree" in out.get("error", "")
+        assert "xml" in out.get("error", "")
 
     def test_known_format_value_is_the_output_mode(self, dispatch, tmp_path):
         (tmp_path / "a.py").write_text("def f():\n    return 1\n")
         out = json.loads(dispatch["code_graph"]({
-            "op": "metrics", "path": str(tmp_path), "format": "json",
+            "op": "hot_paths", "path": str(tmp_path), "format": "json",
         }))
         assert out["status"] == "ok"
         assert "ignored_fields" not in out

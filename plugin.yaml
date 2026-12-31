@@ -1,5 +1,5 @@
 name: agentiker-code-intel
-version: 0.6.175
+version: 0.6.176
 description: "agentiker-code-intel — AST-aware code intelligence + bughunt (67 patterns, 14 ops): symbol extraction, structural search, safe refactoring, LSP go-to-definition and find-all-references (tree-sitter + ast-grep + LSP)"
 author: "Johannes Lettner"
 license: MIT
@@ -52,8 +52,8 @@ config_schema:
     description: "Haengt an das Ergebnis von patch/write_file auf Source-Dateien Zusatzinfos an (Diagnostics, unused_finder, Nudge), bevor es ins Modell geht. Aus = transform_tool_result-Hook bleibt stumm."
   eager_tools:
     type: str
-    default: "code_search,code_lsp,code_graph,code_edit,code_review,code_git,code_meta,bughunt"
-    description: "Komma-Liste der Dispatcher, die direkt im Tool-Set stehen (eager) statt hinter tool_search. Default: alle 8. Leer/ungueltig = Default. Wirkt nach Neustart des Gateways."
+    default: ""
+    description: "Komma-Liste der code_intel-Tools, die direkt im Tool-Set stehen (eager) statt hinter tool_search. Default: code_search, code_symbols, code_overview, code_diagnostics (Namespace-Modus: die 8 Dispatcher). Leer/ungueltig = Default. Wirkt nach Neustart des Gateways."
   ticket_ttl_min:
     type: str
     default: "60"
@@ -82,14 +82,85 @@ config_schema:
 # nicht deklariert — in diesem Modus ist das Plugin nicht katalogfaehig (der
 # Validator meldet dann 70 undeclared Tools). Siehe tests/test_manifest_capabilities.py.
 provides_tools:
+  - bug_hunt_close
+  - bug_hunt_delete
+  - bug_hunt_export
+  - bug_hunt_finding
+  - bug_hunt_fix
+  - bug_hunt_history
+  - bug_hunt_list
+  - bug_hunt_pattern
+  - bug_hunt_report
+  - bug_hunt_scan
+  - bug_hunt_start
+  - bug_hunt_stats
+  - bug_hunt_triage
+  - bug_hunt_verify
+  - code_batch_refactor
+  - code_blast_radius
+  - code_call_hierarchy
+  - code_callees
+  - code_callers
+  - code_capsule
+  - code_completion
+  - code_complexity
+  - code_cycle_detector
+  - code_definition
+  - code_dependency_graph
+  - code_dependency_risk
+  - code_diagnostics
+  - code_diagram_symbol
+  - code_diff_analysis
+  - code_docstring_generate
+  - code_document_symbols
+  - code_duplicates
+  - code_explain
+  - code_export
+  - code_find
+  - code_folding_range
+  - code_format
+  - code_framework
+  - code_generate_tests
+  - code_git_blame
+  - code_git_diff_file
+  - code_git_log_symbol
+  - code_graph_query
+  - code_highlight
+  - code_hot_paths
+  - code_hover
+  - code_impact
+  - code_implementations
+  - code_index
+  - code_insert_after
+  - code_insert_before
+  - code_migration
+  - code_move
+  - code_overview
+  - code_pr_impact
+  - code_prepare_rename
+  - code_query
+  - code_refactor
+  - code_references
+  - code_rename
+  - code_replace_body
+  - code_repo_map
+  - code_review_assistant
+  - code_safe_delete
   - code_search
-  - code_lsp
-  - code_graph
-  - code_edit
-  - code_review
-  - code_git
-  - code_meta
-  - bughunt
+  - code_search_by_error
+  - code_security_scan
+  - code_semantic_tokens
+  - code_signatures
+  - code_symbols
+  - code_tests_for_symbol
+  - code_timeline
+  - code_todo_finder
+  - code_type_definition
+  - code_type_hierarchy
+  - code_ui_gap
+  - code_unused_finder
+  - code_workspace_summary
+  - code_workspace_symbols
 provides_hooks:
   - on_session_end
   - pre_llm_call

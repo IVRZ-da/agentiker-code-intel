@@ -43,15 +43,25 @@ class _SteeringRecorder:
         self.sections.append((section_id, content))
 
 
-def test_steering_registered_as_system_prompt_section():
+def test_steering_registered_as_system_prompt_section(monkeypatch):
+    """Default = deferred Einzeltools: die Sektion nennt die 4 Eager-Tools."""
+    monkeypatch.delenv("CODE_INTEL_NAMESPACES", raising=False)
     ctx = _SteeringRecorder()
     _register_steering_section(ctx)
 
     assert ctx.sections, "Steering wurde nicht als System-Prompt-Sektion registriert"
     section_id, content = ctx.sections[0]
     assert section_id == "code-intel"
-    for name in ("code_search", "code_lsp", "code_graph", "code_edit"):
+    for name in ("code_search", "code_symbols", "code_overview", "code_diagnostics"):
         assert name in content, f"Steering-Text nennt {name} nicht"
+
+    # Dispatcher-Modus (Flag=1) nennt die Dispatcher.
+    monkeypatch.setenv("CODE_INTEL_NAMESPACES", "1")
+    ctx2 = _SteeringRecorder()
+    _register_steering_section(ctx2)
+    _, content2 = ctx2.sections[0]
+    for name in ("code_search", "code_lsp", "code_graph", "code_edit"):
+        assert name in content2, f"Dispatcher-Steering nennt {name} nicht"
 
 
 def test_steering_points_to_standing_facts():
@@ -94,31 +104,46 @@ def test_no_core_toolset_mutation_left():
 
 
 def test_toolset_is_published_without_static_entry(monkeypatch):
-    """Ohne TOOLSETS-Eintrag registriert register() alle Dispatcher im Toolset."""
+    """Ohne TOOLSETS-Eintrag registriert register() die Flaeche im Toolset.
+
+    Default (t2): Legacy-Einzeltools; mit ``CODE_INTEL_NAMESPACES=1`` die 8
+    Dispatcher. Alle im Toolset ``agentiker_code_intel``.
+    """
     from code_intel import _register_lsp_and_cache
     from code_intel import namespaces as ns
 
-    raw = []
+    def _collect():
+        raw = []
 
-    class _Recorder:
-        def register_tool(self, name=None, toolset=None, schema=None, handler=None,
-                          description="", **kwargs):
-            if name:
-                raw.append((name, toolset))
+        class _Recorder:
+            def register_tool(self, name=None, toolset=None, schema=None, handler=None,
+                              description="", **kwargs):
+                if name:
+                    raw.append((name, toolset))
 
-        def __getattr__(self, item):
-            return lambda *a, **k: None
+            def __getattr__(self, item):
+                return lambda *a, **k: None
+
+        _register_lsp_and_cache(_Recorder())
+        return raw
 
     monkeypatch.delenv("CODE_INTEL_NAMESPACES", raising=False)
     ns.reset_catalog()
-    _register_lsp_and_cache(_Recorder())
-
+    raw = _collect()
     names = {n for n, _ in raw}
     toolsets_used = {t for _, t in raw}
-    assert DISPATCHERS <= names, f"fehlende Dispatcher: {sorted(DISPATCHERS - names)}"
+    assert {"code_search", "code_symbols", "code_diagnostics"} <= names, (
+        "Default-Modus registriert die Einzeltools")
+    assert not (DISPATCHERS - {"code_search"}) & names, "Default: keine Dispatcher"
     assert toolsets_used == {"agentiker_code_intel"}, (
         f"Tools müssen im eigenen Toolset registriert sein, gefunden: {toolsets_used}"
     )
+
+    monkeypatch.setenv("CODE_INTEL_NAMESPACES", "1")
+    ns.reset_catalog()
+    raw2 = _collect()
+    names2 = {n for n, _ in raw2}
+    assert DISPATCHERS <= names2, f"fehlende Dispatcher: {sorted(DISPATCHERS - names2)}"
 
 
 # ─── 3. Subagent erbt das Toolset ((d) ist entfallen) ───────────────────────

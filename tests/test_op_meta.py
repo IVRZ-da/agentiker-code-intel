@@ -39,7 +39,7 @@ def _group_ops() -> set[str]:
 
 class TestCoverage:
     def test_registry_has_76_entries(self):
-        assert len(om.OP_META) == 76
+        assert len(om.OP_META) == 65
 
     def test_every_group_op_has_meta(self):
         missing = sorted(_group_ops() - set(om.OP_META))

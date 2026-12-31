@@ -61,16 +61,17 @@ def fake_catalog():
 
 
 class TestFlag:
-    def test_default_on(self, monkeypatch):
+    def test_default_off(self, monkeypatch):
+        """Default = Deferred-Einzeltool-Flaeche; Dispatcher nur per Flag (t2)."""
         monkeypatch.delenv(ns.ENV_FLAG, raising=False)
-        assert ns.namespaces_enabled() is True
+        assert ns.namespaces_enabled() is False
 
-    @pytest.mark.parametrize("value", ["0", "false", "no", "off", "legacy", "FALSE"])
+    @pytest.mark.parametrize("value", ["0", "false", "no", "off", "legacy", "FALSE", "", "quatsch"])
     def test_explicit_off(self, monkeypatch, value):
         monkeypatch.setenv(ns.ENV_FLAG, value)
         assert ns.namespaces_enabled() is False
 
-    @pytest.mark.parametrize("value", ["1", "true", "yes", "on"])
+    @pytest.mark.parametrize("value", ["1", "true", "yes", "on", "dispatcher", "namespaces"])
     def test_explicit_on(self, monkeypatch, value):
         monkeypatch.setenv(ns.ENV_FLAG, value)
         assert ns.namespaces_enabled() is True
@@ -448,9 +449,24 @@ class TestSteeringSection:
         def register_system_prompt_section(self, section_id, content, **kwargs):
             self.sections[section_id] = content
 
-    def test_section_uses_dispatcher_ops(self):
+    def test_section_deferred_default(self, monkeypatch):
+        """Default (deferred Einzeltools): Text nennt die 4 Eager-Tools + tool_search."""
         import code_intel as ci
 
+        monkeypatch.delenv("CODE_INTEL_NAMESPACES", raising=False)
+        ctx = self._Ctx()
+        ci._register_steering_section(ctx)
+
+        assert "code-intel" in ctx.sections
+        text = ctx.sections["code-intel"]
+        assert "code_search" in text and "code_symbols" in text
+        assert "code_diagnostics" in text and "tool_search" in text
+
+    def test_section_uses_dispatcher_ops(self, monkeypatch):
+        """Dispatcher-Modus (Flag an): alte Zusicherung gilt weiter."""
+        import code_intel as ci
+
+        monkeypatch.setenv("CODE_INTEL_NAMESPACES", "1")
         ctx = self._Ctx()
         ci._register_steering_section(ctx)
 
@@ -458,7 +474,7 @@ class TestSteeringSection:
         text = ctx.sections["code-intel"]
         assert "code_search" in text and "code_edit" in text
         for gone in self.LEGACY_ONLY:
-            assert gone not in text, f"Steering nennt {gone} — im Default-Modus existiert das nicht"
+            assert gone not in text, f"Steering nennt {gone} — im Dispatcher-Modus existiert das nicht"
 
     def test_no_schema_mutation(self):
         from tools.registry import registry

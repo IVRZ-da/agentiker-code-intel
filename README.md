@@ -138,11 +138,11 @@ Details, API und Deploy-Fallen: `references/dashboard-einstellungen.md`.
 
 <!-- README_AUTO -->
 
-[![Version](https://img.shields.io/badge/version-0.6.175-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-7941%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-11-orange.svg)]()
+[![Version](https://img.shields.io/badge/version-0.6.176-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-7937%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-11-orange.svg)]()
 
-**Version:** 0.6.175
+**Version:** 0.6.176
 
-**Tests:** 7941 tests
+**Tests:** 7937 tests
 
 **Tools (76):**
 
@@ -239,22 +239,10 @@ Details, API und Deploy-Fallen: `references/dashboard-einstellungen.md`.
 
 ### Recent Changelog
 
-## [0.6.175] — 2026-12-31
+## [0.6.176] — 2026-12-31 (in Arbeit)
 
-Projektverwaltung Welle 3 (Plan `codeintel-projektverwaltung-2026-12-30`, t12–t15):
-Detail-Listen je Projekt, Default-Pfad und Prompt-Zeile als abschaltbare Settings.
-
-### [added] Detail-Listen Plaene + Bughunt-Sessions je Projekt (t12)
-- `project_status` liefert zusaetzlich `plans_detail` und `bughunt_detail`
-  (`{total, limit, truncated, items}`, Deckel 20, offene Plaene zuerst bzw. neueste
-  Sessions zuerst); Zaehler `plans`/`bughunt` unveraendert.
-- Desktop-Detailseite zeigt Karten „Pläne" und „Bughunt-Sessions" (max. 20, Empty-State).
-
-### [added] Setting `project_default_path` (t13)
-- Bool-Setting (Default aus): fehlt einem code_*-Aufruf das `path`-Argument und hat das
-  Op einen `path`-Parameter, setzt der Namespace-Dispatcher den Ordner des aktiven
-  Hermes-Projekts (`projects_bridge.active_project_path()`) statt des Prozess-cwd.
-  Expliziter `path` gewinnt; Ops ohne `path`-Parameter bleiben unberuehrt.
+Tool-Surface-Umstellung (Plan `2026-12-31-code-intel-alle-fahigkeiten-auffindbar-m`):
+Default ist die **Deferred-Einzeltool-Flaeche** statt der 8 Namespace-Dispatcher.
 
 
 <!-- END README_AUTO -->

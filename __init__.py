@@ -234,6 +234,40 @@ def _register_command_and_hooks(ctx: PluginContext) -> None:  # noqa: F821
         ctx.register_hook("on_session_finalize", bughunt_memory.on_session_end)
     except Exception as exc:  # noqa: BLE001
         logging.getLogger("agentiker_code_intel").debug("bughunt-memory: %s", exc)
+#: 11 nie genutzte Tools (30/45-Tage-Nutzungsanalyse, t1-Katalog): abgekuendigt.
+#: Sie werden weder im Dispatcher- noch im Legacy-Pfad registriert (Hermes-
+#: tool_search-Katalog und Schema enthalten sie nicht mehr). Handler und
+#: Tool-Module bleiben fuer Tests/Kompat erhalten.
+DEPRECATED_TOOLS = frozenset({
+    "code_action", "code_code_lens", "code_document_links", "code_inlay_hints",
+    "code_inline_values", "code_linked_editing", "code_merge_conflict_finder",
+    "code_metrics", "code_project", "code_projects", "code_selection_range",
+})
+
+
+class _SkipDeprecated:
+    """Registrar-Proxy, der Aufrufe fuer ``DEPRECATED_TOOLS`` verwirft."""
+
+    def __init__(self, target: Any) -> None:
+        self._target = target
+
+    def register_tool(self, *args: Any, **kwargs: Any) -> Any:
+        name = kwargs.get("name")
+        if name is None and args:
+            name = args[0]
+        if isinstance(name, str) and name in DEPRECATED_TOOLS:
+            return None
+        return self._target.register_tool(*args, **kwargs)
+
+    def __getattr__(self, item: str) -> Any:
+        return getattr(self._target, item)
+
+
+def _skip_deprecated(target: Any) -> Any:
+    """Proxy fuer AST-/LSP-/bughunt-Registrierung (auch im build_catalog-Replay)."""
+    return _SkipDeprecated(target)
+
+
 def _register_ast_tools(ctx) -> None:
     """Register all AST-based code_intel tools with ctx.register_tool().
 
@@ -479,6 +513,8 @@ def _register_ast_tools(ctx) -> None:
     from ._legacy_facade import legacy_facade
 
     for schema, handler in _AST_TOOL_REGISTRATIONS:
+        if schema.get("name") in DEPRECATED_TOOLS:
+            continue
         try:
             ctx.register_tool(
                 name=schema.get("name", ""),
@@ -581,21 +617,23 @@ def _register_lsp_and_cache(ctx) -> None:
     """Register LSP-backed tools, AST tools, and restore the persisted symbol cache.
 
     Two modes (see namespaces.py):
-    * default — 7 namespace dispatchers (``code_search``, ``code_lsp``, …) replace
-      the 70 individual ``code_*`` schemas in the prompt; every op still runs the
-      original handler.
-    * ``CODE_INTEL_NAMESPACES=0`` — legacy 1:1 registration, unchanged behaviour.
+    * default — deferred legacy single tools: all ~79 ``code_*``/``bug_hunt_*``
+      tools are registered 1:1; Hermes defers every tool that is not in the
+      eager list (``code_search``, ``code_symbols``, ``code_overview``,
+      ``code_diagnostics``) behind tool_search/tool_describe/tool_call.
+    * ``CODE_INTEL_NAMESPACES=1`` — 8 namespace dispatchers replace the
+      individual schemas; every op still runs the original handler.
     """
     from . import code_tools
     from .namespaces import build_catalog, namespaces_enabled, register_namespaces
 
     def _register_ast(target) -> None:
-        _register_ast_tools(target)
+        _register_ast_tools(_skip_deprecated(target))
 
     def _register_lsp(target) -> None:
         try:
             from .lsp_bridge import register_lsp_tools
-            register_lsp_tools(target)
+            register_lsp_tools(_skip_deprecated(target))
         except Exception as e:
             import logging
             logging.getLogger("agentiker_code_intel").warning(
@@ -643,6 +681,39 @@ def _ops_uebersicht() -> str:
         return ""
 
 
+def _tool_surface_is_dispatcher() -> bool:
+    """True, wenn die Namespace-Dispatcher-Flaeche aktiv ist."""
+    try:
+        from .namespaces import namespaces_enabled
+
+        return bool(namespaces_enabled())
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _deferred_steering_text(standing_facts) -> str:
+    """System-Prompt-Sektion fuer die Deferred-Einzeltool-Flaeche (Default)."""
+    return (
+        "## Code intelligence (agentiker-code-intel)\n"
+        "For any code question use the code_intel tools before read_file/search_files/terminal grep. "
+        "Always loaded (direct): `code_search` (text/AST search), `code_symbols` (symbols of a file), "
+        "`code_overview` (file/dir map), `code_diagnostics` (type errors/lint).\n"
+        "~75 more code tools are deferred in the `tool_search` catalog (self-describing names): "
+        "code_references, code_definition, code_callers, code_impact, code_blast_radius, "
+        "code_security_scan, code_unused_finder, code_workspace_summary, code_rename, "
+        "code_replace_body, code_refactor, code_git_blame, bug_hunt_start, ... "
+        "Find them with tool_search(queries=[\"<english keywords>\"]) then "
+        "tool_describe(names=[...]) then tool_call(calls=[{name, arguments}]).\n"
+        "Deutsch -> englische Suchworte: Diagnose=diagnostics/type errors, Referenzen/wer nutzt="
+        "references, Aufrufer=callers, Auswirkung=impact/blast radius, Sicherheit=security scan, "
+        "tote Funktionen=unused code, Uebersicht=workspace summary, umbenennen=rename, "
+        "Historie=blame/timeline, Tests=tests for symbol.\n"
+        "read_file remains correct for exact line ranges and non-code files.\n"
+        f"- Working on the plugin itself: read {standing_facts} first "
+        "(standing facts: gates, env pitfalls).\n"
+    )
+
+
 def _register_steering_section(ctx) -> None:  # noqa: F821
     """Registriere den Code-Intel-Steering-Text als System-Prompt-Sektion.
 
@@ -657,6 +728,14 @@ def _register_steering_section(ctx) -> None:  # noqa: F821
 
     ops_line = _ops_uebersicht()
     standing_facts = Path(__file__).resolve().parent / "references" / "standing-facts.md"
+    if not _tool_surface_is_dispatcher():
+        try:
+            ctx.register_system_prompt_section(
+                _STEERING_SECTION_ID, _deferred_steering_text(standing_facts))
+        except Exception as exc:  # noqa: BLE001 — aeltere Hermes-Version ohne diese API
+            logging.getLogger("agentiker_code_intel").debug(
+                "Steering-Sektion nicht registriert (Hermes-API fehlt): %s", exc)
+        return
     try:
         from .hooks import _tool_search_eager_dispatchers
 
@@ -877,12 +956,14 @@ def _register_bundled_skill(ctx) -> None:  # noqa: F821
         logger.warning("Skill-Registrierung fehlgeschlagen: %s", exc)
 
 
-# Hot-Path der Adoption (0.6.168, Plan codeintel-auto-begleiter t6): Alle 8
-# Dispatcher stehen direkt im Tool-Set (eager) — die frueheren Deferral-Umwege
-# (tool_search/tool_describe/tool_call) entfallen fuer code_intel komplett.
+# Hot-Path der Adoption (t2, Plan tool-search-umstellung 2026-12-31): Default
+# ist die Deferred-Einzeltool-Flaeche — nur die 4 Arbeitstiere stehen direkt
+# im Tool-Set (eager); der Rest (~75 Tools) liegt im tool_search-Katalog.
+# Dispatcher-Modus (CODE_INTEL_NAMESPACES=1) hat seine eigene 8er-Liste.
 # Ruecknahme ohne Codeaenderung: Setting ``eager_tools`` (CSV) bzw.
 # ``CODE_INTEL_EAGER_TOOLS``; wirksame Liste liefert ``_eager_tools()``.
-_EAGER_DEFAULT = (
+_EAGER_DEFAULT = ("code_search", "code_symbols", "code_overview", "code_diagnostics")
+_EAGER_DISPATCHER_DEFAULT = (
     "code_search", "code_lsp", "code_graph", "code_edit",
     "code_review", "code_git", "code_meta", "bughunt",
 )
@@ -890,17 +971,31 @@ _EAGER_DEFAULT = (
 EAGER_TOOLS = _EAGER_DEFAULT
 
 
+def _eager_default() -> tuple[str, ...]:
+    """Modus-Default: 4 Einzeltools (deferred) bzw. 8 Dispatcher (Namespace-Modus)."""
+    try:
+        from .namespaces import namespaces_enabled
+
+        if namespaces_enabled():
+            return _EAGER_DISPATCHER_DEFAULT
+    except Exception:  # noqa: BLE001 — Modus-Frage darf nicht kippen
+        pass
+    return _EAGER_DEFAULT
+
+
 def _eager_tools() -> tuple[str, ...]:
-    """Wirksame Eager-Liste: Setting ``eager_tools`` (CSV) > Default (alle 8)."""
+    """Wirksame Eager-Liste: Setting ``eager_tools`` (CSV) > Modus-Default."""
+    universe = set(_EAGER_DEFAULT) | set(_EAGER_DISPATCHER_DEFAULT)
+    default = _eager_default()
     try:
         from ._settings import get_setting
 
         raw = str(get_setting("eager_tools") or "")
     except Exception:  # noqa: BLE001 — fehlende Settings duerfen nichts kippen
-        return _EAGER_DEFAULT
+        return default
     names = [part.strip() for part in raw.split(",") if part.strip()]
-    valid = tuple(name for name in names if name in _EAGER_DEFAULT)
-    return valid or _EAGER_DEFAULT
+    valid = tuple(name for name in names if name in universe)
+    return valid or default
 
 
 def _mark_tools_eager() -> None:

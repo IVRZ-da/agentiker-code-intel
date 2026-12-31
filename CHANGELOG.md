@@ -1,5 +1,44 @@
 # Changelog
 
+## [0.6.176] — 2026-12-31 (in Arbeit)
+
+Tool-Surface-Umstellung (Plan `2026-12-31-code-intel-alle-fahigkeiten-auffindbar-m`):
+Default ist die **Deferred-Einzeltool-Flaeche** statt der 8 Namespace-Dispatcher.
+
+### [changed] Default-Tool-Flaeche: deferred Einzeltools, 4 eager (t2)
+- `namespaces_enabled()` kippt: Default = False (Legacy-Einzeltools 1:1 registriert,
+  Hermes deferriert sie hinter tool_search/tool_describe/tool_call);
+  `CODE_INTEL_NAMESPACES=1|true|yes|on|dispatcher` schaltet die 8 Dispatcher ein (A/B-Arm).
+- Eager-Kern = `code_search`, `code_symbols`, `code_overview`, `code_diagnostics`
+  (zusammen 5.658 Zeichen ≈ 1.414 Tokens; vorher 8 Dispatcher ≈ 6.897 Tokens).
+  `_EAGER_DISPATCHER_DEFAULT` haelt die alte 8er-Liste fuer den Dispatcher-Modus;
+  Setting `eager_tools` / `CODE_INTEL_EAGER_TOOLS` uebersteuert (Universum 4+8 Namen),
+  Default in `_settings.py` auf `""` (auto = Modus-Default).
+- `DEPRECATED_TOOLS` (11 nie genutzte Tools: code_action, code_code_lens,
+  code_document_links, code_inlay_hints, code_inline_values, code_linked_editing,
+  code_merge_conflict_finder, code_metrics, code_project, code_projects,
+  code_selection_range) werden weder im Dispatcher- noch im Legacy-Pfad registriert
+  (`_SkipDeprecated`-Proxy fuer AST/bughunt, Filter in `lsp/handlers.py`).
+  Entsprechende Ops aus `namespaces.GROUPS` entfernt.
+- Steering-Sektion zweigleisig: deferred Modus nennt die 4 Eager-Tools, Beispiele der
+  deferred Tools und „DE→EN Suchworte"; Dispatcher-Modus unveraendert.
+- `plugin.yaml provides_tools` = die 79 registrierten Default-Tools (hermes plugins
+  validate grün); Dispatcher-Namen nur noch im Opt-in-Modus.
+- Tests: 7 Dateien an den neuen Default angepasst (eager_mark, namespaces,
+  manifest_capabilities, plugin_init_registry, runtime_visibility, subagent_hint, p1_hints).
+- Folgeanpassung Full-Suite (73 Fehler aus dem Default-Flip): 18 Dispatcher-/Steering-
+  Testdateien setzen jetzt modul-scoped `CODE_INTEL_NAMESPACES=1` (+ Katalog-Cache-Reset),
+  `tools/op_meta.py` um die 11 toten Op-Eintraege bereinigt (76 -> 65), `ops_surface`-
+  Zaehler auf 78 sichtbare Ops, LSP-Register-Tests auf 20 Tools (27 - 7 deprecated),
+  Manifest-Tests auf `bug_hunt_*`-Namen, `plugin.yaml eager_tools`-Default `""`,
+  `dashboard/manifest.json` Version 0.6.176.
+- `scripts/pre-commit-hook`: Schema-/Token-Budget misst beide Flaechen (Default =
+  Eager-Summe/4 Tools, Dispatcher-Budgets per `CODE_INTEL_NAMESPACES=1`).
+- `bughunt/_compat/intent.py`: 60s-TTL-Cache lieferte nach Moduswechsel bis zu 60s
+  den Hint des alten Modus (tote Tool-Namen). `_build_intent_context` prueft jetzt
+  zuerst `_contexts_for_mode()` (Moduswechsel leert den Cache) + Regressionstest.
+- Referenz: `references/tool-search-recall-2027-01.md` (t1-Baseline + Suchbegriffe).
+
 ## [0.6.175] — 2026-12-31
 
 Projektverwaltung Welle 3 (Plan `codeintel-projektverwaltung-2026-12-30`, t12–t15):

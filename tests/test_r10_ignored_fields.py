@@ -20,6 +20,26 @@ import pytest
 from conftest import PLUGIN_ROOT  # noqa: F401 — legt das Plugin auf sys.path
 
 
+@pytest.fixture(scope="module", autouse=True)
+def _dispatcher_surface():
+    """t2 (0.6.176): Default ist die Einzel-Tool-Flaeche; diese Tests pruefen die
+    Dispatcher-Flaeche -> Namespace-Modus an, Katalog-Cache davor/danach leer."""
+    import os as _os
+
+    import code_intel.namespaces as _ns
+
+    _prev = _os.environ.get("CODE_INTEL_NAMESPACES")
+    _os.environ["CODE_INTEL_NAMESPACES"] = "1"
+    _ns.reset_catalog()
+    yield
+    _ns.reset_catalog()
+    if _prev is None:
+        _os.environ.pop("CODE_INTEL_NAMESPACES", None)
+    else:
+        _os.environ["CODE_INTEL_NAMESPACES"] = _prev
+
+
+
 @pytest.fixture(scope="module")
 def dispatch():
     import code_intel
@@ -40,9 +60,9 @@ def project(tmp_path):
 
 class TestDeclaredButUnread:
     def test_field_of_another_op_in_the_same_schema_is_reported(self, dispatch, project):
-        """``direction`` gehoert zu ``diagram_symbol``; ``metrics`` liest es nie."""
+        """``direction`` gehoert zu ``diagram_symbol``; ``hot_paths`` liest es nie."""
         out = json.loads(dispatch["code_graph"]({
-            "op": "metrics", "path": str(project), "direction": "LR",
+            "op": "hot_paths", "path": str(project), "direction": "LR",
         }))
         assert out["status"] == "ok"
         assert out.get("ignored_fields") == ["direction"]

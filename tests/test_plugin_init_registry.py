@@ -306,14 +306,16 @@ class TestSubagentSteeringViaHook:
         """Der Text muss die Tools nennen, die im aktiven Modus existieren."""
         from code_intel import hooks
 
+        # Default (t2, 2026-12-31): Deferred-Einzeltools -> Einzeltool-Steering.
         monkeypatch.delenv("CODE_INTEL_NAMESPACES", raising=False)
+        legacy = hooks.on_pre_llm_call(parent_session_id="p", messages=[])
+        assert "code_symbols(path)" in legacy
+
+        # Dispatcher-Modus nur per Flag.
+        monkeypatch.setenv("CODE_INTEL_NAMESPACES", "1")
         namespaced = hooks.on_pre_llm_call(parent_session_id="p", messages=[])
         assert "op=symbols" in namespaced
         assert "code_symbols(path)" not in namespaced
-
-        monkeypatch.setenv("CODE_INTEL_NAMESPACES", "0")
-        legacy = hooks.on_pre_llm_call(parent_session_id="p", messages=[])
-        assert "code_symbols(path)" in legacy
 
     def test_steering_is_stable_across_turns(self):
         from code_intel.hooks import on_pre_llm_call

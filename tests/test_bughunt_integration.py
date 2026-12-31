@@ -75,7 +75,8 @@ def test_hooks_pipeline_includes_bughunt_intent(monkeypatch):
     out = hooks.on_pre_llm_call(messages=[{
         "role": "user", "content": "Mach einen Bug-Hunt Scan und triage die Findings",
     }])
-    assert out and "bughunt" in out
+    # t2 (0.6.176): Default-Flaeche ist die Einzel-Tool-Flaeche -> Hint nennt bug_hunt_*.
+    assert out and "bug_hunt_start" in out
 
 
 def test_manifest_declares_bughunt_and_finalize_hook():
@@ -84,5 +85,25 @@ def test_manifest_declares_bughunt_and_finalize_hook():
     import yaml
 
     manifest = yaml.safe_load((Path(__file__).resolve().parents[1] / "plugin.yaml").read_text(encoding="utf-8"))
-    assert "bughunt" in manifest["provides_tools"]
+    # t2 (0.6.176): provides_tools = 79 Default-Einzeltools (bug_hunt_*);
+    # der Dispatcher-Name "bughunt" steht nur im Namespace-Modus.
+    assert "bug_hunt_start" in manifest["provides_tools"]
     assert "on_session_finalize" in manifest["provides_hooks"]
+
+def test_intent_context_follows_mode_flip_within_ttl(monkeypatch):
+    """t2-Folge (0.6.176): 60s-TTL-Cache lieferte nach Moduswechsel den alten Hint.
+
+    _build_intent_context muss den Modus zuerst pruefen (und beim Wechsel den
+    Cache leeren), sonst zeigt ein Hint tote Tool-Namen aus dem anderen Modus.
+    """
+    from code_intel.bughunt._compat import intent as bi
+
+    monkeypatch.setenv("CODE_INTEL_TOOL_SEARCH", "0")
+    monkeypatch.setenv("CODE_INTEL_NAMESPACES", "1")
+    bi._INTENT_CACHE.clear()
+    bi._CONTEXT_CACHE = None
+    with_ns = bi._build_intent_context("bug")
+    monkeypatch.setenv("CODE_INTEL_NAMESPACES", "0")
+    without_ns = bi._build_intent_context("bug")
+    assert with_ns and without_ns
+    assert with_ns != without_ns

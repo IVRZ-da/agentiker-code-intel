@@ -59,6 +59,9 @@ def _loads(out: str) -> dict:
 
 
 def test_schemas_und_registrierung():
+    """t2 (0.6.176): code_projects/code_project sind DEPRECATED_TOOLS (nie in 30 Tagen
+    genutzt) und ihre Ops aus den Dispatchern entfernt; Schemas bleiben fuer die
+    Handler-Tests erhalten, op_meta ist sauber."""
     from code_intel import _register_ast_tools, _register_bughunt, namespaces as ns
     from code_intel.lsp.handlers import register_lsp_tools
     from code_intel.tools import op_meta
@@ -68,20 +71,19 @@ def test_schemas_und_registrierung():
     assert projects_tool.CODE_PROJECT_SCHEMA["name"] == "code_project"
     assert projects_tool.CODE_PROJECT_SCHEMA["parameters"]["required"] == ["query"]
 
+    assert "code_projects" in __import__("code_intel").DEPRECATED_TOOLS
+    assert "code_project" in __import__("code_intel").DEPRECATED_TOOLS
+
     ns.reset_catalog()
     catalog = ns.build_catalog(_register_ast_tools, register_lsp_tools, _register_bughunt)
-    assert "code_projects" in catalog and "code_project" in catalog
+    assert "code_projects" not in catalog and "code_project" not in catalog
     assert op_meta.validate_against(catalog) == []
 
     specs = {s["name"]: s for s in ns.build_tool_specs(catalog)}
     enum = specs["code_meta"]["schema"]["parameters"]["properties"]["op"]["enum"]
-    assert "projects" in enum and "project" in enum
-    assert "projects" in ns.GROUPS["code_meta"]["ops"]
-    assert "project" in ns.GROUPS["code_meta"]["ops"]
-
-    from code_intel import _profiles
-    assert "code_projects" in _profiles._TOOL_PROFILES["all"]
-    assert "code_project" in _profiles._TOOL_PROFILES["all"]
+    assert "projects" not in enum and "project" not in enum
+    assert "projects" not in ns.GROUPS["code_meta"]["ops"]
+    assert "project" not in ns.GROUPS["code_meta"]["ops"]
 
 
 def test_projects_liste_und_filter(tmp_path):

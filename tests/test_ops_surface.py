@@ -26,11 +26,11 @@ FORMERLY_ADVANCED = (
     "search_by_error", "explain", "query", "completion", "highlight", "semantic_tokens",
     "implementations", "type_definition", "type_hierarchy", "document_symbols",
     "signatures", "prepare_rename", "callees", "call_hierarchy", "blast_radius",
-    "impact", "graph_query", "cycle_detector", "hot_paths", "metrics", "complexity",
-    "diagram_symbol", "insert_after", "move", "safe_delete", "format", "action",
+    "impact", "graph_query", "cycle_detector", "hot_paths", "complexity",
+    "diagram_symbol", "insert_after", "move", "safe_delete", "format",
     "migration", "review_assistant", "pr_impact", "security_scan", "unused_finder",
     "duplicates", "tests_for_symbol", "ui_gap", "git_diff_file", "git_log_symbol",
-    "merge_conflict_finder", "timeline", "export", "dependency_risk",
+    "timeline", "export", "dependency_risk",
     "workspace_summary", "framework", "docstring_generate", "generate_tests",
 )
 
@@ -77,11 +77,12 @@ class TestEnumCompleteness:
         leaked = [op for op in EDITOR_OPS if op in visible]
         assert not leaked, f"Editor-Ops im Enum: {leaked}"
 
-    def test_81_visible_ops_total(self, specs):
+    def test_78_visible_ops_total(self, specs):
         pairs = [(group, op) for group, spec in specs.items() for op in spec["ops"]]
-        assert len(pairs) == 83
+        # t2 (0.6.176): 11 tote Ops (Editor-/Projekt-/Metrics-Ops) entfernt.
+        assert len(pairs) == 78
         # "export" gibt es in code_meta UND bughunt — je Dispatcher zaehlt es.
-        assert len(set(pairs)) == 83
+        assert len(set(pairs)) == 78
 
 
 class TestParamMerge:

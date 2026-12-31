@@ -10,6 +10,26 @@ import pytest
 from code_intel.tools import search_index as si
 from code_intel.tools.search_index import code_find_tool
 
+
+@pytest.fixture(scope="module", autouse=True)
+def _dispatcher_surface():
+    """t2 (0.6.176): Default ist die Einzel-Tool-Flaeche; diese Tests pruefen die
+    Dispatcher-Flaeche -> Namespace-Modus an, Katalog-Cache davor/danach leer."""
+    import os as _os
+
+    import code_intel.namespaces as _ns
+
+    _prev = _os.environ.get("CODE_INTEL_NAMESPACES")
+    _os.environ["CODE_INTEL_NAMESPACES"] = "1"
+    _ns.reset_catalog()
+    yield
+    _ns.reset_catalog()
+    if _prev is None:
+        _os.environ.pop("CODE_INTEL_NAMESPACES", None)
+    else:
+        _os.environ["CODE_INTEL_NAMESPACES"] = _prev
+
+
 AUTH_PY = (
     "def login(user):\n"
     '    """Check token and login."""\n'

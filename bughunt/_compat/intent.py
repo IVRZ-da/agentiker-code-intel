@@ -264,11 +264,16 @@ def _detect_intent(message: str) -> str | None:
 def _build_intent_context(domain: str) -> str | None:
     """Return cached context for a detected domain."""
     now = time.monotonic()
+    # t2-Folge (0.6.176): Der 60s-TTL-Cache war nur an der Domain gehaengt und
+    # lieferte nach einem Moduswechsel (Namespace an/aus) bis zu 60s den alten
+    # Hint mit toten Tool-Namen. _contexts_for_mode() prueft den Modus und
+    # leert den Cache beim Wechsel — deshalb zuerst aufrufen.
+    contexts = _contexts_for_mode()
     cached = _INTENT_CACHE.get(domain)
     if cached and (now - cached[0]) < _CACHE_TTL:
         return cached[1]
 
-    context = _contexts_for_mode().get(domain)
+    context = contexts.get(domain)
     _INTENT_CACHE[domain] = (now, context)
     return context
 

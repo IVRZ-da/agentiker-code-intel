@@ -128,8 +128,18 @@ def register_lsp_tools(ctx) -> None:
     """Register LSP-backed tools via PluginContext.
 
     Called from ``__init__.py`` to make tools available to the agent.
+    Tools in ``code_intel.DEPRECATED_TOOLS`` (nie genutzte Editor-Ops, 2026-12-31)
+    werden uebersprungen — sie sind weder im Dispatcher- noch im Legacy-Katalog.
     """
+    try:
+        from .. import DEPRECATED_TOOLS  # type: ignore[attr-defined]
+    except Exception:  # noqa: BLE001 — Import-Zyklus/Teilimport: dann nichts streichen
+        DEPRECATED_TOOLS = frozenset()  # type: ignore[assignment]
+    registered = 0
     for schema, handler in _lsp_tool_registrations:
+        if schema.get("name") in DEPRECATED_TOOLS:
+            continue
         _register_lsp_tool(ctx, schema, line_guard(schema, handler))
+        registered += 1
 
-    logger.info("code_intel: 27 LSP tools registered via ctx.register_tool()")
+    logger.info("code_intel: %d LSP tools registered via ctx.register_tool()", registered)

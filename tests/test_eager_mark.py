@@ -25,14 +25,30 @@ def _fake_toolsets(core):
     return mod
 
 
-def test_eager_tools_default_are_all_eight():
-    """0.6.168 (t6): alle 8 Dispatcher direkt im Tool-Set (kein Deferral-Umweg)."""
+def test_eager_tools_default_are_core_four():
+    """t2 (2026-12-31): Default = Deferred-Einzeltools; nur 4 Arbeitstiere eager."""
     assert EAGER_TOOLS == (
+        "code_search", "code_symbols", "code_overview", "code_diagnostics",
+    )
+    assert code_intel._EAGER_DISPATCHER_DEFAULT == (
         "code_search", "code_lsp", "code_graph", "code_edit",
         "code_review", "code_git", "code_meta", "bughunt",
     )
     for name in EAGER_TOOLS:
-        assert name in GROUPS, f"{name} ist kein Dispatcher"
+        if name == "code_search":
+            # Name teilen sich Dispatcher-Gruppe und Legacy-Tool (dokumentiert
+            # in test_manifest_capabilities.py: overlap == {code_search}).
+            continue
+        assert name not in GROUPS, f"{name} ist ein Dispatcher, kein Einzeltool"
+
+
+def test_eager_default_follows_mode(monkeypatch):
+    """Namespace-Modus (Flag=1) bekommt wieder die 8 Dispatcher eager."""
+    monkeypatch.delenv("CODE_INTEL_EAGER_TOOLS", raising=False)
+    monkeypatch.delenv("CODE_INTEL_NAMESPACES", raising=False)
+    assert code_intel._eager_default() == code_intel._EAGER_DEFAULT
+    monkeypatch.setenv("CODE_INTEL_NAMESPACES", "1")
+    assert code_intel._eager_default() == code_intel._EAGER_DISPATCHER_DEFAULT
 
 
 def test_mark_tools_eager_appends_all_dispatchers(monkeypatch):
@@ -144,4 +160,5 @@ def test_register_marks_tools_eager(monkeypatch):
         code_intel.register(object())
 
     assert "code_search" in fake._HERMES_CORE_TOOLS
-    assert "code_lsp" in fake._HERMES_CORE_TOOLS
+    assert "code_symbols" in fake._HERMES_CORE_TOOLS
+    assert "code_lsp" not in fake._HERMES_CORE_TOOLS

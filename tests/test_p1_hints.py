@@ -8,6 +8,8 @@ from code_intel.tools.ast_edit_tools import schemas
 
 
 def _hint(monkeypatch, deferred: bool) -> str:
+    # Dispatcher-Form: seit t2 (2026-12-31) nur noch per Flag, Default = Einzeltools.
+    monkeypatch.setenv("CODE_INTEL_NAMESPACES", "1")
     monkeypatch.setattr(hooks, "_tool_search_defers_code_tools", lambda: deferred)
     monkeypatch.setattr(hooks, "_tool_search_eager_dispatchers", lambda: set())
     monkeypatch.setattr(hooks, "namespaces_enabled", lambda: True, raising=False)

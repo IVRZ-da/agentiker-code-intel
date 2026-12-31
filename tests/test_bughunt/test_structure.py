@@ -22,10 +22,11 @@ class TestManifest:
         data = yaml.safe_load((PLUGIN_DIR / "plugin.yaml").read_text(encoding="utf-8"))
         assert data["name"] == "agentiker-code-intel"
         tools = data["provides_tools"]
-        assert "bughunt" in tools
+        # t2 (0.6.176): provides_tools listet die 79 Default-Einzeltools (deferred);
+        # die 8 Dispatcher-Namen erscheinen nur im Namespace-Modus (CODE_INTEL_NAMESPACES=1).
+        assert "bug_hunt_start" in tools
         assert {
-            "code_search", "code_lsp", "code_graph", "code_edit",
-            "code_review", "code_git", "code_meta", "bughunt",
+            "code_search", "code_symbols", "code_overview", "code_diagnostics",
         } <= set(tools)
         assert "on_session_finalize" in data["provides_hooks"]
 

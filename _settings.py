@@ -90,12 +90,13 @@ SETTINGS: dict[str, dict[str, Any]] = {
     "eager_tools": {
         "env": "CODE_INTEL_EAGER_TOOLS",
         "type": "str",
-        "default": "code_search,code_lsp,code_graph,code_edit,code_review,code_git,code_meta,bughunt",
+        "default": "",
         "live": False,
-        "label": "Eager-Dispatcher",
+        "label": "Eager-Tools",
         "description": (
-            "Komma-Liste der Dispatcher, die direkt im Tool-Set stehen (eager) statt "
-            "hinter tool_search. Default: alle 8. Leer/ungueltig = Default. "
+            "Komma-Liste der code_intel-Tools, die direkt im Tool-Set stehen (eager) statt "
+            "hinter tool_search. Default: code_search, code_symbols, code_overview, "
+            "code_diagnostics (Namespace-Modus: die 8 Dispatcher). Leer/ungueltig = Default. "
             "Wirkt nach Neustart des Gateways."
         ),
     },
