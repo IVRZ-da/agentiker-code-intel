@@ -239,7 +239,7 @@ Details, API und Deploy-Fallen: `references/dashboard-einstellungen.md`.
 
 ### Recent Changelog
 
-## [0.6.176] — 2026-12-31 (in Arbeit)
+## [0.6.176] — 2026-12-31
 
 Tool-Surface-Umstellung (Plan `2026-12-31-code-intel-alle-fahigkeiten-auffindbar-m`):
 Default ist die **Deferred-Einzeltool-Flaeche** statt der 8 Namespace-Dispatcher.

@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.6.176] — 2026-12-31 (in Arbeit)
+## [0.6.176] — 2026-12-31
 
 Tool-Surface-Umstellung (Plan `2026-12-31-code-intel-alle-fahigkeiten-auffindbar-m`):
 Default ist die **Deferred-Einzeltool-Flaeche** statt der 8 Namespace-Dispatcher.
@@ -124,6 +124,19 @@ Default ist die **Deferred-Einzeltool-Flaeche** statt der 8 Namespace-Dispatcher
   `persistence.session_id_validation_error` (Host-ID-Erklaerung, 100k-Eingabe
   bleibt < 300 Zeichen).
 - `references/host-kontext-args.md`: Regeln, Nachweis, Historie 0.6.167.
+
+### [added] 14-Tage-Nachmessung + Reife-Gate (t9)
+- `scripts/adoption_after_deferral.py`: `--min-distinct N` als Reife-Gate
+  (vor Fensterende Zwischenstand Exit 0 mit Hinweis; ab Stichtag+N Tagen muss
+  das Nachher-Fenster N distinct Tools erreichen, sonst Exit 1), Fensterstatus
+  (`window_end`, `window_complete`, `window_day`), `Tools je Session (max)`,
+  unveraenderte Kennzahlen (Aufrufe, Sessions, distinct Tools, Tools/Session
+  avg/max, Deferred-Anteil, Fehlerquote, Top-Tools).
+- `references/tool-search-nachmessung-2027-01.md`: Zwischenstand 2026-12-31
+  (Tag 0/14; vorher 2.231 Aufrufe/163 Sessions/9 Tools/1,40 Tools je Session/
+  10,1 % deferred/3,6 % Fehler, nachher 91/4/6/2,75/12,1 %/0,0 %),
+  Recall@5 100/100/100, Endmessung 2027-01-14 mit Reife-Gate 25 und
+  Einordnung (Deploy/Neustart in t10 steht aus).
 
 ## [0.6.175] — 2026-12-31
 
