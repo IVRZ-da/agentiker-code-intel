@@ -62,6 +62,26 @@ Default ist die **Deferred-Einzeltool-Flaeche** statt der 8 Namespace-Dispatcher
   Deferred-Anteil, Fehlerquote); Baseline 30 d: 4.006 Aufrufe, 376 Sessions,
   1,31 Tools/Session. Echte Nachher-Messung in t9 (14 d nach Deploy).
 - Referenz: `references/ab-tool-surface-2027-01.md`.
+
+### [changed] Trigger-Hooks statt impliziter Nutzung (t5)
+- Auto-Diagnostics + unused_finder-Zeile haengen jetzt auch an den 10
+  code_edit-Einzeltools (`code_refactor` … `code_migration`), nicht nur an
+  `patch`/`write_file` (`_AUTO_EDIT_TOOLS` in `hooks.py`; Nudge bleibt fuer
+  code_* aus).
+- Commit-Gate-Meldung (Pre-Commit-Hinweis) nennt zusaetzlich
+  `code_review op="security_scan"` und `op="unused_finder"` mit Status je
+  Session (`erledigt`/`offen`, aus `usage.session_ops`); Block-Verhalten
+  unveraendert (jeder code_review-Op genuegt).
+- Session-Start-Workspace-Uebersicht: `on_pre_llm_call` haengt in der ersten
+  User-Nachricht einer Eltern-Session mit Code-Intent (Projekt-Marker `.git`/
+  `pyproject.toml`/`package.json`/`Cargo.toml`/`go.mod`/`setup.py`) eine Zeile
+  an (Dateien ~, Sprachen Top 3, Top-Ordner 5, Verweis
+  `code_meta op="workspace_summary"`),
+  einmal je Session; `CODE_INTEL_SESSION_OVERVIEW=0` schaltet aus; bounded
+  `os.walk` (600 Dateien, 0,6 s Timeout).
+- Tests: `tests/test_trigger_hooks.py` (21 Tests: Edit-Anhang, Commit-Gate-Text
+  mit/ohne erledigte Checks, Uebersicht einmalig/Subagent/Nicht-Projekt/Env/
+  generischer Chat/defekte messages).
 - Referenz: `references/tool-search-recall-2027-01.md` (t1-Baseline + Suchbegriffe).
 
 ## [0.6.175] — 2026-12-31

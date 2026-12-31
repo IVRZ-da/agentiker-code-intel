@@ -20,7 +20,14 @@ _pre_llm_call_cache: dict = {}  # abs_path -> (text, timestamp, (mtime_ns, size)
 # zurueckgegebene String gewinnt (model_tools._apply_transform_tool_result_hook).
 # t1 = Hook-Punkt: patch/write_file auf Source liefern das Ergebnis unveraendert
 # zurueck; t2 haengt Diagnostics an, t16 den Nudge.
-_AUTO_EDIT_TOOLS = ("patch", "write_file")
+# t5 (0.6.176): auch die code_edit-Einzeltools (deferred Default-Flaeche) —
+# patch/write_file plus die 10 Tools mit ``path`` auf eine Source-Datei.
+_AUTO_EDIT_TOOLS = (
+    "patch", "write_file",
+    "code_refactor", "code_batch_refactor", "code_rename", "code_replace_body",
+    "code_insert_before", "code_insert_after", "code_move", "code_safe_delete",
+    "code_format", "code_migration",
+)
 
 #: Zeitbudget des Anhangs (Task t2: harte Grenze ~2 s gesamt; der Hook laeuft im
 #: Tool-Pfad jedes Edits, darf also nie auf einem LSP-Erststart haengen).
@@ -1030,6 +1037,9 @@ def on_pre_llm_call(**kwargs: Any) -> Optional[str]:
     project_line = _project_context_line(kwargs)
     if project_line:
         parts.append(project_line)
+    overview = _workspace_overview_line(kwargs)
+    if overview:
+        parts.append(overview)
     return "\n\n".join(parts) if parts else None
 
 
@@ -1074,6 +1084,136 @@ def _project_context_line(kwargs: dict) -> Optional[str]:
             bits.append(index_text)
         return "[code_intel] " + " · ".join(bits)
     except Exception:  # noqa: BLE001 — Zeile darf den Hook nie kippen
+        return None
+
+
+# ---------------------------------------------------------------------------
+# Session-Start-Workspace-Uebersicht (t5, 0.6.176)
+# ---------------------------------------------------------------------------
+# pre_llm_call: in der ERSTEN User-Nachricht einer Eltern-Session, deren cwd
+# ein Projekt ist (Marker .git/pyproject.toml/package.json/Cargo.toml/go.mod/
+# setup.py), eine knappe Uebersicht (Dateien ~, Sprachen Top 3, Top-Ordner 5)
+# mit Verweis auf code_meta op="workspace_summary". Einmal je (Session, Root);
+# CODE_INTEL_SESSION_OVERVIEW=0 schaltet aus; bounded os.walk (600 Dateien).
+_SESSION_OVERVIEW_SEEN: set[tuple[str, str]] = set()
+_SESSION_OVERVIEW_MAX_ENTRIES = 400
+_SESSION_OVERVIEW_MAX_CHARS = 400
+_SESSION_OVERVIEW_MAX_FILES = 600
+_SESSION_OVERVIEW_TIMEOUT_S = 0.6
+_PROJECT_MARKER_FILES = (
+    "pyproject.toml", "package.json", "Cargo.toml", "go.mod", "setup.py",
+)
+_OVERVIEW_EXT_LANG = {
+    ".py": "python", ".ts": "typescript", ".tsx": "typescript",
+    ".js": "javascript", ".jsx": "javascript", ".rs": "rust", ".go": "go",
+    ".java": "java", ".rb": "ruby", ".php": "php", ".c": "c", ".h": "c",
+    ".cpp": "c++", ".cs": "c#", ".sh": "shell", ".sql": "sql",
+}
+_OVERVIEW_SKIP_DIRS = frozenset({
+    ".git", "node_modules", "__pycache__", ".venv", "venv", "dist", "build",
+    "target", ".mypy_cache", ".pytest_cache", ".ruff_cache", ".idea", ".next",
+})
+
+
+def reset_session_overview_state() -> None:
+    """Test-Hook: Einmal-Merker der Session-Start-Uebersicht leeren."""
+    _SESSION_OVERVIEW_SEEN.clear()
+
+
+def _session_overview_enabled() -> bool:
+    raw = os.environ.get("CODE_INTEL_SESSION_OVERVIEW", "1").strip().lower()
+    return raw not in ("0", "false", "off", "no")
+
+
+def _first_user_text(kwargs: dict) -> Optional[str]:
+    """Text der einzigen User-Nachricht (None, wenn keine/mehrere/nicht Liste)."""
+    messages = kwargs.get("messages")
+    if not isinstance(messages, list):
+        return None
+    users = [
+        m for m in messages
+        if isinstance(m, dict) and m.get("role") == "user"
+    ]
+    if len(users) != 1:
+        return None
+    content = users[0].get("content")
+    if isinstance(content, list):
+        content = " ".join(
+            str(part.get("text") or "")
+            for part in content if isinstance(part, dict)
+        )
+    return content if isinstance(content, str) else ""
+
+
+def _quick_workspace_facts(root: str) -> Optional[tuple[list[str], list[str], int]]:
+    """(Sprachen Top 3, Top-Ordner 5, Dateizahl bis 600) oder None (kein Projekt)."""
+    if not os.path.isdir(root):
+        return None
+    is_project = os.path.isdir(os.path.join(root, ".git")) or any(
+        os.path.isfile(os.path.join(root, marker))
+        for marker in _PROJECT_MARKER_FILES
+    )
+    if not is_project:
+        return None
+    counts: dict[str, int] = {}
+    top: set[str] = set()
+    total = 0
+    for dirpath, dirnames, filenames in os.walk(root):
+        dirnames[:] = sorted(
+            d for d in dirnames
+            if d not in _OVERVIEW_SKIP_DIRS and not d.startswith(".")
+        )
+        if dirpath == root:
+            top.update(dirnames)
+        for name in filenames:
+            total += 1
+            lang = _OVERVIEW_EXT_LANG.get(os.path.splitext(name)[1].lower())
+            if lang:
+                counts[lang] = counts.get(lang, 0) + 1
+        if total >= _SESSION_OVERVIEW_MAX_FILES:
+            break
+    langs = [
+        lang for lang, _ in sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))[:3]
+    ]
+    return langs, sorted(top)[:5], total
+
+
+def _workspace_overview_line(kwargs: dict) -> Optional[str]:
+    """Einmalige Session-Start-Uebersicht (eine Zeile <= 400 Zeichen) oder None."""
+    try:
+        if not _session_overview_enabled():
+            return None
+        if kwargs.get("parent_session_id"):
+            return None
+        user_text = _first_user_text(kwargs)
+        if user_text is None or not _has_code_intent(user_text):
+            return None
+        session_id = str(kwargs.get("session_id") or "")
+        root = _session_cwd(session_id) or os.getcwd()
+        if not isinstance(root, str) or not root:
+            return None
+        root = os.path.normpath(root)
+        key = (session_id or root, root)
+        if key in _SESSION_OVERVIEW_SEEN:
+            return None
+        facts = _with_timeout(
+            lambda: _quick_workspace_facts(root), _SESSION_OVERVIEW_TIMEOUT_S
+        )
+        if not facts:
+            return None
+        langs, top, total = facts
+        if len(_SESSION_OVERVIEW_SEEN) >= _SESSION_OVERVIEW_MAX_ENTRIES:
+            _SESSION_OVERVIEW_SEEN.clear()
+        _SESSION_OVERVIEW_SEEN.add(key)
+        label = os.path.basename(root.rstrip(os.sep)) or root
+        bits = [f"[code_intel] Workspace {label}: ~{total} Dateien"]
+        if langs:
+            bits.append("Sprachen: " + ", ".join(langs))
+        if top:
+            bits.append("Top: " + ", ".join(top))
+        detail = f' — Details: code_meta op="workspace_summary" path="{root}"'
+        return (" · ".join(bits) + detail)[:_SESSION_OVERVIEW_MAX_CHARS]
+    except Exception:  # noqa: BLE001 — Uebersicht darf den Hook nie kippen
         return None
 
 
@@ -2560,6 +2700,38 @@ _COMMIT_GATE_MESSAGE = (
     "Docs-only-Commits und CODE_INTEL_POLICY=0 sind frei.\n"
 )
 
+# t5 (0.6.176): zusaetzlich Pre-Commit-Hinweis auf security_scan/unused_finder —
+# mit Status je Session (usage.session_ops liefert "tool:op").
+def _session_seen_ops(session_id: str) -> set[str]:
+    """Bereits benutzte Ops der Session als ``tool:op``-Strings (fail-open: leer)."""
+    try:
+        from .usage import session_ops
+
+        return {str(op) for op in session_ops(session_id)}
+    except Exception:  # noqa: BLE001
+        return set()
+
+
+def _commit_gate_message_for(count: int, sample: str, seen_ops: set[str]) -> str:
+    """Commit-Gate-Text inkl. Pre-Commit-Checks security_scan/unused_finder."""
+    lines = [
+        "🚫 code_intel Commit-Gate: Source-Aenderungen ohne code_review in dieser "
+        f"Session ({count} Datei(en): {sample}).",
+        "Erst pruefen, dann committen (Diff enthaelt den Arbeitsbaum, nicht nur Commits):",
+        '  code_review op="diff_analysis" path="<repo>"       Diff inkl. uncommitteter Aenderungen',
+        '  code_review op="review_assistant" path="<repo>"    Review-Bericht (Arbeitsbaum)',
+    ]
+    for key, cmd, label in (
+        ("code_review:security_scan",
+         '  code_review op="security_scan" path="<repo>"', "Schwachstellen/Secrets"),
+        ("code_review:unused_finder",
+         '  code_review op="unused_finder" path="<repo>"', "tote Importe/Funktionen"),
+    ):
+        tag = "erledigt" if key in seen_ops else "offen"
+        lines.append(f"{cmd}  {label} [{tag}]")
+    lines.append("Docs-only-Commits und CODE_INTEL_POLICY=0 sind frei.")
+    return "\n".join(lines) + "\n"
+
 
 def _changed_source_files(cwd: str) -> list[str]:
     """Source-Dateien in ``git status --porcelain`` (staged + unstaged); Fehler -> []."""
@@ -2658,7 +2830,9 @@ def on_commit_gate(**kwargs: Any) -> Optional[dict]:
         sample = ", ".join(changed[:3])
         return {
             "action": "block",
-            "message": _COMMIT_GATE_MESSAGE.format(count=len(changed), sample=sample),
+            "message": _commit_gate_message_for(
+                len(changed), sample, _session_seen_ops(session_id)
+            ),
         }
     except Exception:  # noqa: BLE001 — ein defektes Gate darf keinen Turn brechen
         return None
