@@ -50,6 +50,18 @@ Default ist die **Deferred-Einzeltool-Flaeche** statt der 8 Namespace-Dispatcher
 - Tests: `tests/test_tool_descriptions_catalog.py` (Satzlaenge, Textform,
   Edit-Hinweis, Override-Wiring, keine Waisen).
 - Referenz: `references/tool-search-recall-2027-01.md` (Vorher/Nachher-Tabelle).
+
+### [added] A/B-Eval Tool-Surface (t4)
+- `scripts/ab_tool_surface.py`: deterministischer A/B-Vergleich Arm A (8 Dispatcher
+  eager) vs. Arm B (4 eager + 75 deferred) ueber 24 Fragen — Schema-/Listing-Tokens,
+  Props/irrelevante Props, Zuege, Erreichbarkeit; `--dry-run`/`--json`.
+  Ergebnis: Arm B spart 3.674 Tok/Turn (6.016 -> 2.342) und 12,2 irrelevante Props
+  je Frage, kostet +0,83 Zuege; 24/24 erreichbar in beiden Armen.
+- `scripts/adoption_after_deferral.py`: Vorher/Nachher-Fenster aus
+  `~/.hermes/logs/plugin-usage.jsonl` (Aufrufe, Sessions, Tool-Breite,
+  Deferred-Anteil, Fehlerquote); Baseline 30 d: 4.006 Aufrufe, 376 Sessions,
+  1,31 Tools/Session. Echte Nachher-Messung in t9 (14 d nach Deploy).
+- Referenz: `references/ab-tool-surface-2027-01.md`.
 - Referenz: `references/tool-search-recall-2027-01.md` (t1-Baseline + Suchbegriffe).
 
 ## [0.6.175] — 2026-12-31
