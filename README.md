@@ -138,9 +138,9 @@ Details, API und Deploy-Fallen: `references/dashboard-einstellungen.md`.
 
 <!-- README_AUTO -->
 
-[![Version](https://img.shields.io/badge/version-0.6.174-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-7934%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-11-orange.svg)]()
+[![Version](https://img.shields.io/badge/version-0.6.175-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-7934%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-11-orange.svg)]()
 
-**Version:** 0.6.174
+**Version:** 0.6.175
 
 **Tests:** 7934 tests
 
@@ -239,24 +239,22 @@ Details, API und Deploy-Fallen: `references/dashboard-einstellungen.md`.
 
 ### Recent Changelog
 
-## [0.6.174] — 2026-12-30
+## [0.6.175] — 2026-12-31
 
-Projektverwaltung Welle 2 (Plan `codeintel-projektverwaltung-2026-12-30`, t07–t11):
-schreibende Aktionen create/use, Discovery-Scan, Cache-Cleanup (dry-run Default),
-Schreib-UI in der Desktop-Seite `Projekte`.
+Projektverwaltung Welle 3 (Plan `codeintel-projektverwaltung-2026-12-30`, t12–t15):
+Detail-Listen je Projekt, Default-Pfad und Prompt-Zeile als abschaltbare Settings.
 
-### [added] create + use in Bridge, Op und API (t07)
-- `projects_bridge.create_project`/`use_project` (Hermes `projects.db` bzw. Fallback-JSON,
-  atomarer Write): Name/Pfad-Validierung, Duplikat-Guard (409/conflict mit bestehendem Slug),
-  Slugify mit `-2`/`-3`-Suffix, `BridgeError(code)` invalid|conflict|not_found|unavailable.
-- `code_project` action=create|use (+ path), `POST /projects`, `POST /projects/{slug}/use`.
+### [added] Detail-Listen Plaene + Bughunt-Sessions je Projekt (t12)
+- `project_status` liefert zusaetzlich `plans_detail` und `bughunt_detail`
+  (`{total, limit, truncated, items}`, Deckel 20, offene Plaene zuerst bzw. neueste
+  Sessions zuerst); Zaehler `plans`/`bughunt` unveraendert.
+- Desktop-Detailseite zeigt Karten „Pläne" und „Bughunt-Sessions" (max. 20, Empty-State).
 
-### [added] Discovery-Scan (t08)
-- `projects_discover.py`: bounded Scan (Tiefe 4, max 4000 Dirs, max 200 Kandidaten,
-  Skip-/Hidden-Ordner) nach `.git`/Manifest-Markern unter `~/dev` und `~/projekte`;
-  `already_registered` gegen registrierte Ordner; read-only.
-- `code_project` action=discover (path=Roots) und `GET /projects/discover?roots=` (Route vor
-  `/projects/{slug}`).
+### [added] Setting `project_default_path` (t13)
+- Bool-Setting (Default aus): fehlt einem code_*-Aufruf das `path`-Argument und hat das
+  Op einen `path`-Parameter, setzt der Namespace-Dispatcher den Ordner des aktiven
+  Hermes-Projekts (`projects_bridge.active_project_path()`) statt des Prozess-cwd.
+  Expliziter `path` gewinnt; Ops ohne `path`-Parameter bleiben unberuehrt.
 
 
 <!-- END README_AUTO -->

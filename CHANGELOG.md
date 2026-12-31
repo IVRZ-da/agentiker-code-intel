@@ -1,5 +1,30 @@
 # Changelog
 
+## [0.6.175] — 2026-12-31
+
+Projektverwaltung Welle 3 (Plan `codeintel-projektverwaltung-2026-12-30`, t12–t15):
+Detail-Listen je Projekt, Default-Pfad und Prompt-Zeile als abschaltbare Settings.
+
+### [added] Detail-Listen Plaene + Bughunt-Sessions je Projekt (t12)
+- `project_status` liefert zusaetzlich `plans_detail` und `bughunt_detail`
+  (`{total, limit, truncated, items}`, Deckel 20, offene Plaene zuerst bzw. neueste
+  Sessions zuerst); Zaehler `plans`/`bughunt` unveraendert.
+- Desktop-Detailseite zeigt Karten „Pläne" und „Bughunt-Sessions" (max. 20, Empty-State).
+
+### [added] Setting `project_default_path` (t13)
+- Bool-Setting (Default aus): fehlt einem code_*-Aufruf das `path`-Argument und hat das
+  Op einen `path`-Parameter, setzt der Namespace-Dispatcher den Ordner des aktiven
+  Hermes-Projekts (`projects_bridge.active_project_path()`) statt des Prozess-cwd.
+  Expliziter `path` gewinnt; Ops ohne `path`-Parameter bleiben unberuehrt.
+
+### [added] Setting `project_context_line` (t14)
+- Bool-Setting (Default aus): `pre_llm_call` haengt eine Kurzzeile an den Kontext —
+  `[code_intel] Projekt: <name> (<slug>) · Ordner: <pfad> · Index: <MB>, <n> Symbole`
+  (bzw. `Index: fehlt`). Nie in Subagenten (`parent_session_id`), Fehler -> keine Zeile.
+
+### [changed] Doku
+- `references/projektverwaltung.md`: Settings, Detail-Listen und Stand nach Wellen 1–3.
+
 ## [0.6.174] — 2026-12-30
 
 Projektverwaltung Welle 2 (Plan `codeintel-projektverwaltung-2026-12-30`, t07–t11):

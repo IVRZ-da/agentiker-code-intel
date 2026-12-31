@@ -89,10 +89,32 @@ je nicht-aktivem Projekt „Aktiv setzen", Karte „Discovery" (Starten + bis 20
 Kandidaten mit „Registrieren"/Badge), Karte „Cache-Cleanup" (Vorschau, bei
 Kandidaten „Wirklich löschen"); Fehler und Bestaetigungen sichtbar ueber der Liste.
 
+## Settings (ab 0.6.175)
+
+- `project_default_path` (bool, Default aus, env `CODE_INTEL_PROJECT_DEFAULT_PATH`):
+  fehlt einem code_*-Aufruf `path` und hat das Op einen `path`-Parameter, setzt der
+  Namespace-Dispatcher den Ordner des aktiven Hermes-Projekts
+  (`projects_bridge.active_project_path()`, primary zuerst, sonst erster existierender
+  Ordner) statt des Prozess-cwd. Expliziter `path` gewinnt; Ops ohne `path`-Parameter
+  bleiben unberuehrt.
+- `project_context_line` (bool, Default aus, env `CODE_INTEL_PROJECT_CONTEXT_LINE`):
+  `pre_llm_call` haengt eine Kurzzeile an —
+  `[code_intel] Projekt: <name> (<slug>) · Ordner: <pfad> · Index: <MB>, <n> Symbole`
+  (bzw. `Index: fehlt`). Nie in Subagenten (`parent_session_id`), Fehler -> keine Zeile.
+
+## Detaildaten (ab 0.6.175)
+
+`project_status` liefert zusaetzlich `plans_detail` und `bughunt_detail`:
+`{total, limit (20), truncated, items}`. Plaene: offene zuerst, dann `created`
+absteigend (`plan_id, goal, finished, current_task, done, total_tasks, created`).
+Sessions: `started_at` absteigend (`session_id, status, started_at, findings,
+open_findings`). Zaehler `plans`/`bughunt` bleiben unveraendert. Die Desktop-Detailseite
+zeigt beide Listen als Karten (max. 20, Empty-State).
+
 ## Grenzen / Ausblick
 
-- 0.6.174 deckt Welle 1+2 ab. Offen in Welle 3 (0.6.175): Detail-Listen (Plaene +
-  Bughunt-Sessions je Projekt), Setting `project_default_path`, `pre_llm_call`-Zeile.
+- 0.6.175 deckt die Wellen 1–3 ab (Bridge/Status/Ops/UI, create/use, Discovery,
+  Cleanup, Detail-Listen, Default-Pfad, Prompt-Zeile).
 - Schema-Budget: zwei Ops im code_meta-Enum; `project` traegt optional `action`,
   `path`, `dry_run`; Token-Gate `assert_audit --max-eager 7200 --max-total 7200
   --max-tool-tokens code_edit=1100`.
