@@ -466,6 +466,16 @@ def _code_search_single_file(
             f'path="{target}" pattern="<name>").'
         )
 
+    # R57-11: tree-sitter akzeptiert eine Leerzeichen-Query wirkungslos — das
+    # lief bisher als status ok mit 0 Treffern durch. Jetzt klare Meldung.
+    if not str(query_str).strip():
+        return fmt_err(
+            f"query is empty (whitespace only) for {lang_key}. "
+            f"Provide 'query', 'preset', or 'pattern'. "
+            f"Example for {lang_key}: query={_ts_query_example(lang_key)!r} "
+            "or pattern='<name>'."
+        )
+
     source = target.read_bytes()
     from .._offsets import normalise_parser_source
 
@@ -1039,6 +1049,17 @@ def _search_single_file(
         logger.debug("search_extractor: query invalid for %s: %s", file_lang, exc)
         return {"error": f"{file_lang}: {exc}", "remaining": remaining}
 
+    # R57-11: Leerzeichen-Query wirkungslos akzeptiert -> beim Verzeichnis-Scan
+    # als Fehler melden statt still 0 Treffer.
+    if not str(query_str).strip():
+        return {
+            "error": (
+                f"{file_lang}: query is empty (whitespace only) — "
+                "provide 'query', 'preset', or 'pattern'"
+            ),
+            "remaining": remaining,
+        }
+
     qc = QueryCursor(ts_query)
     file_results = []
 
@@ -1104,7 +1125,11 @@ def _resolve_query(
     file_path: str,
 ) -> str:
     """Resolve query string from query/preset/pattern. Returns JSON error string on failure."""
-    if query:
+    # R57-11: Whitespace-only zaehlt nur dann als Query, wenn es keine
+    # Alternative gibt — mit preset/pattern faellt es auf diese durch. Ohne
+    # Alternative laeuft es in den Query-Bau (Fehlermeldung in code_search_tool
+    # bzw. "query is empty" nach erfolgreichem Bau, siehe unten).
+    if query and (str(query).strip() or not (preset or pattern)):
         return query
     elif preset:
         query_str = _resolve_preset(preset, lang_key)

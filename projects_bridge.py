@@ -415,6 +415,10 @@ def _write_fallback(data: dict[str, Any]) -> None:
         mode = 0o600
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, mode)
     try:
+        # R57-01: os.open maskiert den Modus mit der aktuellen umask (0664 wurde
+        # unter umask 022 zu 0644, 0644/0640 unter umask 077 zu 0600) — fchmod
+        # setzt den erhaltenen Modus unabhaengig von der umask.
+        os.fchmod(fd, mode)
         with os.fdopen(fd, "wb") as fh:
             fh.write(body)
             fh.flush()

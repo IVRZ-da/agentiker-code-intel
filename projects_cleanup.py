@@ -184,6 +184,44 @@ def cleanup_cache(*, dry_run: bool = True, bridge: Any = None) -> dict[str, Any]
                             "reason": reason + " (Seitendatei)",
                         })
 
+    # R57-03: verwaiste SQLite-Seitendateien (-wal/-shm/-journal) ohne Basis-.db.
+    # Sie entstehen, wenn die .db fehlt/entfernt wurde; der *.db-Glob der
+    # Schleife oben matcht sie nie, deshalb blieben sie fuer immer liegen.
+    listed_paths = {item["path"] for item in items}
+    for base_glob, folder in (
+        ("search_*.db", _search_dir()),
+        ("callgraph_*.db", _callgraph_dir()),
+        ("graph_*.db", plugin_data_dir() / "code_graph"),
+    ):
+        for suffix in ("-wal", "-shm", "-journal"):
+            try:
+                sides = sorted(folder.glob(base_glob + suffix))
+            except OSError:
+                sides = []
+            for side in sides:
+                base = side.with_name(side.name[: -len(suffix)])
+                try:
+                    if base.exists():
+                        continue
+                except OSError:
+                    continue
+                if str(side) in listed_paths:
+                    continue
+                stem = base.name[:-3] if base.name.endswith(".db") else base.name
+                file_hash = stem.rsplit("_", 1)[-1] if "_" in stem else ""
+                root = roots_by_hash.get(file_hash)
+                if _is_protected(file_hash, root):
+                    continue
+                reason = (
+                    (_junk_reason(root) if root is not None else "ohne symidx-root")
+                    or "ohne .db"
+                )
+                items.append({
+                    "path": str(side),
+                    "bytes": _size(side),
+                    "reason": reason + " (verwaiste Seitendatei)",
+                })
+
     items.sort(key=lambda item: item["path"])
     result: dict[str, Any] = {
         "dry_run": bool(dry_run),

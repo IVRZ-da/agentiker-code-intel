@@ -357,6 +357,34 @@ def _take_output_mode(payload: dict, schema: Any) -> Any:
     return payload.pop("format")
 
 
+_INTERNAL_ARGS = frozenset({
+    "conversation_id", "session_id", "task_id", "user_task", "_raw", "_skip_cap",
+})
+
+
+def _unknown_args(schema: Any, args: Any, kw: Any) -> list[str]:
+    """R57-12: Argumente, die das Tool-Schema nicht kennt (nicht still verschlucken).
+
+    Der Namespace-Dispatcher meldet sie ueber ``ignored_fields`` (R8-40); die
+    Legacy-Flaeche schwieg bisher, der Agent glaubte ``foo=1`` habe gewirkt.
+    """
+    try:
+        params = (schema or {}).get("parameters")
+        props = params.get("properties") if isinstance(params, dict) else None
+        if not isinstance(props, dict) or not props:
+            return []
+    except AttributeError:  # pragma: no cover — defektes Schema
+        return []
+    names: set[str] = set()
+    if isinstance(args, dict):
+        names.update(str(k) for k in args)
+    if isinstance(kw, dict):
+        names.update(str(k) for k in kw)
+    names -= set(props)
+    names -= _INTERNAL_ARGS
+    return sorted(names)
+
+
 def legacy_facade(schema: dict, handler: Callable) -> Callable:
     """Ummantelt *handler* mit der Pfadpruefung und der Payload-Normalisierung."""
     name = str((schema or {}).get("name") or "code_tool")
@@ -409,6 +437,9 @@ def legacy_facade(schema: dict, handler: Callable) -> Callable:
         arg_problem = _arg_problem(name, _source, schema)
         if arg_problem is not None:
             return _error(arg_problem)
+        # R57-12: unbekannte Argumente sammeln (skip_cap = Namespace-Pfad, der
+        # prueft selbst) und am Ende ueber ignored_fields melden.
+        _unknown = [] if skip_cap else _unknown_args(schema, args, kw)
         if args is not None:
             args = expand_limits(args)
         elif kw:
@@ -447,22 +478,32 @@ def legacy_facade(schema: dict, handler: Callable) -> Callable:
             return capped
         reconciled = _reconcile_count(capped)
         if reconciled != capped:
-            return _ensure_status(reconciled)
-        try:
-            payload = json.loads(reconciled)
-        except (TypeError, ValueError):
-            return reconciled
-        if not isinstance(payload, dict):
-            return reconciled
-        # Stufe-3-Stub (`truncated: true` als bool) behaelt den Handler-Status
-        # (R52-21); fehlender Status oder echte truncated-Metadaten werden
-        # nachgezogen (R10-15).
-        if "status" not in payload or (
-            isinstance(payload.get("truncated"), dict)
-            and payload.get("status") == "ok"
-        ):
-            return _ensure_status(reconciled)
-        return reconciled
+            final = _ensure_status(reconciled)
+        else:
+            try:
+                payload = json.loads(reconciled)
+            except (TypeError, ValueError):
+                payload = None
+            if not isinstance(payload, dict):
+                final = reconciled
+            # Stufe-3-Stub (`truncated: true` als bool) behaelt den Handler-Status
+            # (R52-21); fehlender Status oder echte truncated-Metadaten werden
+            # nachgezogen (R10-15).
+            elif "status" not in payload or (
+                isinstance(payload.get("truncated"), dict)
+                and payload.get("status") == "ok"
+            ):
+                final = _ensure_status(reconciled)
+            else:
+                final = reconciled
+        if _unknown:
+            try:
+                from .namespaces import _add_ignored
+
+                final = _add_ignored(final, _unknown)
+            except Exception:  # pragma: no cover — Importzyklen
+                pass
+        return final
 
     _wrapped.__name__ = getattr(handler, "__name__", "legacy_wrapped")
     _wrapped.__doc__ = getattr(handler, "__doc__", None)

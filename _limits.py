@@ -21,7 +21,8 @@ Der Deckel arbeitet jetzt in drei Stufen:
 1. ``max_items`` (die op-eigene Zusage aus ``op=help``) auf jede Liste,
 2. rekursives Kuerzen **aller** Listen und langer Strings, wobei der
    Kuerzungsgrad binaer gesucht wird — es bleibt so viel Nutzlast stehen, wie
-   ins Budget passt,
+   ins Budget passt; wenige lange Strings (z. B. ein ``report``) werden dabei
+   budgetbezogen gekuerzt statt fix auf ``MIN_STRING_CHARS`` (R57-02),
 3. Metadaten-Stub nur noch, wenn es weder Listen noch lange Strings gibt
    (z. B. ein Dict aus 200 Skalaren).
 
@@ -46,6 +47,10 @@ MAX_OUTPUT_BYTES = 8 * 1024
 
 #: Lange Strings werden auf so viele Zeichen gebracht, bevor ein Stub entsteht.
 MIN_STRING_CHARS = 80
+
+#: R57-02: ab so vielen langen Strings kein String-Budget-Feinschnitt mehr
+#: (viele Skalar-Dicts fallen weiter in Stufe 3 — Stub statt 200 Reste).
+_STRING_FIT_MAX = 8
 
 #: Platz, den die ``truncated``-Metadaten im Budget belegen duerfen.
 _HEADROOM = 300
@@ -418,6 +423,55 @@ def _search(  # noqa: PLR0913
     return best
 
 
+def _fit_long_strings(data, max_items, budget: int, hint: str) -> str | None:
+    """R57-02: Strings budgetbezogen kuerzen statt fix auf MIN_STRING_CHARS.
+
+    Greift nur, wenn wenige lange String-Felder den Grossteil der Nutzlast
+    tragen (z. B. ``bug_hunt_report``: ein ``report``-String > 8 KB, oder
+    ``dependency_graph``: ``mermaid``). Viele kurze Strings (Skalar-Dicts)
+    bleiben der Stub-Stufe vorbehalten (R52-21).
+
+    Binarsuche ueber ``str_max``: groesste String-Grenze, deren gerenderte
+    Antwort ins Budget passt. ``None``, wenn schon MIN_STRING_CHARS zu gross
+    ist oder die Nutzlast nicht aus wenigen langen Strings besteht.
+    """
+    long_lengths: list[int] = []
+
+    def collect(node) -> None:
+        if isinstance(node, dict):
+            for value in node.values():
+                collect(value)
+        elif isinstance(node, list):
+            for value in node:
+                collect(value)
+        elif isinstance(node, str) and len(node) > MIN_STRING_CHARS:
+            long_lengths.append(len(node))
+
+    collect(data)
+    if not long_lengths or len(long_lengths) > _STRING_FIT_MAX:
+        return None
+    if sum(long_lengths) <= budget // 2:
+        return None
+
+    def build(str_max: int) -> str:
+        node, lists, strings = _shrink(data, 1.0, max_items, str_max)
+        return _render(_annotate(node, lists, strings, hint))
+
+    lo, hi = MIN_STRING_CHARS, max(long_lengths)
+    best = build(lo)
+    if _utf8_len(best) > budget:
+        return None
+    while lo <= hi:
+        mid = (lo + hi) // 2
+        attempt = build(mid)
+        if _utf8_len(attempt) <= budget:
+            best = attempt
+            lo = mid + 1
+        else:
+            hi = mid - 1
+    return best
+
+
 def cap_output(
     text,
     limit: int = MAX_OUTPUT_BYTES,
@@ -466,10 +520,16 @@ def cap_output(
     # R56-27: Budget nie ueber das Limit heben (vorher max(256, ...) — bei
     # limit < 256 wurde die Ausgabe dann groesser als das Limit).
     budget = max(0, limit - _HEADROOM)
-    for str_max in (None, MIN_STRING_CHARS):
-        found = _search(data, max_items, str_max, budget, hint)
-        if found is not None:
-            return found
+    # R57-02: zuerst Listen kuerzen, dann wenige lange Strings budgetbezogen
+    # (statt sie fix auf MIN_STRING_CHARS zu kappen), erst danach die alte
+    # Fixgrenze als Rueckfall.
+    found = _search(data, max_items, None, budget, hint)
+    if found is None:
+        found = _fit_long_strings(data, max_items, budget, hint)
+    if found is None:
+        found = _search(data, max_items, MIN_STRING_CHARS, budget, hint)
+    if found is not None:
+        return found
 
     # Stufe 3: nichts kuerzbar (reine Skalar-Dicts) — Metadaten statt Nutzlast.
     # R52-21: Steuerfelder (status/error/hint/warning/path …) bleiben erhalten;

@@ -1,5 +1,53 @@
 # Changelog
 
+## [0.6.178] — 2027-01-02
+
+Bughunt Runde 57 (13 Befunde: 1 P2, 12 P3, 0 P1) — Fixwelle, Basis 0.6.177.
+Bericht: `references/bughunt-runde57.md` (Plan `2027-01-01-fixwelle-runde-57-code-intel-0-6-178`).
+
+### [fixed] Kappung — R57-02 (P2)
+- R57-02: `cap_output` kappte einen einzelnen langen String (bug_hunt_report
+  format=markdown) auf 81 Zeichen. Neue Stufe 2b `_fit_long_strings` passt 1..8
+  lange Strings (>80 Z, zusammen > budget/2) per Binaersuche ins Budget aus —
+  Report mit 30/40 Findings bleibt lesbar (Strings werden in `truncated.strings`
+  gefuehrt). Viele kurze Strings bleiben im Stub-Pfad.
+
+### [fixed] Schreibpfade (t2-t4)
+- R57-01: `projects_bridge._write_fallback` setzt `os.fchmod(fd, mode)` nach
+  `os.open` — Modus-Erhalt haelt unter jeder umask (vorher 0644/0640 statt 0664
+  bei umask 022/077).
+- R57-03: `projects_cleanup` findet verwaiste `-wal`/`-shm`/`-journal`-Dateien auch
+  ohne zugehoerige `.db` (zweite Schleife ueber `*.db-wal|-shm|-journal`).
+- R57-04: `batch_refactor` Dry-Run prueft je Kandidat `guard_write_in_root` /
+  `reject_symlink_target`; Symlink nach aussen -> `blocked_files` (kind guard),
+  `would_write: false`, `status partial` (Apply verweigert dasselbe).
+
+### [fixed] Hooks / Oberflaeche (t5-t8)
+- R57-05: `directory_message` in hover, highlight, inlay_hints, document_symbols,
+  type_hierarchy und signatures (R56-29-Rest) — Verzeichnis meldet
+  "is a directory, not a file" statt Sprachfehler/ok+leer.
+- R57-06: `_eager_tools()` dedupliziert (Reihenfolge erhalten) — Steering-Text
+  und Deferred-Zahl (`~79 - n`) stimmen bei doppeltem Setting-Listeneintrag.
+- R57-07: Nudge-Filter erkennt Fehlschlaege nur noch an der Meldung am Anfang
+  (`_READ_FAIL_RE`); erfolgreicher read_file mit `error = ...` im Inhalt zaehlt.
+- R57-12: Legacy-Flaeche meldet unbekannte Argumente als `ignored_fields` + hint
+  (wie der Namespace-Dispatcher); Kontext-/Interna-Felder ausgenommen.
+
+### [fixed] Grenzen (t9-t12)
+- R57-08: `_count_lines` zaehlt universelle Newlines (CR-only 6 statt 1);
+  `tools/symbols.py` nutzt `_count_lines` aus symbols_extractor (3 Stellen).
+- R57-09: batch-Envelope haelt `MAX_OUTPUT_BYTES` ein: `per_op_budget` aus dem
+  Gesamtrahmen (kein 800-B-Floor), Nachkappung bis 4 Stufen (vorher 9198 B bei
+  12 Sub-Ops).
+- R57-10: `_param_meta` entfernt das format-Enum, wenn nicht ALLE Ops der Gruppe
+  dasselbe deklarieren (bughunt versprach `format=markdown` fuer alle 14 Ops).
+- R57-11: Leerzeichen-`query` bei `code_search` liefert eine Fehlermeldung
+  ("query is empty (whitespace only)") statt still ok/0 (tree-sitter akzeptiert die
+  leere Query); mit `preset`/`pattern` faellt sie auf diese durch. Der bestehende
+  Query-Fehlervertrag ("Invalid tree-sitter query ... Zeile/Spalte") bleibt.
+- R57-13: `scripts/debug_all_ops.py` raeumt seinen Temp-Ordner
+  `debug-ops-bughunt-*` in `main()` auf.
+
 ## [0.6.177] — 2026-12-31
 
 Bughunt Runde 56 (31 Befunde: 10 P2, 21 P3, 0 P1) und Fixwelle, Basis 0.6.176.

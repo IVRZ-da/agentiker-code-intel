@@ -202,10 +202,14 @@ def extract_symbols(
 
 
 def _count_lines(source: bytes) -> int:
-    """Zeilenzahl; eine leere Datei hat 0 Zeilen, nicht 1 (R8-30)."""
+    """Zeilenzahl; eine leere Datei hat 0 Zeilen, nicht 1 (R8-30).
+
+    R57-08: CR-only Dateien (alte Mac-Zeilenenden) zaehlten 1 statt N —
+    ``\\r\\n`` zaehlt einmal, jedes ``\\n`` oder ``\\r`` sonst.
+    """
     if not source:
         return 0
-    return source.count(b"\n") + 1
+    return source.count(b"\n") + source.count(b"\r") - source.count(b"\r\n") + 1
 
 
 def _syntax_note(file_path: str, lang_key: str, total_lines: int) -> dict:

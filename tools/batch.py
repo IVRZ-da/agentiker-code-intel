@@ -1656,10 +1656,22 @@ def code_batch_refactor_tool(
             )
         _ok_files: List[Dict[str, Any]] = []
         _broken: List[Dict[str, Any]] = []
+        _blocked: List[Dict[str, Any]] = []
         for _p in _previews:
             _fp = _p.get("path")
             _new = _p.get("new_text")
             if not _fp or not isinstance(_new, str):
+                continue
+            # R57-04: derselbe Pfad-Guard wie im Apply (Z. 1475) — sonst meldete
+            # der Dry-Run eine Symlink-Datei (Ziel ausserhalb) als would_write,
+            # die der Apply anschliessend verweigert.
+            _blocked_why = guard_write_in_root(_fp, directory) or reject_symlink_target(
+                _fp, verb="code_batch_refactor"
+            )
+            if _blocked_why:
+                _blocked.append({
+                    "path": str(_fp), "error": _blocked_why, "kind": "guard",
+                })
                 continue
             _lang_i = _detect_lang(str(_fp)) or language
             _gate = encode_for_gate(_new, _p.get("encoding") or "utf-8")
@@ -1679,7 +1691,7 @@ def code_batch_refactor_tool(
             else:
                 _ok_files.append({"path": str(_fp), "count": _p.get("count", 0)})
         result["preview"] = _ok_files[:50]
-        result["would_write"] = bool(_ok_files) and not _broken
+        result["would_write"] = bool(_ok_files) and not _broken and not _blocked
         result["preview_scope"] = "fallback (text rewrite, nothing written)"
         if _broken:
             result["status"] = "partial"
@@ -1687,6 +1699,13 @@ def code_batch_refactor_tool(
             result["error"] = (
                 f"{len(_broken)} Datei(en) wuerden nach dem Rewrite nicht mehr parsen — "
                 "dry_run=false wuerde sie zuruecknehmen. Es wurde nichts geschrieben."
+            )
+        if _blocked:
+            result["blocked_files"] = _blocked[:50]
+            result["status"] = "partial"
+            result["error"] = (
+                f"{len(_blocked)} Datei(en) wuerden abgewiesen (Guard/Symlink) — "
+                "dry_run=false wuerde sie nicht schreiben. Es wurde nichts geschrieben."
             )
 
     if skipped_files:

@@ -384,12 +384,21 @@ def _param_meta(
     # Bei uneinheitlichen Op-Enums bleibt das Enum weg — das Op prueft sein
     # eigenes (op=help query=<op> zeigt es), Einzel-Op-Gruppen behalten es.
     fmt_enums = set()
+    fmt_with_enum = 0
     for op in ops:
         params = (catalog.get(_op_tool_name(group, op), {}).get("schema") or {}).get("parameters") or {}
         fmt_spec = (params.get("properties") or {}).get("format")
         if isinstance(fmt_spec, dict) and fmt_spec.get("enum"):
             fmt_enums.add(tuple(str(a) for a in fmt_spec["enum"]))
-    if len(fmt_enums) > 1 and isinstance(meta.get("format"), dict):
+            fmt_with_enum += 1
+    # R57-10: nur report/export (2 von 14 bughunt-Ops) deklarieren ein
+    # format-Enum — ops ohne format tragen kein Tupel bei, len(fmt_enums) war
+    # 1 und das Enum galt fuer die ganze Gruppe. Gilt nur, wenn ALLE Ops der
+    # Gruppe dasselbe Enum deklarieren.
+    if (
+        isinstance(meta.get("format"), dict)
+        and (len(fmt_enums) > 1 or fmt_with_enum < len(ops))
+    ):
         meta["format"].pop("enum", None)
         meta["format"]["description"] = "op-eigenes format; Werte je Op: op=help query=<op>"
     return meta
@@ -1576,15 +1585,14 @@ def _make_handler(
             # fertige Batch-JSON durch cap_output; die Kuerzung entfernte ganze
             # Listeneintraege, ein batch mit zwei Ops lieferte einen. Jetzt
             # bleibt jeder Op vertreten, notfalls mit eigenem truncated-Stub.
-            per_op_budget = max(800, MAX_OUTPUT_BYTES // max(1, len(results)) - 80)
-            for entry in results:
+            def _cap_entry(entry: dict[str, Any], budget: int) -> None:
                 inner = entry.get("result")
                 raw_inner = json.dumps(inner, ensure_ascii=False)
-                if len(raw_inner.encode("utf-8")) <= per_op_budget:
-                    continue
+                if len(raw_inner.encode("utf-8")) <= budget:
+                    return
                 capped = cap_output(
                     raw_inner,
-                    limit=per_op_budget,
+                    limit=budget,
                     hint=(
                         f"Reduce op '{entry.get('op')}' (path=, query=, limit=) — "
                         "each batch entry has its own budget"
@@ -1598,6 +1606,14 @@ def _make_handler(
                         "truncated": {"bytes": len(raw_inner.encode("utf-8")), "hint": "call the op alone"},
                     }
                 entry["result_truncated"] = True
+
+            # R57-09: der Floor 800 galt je Eintrag und rechnete den
+            # Envelope-Overhead (~60 B je Eintrag) nicht ein — 12 Sub-Ops
+            # ergaben 9198 B > MAX_OUTPUT_BYTES (8192). Budget aus dem
+            # Gesamtrahmen ableiten.
+            per_op_budget = max(200, (MAX_OUTPUT_BYTES - 200) // max(1, len(results)) - 120)
+            for entry in results:
+                _cap_entry(entry, per_op_budget)
             # R42-P2-04: das Envelope trug keinen eigenen Status; _ensure_status
             # setzte blind "ok". Liefen alle Sub-Ops auf error, stand trotzdem
             # status ok im Payload — der Aufrufer erkannte den Totalausfall nicht.
@@ -1618,7 +1634,17 @@ def _make_handler(
                     f"{_err_n + _soft_n} of {len(_statuses)} sub-ops did not succeed "
                     "— 'batch' names each status"
                 )
-            return _ensure_status(json.dumps(envelope, ensure_ascii=False))
+            out = _ensure_status(json.dumps(envelope, ensure_ascii=False))
+            # R57-09: Envelope-Gesamtlaenge pruefen — notfalls Eintraege weiter
+            # kappen, bis das Budget steht (max 4 Stufen).
+            shrink = 0
+            while len(out.encode("utf-8")) > MAX_OUTPUT_BYTES and shrink < 4:
+                shrink += 1
+                per_op_budget = max(120, per_op_budget // 2)
+                for entry in results:
+                    _cap_entry(entry, per_op_budget)
+                out = _ensure_status(json.dumps(envelope, ensure_ascii=False))
+            return out
 
         if op == "help":
             target = str(

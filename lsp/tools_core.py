@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from .._fmt import fmt_err, fmt_json, fmt_ok, fmt_result, json_mode
+from .._limits import directory_message
 from ._uris import path_to_uri
 from .bridge import (
     LSPBridge,
@@ -169,6 +170,9 @@ def code_highlight_tool(
     if not target.exists():
         return fmt_err(f"Path not found: {path}")
 
+    if (_dirm := directory_message(str(target))) is not None:
+        return fmt_err(_dirm)  # R57-05
+
     if (problem := lsp_arg_problem("highlight", path=str(target),
                                    line=line, character=character)) is not None:
         return problem
@@ -270,6 +274,9 @@ def code_inlay_hints_tool(
         # R35-L9: hier stand die Sprach-Meldung — Pfad und Sprache waren vertauscht.
         return fmt_err(f"Path not found: {path}")
 
+    if (_dirm := directory_message(str(target))) is not None:
+        return fmt_err(_dirm)  # R57-05
+
     if (problem := lsp_arg_problem("inlay_hints", path=str(target),
                                    start_line=start_line, end_line=end_line)) is not None:
         return problem
@@ -346,6 +353,9 @@ def code_document_symbols_tool(
     target = Path(path).expanduser().resolve()
     if not target.exists():
         return fmt_err(f"Path not found: {path}")
+
+    if (_dirm := directory_message(str(target))) is not None:
+        return fmt_err(_dirm)  # R57-05
 
     lang = language or _detect_language_for_lsp(str(target))
     if not lang:
@@ -961,6 +971,9 @@ def code_type_hierarchy_tool(
         # meldete "Could not auto-detect language", eine existierende Datei mit
         # unbekannter Endung "Path not found".
         return fmt_err(f"Path not found: {path}")
+
+    if (_dirm := directory_message(str(target))) is not None:
+        return fmt_err(_dirm)  # R57-05
 
     lang = language or _detect_language_for_lsp(str(target))
     if not lang:

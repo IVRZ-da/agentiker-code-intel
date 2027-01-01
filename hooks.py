@@ -3137,6 +3137,13 @@ _DEF_RE = re.compile(
     r"(?:def|class|function|func|fun|fn|struct|interface|type|impl|"
     r"const|let|var|public|private|protected|static)\b"
 )
+# R57-07: Fehlermeldungen am Ergebnis-Anfang (read_file/patch). Inhaltstreffer wie
+# `error = compute()` mitten im Text sind kein Fehlschlag.
+_READ_FAIL_RE = re.compile(
+    r"^(?:error\b|exception\b|traceback\b|could not\b|failed to\b|"
+    r"file not found|path not found|not found\b|no such file|does not exist|"
+    r"nicht gefunden|permission denied|is a directory)"
+)
 
 
 def _nudge_path(tool_name: str, args: dict) -> str:
@@ -3254,14 +3261,12 @@ def on_nudge_post_tool_call(**kwargs: Any) -> None:
             raw_target = _nudge_path(tool_name, args)
             result_text = str(kwargs.get("result") or "")
             if result_text:
-                head = result_text[:300].lower()
-                failed = (
-                    "error" in head
-                    or "no such file" in head
-                    or "not found" in head
-                    or "nicht gefunden" in head
-                    or "does not exist" in head
-                )
+                # R57-07: Fehlschlag nur, wenn das Ergebnis mit einer Fehlermeldung
+                # BEGINNT. Vorher genuegte "error"/"not found" irgendwo in den
+                # ersten 300 Zeichen — ein erfolgreicher Read von Code mit
+                # ``error = ...`` zaehlte damit nie.
+                head = result_text.lstrip()[:160].lower()
+                failed = bool(_READ_FAIL_RE.match(head))
                 if failed:
                     return
                 if raw_target and not os.path.exists(os.path.expanduser(raw_target)):

@@ -8,6 +8,7 @@ from typing import Any, List, Optional
 from urllib.parse import unquote
 
 from .._fmt import fmt_err, fmt_ok
+from .._limits import directory_message
 from .._offsets import line_starts, position_to_offset, read_source, write_source
 from .._write_guard import guard_write, reject_symlink_target
 from ..tools.symbols_extractor import resolve_symbol_position
@@ -1319,6 +1320,9 @@ def code_hover_tool(
     target = Path(path).expanduser().resolve()
     if not target.exists():
         return fmt_err(f"Path not found: {path}")
+
+    if (_dirm := directory_message(str(target))) is not None:
+        return fmt_err(_dirm)  # R57-05
 
     lang = language or _detect_language_for_lsp(str(target))
     if not lang:

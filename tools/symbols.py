@@ -24,6 +24,7 @@ from .base import (
     detect_language,
 )
 from .base import iter_source_files
+from .symbols_extractor import _count_lines  # R57-08: eine Quelle fuer die Zeilenzahl
 
 logger = _setup_code_intel_logger(__name__)
 
@@ -327,10 +328,10 @@ def _symbols_extract_single(
     _cached = _SYMBOL_CACHE.get(cache_key)
     if _cached is not None:
         symbols = _cached
-        total_lines = target.read_bytes().count(b"\n") + 1
+        total_lines = _count_lines(target.read_bytes())
     else:
         source = target.read_bytes()
-        total_lines = source.count(b"\n") + 1
+        total_lines = _count_lines(source)
         symbols = extract_symbols(
             source, lang_key,
             pattern_filter=pattern,
@@ -432,7 +433,7 @@ def _symbols_scan_directory(
         results.append({
             "path": str(file_path),
             "language": file_lang,
-            "total_lines": source.count(b"\n") + 1,
+            "total_lines": _count_lines(source),
             "symbol_count": len(syms),
             "symbols": syms,
         })

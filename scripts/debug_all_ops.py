@@ -437,6 +437,7 @@ def main() -> int:
     only = {s.strip() for s in args.only.split(",") if s.strip()}
     skip = {s.strip() for s in args.skip.split(",") if s.strip()}
     run_bughunt = "bughunt" not in skip and (not only or "bughunt" in only)
+    bh_data_dir = ""
     if run_bughunt:
         # R56-22: eigener Datenordner fuer die Wegwerf-Session, bevor die
         # bughunt-Module importiert werden (persistence liest SESSIONS_DIR
@@ -592,6 +593,12 @@ def main() -> int:
             worst = max(levels, key=lambda k: order.get(levels[k].get("status"), 9))
             detail = levels[worst].get("why") or levels[worst].get("detail") or ["?"]
             print(f"  - {r['group']}.{r['op']} [{worst}={levels[worst]['status']}]: {detail[0]}")
+    # R57-13: den Wegwerf-Datenordner der bughunt-Ops nicht in /tmp liegen
+    # lassen (debug-ops-bughunt-* sammelte sich bei jedem Lauf an).
+    if bh_data_dir:
+        import shutil
+
+        shutil.rmtree(bh_data_dir, ignore_errors=True)
     return 0 if not bad else 1
 
 

@@ -1091,7 +1091,9 @@ def _eager_tools() -> tuple[str, ...]:
         return default
     names = [part.strip() for part in raw.split(",") if part.strip()]
     universe = _eager_universe()
-    valid = tuple(name for name in names if name in universe)
+    # R57-06: Duplikate (code_search,code_search) zaehlten im Steering-Text und
+    # in der Deferred-Zahl mit — Reihenfolge erhalten, erstes Vorkommen gewinnt.
+    valid = tuple(dict.fromkeys(name for name in names if name in universe))
     return valid or default
 
 

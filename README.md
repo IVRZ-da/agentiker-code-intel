@@ -138,11 +138,11 @@ Details, API und Deploy-Fallen: `references/dashboard-einstellungen.md`.
 
 <!-- README_AUTO -->
 
-[![Version](https://img.shields.io/badge/version-0.6.177-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-8289%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-11-orange.svg)]()
+[![Version](https://img.shields.io/badge/version-0.6.178-blue.svg)]() [![Tests](https://img.shields.io/badge/tests-8334%20tests-green.svg)]() [![License](https://img.shields.io/badge/license-MIT-green.svg)]() [![Languages](https://img.shields.io/badge/languages-11-orange.svg)]()
 
-**Version:** 0.6.177
+**Version:** 0.6.178
 
-**Tests:** 8289 tests
+**Tests:** 8334 tests
 
 **Tools (76):**
 
@@ -239,24 +239,17 @@ Details, API und Deploy-Fallen: `references/dashboard-einstellungen.md`.
 
 ### Recent Changelog
 
-## [0.6.177] — 2026-12-31
+## [0.6.178] — 2027-01-02
 
-Bughunt Runde 56 (31 Befunde: 10 P2, 21 P3, 0 P1) und Fixwelle, Basis 0.6.176.
-Bericht: `references/bughunt-runde56.md` (Plan `2026-12-31-fixwelle-runde-56-code-intel-0-6-177-10`).
+Bughunt Runde 57 (13 Befunde: 1 P2, 12 P3, 0 P1) — Fixwelle, Basis 0.6.177.
+Bericht: `references/bughunt-runde57.md` (Plan `2027-01-01-fixwelle-runde-57-code-intel-0-6-178`).
 
-### [fixed] Guard-/Policy-Vertraege der Default-Flaeche (t1, t2, t3, t4, t5, t6)
-- R56-03: Guard-/Ersatztexte, Policy-Meldungen und Commit-Gate-Hinweise folgen der aktiven
-  Tool-Flaeche (`_hints.call_hint`/`dispatcher_surface`): Default nennt `code_<op>(…)`,
-  Dispatcher-Modus die `code_<gruppe> op=…`-Syntax.
-- R56-21/R56-23: `format`-Alias (`text`, `panel`) wird bei Ops mit eigenem `format` zum
-  Ausgabemodus gepoppt (Namespace und Legacy-Fassade); `_param_meta` unioniert
-  `format`-Enums nicht mehr (Schema versprach `mermaid` fuer `call_hierarchy`).
-- R56-01: `review_assistant` setzt `includes_working_tree` auch im Leer-Pfad
-  (top-level und unter `summary`).
-- R56-02: `scripts/health_check.py` prueft die Tool-Flaeche modusabhaengig
-  (`CODE_INTEL_PLUGIN_DIR` ueberschreibt den Plugin-Pfad).
-- R56-06: `batch_refactor` Text-Fallback normalisiert CRLF/CR-only wie der Apply-Pfad.
-- R56-11: `overview`/`search` normalisieren CR-only-Quellen vor dem Parsen.
+### [fixed] Kappung — R57-02 (P2)
+- R57-02: `cap_output` kappte einen einzelnen langen String (bug_hunt_report
+  format=markdown) auf 81 Zeichen. Neue Stufe 2b `_fit_long_strings` passt 1..8
+  lange Strings (>80 Z, zusammen > budget/2) per Binaersuche ins Budget aus —
+  Report mit 30/40 Findings bleibt lesbar (Strings werden in `truncated.strings`
+  gefuehrt). Viele kurze Strings bleiben im Stub-Pfad.
 
 
 <!-- END README_AUTO -->

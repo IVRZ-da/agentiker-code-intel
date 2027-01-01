@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import List, Optional
 
 from ..._fmt import fmt_err, fmt_ok
+from ..._limits import directory_message
 from ..bridge import (
     _LANGUAGE_SERVERS,
     _detect_language_for_lsp,
@@ -57,6 +58,9 @@ def code_signatures_tool(
     target = Path(path).expanduser().resolve()
     if not target.exists():
         return fmt_err(f"Path not found: {path}")
+
+    if (_dirm := directory_message(str(target))) is not None:
+        return fmt_err(_dirm)  # R57-05
 
     lang = language or _detect_language_for_lsp(str(target))
     if not lang:
